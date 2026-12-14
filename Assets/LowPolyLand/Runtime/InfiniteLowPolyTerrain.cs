@@ -1,0 +1,826 @@
+using System;
+using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace LowPolyLand
+{
+    /// <summary>
+    /// Бесконечный low-poly мир: рельеф 1×1 м вокруг игрока с уровнями детализации, реки с течением,
+    /// деревья, камни, слои грунта. Повесь на пустой объект в начале координат (scale 1),
+    /// назначь Target (камера/игрок).
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed partial class InfiniteLowPolyTerrain : MonoBehaviour
+    {
+        [Header("Следить за")]
+        public Transform target;
+        [Tooltip("Если цель стартует под землёй — поднять её над рельефом")]
+        public bool liftTargetAboveGround = true;
+
+        [Header("Чанки и детализация")]
+        [Tooltip("Кратно 32 м (размер объёмных кусков)")]
+        [Min(32f)] public float chunkSize = 64f;
+        [Tooltip("Размер квада рельефа рядом с игроком, метры. 1 = сетка 1×1 м")]
+        [Range(0.5f, 8f)] public float quadSize = 1f;
+        [Tooltip("Дальность прорисовки в чанках")]
+        [Range(2, 40)] public int viewRadius = 14;
+        [Range(0, 4)] public int unloadMargin = 2;
+        [Tooltip("Расстояния в чанках, до которых квад 1×, 2×, 4× (дальше — 8×)")]
+        public float lodRadius0 = 2.5f;
+        public float lodRadius1 = 5.5f;
+        public float lodRadius2 = 9.5f;
+        [Range(1, 16)] public int maxJobsInFlight = 8;
+        [Range(1, 8)] public int maxMeshesPerFrame = 3;
+        [Tooltip("Эти чанки вокруг цели строятся мгновенно при старте")]
+        [Range(0, 6)] public int immediateRadius = 2;
+        public bool hideChunksInHierarchy = true;
+
+        [Header("Физика")]
+        public bool colliders = true;
+        [Range(0, 6)] public int colliderRadius = 2;
+
+        [Header("Форма")]
+        public int seed = 1337;
+        public TerrainNoise shape = new TerrainNoise();
+
+        [Header("Деревья и кусты")]
+        public bool trees = true;
+        [Tooltip("Дальность деревьев и камней в чанках")]
+        [Range(0, 12)] public int treeRadius = 6;
+        [Range(3f, 14f)] public float treeSpacing = 5.5f;
+        [Range(0f, 1f)] public float treeDensity = 0.8f;
+        [Tooltip("Сила покачивания на ветру")]
+        [Range(0f, 1.5f)] public float treeSway = 0.35f;
+
+        [Header("Камни и валуны")]
+        public bool rocks = true;
+        [Range(0f, 1f)] public float rockDensity = 0.6f;
+
+        [Header("Внешний вид")]
+        public TerrainPalette palette = new TerrainPalette();
+        public Shader shader;
+        public Shader riverShader;
+        public Shader waterShader;
+        [Tooltip("Необязательно: свои материалы (Tools → LowPoly Terrain → Create Materials создаёт их в проекте)")]
+        public Material terrainMaterial;
+        public Material riverMaterial;
+        public Material waterMaterial;
+        [Tooltip("Необязательно: своя текстура деталей вместо процедурной")]
+        public Texture2D detailTexture;
+        public bool castShadows = true;
+
+        [Header("Море")]
+        public bool water = true;
+        public Color waterColor = new Color(0.16f, 0.50f, 0.72f, 0.74f);
+
+        [Header("Туман")]
+        public bool setupFog = true;
+        public Color fogColor = new Color(0.72f, 0.84f, 0.95f);
+        public bool tintCameraBackground = true;
+
+        sealed class Chunk
+        {
+            public int2 coord;
+            public int version;
+            public int lod;
+            public GameObject go;
+            public Mesh mesh;
+            public MeshCollider collider;
+            public GameObject riverGO;
+            public Mesh riverMesh;
+            public bool hasProps;
+            public GameObject propGO;
+            public Mesh propMesh;
+            public MeshRenderer renderer;
+            public float maxY;
+            public bool vol, volHidden;
+            public int volTotal, volReady;
+            public List<int3> volCoords;
+        }
+        sealed class PendingJob
+        {
+            public int2 coord; public int lod; public bool relod; public int version;
+            public JobHandle handle; public ChunkBuffers buffers;
+        }
+        sealed class PendingProps { public int2 coord; public int version; public JobHandle handle; public PropBuffers buffers; }
+
+        readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
+        readonly List<PendingJob> pending = new List<PendingJob>();
+        readonly HashSet<int2> pendingSet = new HashSet<int2>();
+        readonly HashSet<int2> relodSet = new HashSet<int2>();
+        readonly Stack<Chunk> chunkPool = new Stack<Chunk>();
+        readonly Stack<ChunkBuffers> bufferPool = new Stack<ChunkBuffers>();
+        readonly List<int2> ringOffsets = new List<int2>();
+        readonly List<int2> queue = new List<int2>();
+        readonly List<int2> relodQueue = new List<int2>();
+        readonly List<int2> tmpKeys = new List<int2>();
+        int queueHead, relodHead;
+
+        readonly List<PendingProps> propPending = new List<PendingProps>();
+        readonly HashSet<int2> propPendingSet = new HashSet<int2>();
+        readonly Stack<PropBuffers> propBufferPool = new Stack<PropBuffers>();
+        readonly List<int2> propQueue = new List<int2>();
+        int propQueueHead;
+
+        NoiseParams noiseParams;
+        PaletteParams paletteParams;
+        int lod0Res, terrainCap, riverCap;
+        Material runtimeTerrainMat, runtimeRiverMat, runtimeWaterMat;
+        Material activeTerrainMat, activeRiverMat, activeWaterMat;
+        Texture2D runtimeDetail;
+        GameObject waterGO;
+        int2 lastCenter;
+        bool requestRebuild = true, first = true;
+
+        public int ActiveChunks => active.Count;
+
+        /// <summary>Высота рельефа (с руслами рек) в мировой точке — для спавна объектов.</summary>
+        public float SampleHeight(float worldX, float worldZ) => LowPolyNoise.Height(worldX, worldZ, noiseParams);
+
+        [ContextMenu("Rebuild")]
+        public void Rebuild() { requestRebuild = true; }
+
+        [ContextMenu("Random Seed")]
+        public void RandomSeed() { seed = UnityEngine.Random.Range(1, 1000000); ClearEdits(); Rebuild(); }
+
+        void OnEnable() { requestRebuild = true; }
+
+        void OnDisable()
+        {
+            ClearAll();
+            DestroyWater();
+            if (runtimeTerrainMat) Destroy(runtimeTerrainMat);
+            if (runtimeRiverMat) Destroy(runtimeRiverMat);
+            if (runtimeWaterMat) Destroy(runtimeWaterMat);
+            if (runtimeDetail) Destroy(runtimeDetail);
+        }
+
+        void OnValidate()
+        {
+            chunkSize = Mathf.Max(32f, Mathf.Round(chunkSize / 32f) * 32f);
+            if (Application.isPlaying && isActiveAndEnabled) requestRebuild = true;
+        }
+
+        void LateUpdate()
+        {
+            if (target == null)
+            {
+                var cam = Camera.main;
+                if (cam == null) return;
+                target = cam.transform;
+            }
+
+            if (requestRebuild)
+            {
+                requestRebuild = false;
+                ClearAll();
+                Setup();
+                first = true;
+            }
+
+            if (first && liftTargetAboveGround) LiftTarget();
+
+            int2 c = WorldToChunk(target.position);
+            if (first || !c.Equals(lastCenter))
+            {
+                lastCenter = c;
+                RefreshWanted(c);
+                if (first) { first = false; BuildImmediate(); }
+                RefreshVolume(c);
+            }
+
+            PumpJobs();
+            PumpVolume();
+            if (trees || rocks) PumpProps();
+            UpdateWater();
+        }
+
+        // ---------- setup ----------
+
+        int ResForLod(int lod) { return Mathf.Max(4, lod0Res >> lod); }
+
+        void Setup()
+        {
+            noiseParams = shape.ToParams(seed);
+            paletteParams = palette.ToParams();
+
+            lod0Res = Mathf.Clamp(Mathf.RoundToInt(chunkSize / quadSize), 4, 96);
+            terrainCap = 6 * lod0Res * lod0Res + 24 * lod0Res;
+            riverCap = 6 * lod0Res * lod0Res;
+
+            ringOffsets.Clear();
+            int r = viewRadius;
+            for (int dz = -r; dz <= r; dz++)
+                for (int dx = -r; dx <= r; dx++)
+                    if (dx * dx + dz * dz <= r * r) ringOffsets.Add(new int2(dx, dz));
+            ringOffsets.Sort((a, b) => (a.x * a.x + a.y * a.y).CompareTo(b.x * b.x + b.y * b.y));
+
+            if (shader == null) shader = Shader.Find("LowPoly/Surface");
+            if (riverShader == null) riverShader = Shader.Find("LowPoly/River");
+            if (waterShader == null) waterShader = Shader.Find("LowPoly/Water");
+
+            if (runtimeDetail == null && detailTexture == null) runtimeDetail = ProceduralDetail.Create();
+            Texture2D detail = detailTexture != null ? detailTexture : runtimeDetail;
+
+            if (terrainMaterial != null) activeTerrainMat = terrainMaterial;
+            else
+            {
+                if (runtimeTerrainMat == null) runtimeTerrainMat = MakeMaterial("LowPoly Terrain", shader);
+                runtimeTerrainMat.SetFloat("_Sway", treeSway);
+                activeTerrainMat = runtimeTerrainMat;
+            }
+            if (activeTerrainMat.HasProperty("_DetailTex") && activeTerrainMat.GetTexture("_DetailTex") == null)
+                activeTerrainMat.SetTexture("_DetailTex", detail);
+
+            if (riverMaterial != null) activeRiverMat = riverMaterial;
+            else
+            {
+                if (runtimeRiverMat == null) runtimeRiverMat = MakeMaterial("LowPoly River", riverShader);
+                activeRiverMat = runtimeRiverMat;
+            }
+
+            if (waterMaterial != null) activeWaterMat = waterMaterial;
+            else
+            {
+                if (runtimeWaterMat == null) runtimeWaterMat = MakeMaterial("LowPoly Water", waterShader);
+                runtimeWaterMat.SetColor("_BaseColor", waterColor);
+                runtimeWaterMat.SetColor("_FresnelColor", fogColor);
+                activeWaterMat = runtimeWaterMat;
+            }
+
+            SetupVolume();
+            DestroyWater();
+            if (water) CreateWater();
+            ConfigureFog();
+        }
+
+        Material MakeMaterial(string name, Shader sh)
+        {
+            if (sh == null)
+            {
+                Debug.LogError("[LowPoly] Не найден шейдер для " + name + ". Назначь шейдеры в полях Shader / River Shader / Water Shader.");
+                sh = Shader.Find("Universal Render Pipeline/Unlit");
+            }
+            return new Material(sh) { name = name };
+        }
+
+        void ConfigureFog()
+        {
+            if (!setupFog) return;
+            float far = viewRadius * chunkSize;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogStartDistance = far * 0.55f;
+            RenderSettings.fogEndDistance = far * 0.95f;
+            RenderSettings.fogColor = fogColor;
+
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                if (cam.farClipPlane < far * 1.1f) cam.farClipPlane = far * 1.1f;
+                if (tintCameraBackground)
+                {
+                    cam.clearFlags = CameraClearFlags.SolidColor;
+                    cam.backgroundColor = fogColor;
+                }
+            }
+        }
+
+        void LiftTarget()
+        {
+            Vector3 p = target.position;
+            float ground = Mathf.Max(SampleHeight(p.x, p.z), palette.waterLevel);
+            float minY = ground + 12f;
+            if (p.y < minY) target.position = new Vector3(p.x, minY, p.z);
+        }
+
+        // ---------- streaming ----------
+
+        static int D2(int2 a, int2 b)
+        {
+            int2 d = a - b;
+            return d.x * d.x + d.y * d.y;
+        }
+
+        int2 WorldToChunk(Vector3 world)
+        {
+            Vector3 l = transform.InverseTransformPoint(world);
+            return new int2(Mathf.FloorToInt(l.x / chunkSize), Mathf.FloorToInt(l.z / chunkSize));
+        }
+
+        /// <summary>Какой уровень детализации нужен чанку на этом расстоянии (с гистерезисом, чтобы не мигал).</summary>
+        int DesiredLod(int2 c, int2 center, int current)
+        {
+            float d = Mathf.Sqrt(D2(c, center));
+            if (d <= lodRadius0 + (current == 0 ? 0.35f : 0f)) return 0;
+            if (d <= lodRadius1 + (current >= 0 && current <= 1 ? 0.35f : 0f)) return 1;
+            if (d <= lodRadius2 + (current >= 0 && current <= 2 ? 0.35f : 0f)) return 2;
+            return 3;
+        }
+
+        int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.FloorToInt(lodRadius0)); }
+
+        void RefreshWanted(int2 center)
+        {
+            float unload = viewRadius + unloadMargin;
+            float unload2 = unload * unload;
+
+            tmpKeys.Clear();
+            foreach (var kv in active)
+                if (D2(kv.Key, center) > unload2) tmpKeys.Add(kv.Key);
+            for (int i = 0; i < tmpKeys.Count; i++) Recycle(tmpKeys[i]);
+
+            queue.Clear();
+            queueHead = 0;
+            for (int i = 0; i < ringOffsets.Count; i++)
+            {
+                int2 c = center + ringOffsets[i];
+                if (!active.ContainsKey(c) && !pendingSet.Contains(c)) queue.Add(c);
+            }
+
+            relodQueue.Clear();
+            relodHead = 0;
+            foreach (var kv in active)
+            {
+                if (relodSet.Contains(kv.Key)) continue;
+                if (DesiredLod(kv.Key, center, kv.Value.lod) != kv.Value.lod) relodQueue.Add(kv.Key);
+            }
+            relodQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
+
+            if (colliders)
+                foreach (var kv in active) UpdateCollider(kv.Value, center);
+
+            propQueue.Clear();
+            propQueueHead = 0;
+            if (trees || rocks)
+            {
+                int tr2 = treeRadius * treeRadius;
+                int drop2 = (treeRadius + 1) * (treeRadius + 1);
+                foreach (var kv in active)
+                {
+                    int dd = D2(kv.Key, center);
+                    Chunk ch = kv.Value;
+                    if (dd <= tr2)
+                    {
+                        if (!ch.hasProps && !propPendingSet.Contains(kv.Key)) propQueue.Add(kv.Key);
+                    }
+                    else if (dd > drop2 && ch.hasProps) ClearProps(ch);
+                }
+                propQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
+            }
+        }
+
+        void BuildImmediate()
+        {
+            int r2 = immediateRadius * immediateRadius;
+            while (queueHead < queue.Count)
+            {
+                int2 c = queue[queueHead];
+                if (D2(c, lastCenter) > r2) break;
+                queueHead++;
+                var job = Schedule(c, DesiredLod(c, lastCenter, -1), false, 0);
+                job.handle.Complete();
+                Finish(job);
+            }
+        }
+
+        void PumpJobs()
+        {
+            while (pending.Count < maxJobsInFlight)
+            {
+                if (queueHead < queue.Count)
+                {
+                    int2 c = queue[queueHead++];
+                    if (active.ContainsKey(c) || pendingSet.Contains(c)) continue;
+                    pending.Add(Schedule(c, DesiredLod(c, lastCenter, -1), false, 0));
+                    pendingSet.Add(c);
+                }
+                else if (relodHead < relodQueue.Count)
+                {
+                    int2 c = relodQueue[relodHead++];
+                    if (!active.TryGetValue(c, out var ch) || relodSet.Contains(c)) continue;
+                    int want = DesiredLod(c, lastCenter, ch.lod);
+                    if (want == ch.lod) continue;
+                    pending.Add(Schedule(c, want, true, ch.version));
+                    relodSet.Add(c);
+                }
+                else break;
+            }
+            JobHandle.ScheduleBatchedJobs();
+
+            int applied = 0;
+            for (int i = 0; i < pending.Count && applied < maxMeshesPerFrame;)
+            {
+                var j = pending[i];
+                if (j.handle.IsCompleted)
+                {
+                    j.handle.Complete();
+                    pending.RemoveAt(i);
+                    if (j.relod) relodSet.Remove(j.coord); else pendingSet.Remove(j.coord);
+                    Finish(j);
+                    applied++;
+                }
+                else i++;
+            }
+        }
+
+        PendingJob Schedule(int2 c, int lod, bool relod, int version)
+        {
+            int res = ResForLod(lod);
+            var buf = RentBuffers();
+            float quad = chunkSize / res;
+            var job = new BuildChunkJob
+            {
+                coord = c,
+                chunkSize = chunkSize,
+                res = res,
+                skirt = Mathf.Max(1.2f, quad * 1.6f),
+                noiseP = noiseParams,
+                pal = paletteParams,
+                vertices = buf.vertices,
+                normals = buf.normals,
+                colors = buf.colors,
+                uvs = buf.uvs,
+                indices = buf.indices,
+                minMax = buf.minMax,
+                counts = buf.counts,
+                rVertices = buf.rVertices,
+                rColors = buf.rColors,
+                rIndices = buf.rIndices
+            };
+            return new PendingJob { coord = c, lod = lod, relod = relod, version = version, buffers = buf, handle = job.Schedule() };
+        }
+
+        void Finish(PendingJob j)
+        {
+            if (j.relod)
+            {
+                if (!active.TryGetValue(j.coord, out var ex) || ex.version != j.version)
+                {
+                    ReturnBuffers(j.buffers);
+                    return;
+                }
+                if (ex.collider != null) ex.collider.sharedMesh = null;
+                ApplyMesh(ex, j.buffers);
+                ReturnBuffers(j.buffers);
+                ex.lod = j.lod;
+                if (colliders) UpdateCollider(ex, lastCenter);
+                MaybeEnableVolume(ex);
+                return;
+            }
+
+            float unload = viewRadius + unloadMargin;
+            if (D2(j.coord, lastCenter) > unload * unload || active.ContainsKey(j.coord))
+            {
+                ReturnBuffers(j.buffers);
+                return;
+            }
+
+            Chunk ch = RentChunk(j.coord);
+            ApplyMesh(ch, j.buffers);
+            ReturnBuffers(j.buffers);
+            ch.lod = j.lod;
+            active[j.coord] = ch;
+            if (colliders) UpdateCollider(ch, lastCenter);
+            MaybeEnableVolume(ch);
+            if ((trees || rocks) && D2(j.coord, lastCenter) <= treeRadius * treeRadius) propQueue.Add(j.coord);
+        }
+
+        // ---------- деревья, кусты, камни ----------
+
+        void PumpProps()
+        {
+            int maxProps = Mathf.Max(1, maxJobsInFlight / 2);
+            while (propPending.Count < maxProps && propQueueHead < propQueue.Count)
+            {
+                int2 c = propQueue[propQueueHead++];
+                if (!active.TryGetValue(c, out var ch) || ch.hasProps || propPendingSet.Contains(c)) continue;
+                propPending.Add(ScheduleProps(ch));
+                propPendingSet.Add(c);
+            }
+
+            int applied = 0;
+            for (int i = 0; i < propPending.Count && applied < maxMeshesPerFrame;)
+            {
+                var j = propPending[i];
+                if (j.handle.IsCompleted)
+                {
+                    j.handle.Complete();
+                    propPending.RemoveAt(i);
+                    propPendingSet.Remove(j.coord);
+                    FinishProps(j);
+                    applied++;
+                }
+                else i++;
+            }
+        }
+
+        PendingProps ScheduleProps(Chunk ch)
+        {
+            int cells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / treeSpacing));
+            int cap = Mathf.Min(cells * cells * BuildPropsJob.MaxPerCell, 64000);
+            var buf = RentPropBuffers(cap);
+            var job = new BuildPropsJob
+            {
+                coord = ch.coord,
+                chunkSize = chunkSize,
+                cells = cells,
+                treeDensity = treeDensity,
+                rockDensity = rockDensity,
+                makeTrees = trees,
+                makeRocks = rocks,
+                noiseP = noiseParams,
+                pal = paletteParams,
+                vertices = buf.vertices,
+                normals = buf.normals,
+                colors = buf.colors,
+                uvs = buf.uvs,
+                indices = buf.indices,
+                info = buf.info
+            };
+            return new PendingProps { coord = ch.coord, version = ch.version, buffers = buf, handle = job.Schedule() };
+        }
+
+        void FinishProps(PendingProps j)
+        {
+            float lim = treeRadius + 1;
+            if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
+            {
+                ReturnPropBuffers(j.buffers);
+                return;
+            }
+
+            float3 info = j.buffers.info[0];
+            int count = (int)info.x;
+            if (count > 0)
+            {
+                EnsurePropObject(ch);
+                var m = ch.propMesh;
+                m.Clear(false);
+                m.SetVertices(j.buffers.vertices, 0, count);
+                m.SetNormals(j.buffers.normals, 0, count);
+                m.SetColors(j.buffers.colors, 0, count);
+                m.SetUVs(0, j.buffers.uvs, 0, count);
+                m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
+                var b = new Bounds();
+                b.SetMinMax(new Vector3(-5f, info.y - 1f, -5f), new Vector3(chunkSize + 5f, info.z + 1f, chunkSize + 5f));
+                m.bounds = b;
+                ch.propGO.SetActive(true);
+            }
+            else if (ch.propGO != null) ch.propGO.SetActive(false);
+
+            ch.hasProps = true;
+            ReturnPropBuffers(j.buffers);
+        }
+
+        void EnsurePropObject(Chunk ch)
+        {
+            if (ch.propGO != null) return;
+            var go = new GameObject("Props");
+            go.transform.SetParent(ch.go.transform, false);
+            if (hideChunksInHierarchy) go.hideFlags = HideFlags.HideInHierarchy;
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = activeTerrainMat;
+            mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            var mesh = new Mesh { name = "LowPolyProps", indexFormat = IndexFormat.UInt16 };
+            mesh.MarkDynamic();
+            mf.sharedMesh = mesh;
+            ch.propGO = go;
+            ch.propMesh = mesh;
+        }
+
+        void ClearProps(Chunk ch)
+        {
+            ch.hasProps = false;
+            if (ch.propMesh != null) ch.propMesh.Clear();
+            if (ch.propGO != null) ch.propGO.SetActive(false);
+        }
+
+        PropBuffers RentPropBuffers(int cap)
+        {
+            if (propBufferPool.Count > 0)
+            {
+                var b = propBufferPool.Pop();
+                if (b.capacity == cap) return b;
+                b.Dispose();
+            }
+            return new PropBuffers(cap);
+        }
+
+        void ReturnPropBuffers(PropBuffers b)
+        {
+            if (propBufferPool.Count >= 8) b.Dispose();
+            else propBufferPool.Push(b);
+        }
+
+        // ---------- chunks & meshes ----------
+
+        ChunkBuffers RentBuffers()
+        {
+            if (bufferPool.Count > 0) return bufferPool.Pop();
+            return new ChunkBuffers(terrainCap, riverCap);
+        }
+
+        void ReturnBuffers(ChunkBuffers b)
+        {
+            if (bufferPool.Count >= 12) b.Dispose();
+            else bufferPool.Push(b);
+        }
+
+        Chunk RentChunk(int2 c)
+        {
+            Chunk ch;
+            if (chunkPool.Count > 0)
+            {
+                ch = chunkPool.Pop();
+                ch.go.SetActive(true);
+            }
+            else
+            {
+                var go = new GameObject("Chunk");
+                go.transform.SetParent(transform, false);
+                if (hideChunksInHierarchy) go.hideFlags = HideFlags.HideInHierarchy;
+                var mf = go.AddComponent<MeshFilter>();
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = activeTerrainMat;
+                mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                var mesh = new Mesh { name = "LowPolyChunk", indexFormat = IndexFormat.UInt16 };
+                mesh.MarkDynamic();
+                mf.sharedMesh = mesh;
+                ch = new Chunk { go = go, mesh = mesh, renderer = mr };
+            }
+            ch.coord = c;
+            ch.version++;
+            ch.hasProps = false;
+            ch.vol = false;
+            ch.volHidden = false;
+            if (ch.renderer != null) ch.renderer.enabled = true;
+            ch.go.name = "Chunk " + c.x + "," + c.y;
+            ch.go.transform.localPosition = new Vector3(c.x * chunkSize, 0f, c.y * chunkSize);
+            return ch;
+        }
+
+        void ApplyMesh(Chunk ch, ChunkBuffers b)
+        {
+            int vc = b.counts[0], rc = b.counts[1];
+            var m = ch.mesh;
+            m.Clear(false);
+            m.SetVertices(b.vertices, 0, vc);
+            m.SetNormals(b.normals, 0, vc);
+            m.SetColors(b.colors, 0, vc);
+            m.SetUVs(0, b.uvs, 0, vc);
+            m.SetIndices(b.indices, 0, vc, MeshTopology.Triangles, 0, false);
+            float2 mm = b.minMax[0];
+            ch.maxY = mm.y;
+            var bounds = new Bounds();
+            bounds.SetMinMax(new Vector3(0f, mm.x - 3f, 0f), new Vector3(chunkSize, mm.y, chunkSize));
+            m.bounds = bounds;
+
+            if (rc > 0)
+            {
+                EnsureRiverObject(ch);
+                var rm = ch.riverMesh;
+                rm.Clear(false);
+                rm.SetVertices(b.rVertices, 0, rc);
+                rm.SetColors(b.rColors, 0, rc);
+                rm.SetIndices(b.rIndices, 0, rc, MeshTopology.Triangles, 0, false);
+                rm.bounds = bounds;
+                ch.riverGO.SetActive(true);
+            }
+            else if (ch.riverGO != null) ch.riverGO.SetActive(false);
+        }
+
+        void EnsureRiverObject(Chunk ch)
+        {
+            if (ch.riverGO != null) return;
+            var go = new GameObject("River");
+            go.transform.SetParent(ch.go.transform, false);
+            if (hideChunksInHierarchy) go.hideFlags = HideFlags.HideInHierarchy;
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = activeRiverMat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            var mesh = new Mesh { name = "LowPolyRiver", indexFormat = IndexFormat.UInt16 };
+            mesh.MarkDynamic();
+            mf.sharedMesh = mesh;
+            ch.riverGO = go;
+            ch.riverMesh = mesh;
+        }
+
+        void Recycle(int2 c)
+        {
+            if (!active.TryGetValue(c, out var ch)) return;
+            active.Remove(c);
+            ch.version++;
+            DisableVolume(ch);
+            ClearProps(ch);
+            if (ch.riverGO != null) ch.riverGO.SetActive(false);
+            if (ch.collider != null) { ch.collider.sharedMesh = null; ch.collider.enabled = false; }
+            ch.go.SetActive(false);
+            chunkPool.Push(ch);
+        }
+
+        void UpdateCollider(Chunk ch, int2 center)
+        {
+            int cr = EffectiveColliderRadius();
+            bool want = !ch.volHidden && ch.lod == 0 && D2(ch.coord, center) <= cr * cr;
+            if (want)
+            {
+                if (ch.collider == null) ch.collider = ch.go.AddComponent<MeshCollider>();
+                if (ch.collider.sharedMesh != ch.mesh) ch.collider.sharedMesh = ch.mesh;
+                ch.collider.enabled = true;
+            }
+            else if (ch.collider != null && ch.collider.sharedMesh != null)
+            {
+                ch.collider.sharedMesh = null;
+                ch.collider.enabled = false;
+            }
+        }
+
+        void ClearAll()
+        {
+            ClearVolume();
+            for (int i = 0; i < pending.Count; i++)
+            {
+                pending[i].handle.Complete();
+                pending[i].buffers.Dispose();
+            }
+            pending.Clear();
+            pendingSet.Clear();
+            relodSet.Clear();
+
+            for (int i = 0; i < propPending.Count; i++)
+            {
+                propPending[i].handle.Complete();
+                propPending[i].buffers.Dispose();
+            }
+            propPending.Clear();
+            propPendingSet.Clear();
+
+            foreach (var kv in active) DestroyChunk(kv.Value);
+            active.Clear();
+            while (chunkPool.Count > 0) DestroyChunk(chunkPool.Pop());
+            while (bufferPool.Count > 0) bufferPool.Pop().Dispose();
+            while (propBufferPool.Count > 0) propBufferPool.Pop().Dispose();
+
+            queue.Clear(); queueHead = 0;
+            relodQueue.Clear(); relodHead = 0;
+            propQueue.Clear(); propQueueHead = 0;
+        }
+
+        void DestroyChunk(Chunk c)
+        {
+            if (c.propMesh) Destroy(c.propMesh);
+            if (c.riverMesh) Destroy(c.riverMesh);
+            if (c.mesh) Destroy(c.mesh);
+            if (c.go) Destroy(c.go);
+        }
+
+        // ---------- море ----------
+
+        void CreateWater()
+        {
+            waterGO = new GameObject("Sea");
+            waterGO.transform.SetParent(transform, false);
+            if (hideChunksInHierarchy) waterGO.hideFlags = HideFlags.HideInHierarchy;
+
+            var mesh = new Mesh { name = "SeaQuad" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 0f, 0.5f),
+                new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f)
+            };
+            mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.bounds = new Bounds(Vector3.zero, new Vector3(1f, 0.1f, 1f));
+
+            waterGO.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = waterGO.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = activeWaterMat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        void UpdateWater()
+        {
+            if (waterGO == null || target == null) return;
+            float size = 2f * (viewRadius + unloadMargin) * chunkSize;
+            Vector3 t = target.position;
+            waterGO.transform.position = new Vector3(t.x, palette.waterLevel, t.z);
+            waterGO.transform.localScale = new Vector3(size, 1f, size);
+        }
+
+        void DestroyWater()
+        {
+            if (waterGO == null) return;
+            var mf = waterGO.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+            Destroy(waterGO);
+            waterGO = null;
+        }
+    }
+}
