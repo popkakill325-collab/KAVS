@@ -467,19 +467,19 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 902163645516000884, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 902163645516000884, guid: d8e1c4f27a0b4ca69e2f5b0d8c61a934, type: 3}
       propertyPath: Target.TrackingTarget
       value:
       objectReference: {fileID: 700051398}
-    - target: {fileID: 902163645516000884, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 902163645516000884, guid: d8e1c4f27a0b4ca69e2f5b0d8c61a934, type: 3}
       propertyPath: Target.CustomLookAtTarget
       value: 1
       objectReference: {fileID: 0}
-    - target: {fileID: 2070925441746177671, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 2070925441746177671, guid: d8e1c4f27a0b4ca69e2f5b0d8c61a934, type: 3}
       propertyPath: m_Name
       value: PlayerFollowCamera
       objectReference: {fileID: 0}
-    - target: {fileID: 2070925441746177912, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+    - target: {fileID: 2070925441746177912, guid: d8e1c4f27a0b4ca69e2f5b0d8c61a934, type: 3}
       propertyPath: m_RootOrder
       value: 4
       objectReference: {fileID: 0}
@@ -487,7 +487,7 @@ PrefabInstance:
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
     m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: a1a802ecaf6775746bb2a929fb554ad8, type: 3}
+  m_SourcePrefab: {fileID: 100100000, guid: d8e1c4f27a0b4ca69e2f5b0d8c61a934, type: 3}
 
 --- !u!1001 &1762682258
 PrefabInstance:
