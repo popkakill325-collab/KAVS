@@ -193,8 +193,8 @@ public static class KayKitCharacterSetup
 
         KayKitEquipmentCatalogFile catalog =
             JsonUtility.FromJson<KayKitEquipmentCatalogFile>(catalogAsset.text);
-        if (catalog == null || catalog.items == null || catalog.items.Length != 31)
-            throw new InvalidOperationException("The KayKit equipment catalog must contain exactly 31 item IDs.");
+        if (catalog == null || catalog.items == null || catalog.items.Length != 26)
+            throw new InvalidOperationException("The KayKit equipment catalog must contain exactly 26 selected game item IDs.");
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (KayKitEquipmentItem item in catalog.items)

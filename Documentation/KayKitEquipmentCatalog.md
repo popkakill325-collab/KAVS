@@ -10,7 +10,7 @@ Machine-readable catalog: `Assets/Game/Characters/KayKit/Resources/KayKitEquipme
 
 ## Imported models
 
-There are **31 item models** in `Assets/Game/Characters/KayKit/Equipment/`. The five texture atlases in the original Unity-ready export are character textures and are not equipment props.
+There are **26 selected game-ready item models** in `Assets/Game/Characters/KayKit/Equipment/`. Five unpainted counterparts with an explicit `_color` model were excluded from the gameplay catalog and imported folder: `shield_badge.fbx`, `shield_round.fbx`, `shield_spikes.fbx`, `shield_square.fbx`, and `sword_2handed.fbx`. Their original source files remain untouched in the archive. The five texture atlases in the original Unity-ready export are character textures and are not equipment props.
 
 | ID | Model | Type | Animation profile |
 |---|---|---|---|
@@ -18,7 +18,6 @@ There are **31 item models** in `Assets/Game/Characters/KayKit/Equipment/`. The 
 | `KAV-WPN-0002` | `axe_2handed.fbx` | weapon (two-handed) | `melee_2h` |
 | `KAV-WPN-0003` | `dagger.fbx` | weapon (one-handed / dual-wield) | `melee_1h_dual` |
 | `KAV-WPN-0004` | `sword_1handed.fbx` | weapon (one-handed) | `melee_1h` |
-| `KAV-WPN-0005` | `sword_2handed.fbx` | weapon (two-handed) | `melee_2h` |
 | `KAV-WPN-0006` | `sword_2handed_color.fbx` | weapon (two-handed) | `melee_2h` |
 | `KAV-WPN-0007` | `bow.fbx` | weapon (two-handed) | `bow` |
 | `KAV-WPN-0008` | `bow_withString.fbx` | weapon (two-handed) | `bow` |
@@ -28,14 +27,10 @@ There are **31 item models** in `Assets/Game/Characters/KayKit/Equipment/`. The 
 | `KAV-WPN-0012` | `wand.fbx` | weapon (one-handed) | `magic` |
 | `KAV-FCS-0001` | `spellbook_closed.fbx` | focus (one- or two-handed presentation) | `spellbook_generic` |
 | `KAV-FCS-0002` | `spellbook_open.fbx` | focus (one- or two-handed presentation) | `spellbook_generic` |
-| `KAV-SHD-0001` | `shield_badge.fbx` | shield (left hand) | `shield_block` |
 | `KAV-SHD-0002` | `shield_badge_color.fbx` | shield (left hand) | `shield_block` |
-| `KAV-SHD-0003` | `shield_round.fbx` | shield (left hand) | `shield_block` |
 | `KAV-SHD-0004` | `shield_round_barbarian.fbx` | shield (left hand) | `shield_block` |
 | `KAV-SHD-0005` | `shield_round_color.fbx` | shield (left hand) | `shield_block` |
-| `KAV-SHD-0006` | `shield_spikes.fbx` | shield (left hand) | `shield_block` |
 | `KAV-SHD-0007` | `shield_spikes_color.fbx` | shield (left hand) | `shield_block` |
-| `KAV-SHD-0008` | `shield_square.fbx` | shield (left hand) | `shield_block` |
 | `KAV-SHD-0009` | `shield_square_color.fbx` | shield (left hand) | `shield_block` |
 | `KAV-AMM-0001` | `arrow_bow.fbx` | ammunition (bow / hand) | `bow_ammunition` |
 | `KAV-AMM-0002` | `arrow_bow_bundle.fbx` | ammunition (inventory prop) | `bow_ammunition` |

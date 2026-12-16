@@ -81,22 +81,6 @@
       ]
     },
     {
-      "id": "KAV-WPN-0005",
-      "displayName": "Two-handed sword",
-      "model": "sword_2handed.fbx",
-      "category": "weapon",
-      "subtype": "melee",
-      "handMode": "two-handed",
-      "profile": "melee_2h",
-      "attack": [
-        "Melee_2H_Attack_Chop",
-        "Melee_2H_Attack_Slice",
-        "Melee_2H_Attack_Spin",
-        "Melee_2H_Attack_Spinning",
-        "Melee_2H_Attack_Stab"
-      ]
-    },
-    {
       "id": "KAV-WPN-0006",
       "displayName": "Two-handed sword (color variant)",
       "model": "sword_2handed_color.fbx",
@@ -273,39 +257,9 @@
       "notes": "Open/closed states are separate models; no dedicated book-open/close animation."
     },
     {
-      "id": "KAV-SHD-0001",
-      "displayName": "Badge shield",
-      "model": "shield_badge.fbx",
-      "category": "shield",
-      "subtype": "shield",
-      "handMode": "left hand",
-      "profile": "shield_block",
-      "block": [
-        "Melee_Block",
-        "Melee_Blocking",
-        "Melee_Block_Hit",
-        "Melee_Block_Attack"
-      ]
-    },
-    {
       "id": "KAV-SHD-0002",
       "displayName": "Badge shield (color variant)",
       "model": "shield_badge_color.fbx",
-      "category": "shield",
-      "subtype": "shield",
-      "handMode": "left hand",
-      "profile": "shield_block",
-      "block": [
-        "Melee_Block",
-        "Melee_Blocking",
-        "Melee_Block_Hit",
-        "Melee_Block_Attack"
-      ]
-    },
-    {
-      "id": "KAV-SHD-0003",
-      "displayName": "Round shield",
-      "model": "shield_round.fbx",
       "category": "shield",
       "subtype": "shield",
       "handMode": "left hand",
@@ -348,39 +302,9 @@
       ]
     },
     {
-      "id": "KAV-SHD-0006",
-      "displayName": "Spiked shield",
-      "model": "shield_spikes.fbx",
-      "category": "shield",
-      "subtype": "shield",
-      "handMode": "left hand",
-      "profile": "shield_block",
-      "block": [
-        "Melee_Block",
-        "Melee_Blocking",
-        "Melee_Block_Hit",
-        "Melee_Block_Attack"
-      ]
-    },
-    {
       "id": "KAV-SHD-0007",
       "displayName": "Spiked shield (color variant)",
       "model": "shield_spikes_color.fbx",
-      "category": "shield",
-      "subtype": "shield",
-      "handMode": "left hand",
-      "profile": "shield_block",
-      "block": [
-        "Melee_Block",
-        "Melee_Blocking",
-        "Melee_Block_Hit",
-        "Melee_Block_Attack"
-      ]
-    },
-    {
-      "id": "KAV-SHD-0008",
-      "displayName": "Square shield",
-      "model": "shield_square.fbx",
       "category": "shield",
       "subtype": "shield",
       "handMode": "left hand",
