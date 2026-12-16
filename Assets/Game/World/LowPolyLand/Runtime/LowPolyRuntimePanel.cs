@@ -1,4 +1,5 @@
 using UnityEngine;
+using StarterAssets;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -19,8 +20,10 @@ namespace LowPolyLand
         static LowPolyRuntimePanel activePanel;
 
         InfiniteLowPolyTerrain gen;
+        StarterAssetsInputs playerInputs;
         bool open, changed;
-        bool pointerCaptured;
+        bool previousCursorVisible;
+        CursorLockMode previousCursorLockState;
         float rebuildAt = -1f;
         float fps = 60f;
         Vector2 scroll;
@@ -30,7 +33,7 @@ namespace LowPolyLand
             get
             {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-                return activePanel != null && activePanel.IsPointerOverInteractiveArea();
+                return activePanel != null && activePanel.open;
 #else
                 return false;
 #endif
@@ -40,7 +43,8 @@ namespace LowPolyLand
         void Awake()
         {
             gen = GetComponent<InfiniteLowPolyTerrain>();
-            open = startOpen;
+            playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
+            if (startOpen) SetOpen(true);
         }
 
         void OnEnable()
@@ -52,31 +56,48 @@ namespace LowPolyLand
 
         void OnDisable()
         {
+            if (open) SetOpen(false);
             if (activePanel == this) activePanel = null;
-            pointerCaptured = false;
+        }
+
+        void SetOpen(bool value)
+        {
+            if (open == value) return;
+
+            open = value;
+            if (playerInputs == null)
+                playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
+
+            if (playerInputs != null)
+            {
+                playerInputs.SetUiFocus(open);
+                return;
+            }
+
+            // Fallback for generator-only scenes without a Starter Assets player.
+            if (open)
+            {
+                previousCursorLockState = Cursor.lockState;
+                previousCursorVisible = Cursor.visible;
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else
+            {
+                Cursor.lockState = previousCursorLockState;
+                Cursor.visible = previousCursorVisible;
+            }
         }
 
         void Update()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 #if ENABLE_INPUT_SYSTEM
-            var mouse = Mouse.current;
-            bool pressed = mouse != null && mouse.leftButton.wasPressedThisFrame;
-            bool held = mouse != null && mouse.leftButton.isPressed;
-            Vector2 pointer = mouse != null ? mouse.position.ReadValue() : Vector2.zero;
-            if (pressed && IsPointerOverInteractiveArea(pointer)) pointerCaptured = true;
-            if (!held) pointerCaptured = false;
-
             if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame)
-                open = !open;
+                SetOpen(!open);
 #else
-            bool pressed = Input.GetMouseButtonDown(0);
-            bool held = Input.GetMouseButton(0);
-            Vector2 pointer = Input.mousePosition;
-            if (pressed && IsPointerOverInteractiveArea(pointer)) pointerCaptured = true;
-            if (!held) pointerCaptured = false;
-
-            if (Input.GetKeyDown(KeyCode.F1)) open = !open;
+            if (Input.GetKeyDown(KeyCode.F1))
+                SetOpen(!open);
 #endif
             fps = Mathf.Lerp(fps, 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime), 0.05f);
             if (rebuildAt > 0f && Time.unscaledTime >= rebuildAt)
@@ -85,33 +106,6 @@ namespace LowPolyLand
                 gen.Rebuild();
             }
 #endif
-        }
-
-        bool IsPointerOverInteractiveArea()
-        {
-#if ENABLE_INPUT_SYSTEM
-            var mouse = Mouse.current;
-            return mouse != null && IsPointerOverInteractiveArea(mouse.position.ReadValue());
-#else
-            return IsPointerOverInteractiveArea(Input.mousePosition);
-#endif
-        }
-
-        bool IsPointerOverInteractiveArea(Vector2 screenPosition)
-        {
-            if (pointerCaptured) return true;
-
-            float scale = Mathf.Max(1f, Screen.height / 720f);
-            float width = Screen.width / scale;
-            float height = Screen.height / scale;
-            Vector2 guiPosition = new Vector2(screenPosition.x / scale, height - screenPosition.y / scale);
-
-            Rect toggleRect = new Rect(width - 104f, 8f, 96f, 34f);
-            if (toggleRect.Contains(guiPosition)) return true;
-
-            if (!open) return false;
-            Rect panelRect = new Rect(width - 344f, 48f, 336f, Mathf.Max(0f, height - 58f));
-            return panelRect.Contains(guiPosition);
         }
 
         float Slider(string label, float value, float min, float max)
@@ -139,8 +133,9 @@ namespace LowPolyLand
                 float width = Screen.width / scale;
                 float height = Screen.height / scale;
 
-                if (GUI.Button(new Rect(width - 104f, 8f, 96f, 34f), open ? "Закрыть" : "Настройки"))
-                    open = !open;
+                if (GUI.Button(new Rect(width - 124f, 8f, 116f, 34f),
+                        open ? "Закрыть (F1)" : "Настройки (F1)"))
+                    SetOpen(!open);
                 if (!open) return;
 
                 var box = new Rect(width - 344f, 48f, 336f, Mathf.Max(120f, height - 58f));
