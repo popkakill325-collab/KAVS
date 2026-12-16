@@ -58,6 +58,7 @@ namespace LowPolyLand.EditorTools
             gen.terrainMaterial = GetOrCreate("LowPoly_Terrain.mat", gen.shader);
             gen.riverMaterial = GetOrCreate("LowPoly_River.mat", gen.riverShader);
             gen.waterMaterial = GetOrCreate("LowPoly_Sea.mat", gen.waterShader);
+            InfiniteLowPolyTerrain.EnableUrpTextures();
             AssetDatabase.SaveAssets();
         }
 

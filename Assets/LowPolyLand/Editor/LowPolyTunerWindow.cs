@@ -232,7 +232,7 @@ namespace LowPolyLand.EditorTools
             tex.SetPixels32(pix);
             tex.Apply(false);
             stats = "Высоты: " + lo.ToString("0") + " … " + hi.ToString("0") + " м    Суша: " + (100f * land / (n * n)).ToString("0")
-                  + "%    Реки: " + (100f * riverPx / (n * n)).ToString("0.0") + "%";
+                  + "%    (реки в превью не считаются — их сеть прокладывается только в игре)";
         }
     }
 }

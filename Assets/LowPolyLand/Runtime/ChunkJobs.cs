@@ -15,7 +15,7 @@ namespace LowPolyLand
         }
     }
 
-    /// <summary>Буферы одного чанка: рельеф + вода реки. Размер рассчитан на самый подробный уровень детализации.</summary>
+    /// <summary>Буферы одного чанка рельефа. Размер рассчитан на самый подробный уровень детализации.</summary>
     public sealed class ChunkBuffers
     {
         public NativeArray<float3> vertices, normals;
@@ -23,12 +23,9 @@ namespace LowPolyLand
         public NativeArray<float2> uvs;
         public NativeArray<ushort> indices;
         public NativeArray<float2> minMax;
-        public NativeArray<int> counts; // 0 = вершин рельефа, 1 = вершин воды реки
-        public NativeArray<float3> rVertices;
-        public NativeArray<Color32> rColors;
-        public NativeArray<ushort> rIndices;
+        public NativeArray<int> counts; // 0 = число вершин рельефа
 
-        public ChunkBuffers(int terrainCap, int riverCap)
+        public ChunkBuffers(int terrainCap)
         {
             const Allocator A = Allocator.Persistent;
             const NativeArrayOptions U = NativeArrayOptions.UninitializedMemory;
@@ -38,10 +35,7 @@ namespace LowPolyLand
             uvs = new NativeArray<float2>(terrainCap, A, U);
             indices = new NativeArray<ushort>(terrainCap, A, U);
             minMax = new NativeArray<float2>(1, A);
-            counts = new NativeArray<int>(2, A);
-            rVertices = new NativeArray<float3>(riverCap, A, U);
-            rColors = new NativeArray<Color32>(riverCap, A, U);
-            rIndices = new NativeArray<ushort>(riverCap, A, U);
+            counts = new NativeArray<int>(1, A);
         }
 
         public void Dispose()
@@ -53,9 +47,6 @@ namespace LowPolyLand
             if (indices.IsCreated) indices.Dispose();
             if (minMax.IsCreated) minMax.Dispose();
             if (counts.IsCreated) counts.Dispose();
-            if (rVertices.IsCreated) rVertices.Dispose();
-            if (rColors.IsCreated) rColors.Dispose();
-            if (rIndices.IsCreated) rIndices.Dispose();
         }
     }
 
@@ -93,8 +84,11 @@ namespace LowPolyLand
     }
 
     /// <summary>
-    /// Один чанк: плоские треугольники рельефа (flat shading), юбка по краям (прячет щели между уровнями
-    /// детализации) и меш воды реки с направлением течения в цвете вершин.
+    /// Один чанк рельефа: плоские треугольники (flat shading) и юбка по краям.
+    /// Высота берётся из WorldField, поэтому любой LOD описывает ту же самую поверхность, что и подземные блоки.
+    /// Швы между уровнями детализации закрывает сшивка: узлы на границе с более грубым соседом
+    /// садятся на его рёбра (линейная интерполяция), так что границы совпадают без щелей. Юбка — страховка.
+    /// Вода рек сюда не входит: она строится отдельной лентой (RiverMesher) и не зависит от LOD.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
     struct BuildChunkJob : IJob
@@ -103,6 +97,8 @@ namespace LowPolyLand
         public float chunkSize;
         public int res;
         public float skirt;
+        /// <summary>2 бита на сторону (-x, +x, -z, +z): на сколько уровней LOD сосед грубее этого чанка.</summary>
+        public int stitch;
         public NoiseParams noiseP;
         public PaletteParams pal;
 
@@ -113,11 +109,10 @@ namespace LowPolyLand
         public NativeArray<ushort> indices;
         public NativeArray<float2> minMax;
         public NativeArray<int> counts;
-        public NativeArray<float3> rVertices;
-        public NativeArray<Color32> rColors;
-        public NativeArray<ushort> rIndices;
+        [ReadOnly, DeallocateOnJobCompletion] public NativeArray<RiverSeg> segs;
+        public int segCount;
 
-        int vi, ri;
+        int vi;
 
         public void Execute()
         {
@@ -126,24 +121,33 @@ namespace LowPolyLand
             float2 origin = new float2(coord.x, coord.y) * chunkSize;
 
             var heights = new NativeArray<float>(stride * stride, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            var surfs = new NativeArray<float>(stride * stride, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             var rms = new NativeArray<float>(stride * stride, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var moist = new NativeArray<float>(stride * stride, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
 
-            float lo = float.MaxValue, hi = float.MinValue;
             for (int z = 0; z < stride; z++)
             {
                 for (int x = 0; x < stride; x++)
                 {
-                    float h = LowPolyNoise.HeightAndRiver(origin.x + x * step, origin.y + z * step, noiseP, out float s, out float rm);
+                    float wx = origin.x + x * step, wz = origin.y + z * step;
+                    Column c = WorldField.Sample(wx, wz, noiseP, segs, segCount);
                     int k = z * stride + x;
-                    heights[k] = h; surfs[k] = s; rms[k] = rm;
-                    lo = math.min(lo, h);
-                    hi = math.max(hi, h);
+                    heights[k] = c.height;
+                    rms[k] = c.river.mask;
+                    moist[k] = LowPolyNoise.Moisture(wx, wz, noiseP);
                 }
             }
+
+            // сшивка с более грубыми соседями (только высоты: цвет и влажность плавные)
+            StitchSide(heights, stride, 0, stitch & 3);          // -x
+            StitchSide(heights, stride, 1, (stitch >> 2) & 3);   // +x
+            StitchSide(heights, stride, 2, (stitch >> 4) & 3);   // -z
+            StitchSide(heights, stride, 3, (stitch >> 6) & 3);   // +z
+
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (int k = 0; k < stride * stride; k++) { lo = math.min(lo, heights[k]); hi = math.max(hi, heights[k]); }
             minMax[0] = new float2(lo, hi);
 
-            vi = 0; ri = 0;
+            vi = 0;
             for (int z = 0; z < res; z++)
             {
                 for (int x = 0; x < res; x++)
@@ -155,23 +159,19 @@ namespace LowPolyLand
                     float3 p01 = new float3(x0, heights[k01], z1);
                     float3 p11 = new float3(x1, heights[k11], z1);
                     float rmAvg = (rms[k00] + rms[k10] + rms[k01] + rms[k11]) * 0.25f;
+                    float mAvg = (moist[k00] + moist[k10] + moist[k01] + moist[k11]) * 0.25f;
 
                     int gx = coord.x * res + x, gz = coord.y * res + z;
                     if (((gx + gz) & 1) == 0)
                     {
-                        Tri(p00, p01, p10, origin, rmAvg);
-                        Tri(p01, p11, p10, origin, rmAvg);
+                        Tri(p00, p01, p10, origin, rmAvg, mAvg);
+                        Tri(p01, p11, p10, origin, rmAvg, mAvg);
                     }
                     else
                     {
-                        Tri(p00, p01, p11, origin, rmAvg);
-                        Tri(p00, p11, p10, origin, rmAvg);
+                        Tri(p00, p01, p11, origin, rmAvg, mAvg);
+                        Tri(p00, p11, p10, origin, rmAvg, mAvg);
                     }
-
-                    RiverCell(x0, z0, x1, z1, origin,
-                        heights[k00], heights[k10], heights[k01], heights[k11],
-                        surfs[k00], surfs[k10], surfs[k01], surfs[k11],
-                        rms[k00], rms[k10], rms[k01], rms[k11]);
                 }
             }
 
@@ -179,18 +179,41 @@ namespace LowPolyLand
             for (int i = 0; i < res; i++)
             {
                 float a0 = i * step, a1 = a0 + step;
-                Skirt(new float3(a0, heights[i], 0f), new float3(a1, heights[i + 1], 0f), new float3(0f, 0f, -1f), origin);
-                Skirt(new float3(a0, heights[res * stride + i], chunkSize), new float3(a1, heights[res * stride + i + 1], chunkSize), new float3(0f, 0f, 1f), origin);
-                Skirt(new float3(0f, heights[i * stride], a0), new float3(0f, heights[(i + 1) * stride], a1), new float3(-1f, 0f, 0f), origin);
-                Skirt(new float3(chunkSize, heights[i * stride + res], a0), new float3(chunkSize, heights[(i + 1) * stride + res], a1), new float3(1f, 0f, 0f), origin);
+                Skirt(new float3(a0, heights[i], 0f), new float3(a1, heights[i + 1], 0f), new float3(0f, 0f, -1f), origin, moist[i]);
+                Skirt(new float3(a0, heights[res * stride + i], chunkSize), new float3(a1, heights[res * stride + i + 1], chunkSize), new float3(0f, 0f, 1f), origin, moist[res * stride + i]);
+                Skirt(new float3(0f, heights[i * stride], a0), new float3(0f, heights[(i + 1) * stride], a1), new float3(-1f, 0f, 0f), origin, moist[i * stride]);
+                Skirt(new float3(chunkSize, heights[i * stride + res], a0), new float3(chunkSize, heights[(i + 1) * stride + res], a1), new float3(1f, 0f, 0f), origin, moist[i * stride + res]);
             }
 
             counts[0] = vi;
-            counts[1] = ri;
 
             heights.Dispose();
-            surfs.Dispose();
             rms.Dispose();
+            moist.Dispose();
+        }
+
+        /// <summary>
+        /// Узлы вдоль стороны, которых нет у более грубого соседа (шаг соседа в 2^diff раз крупнее),
+        /// ложатся на прямую между его узлами. Углы и узлы, совпадающие с узлами соседа, не трогаем.
+        /// </summary>
+        void StitchSide(NativeArray<float> heights, int stride, int side, int diff)
+        {
+            if (diff <= 0) return;
+            int f = math.min(1 << diff, res);
+            if (f < 2) return;
+            for (int i = 1; i < res; i++)
+            {
+                int rem = i % f;
+                if (rem == 0) continue;
+                int lo = i - rem, hi = math.min(lo + f, res);
+                float t = (float)rem / (hi - lo);
+                int ki, klo, khi;
+                if (side == 0) { ki = i * stride; klo = lo * stride; khi = hi * stride; }
+                else if (side == 1) { ki = i * stride + res; klo = lo * stride + res; khi = hi * stride + res; }
+                else if (side == 2) { ki = i; klo = lo; khi = hi; }
+                else { ki = res * stride + i; klo = res * stride + lo; khi = res * stride + hi; }
+                heights[ki] = math.lerp(heights[klo], heights[khi], t);
+            }
         }
 
         static Color32 ToC32(float3 c, byte a)
@@ -198,12 +221,11 @@ namespace LowPolyLand
             return new Color32((byte)(c.x * 255f + 0.5f), (byte)(c.y * 255f + 0.5f), (byte)(c.z * 255f + 0.5f), a);
         }
 
-        void Tri(float3 a, float3 b, float3 c, float2 origin, float riverMask)
+        void Tri(float3 a, float3 b, float3 c, float2 origin, float riverMask, float moisture)
         {
             float3 n = math.normalizesafe(math.cross(b - a, c - a), new float3(0f, 1f, 0f));
             float hAvg = (a.y + b.y + c.y) / 3f;
             float2 cxz = origin + new float2(a.x + b.x + c.x, a.z + b.z + c.z) / 3f;
-            float moisture = LowPolyNoise.Moisture(cxz.x, cxz.y, noiseP);
             float3 rgb = TerrainColor.Evaluate(hAvg, n.y, cxz, moisture, riverMask, pal, out float mat);
             Color32 col = ToC32(rgb, 255);
             float2 uv = new float2(mat, 0f);
@@ -213,12 +235,11 @@ namespace LowPolyLand
             vertices[vi] = c; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
         }
 
-        void Skirt(float3 a, float3 b, float3 outward, float2 origin)
+        void Skirt(float3 a, float3 b, float3 outward, float2 origin, float moisture)
         {
             float3 down = new float3(0f, skirt, 0f);
             float hAvg = (a.y + b.y) * 0.5f;
             float2 cxz = origin + new float2((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f);
-            float moisture = LowPolyNoise.Moisture(cxz.x, cxz.y, noiseP);
             float3 rgb = TerrainColor.Evaluate(hAvg, 1f, cxz, moisture, 0f, pal, out float mat);
             SkirtTri(a, b, b - down, outward, ToC32(rgb, 255), mat);
             SkirtTri(a, b - down, a - down, outward, ToC32(rgb, 255), mat);
@@ -232,36 +253,6 @@ namespace LowPolyLand
             vertices[vi] = a; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
             vertices[vi] = b; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
             vertices[vi] = c; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
-        }
-
-        void RiverCell(float x0, float z0, float x1, float z1, float2 origin,
-                       float h00, float h10, float h01, float h11,
-                       float s00, float s10, float s01, float s11,
-                       float r00, float r10, float r01, float r11)
-        {
-            if (math.max(math.max(r00, r10), math.max(r01, r11)) <= 0.35f) return;
-            float S = (s00 + s10 + s01 + s11) * 0.25f;
-            if (S <= 0.05f) return;
-            if (math.min(math.min(h00, h10), math.min(h01, h11)) >= S) return;
-            if (ri + 6 > rVertices.Length) return;
-
-            float2 cc = origin + new float2((x0 + x1) * 0.5f, (z0 + z1) * 0.5f);
-            float2 flow = LowPolyNoise.RiverFlow(cc.x, cc.y, noiseP) * 0.5f + 0.5f;
-            byte fr = (byte)(flow.x * 255f + 0.5f), fg = (byte)(flow.y * 255f + 0.5f);
-
-            float3 q00 = new float3(x0, S, z0), q10 = new float3(x1, S, z0), q01 = new float3(x0, S, z1), q11 = new float3(x1, S, z1);
-            Color32 c00 = new Color32(fr, fg, (byte)(math.saturate((S - h00) / 1.6f) * 255f), 255);
-            Color32 c10 = new Color32(fr, fg, (byte)(math.saturate((S - h10) / 1.6f) * 255f), 255);
-            Color32 c01 = new Color32(fr, fg, (byte)(math.saturate((S - h01) / 1.6f) * 255f), 255);
-            Color32 c11 = new Color32(fr, fg, (byte)(math.saturate((S - h11) / 1.6f) * 255f), 255);
-
-            R(q00, c00); R(q01, c01); R(q10, c10);
-            R(q01, c01); R(q11, c11); R(q10, c10);
-        }
-
-        void R(float3 p, Color32 c)
-        {
-            rVertices[ri] = p; rColors[ri] = c; rIndices[ri] = (ushort)ri; ri++;
         }
     }
 
@@ -289,11 +280,23 @@ namespace LowPolyLand
         public NativeArray<float2> uvs;
         public NativeArray<ushort> indices;
         public NativeArray<float3> info;
+        [ReadOnly, DeallocateOnJobCompletion] public NativeArray<RiverSeg> segs;
+        public int segCount;
+        /// <summary>Карта раскопок: байт на каждый метр чанка (maskStride x maskStride). Там, где копали, деревья и камни не ставим.</summary>
+        [ReadOnly, DeallocateOnJobCompletion] public NativeArray<byte> disturbed;
+        public int maskStride;
 
         int vi, cap;
         float minY, maxY;
         float curMat, curMoss, swayBase, swayInv;
         float3 mossRgb;
+
+        bool Dug(float lx, float lz)
+        {
+            if (maskStride <= 0) return false;
+            int ix = math.clamp((int)lx, 0, maskStride - 1), iz = math.clamp((int)lz, 0, maskStride - 1);
+            return disturbed[iz * maskStride + ix] != 0;
+        }
 
         public void Execute()
         {
@@ -324,10 +327,12 @@ namespace LowPolyLand
                     float lx = (cx + 0.15f + 0.7f * r0) * spacing;
                     float lz = (cz + 0.15f + 0.7f * r1) * spacing;
                     float wx = origin.x + lx, wz = origin.y + lz;
+                    if (Dug(lx, lz)) continue;
 
-                    float h = LowPolyNoise.HeightAndRiver(wx, wz, noiseP, out float S, out float rm);
-                    float hx = LowPolyNoise.Height(wx + 1.5f, wz, noiseP);
-                    float hz = LowPolyNoise.Height(wx, wz + 1.5f, noiseP);
+                    float h = LowPolyNoise.HeightAndRiver(wx, wz, noiseP, segs, segCount, out RiverSample rsm);
+                    float S = rsm.surface, rm = rsm.mask;
+                    float hx = LowPolyNoise.HeightRivers(wx + 1.5f, wz, noiseP, segs, segCount);
+                    float hz = LowPolyNoise.HeightRivers(wx, wz + 1.5f, noiseP, segs, segCount);
                     float slope = math.max(math.abs(hx - h), math.abs(hz - h)) / 1.5f;
                     float moist = LowPolyNoise.Moisture(wx, wz, noiseP);
 
@@ -391,8 +396,8 @@ namespace LowPolyLand
 
                             float ox = (r4 - 0.5f) * 3f, oz = (r5 - 0.5f) * 3f;
                             float3 rp = new float3(math.clamp(lx + ox, 0.2f, chunkSize - 0.2f), 0f, math.clamp(lz + oz, 0.2f, chunkSize - 0.2f));
-                            rp.y = LowPolyNoise.Height(origin.x + rp.x, origin.y + rp.z, noiseP);
-                            Boulder(rp, rs, seedA, rockRgb);
+                            rp.y = LowPolyNoise.HeightRivers(origin.x + rp.x, origin.y + rp.z, noiseP, segs, segCount);
+                            if (!Dug(rp.x, rp.z)) Boulder(rp, rs, seedA, rockRgb);
 
                             int extra = r3 < 0.35f ? 0 : (r3 < 0.75f ? 1 : 2);
                             for (int e = 0; e < extra; e++)
@@ -401,8 +406,8 @@ namespace LowPolyLand
                                 float dist = rs * (1.2f + 0.5f * e);
                                 float3 sp = new float3(math.clamp(rp.x + math.cos(ang) * dist, 0.2f, chunkSize - 0.2f), 0f,
                                                        math.clamp(rp.z + math.sin(ang) * dist, 0.2f, chunkSize - 0.2f));
-                                sp.y = LowPolyNoise.Height(origin.x + sp.x, origin.y + sp.z, noiseP);
-                                Boulder(sp, rs * (0.3f + 0.25f * r6), seedA + (uint)(e + 1) * 7919u, rockRgb * 0.95f);
+                                sp.y = LowPolyNoise.HeightRivers(origin.x + sp.x, origin.y + sp.z, noiseP, segs, segCount);
+                                if (!Dug(sp.x, sp.z)) Boulder(sp, rs * (0.3f + 0.25f * r6), seedA + (uint)(e + 1) * 7919u, rockRgb * 0.95f);
                             }
                             curMoss = 0f;
                         }

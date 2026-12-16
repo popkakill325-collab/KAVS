@@ -1,0 +1,226 @@
+// Минимальные заглушки UnityEngine: только то, что нужно, чтобы скомпилировать и прогнать код ландшафта вне Unity.
+using System;
+using System.Collections.Generic;
+using Unity.Collections;
+
+namespace UnityEngine
+{
+    public class PropertyAttribute : Attribute { }
+    [AttributeUsage(AttributeTargets.All)] public class HeaderAttribute : Attribute { public HeaderAttribute(string s) { } }
+    [AttributeUsage(AttributeTargets.All)] public class TooltipAttribute : Attribute { public TooltipAttribute(string s) { } }
+    [AttributeUsage(AttributeTargets.All)] public class MinAttribute : Attribute { public MinAttribute(float f) { } }
+    [AttributeUsage(AttributeTargets.All)] public class RangeAttribute : Attribute { public RangeAttribute(float a, float b) { } }
+    [AttributeUsage(AttributeTargets.All)] public class DisallowMultipleComponent : Attribute { }
+    [AttributeUsage(AttributeTargets.All)] public class ContextMenu : Attribute { public ContextMenu(string s) { } }
+    [AttributeUsage(AttributeTargets.All)] public class RequireComponent : Attribute { public RequireComponent(Type t) { } }
+
+    public static class Mathf
+    {
+        public const float PI = 3.14159265f;
+        public static float Max(float a, float b) => a > b ? a : b;
+        public static int Max(int a, int b) => a > b ? a : b;
+        public static float Min(float a, float b) => a < b ? a : b;
+        public static int Min(int a, int b) => a < b ? a : b;
+        public static float Clamp(float v, float a, float b) => v < a ? a : (v > b ? b : v);
+        public static int Clamp(int v, int a, int b) => v < a ? a : (v > b ? b : v);
+        public static float Clamp01(float v) => Clamp(v, 0f, 1f);
+        public static float Round(float v) => (float)Math.Round(v, MidpointRounding.ToEven);
+        public static int RoundToInt(float v) => (int)Math.Round(v, MidpointRounding.ToEven);
+        public static int FloorToInt(float v) => (int)Math.Floor(v);
+        public static int CeilToInt(float v) => (int)Math.Ceiling(v);
+        public static float Floor(float v) => (float)Math.Floor(v);
+        public static float Sqrt(float v) => (float)Math.Sqrt(v);
+        public static float Abs(float v) => Math.Abs(v);
+        public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
+        public static bool Approximately(float a, float b) => Math.Abs(a - b) < 1e-6f;
+        public static float Sin(float v) => (float)Math.Sin(v);
+        public static float Cos(float v) => (float)Math.Cos(v);
+        public static float LinearToGammaSpace(float v) => (float)Math.Pow(v, 1 / 2.2);
+    }
+
+    public struct Vector2
+    {
+        public float x, y;
+        public Vector2(float x, float y) { this.x = x; this.y = y; }
+        public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y);
+        public static Vector2 operator *(Vector2 a, float s) => new Vector2(a.x * s, a.y * s);
+        public static Vector2 zero => new Vector2(0, 0);
+    }
+
+    public struct Vector3
+    {
+        public float x, y, z;
+        public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
+        public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z);
+        public static Vector3 operator -(Vector3 a, Vector3 b) => new Vector3(a.x - b.x, a.y - b.y, a.z - b.z);
+        public static Vector3 operator *(Vector3 a, float s) => new Vector3(a.x * s, a.y * s, a.z * s);
+        public float sqrMagnitude => x * x + y * y + z * z;
+        public float magnitude => (float)Math.Sqrt(sqrMagnitude);
+        public static Vector3 zero => new Vector3(0, 0, 0);
+        public static Vector3 up => new Vector3(0, 1, 0);
+        public static Vector3 one => new Vector3(1, 1, 1);
+        public static float Distance(Vector3 a, Vector3 b) => (a - b).magnitude;
+    }
+
+    public struct Vector4
+    {
+        public float x, y, z, w;
+        public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+    }
+
+    public struct Quaternion
+    {
+        public float x, y, z, w;
+        public Quaternion(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+    }
+
+    public struct Matrix4x4
+    {
+        public Matrix4x4(Vector4 a, Vector4 b, Vector4 c, Vector4 d) { }
+        public Vector4 GetColumn(int i) => default;
+    }
+
+    public struct Bounds
+    {
+        public Vector3 min, max;
+        public Bounds(Vector3 center, Vector3 size) { min = center - size * 0.5f; max = center + size * 0.5f; }
+        public void SetMinMax(Vector3 a, Vector3 b) { min = a; max = b; }
+    }
+
+    public struct Color
+    {
+        public float r, g, b, a;
+        public Color(float r, float g, float b, float a = 1f) { this.r = r; this.g = g; this.b = b; this.a = a; }
+        public Color linear => new Color((float)Math.Pow(r, 2.2), (float)Math.Pow(g, 2.2), (float)Math.Pow(b, 2.2), a);
+        public static Color white => new Color(1, 1, 1, 1);
+    }
+
+    public struct Color32
+    {
+        public byte r, g, b, a;
+        public Color32(byte r, byte g, byte b, byte a) { this.r = r; this.g = g; this.b = b; this.a = a; }
+    }
+
+    public enum ColorSpace { Gamma, Linear }
+    public static class QualitySettings { public static ColorSpace activeColorSpace => ColorSpace.Gamma; }
+
+    public enum TextureFormat { RGBA32 }
+    public enum TextureWrapMode { Repeat, Clamp }
+    public enum FilterMode { Point, Bilinear, Trilinear }
+    [Flags] public enum HideFlags { None = 0, HideInHierarchy = 1, HideAndDontSave = 61 }
+
+    public class Object
+    {
+        public string name;
+        public HideFlags hideFlags;
+        public static void Destroy(Object o) { }
+        public static T FindFirstObjectByType<T>() where T : Object => null;
+        public static implicit operator bool(Object o) => o != null;
+    }
+
+    public class Component : Object
+    {
+        public GameObject gameObject;
+        public Transform transform => gameObject?.transform;
+        public T GetComponent<T>() where T : class => null;
+    }
+
+    public class Behaviour : Component { public bool enabled = true; public bool isActiveAndEnabled => enabled; }
+    public class MonoBehaviour : Behaviour { }
+
+    public class Transform : Component
+    {
+        public Vector3 position, localPosition, localScale = new Vector3(1, 1, 1);
+        public void SetParent(Transform p, bool worldPositionStays) { parent = p; }
+        public Transform parent;
+        public Vector3 InverseTransformPoint(Vector3 p) => p - position;
+        public Vector3 TransformPoint(Vector3 p) => p + position;
+    }
+
+    public class GameObject : Object
+    {
+        public Transform transform = new Transform();
+        public bool activeSelf = true;
+        public GameObject() { transform.gameObject = this; }
+        public GameObject(string n) : this() { name = n; }
+        public void SetActive(bool b) { activeSelf = b; }
+        readonly List<Component> comps = new List<Component>();
+        public T AddComponent<T>() where T : Component, new() { var c = new T { gameObject = this }; comps.Add(c); return c; }
+        public T GetComponent<T>() where T : Component { foreach (var c in comps) if (c is T t) return t; return null; }
+    }
+
+    public class Material : Object
+    {
+        public Material(Shader s) { }
+        public void SetFloat(string n, float v) { }
+        public void SetColor(string n, Color c) { }
+        public void SetTexture(string n, Texture t) { }
+        public Texture GetTexture(string n) => null;
+        public bool HasProperty(string n) => true;
+    }
+
+    public class Shader : Object { public static Shader Find(string n) => new Shader(); }
+    public class Texture : Object { }
+    public class Texture2D : Texture
+    {
+        public FilterMode filterMode; public TextureWrapMode wrapMode; public int anisoLevel; public int width;
+        public Texture2D(int w, int h, TextureFormat f, bool mip, bool linear) { width = w; }
+        public void SetPixels32(Color32[] c) { }
+        public void Apply(bool a, bool b) { }
+        public void Apply(bool a) { }
+    }
+
+    public class Renderer : Component { public Material sharedMaterial; public Rendering.ShadowCastingMode shadowCastingMode; public new bool enabled = true; }
+    public class MeshRenderer : Renderer { }
+    public class MeshFilter : Component { public Mesh sharedMesh; }
+    public class Collider : Component { public new bool enabled = true; }
+    public class MeshCollider : Collider { public Mesh sharedMesh; }
+
+    public class Mesh : Object
+    {
+        public Rendering.IndexFormat indexFormat;
+        public Bounds bounds;
+        public int vertexCount;
+        public void Clear() { vertexCount = 0; }
+        public void Clear(bool keep) { vertexCount = 0; }
+        public void MarkDynamic() { }
+        public Vector3[] vertices; public Vector3[] normals; public int[] triangles;
+        public void SetVertices<T>(NativeArray<T> a, int start, int len) where T : struct { vertexCount = len; }
+        public void SetNormals<T>(NativeArray<T> a, int start, int len) where T : struct { }
+        public void SetColors<T>(NativeArray<T> a, int start, int len) where T : struct { }
+        public void SetUVs<T>(int ch, NativeArray<T> a, int start, int len) where T : struct { }
+        public void SetVertices(List<Vector3> l) { vertexCount = l.Count; }
+        public void SetColors(List<Color32> l) { }
+        public void SetTriangles(List<int> t, int sub, bool recalc) { }
+        public void SetIndices<T>(NativeArray<T> a, int start, int len, MeshTopology t, int sub, bool recalc) where T : struct { }
+    }
+    public enum MeshTopology { Triangles }
+
+    public enum CameraClearFlags { SolidColor }
+    public class Camera : Behaviour
+    {
+        public static Camera main;
+        public float farClipPlane; public CameraClearFlags clearFlags; public Color backgroundColor;
+    }
+
+    public enum FogMode { Linear }
+    public static class RenderSettings
+    {
+        public static bool fog; public static FogMode fogMode; public static float fogStartDistance, fogEndDistance; public static Color fogColor;
+    }
+
+    public static class Application { public static bool isPlaying = true; }
+    public static class Time { public static float unscaledTime; public static float deltaTime; }
+    public static class Debug { public static void LogError(string s) { Console.Error.WriteLine(s); } public static void LogWarning(string s) { Console.Error.WriteLine(s); } public static void Log(string s) { Console.WriteLine(s); } }
+    public static class Random { public static int Range(int a, int b) => a; }
+    public class Physics { }
+
+    public static class GraphicsSettings { public static Rendering.RenderPipelineAsset currentRenderPipeline => null; }
+}
+
+namespace UnityEngine.Rendering
+{
+    public enum IndexFormat { UInt16, UInt32 }
+    public enum ShadowCastingMode { Off, On }
+    public class RenderPipelineAsset : UnityEngine.Object { }
+}

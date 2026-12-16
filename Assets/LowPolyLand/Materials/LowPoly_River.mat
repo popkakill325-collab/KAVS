@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: LowPoly_River
-  m_Shader: {fileID: 4800000, guid: bd87383f743159f47a3f73ff3bfb69ef, type: 3}
+  m_Shader: {fileID: 4800000, guid: 3b52139e76ddf694fa6b0e51becf7e56, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -26,14 +26,18 @@ Material:
     m_Ints: []
     m_Floats:
     - _Ambient: 0.18
+    - _DepthFade: 1.6
     - _Facet: 2.5
+    - _FoamWidth: 0.45
+    - _Refraction: 0.05
     - _SpecPower: 70
     - _SpecStrength: 0.9
     - _Speed: 2.2
+    - _UseDepth: 1
     - _Wave: 1.4
     m_Colors:
-    - _DeepColor: {r: 0.079999976, g: 0.33999997, b: 0.5, a: 1}
-    - _FoamColor: {r: 0.92, g: 0.96999997, b: 1, a: 1}
-    - _ShallowColor: {r: 0.35999998, g: 0.68, b: 0.72, a: 1}
+    - _DeepColor: {r: 0.059999965, g: 0.29999998, b: 0.45, a: 1}
+    - _FoamColor: {r: 0.93, g: 0.96999997, b: 1, a: 1}
+    - _ShallowColor: {r: 0.37999994, g: 0.7, b: 0.72, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

@@ -29,8 +29,8 @@ namespace LowPolyLand
         [Tooltip("Дальность прорисовки в чанках")]
         [Range(2, 40)] public int viewRadius = 14;
         [Range(0, 4)] public int unloadMargin = 2;
-        [Tooltip("Расстояния в чанках, до которых квад 1×, 2×, 4× (дальше — 8×)")]
-        public float lodRadius0 = 2.5f;
+        [Tooltip("Расстояния в чанках, до которых квад 1×, 2×, 4× (дальше — 8×). В радиусе LOD 0 — единый объёмный мир: земля, пещеры, раскопки")]
+        public float lodRadius0 = 2.2f;
         public float lodRadius1 = 5.5f;
         public float lodRadius2 = 9.5f;
         [Range(1, 16)] public int maxJobsInFlight = 8;
@@ -87,6 +87,9 @@ namespace LowPolyLand
             public int2 coord;
             public int version;
             public int lod;
+            public int stitch;            // сшивка границ с более грубыми соседями (2 бита на сторону)
+            public int propVer;
+            public bool hfColReleased;    // наземный коллайдер отдан подземным блокам
             public GameObject go;
             public Mesh mesh;
             public MeshCollider collider;
@@ -103,10 +106,10 @@ namespace LowPolyLand
         }
         sealed class PendingJob
         {
-            public int2 coord; public int lod; public bool relod; public int version;
+            public int2 coord; public int lod; public int stitch; public bool relod; public int version;
             public JobHandle handle; public ChunkBuffers buffers;
         }
-        sealed class PendingProps { public int2 coord; public int version; public JobHandle handle; public PropBuffers buffers; }
+        sealed class PendingProps { public int2 coord; public int version; public int propVer; public JobHandle handle; public PropBuffers buffers; }
 
         readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
         readonly List<PendingJob> pending = new List<PendingJob>();
@@ -120,6 +123,14 @@ namespace LowPolyLand
         readonly List<int2> tmpKeys = new List<int2>();
         int queueHead, relodHead;
 
+        // сшивка LOD и лента воды
+        readonly HashSet<int2> stitchCheck = new HashSet<int2>();
+        readonly List<int2> stitchTmp = new List<int2>();
+        readonly List<RiverSeg> riverSegTmp = new List<RiverSeg>();
+        readonly List<Vector3> rvVerts = new List<Vector3>();
+        readonly List<Color32> rvCols = new List<Color32>();
+        readonly List<int> rvTris = new List<int>();
+
         readonly List<PendingProps> propPending = new List<PendingProps>();
         readonly HashSet<int2> propPendingSet = new HashSet<int2>();
         readonly Stack<PropBuffers> propBufferPool = new Stack<PropBuffers>();
@@ -128,18 +139,39 @@ namespace LowPolyLand
 
         NoiseParams noiseParams;
         PaletteParams paletteParams;
-        int lod0Res, terrainCap, riverCap;
+        int lod0Res, terrainCap;
         Material runtimeTerrainMat, runtimeRiverMat, runtimeWaterMat;
         Material activeTerrainMat, activeRiverMat, activeWaterMat;
         Texture2D runtimeDetail;
+        readonly RiverNetwork rivers = new RiverNetwork();
         GameObject waterGO;
         int2 lastCenter;
         bool requestRebuild = true, first = true;
 
         public int ActiveChunks => active.Count;
 
-        /// <summary>Высота рельефа (с руслами рек) в мировой точке — для спавна объектов.</summary>
-        public float SampleHeight(float worldX, float worldZ) => LowPolyNoise.Height(worldX, worldZ, noiseParams);
+        /// <summary>
+        /// Всё, что мир знает о вертикали (x, z): рельеф, итоговая высота с руслами, река. Тот же источник данных,
+        /// что у всех чанков и подземных блоков, поэтому ответ совпадает с тем, что нарисовано.
+        /// </summary>
+        public Column SampleColumn(float worldX, float worldZ)
+        {
+            var segs = rivers.Gather(worldX - 1f, worldZ - 1f, worldX + 1f, worldZ + 1f, Allocator.Temp, out int sc);
+            Column c = WorldField.Sample(worldX, worldZ, noiseParams, segs, sc);
+            segs.Dispose();
+            return c;
+        }
+
+        /// <summary>Высота рельефа (с руслами рек, без раскопок) в мировой точке — для спавна объектов.</summary>
+        public float SampleHeight(float worldX, float worldZ)
+        {
+            return SampleColumn(worldX, worldZ).height;
+        }
+
+        bool RiverReady(int2 c)
+        {
+            return rivers.Covers(c.x * chunkSize, c.y * chunkSize, (c.x + 1) * chunkSize, (c.y + 1) * chunkSize);
+        }
 
         [ContextMenu("Rebuild")]
         public void Rebuild() { requestRebuild = true; }
@@ -152,6 +184,7 @@ namespace LowPolyLand
         void OnDisable()
         {
             ClearAll();
+            rivers.Clear();
             DestroyWater();
             if (runtimeTerrainMat) Destroy(runtimeTerrainMat);
             if (runtimeRiverMat) Destroy(runtimeRiverMat);
@@ -182,6 +215,9 @@ namespace LowPolyLand
                 first = true;
             }
 
+            rivers.Tick();
+            rivers.Request(target.position.x, target.position.z, viewRadius * chunkSize + chunkSize, first);
+
             if (first && liftTargetAboveGround) LiftTarget();
 
             int2 c = WorldToChunk(target.position);
@@ -193,6 +229,7 @@ namespace LowPolyLand
                 RefreshVolume(c);
             }
 
+            CheckStitch();
             PumpJobs();
             PumpVolume();
             if (trees || rocks) PumpProps();
@@ -207,10 +244,10 @@ namespace LowPolyLand
         {
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
+            rivers.Configure(noiseParams);
 
             lod0Res = Mathf.Clamp(Mathf.RoundToInt(chunkSize / quadSize), 4, 96);
             terrainCap = 6 * lod0Res * lod0Res + 24 * lod0Res;
-            riverCap = 6 * lod0Res * lod0Res;
 
             ringOffsets.Clear();
             int r = viewRadius;
@@ -253,9 +290,32 @@ namespace LowPolyLand
             }
 
             SetupVolume();
+            ConfigureWaterFeatures();
             DestroyWater();
             if (water) CreateWater();
             ConfigureFog();
+        }
+
+        /// <summary>Вода берёт глубину и цвет дна из текстур URP — включаем их (в URP Asset: Depth Texture, Opaque Texture).</summary>
+        void ConfigureWaterFeatures()
+        {
+            bool ok = EnableUrpTextures();
+            if (activeRiverMat != null && activeRiverMat.HasProperty("_UseDepth")) activeRiverMat.SetFloat("_UseDepth", ok ? 1f : 0f);
+            if (activeWaterMat != null && activeWaterMat.HasProperty("_UseDepth")) activeWaterMat.SetFloat("_UseDepth", ok ? 1f : 0f);
+        }
+
+        public static bool EnableUrpTextures()
+        {
+            var rp = GraphicsSettings.currentRenderPipeline;
+            if (rp == null) return false;
+            bool ok = true;
+            foreach (var name in new[] { "supportsCameraDepthTexture", "supportsCameraOpaqueTexture" })
+            {
+                var pi = rp.GetType().GetProperty(name);
+                if (pi == null || !pi.CanWrite) { ok = false; continue; }
+                try { if (!(bool)pi.GetValue(rp)) pi.SetValue(rp, true); } catch (Exception) { ok = false; }
+            }
+            return ok;
         }
 
         Material MakeMaterial(string name, Shader sh)
@@ -315,11 +375,58 @@ namespace LowPolyLand
         /// <summary>Какой уровень детализации нужен чанку на этом расстоянии (с гистерезисом, чтобы не мигал).</summary>
         int DesiredLod(int2 c, int2 center, int current)
         {
+            if (underground && editedChunks.Count > 0 && editedChunks.Contains(c)) return 0;   // раскопки не пропадают с расстоянием
             float d = Mathf.Sqrt(D2(c, center));
             if (d <= lodRadius0 + (current == 0 ? 0.35f : 0f)) return 0;
             if (d <= lodRadius1 + (current >= 0 && current <= 1 ? 0.35f : 0f)) return 1;
             if (d <= lodRadius2 + (current >= 0 && current <= 2 ? 0.35f : 0f)) return 2;
             return 3;
+        }
+
+        /// <summary>
+        /// Сшивка LOD: на сколько уровней сосед грубее этого чанка (2 бита на сторону: -x, +x, -z, +z).
+        /// Более подробный чанк подгоняет узлы своей границы под рёбра грубого соседа, и щелей нет.
+        /// </summary>
+        int StitchFor(int2 c, int lod)
+        {
+            int m = 0;
+            m |= StitchSide(new int2(c.x - 1, c.y), lod) << 0;
+            m |= StitchSide(new int2(c.x + 1, c.y), lod) << 2;
+            m |= StitchSide(new int2(c.x, c.y - 1), lod) << 4;
+            m |= StitchSide(new int2(c.x, c.y + 1), lod) << 6;
+            return m;
+        }
+
+        int StitchSide(int2 n, int lod)
+        {
+            if (!active.TryGetValue(n, out var nb)) return 0;
+            return Mathf.Clamp(nb.lod - lod, 0, 3);
+        }
+
+        bool NeedsRelod(Chunk ch, int2 center)
+        {
+            int want = DesiredLod(ch.coord, center, ch.lod);
+            return want != ch.lod || StitchFor(ch.coord, want) != ch.stitch;
+        }
+
+        /// <summary>Чанк (и его соседей) надо перепроверить: у них мог измениться набор соседей с другим LOD.</summary>
+        void MarkStitch(int2 c)
+        {
+            stitchCheck.Add(c);
+            stitchCheck.Add(new int2(c.x - 1, c.y));
+            stitchCheck.Add(new int2(c.x + 1, c.y));
+            stitchCheck.Add(new int2(c.x, c.y - 1));
+            stitchCheck.Add(new int2(c.x, c.y + 1));
+        }
+
+        void CheckStitch()
+        {
+            if (stitchCheck.Count == 0) return;
+            stitchTmp.Clear();
+            foreach (var c in stitchCheck)
+                if (active.TryGetValue(c, out var ch) && !relodSet.Contains(c) && NeedsRelod(ch, lastCenter)) stitchTmp.Add(c);
+            stitchCheck.Clear();
+            for (int i = 0; i < stitchTmp.Count; i++) relodQueue.Add(stitchTmp[i]);
         }
 
         int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.FloorToInt(lodRadius0)); }
@@ -347,7 +454,7 @@ namespace LowPolyLand
             foreach (var kv in active)
             {
                 if (relodSet.Contains(kv.Key)) continue;
-                if (DesiredLod(kv.Key, center, kv.Value.lod) != kv.Value.lod) relodQueue.Add(kv.Key);
+                if (NeedsRelod(kv.Value, center)) relodQueue.Add(kv.Key);
             }
             relodQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
 
@@ -382,7 +489,8 @@ namespace LowPolyLand
                 int2 c = queue[queueHead];
                 if (D2(c, lastCenter) > r2) break;
                 queueHead++;
-                var job = Schedule(c, DesiredLod(c, lastCenter, -1), false, 0);
+                int lod = DesiredLod(c, lastCenter, -1);
+                var job = Schedule(c, lod, StitchFor(c, lod), false, 0);
                 job.handle.Complete();
                 Finish(job);
             }
@@ -394,9 +502,12 @@ namespace LowPolyLand
             {
                 if (queueHead < queue.Count)
                 {
-                    int2 c = queue[queueHead++];
+                    int2 c = queue[queueHead];
+                    if (!RiverReady(c)) break;   // русла вокруг ещё прокладываются
+                    queueHead++;
                     if (active.ContainsKey(c) || pendingSet.Contains(c)) continue;
-                    pending.Add(Schedule(c, DesiredLod(c, lastCenter, -1), false, 0));
+                    int lod = DesiredLod(c, lastCenter, -1);
+                    pending.Add(Schedule(c, lod, StitchFor(c, lod), false, 0));
                     pendingSet.Add(c);
                 }
                 else if (relodHead < relodQueue.Count)
@@ -404,8 +515,9 @@ namespace LowPolyLand
                     int2 c = relodQueue[relodHead++];
                     if (!active.TryGetValue(c, out var ch) || relodSet.Contains(c)) continue;
                     int want = DesiredLod(c, lastCenter, ch.lod);
-                    if (want == ch.lod) continue;
-                    pending.Add(Schedule(c, want, true, ch.version));
+                    int stitch = StitchFor(c, want);
+                    if (want == ch.lod && stitch == ch.stitch) continue;
+                    pending.Add(Schedule(c, want, stitch, true, ch.version));
                     relodSet.Add(c);
                 }
                 else break;
@@ -428,17 +540,19 @@ namespace LowPolyLand
             }
         }
 
-        PendingJob Schedule(int2 c, int lod, bool relod, int version)
+        PendingJob Schedule(int2 c, int lod, int stitch, bool relod, int version)
         {
             int res = ResForLod(lod);
             var buf = RentBuffers();
             float quad = chunkSize / res;
+            var segs = rivers.Gather(c.x * chunkSize, c.y * chunkSize, (c.x + 1) * chunkSize, (c.y + 1) * chunkSize, Allocator.Persistent, out int segCount);
             var job = new BuildChunkJob
             {
                 coord = c,
                 chunkSize = chunkSize,
                 res = res,
                 skirt = Mathf.Max(1.2f, quad * 1.6f),
+                stitch = stitch,
                 noiseP = noiseParams,
                 pal = paletteParams,
                 vertices = buf.vertices,
@@ -448,11 +562,10 @@ namespace LowPolyLand
                 indices = buf.indices,
                 minMax = buf.minMax,
                 counts = buf.counts,
-                rVertices = buf.rVertices,
-                rColors = buf.rColors,
-                rIndices = buf.rIndices
+                segs = segs,
+                segCount = segCount
             };
-            return new PendingJob { coord = c, lod = lod, relod = relod, version = version, buffers = buf, handle = job.Schedule() };
+            return new PendingJob { coord = c, lod = lod, stitch = stitch, relod = relod, version = version, buffers = buf, handle = job.Schedule() };
         }
 
         void Finish(PendingJob j)
@@ -468,8 +581,10 @@ namespace LowPolyLand
                 ApplyMesh(ex, j.buffers);
                 ReturnBuffers(j.buffers);
                 ex.lod = j.lod;
+                ex.stitch = j.stitch;
                 if (colliders) UpdateCollider(ex, lastCenter);
-                MaybeEnableVolume(ex);
+                SyncVolume(ex);
+                MarkStitch(j.coord);
                 return;
             }
 
@@ -484,16 +599,36 @@ namespace LowPolyLand
             ApplyMesh(ch, j.buffers);
             ReturnBuffers(j.buffers);
             ch.lod = j.lod;
+            ch.stitch = j.stitch;
             active[j.coord] = ch;
+            BuildRiverMesh(ch);
             if (colliders) UpdateCollider(ch, lastCenter);
-            MaybeEnableVolume(ch);
+            SyncVolume(ch);
+            MarkStitch(j.coord);
             if ((trees || rocks) && D2(j.coord, lastCenter) <= treeRadius * treeRadius) propQueue.Add(j.coord);
         }
 
         // ---------- деревья, кусты, камни ----------
 
+        /// <summary>
+        /// После раскопок деревья и камни в тронутых местах пересчитываются (с задержкой, чтобы не строить заново на каждый удар лопатой).
+        /// </summary>
+        void ProcessPropsDirty()
+        {
+            if (propsDirty.Count == 0 || Time.unscaledTime < propsDirtyTime) return;
+            foreach (var c in propsDirty)
+            {
+                if (!active.TryGetValue(c, out var ch)) continue;
+                ch.propVer++;
+                ch.hasProps = false;
+                if (D2(c, lastCenter) <= treeRadius * treeRadius && !propPendingSet.Contains(c)) propQueue.Add(c);
+            }
+            propsDirty.Clear();
+        }
+
         void PumpProps()
         {
+            ProcessPropsDirty();
             int maxProps = Mathf.Max(1, maxJobsInFlight / 2);
             while (propPending.Count < maxProps && propQueueHead < propQueue.Count)
             {
@@ -524,6 +659,16 @@ namespace LowPolyLand
             int cells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / treeSpacing));
             int cap = Mathf.Min(cells * cells * BuildPropsJob.MaxPerCell, 64000);
             var buf = RentPropBuffers(cap);
+            var segs = rivers.Gather(ch.coord.x * chunkSize, ch.coord.y * chunkSize, (ch.coord.x + 1) * chunkSize, (ch.coord.y + 1) * chunkSize, Allocator.Persistent, out int segCount);
+            NativeArray<byte> mask;
+            int maskStride = 0;
+            if (disturbed.TryGetValue(ch.coord, out byte[] dug))
+            {
+                mask = new NativeArray<byte>(dug.Length, Allocator.Persistent);
+                mask.CopyFrom(dug);
+                maskStride = Mathf.RoundToInt(chunkSize);
+            }
+            else mask = new NativeArray<byte>(1, Allocator.Persistent);
             var job = new BuildPropsJob
             {
                 coord = ch.coord,
@@ -540,9 +685,13 @@ namespace LowPolyLand
                 colors = buf.colors,
                 uvs = buf.uvs,
                 indices = buf.indices,
-                info = buf.info
+                info = buf.info,
+                segs = segs,
+                segCount = segCount,
+                disturbed = mask,
+                maskStride = maskStride
             };
-            return new PendingProps { coord = ch.coord, version = ch.version, buffers = buf, handle = job.Schedule() };
+            return new PendingProps { coord = ch.coord, version = ch.version, propVer = ch.propVer, buffers = buf, handle = job.Schedule() };
         }
 
         void FinishProps(PendingProps j)
@@ -551,6 +700,13 @@ namespace LowPolyLand
             if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
             {
                 ReturnPropBuffers(j.buffers);
+                return;
+            }
+            if (ch.propVer != j.propVer)
+            {
+                // за время расчёта чанк копали: результат устарел, считаем заново
+                ReturnPropBuffers(j.buffers);
+                propQueue.Add(j.coord);
                 return;
             }
 
@@ -623,7 +779,7 @@ namespace LowPolyLand
         ChunkBuffers RentBuffers()
         {
             if (bufferPool.Count > 0) return bufferPool.Pop();
-            return new ChunkBuffers(terrainCap, riverCap);
+            return new ChunkBuffers(terrainCap);
         }
 
         void ReturnBuffers(ChunkBuffers b)
@@ -657,8 +813,11 @@ namespace LowPolyLand
             ch.coord = c;
             ch.version++;
             ch.hasProps = false;
+            ch.propVer++;
             ch.vol = false;
             ch.volHidden = false;
+            ch.hfColReleased = false;
+            ch.stitch = 0;
             if (ch.renderer != null) ch.renderer.enabled = true;
             ch.go.name = "Chunk " + c.x + "," + c.y;
             ch.go.transform.localPosition = new Vector3(c.x * chunkSize, 0f, c.y * chunkSize);
@@ -667,7 +826,7 @@ namespace LowPolyLand
 
         void ApplyMesh(Chunk ch, ChunkBuffers b)
         {
-            int vc = b.counts[0], rc = b.counts[1];
+            int vc = b.counts[0];
             var m = ch.mesh;
             m.Clear(false);
             m.SetVertices(b.vertices, 0, vc);
@@ -678,21 +837,39 @@ namespace LowPolyLand
             float2 mm = b.minMax[0];
             ch.maxY = mm.y;
             var bounds = new Bounds();
-            bounds.SetMinMax(new Vector3(0f, mm.x - 3f, 0f), new Vector3(chunkSize, mm.y, chunkSize));
+            bounds.SetMinMax(new Vector3(0f, mm.x - 14f, 0f), new Vector3(chunkSize, mm.y, chunkSize));
             m.bounds = bounds;
+        }
 
-            if (rc > 0)
+        /// <summary>
+        /// Вода рек строится прямо по отрезкам русел из того же источника, что и рельеф (WorldField), и не зависит от LOD земли.
+        /// Каждый отрезок принадлежит ровно одному чанку (по середине), поэтому на границах чанков нет ни швов, ни дублей.
+        /// </summary>
+        void BuildRiverMesh(Chunk ch)
+        {
+            riverSegTmp.Clear();
+            float ox = ch.coord.x * chunkSize, oz = ch.coord.y * chunkSize;
+            rivers.CollectMidpointsIn(ox, oz, ox + chunkSize, oz + chunkSize, riverSegTmp);
+            int used = 0;
+            Vector3 bmin = Vector3.zero, bmax = Vector3.zero;
+            if (riverSegTmp.Count > 0)
+                used = RiverMesher.Build(riverSegTmp, new float2(ox, oz), rvVerts, rvCols, rvTris, out bmin, out bmax);
+            if (used == 0 || rvVerts.Count == 0)
             {
-                EnsureRiverObject(ch);
-                var rm = ch.riverMesh;
-                rm.Clear(false);
-                rm.SetVertices(b.rVertices, 0, rc);
-                rm.SetColors(b.rColors, 0, rc);
-                rm.SetIndices(b.rIndices, 0, rc, MeshTopology.Triangles, 0, false);
-                rm.bounds = bounds;
-                ch.riverGO.SetActive(true);
+                if (ch.riverGO != null) ch.riverGO.SetActive(false);
+                return;
             }
-            else if (ch.riverGO != null) ch.riverGO.SetActive(false);
+
+            EnsureRiverObject(ch);
+            var rm = ch.riverMesh;
+            rm.Clear(false);
+            rm.SetVertices(rvVerts);
+            rm.SetColors(rvCols);
+            rm.SetTriangles(rvTris, 0, false);
+            var rb = new Bounds();
+            rb.SetMinMax(bmin - new Vector3(1f, 2f, 1f), bmax + new Vector3(1f, 2f, 1f));
+            rm.bounds = rb;
+            ch.riverGO.SetActive(true);
         }
 
         void EnsureRiverObject(Chunk ch)
@@ -718,6 +895,7 @@ namespace LowPolyLand
             active.Remove(c);
             ch.version++;
             DisableVolume(ch);
+            MarkStitch(c);
             ClearProps(ch);
             if (ch.riverGO != null) ch.riverGO.SetActive(false);
             if (ch.collider != null) { ch.collider.sharedMesh = null; ch.collider.enabled = false; }
@@ -728,7 +906,7 @@ namespace LowPolyLand
         void UpdateCollider(Chunk ch, int2 center)
         {
             int cr = EffectiveColliderRadius();
-            bool want = !ch.volHidden && ch.lod == 0 && D2(ch.coord, center) <= cr * cr;
+            bool want = ch.lod == 0 && !ch.hfColReleased && D2(ch.coord, center) <= cr * cr;
             if (want)
             {
                 if (ch.collider == null) ch.collider = ch.go.AddComponent<MeshCollider>();
@@ -771,6 +949,7 @@ namespace LowPolyLand
             queue.Clear(); queueHead = 0;
             relodQueue.Clear(); relodHead = 0;
             propQueue.Clear(); propQueueHead = 0;
+            stitchCheck.Clear();
         }
 
         void DestroyChunk(Chunk c)

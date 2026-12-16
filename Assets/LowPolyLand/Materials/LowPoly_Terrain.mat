@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: LowPoly_Terrain
-  m_Shader: {fileID: 4800000, guid: 04afddbab4c42a54189c2df5bc08d645, type: 3}
+  m_Shader: {fileID: 4800000, guid: 446ccfacfb9b8f546a0261efc5d9c67a, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []

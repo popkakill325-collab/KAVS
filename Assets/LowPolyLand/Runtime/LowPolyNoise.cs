@@ -1,32 +1,29 @@
 using System;
+using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
 namespace LowPolyLand
 {
     /// <summary>
-    /// Настройки рельефа в стиле Minecraft 1.18: материки, «эрозия» (равнины ↔ горы), пики, холмы,
-    /// а также настоящие реки: русло, берега и собственный уровень воды, который растёт вглубь суши.
+    /// Настройки рельефа в стиле Minecraft 1.18: материки, «эрозия» (равнины ↔ горы), пики, холмы
+    /// и настоящие реки: родник в горах → вниз по склону → море (устье) или озеро.
     /// Уровень моря = 0 м (палитра: Water Level оставь 0).
     /// </summary>
     [Serializable]
     public class TerrainNoise
     {
         [Header("Материки")]
-        [Tooltip("Размер материков и морей, метры")]
         [Min(200f)] public float continentSize = 4500f;
-        [Tooltip("Больше = больше суши, меньше = больше моря")]
         [Range(-0.5f, 0.5f)] public float landAmount = 0.05f;
         [Min(10f)] public float oceanDepth = 34f;
 
         [Header("Равнины")]
         public float plainsHeight = 7f;
-        [Tooltip("Насколько равнины волнистые, метры")]
         public float plainsRoll = 2.5f;
 
         [Header("Холмы и горы")]
         [Min(200f)] public float erosionSize = 2300f;
-        [Tooltip("Больше = больше гор")]
         [Range(-0.6f, 0.6f)] public float mountainAmount = 0.15f;
         public float hillHeight = 20f;
         public float mountainHeight = 120f;
@@ -37,14 +34,16 @@ namespace LowPolyLand
         [Range(1.5f, 3f)] public float lacunarity = 2f;
         [Range(0.2f, 0.8f)] public float gain = 0.5f;
         [Range(0f, 1.5f)] public float warp = 0.35f;
-        [Tooltip("Мелкие бугры земли (хорошо видны на квадах 1×1 м), метры")]
+        [Tooltip("Мелкие бугры земли (видны на квадах 1×1 м), метры")]
         [Range(0f, 1.5f)] public float bumpHeight = 0.35f;
         [Min(2f)] public float bumpSize = 7f;
 
-        [Header("Реки (ширина 0 = нет рек)")]
-        [Range(0f, 0.12f)] public float riverWidth = 0.04f;
-        [Min(300f)] public float riverSize = 2200f;
-        [Tooltip("Глубина русла под водой, метры")]
+        [Header("Реки: от родников в горах до моря")]
+        public bool rivers = true;
+        [Tooltip("Сколько родников: шанс родника на клетку 700 м в горах и холмах")]
+        [Range(0f, 1f)] public float riverDensity = 0.55f;
+        [Range(0.5f, 3f)] public float riverWidthScale = 1f;
+        [Tooltip("Глубина русла, метры")]
         [Range(0.5f, 6f)] public float riverDepth = 1.8f;
 
         [Header("Террасы (0 = выкл)")]
@@ -73,8 +72,9 @@ namespace LowPolyLand
                 warp = warp,
                 bumpHeight = bumpHeight,
                 bumpSize = Mathf.Max(1f, bumpSize),
-                riverWidth = riverWidth,
-                riverSize = Mathf.Max(100f, riverSize),
+                riverOn = rivers && riverDensity > 0.001f ? 1 : 0,
+                riverDensity = riverDensity,
+                riverWidthScale = riverWidthScale,
                 riverDepth = riverDepth,
                 terraceStep = terraceStep,
                 terraceStrength = terraceStrength
@@ -82,7 +82,6 @@ namespace LowPolyLand
         }
     }
 
-    /// <summary>Blittable copy of the settings for Burst jobs.</summary>
     public struct NoiseParams
     {
         public float2 offset;
@@ -91,7 +90,8 @@ namespace LowPolyLand
         public float erosionSize, mountainAmount, hillHeight, mountainHeight;
         public float terrainScale, lacunarity, gain, warp, bumpHeight, bumpSize;
         public int octaves;
-        public float riverWidth, riverSize, riverDepth;
+        public int riverOn;
+        public float riverDensity, riverWidthScale, riverDepth;
         public float terraceStep, terraceStrength;
     }
 
@@ -129,29 +129,24 @@ namespace LowPolyLand
             return ridge / norm;
         }
 
-        /// <summary>Влажность −1…1: цвет травы, густота леса, виды деревьев.</summary>
         public static float Moisture(float x, float z, in NoiseParams n)
         {
             float2 p = new float2(x, z) / 520f + n.offset + 200f;
             return math.clamp(Fbm(p, 2, 2f, 0.5f) * 2.2f, -1f, 1f);
         }
 
-        static float2 WarpQ(float x, float z, in NoiseParams n)
+        /// <summary>Рельеф без рек (по нему прокладываются русла).</summary>
+        public static float NaturalHeight(float x, float z, in NoiseParams n)
         {
+            float2 o = n.offset;
             float2 q = new float2(x, z);
             if (n.warp > 0f)
             {
-                float2 wp = q / 260f + n.offset;
+                float2 wp = q / 260f + o;
                 q += new float2(noise.snoise(wp + 17.3f), noise.snoise(wp - 41.7f)) * (n.warp * 90f);
             }
-            return q;
-        }
 
-        /// <summary>Материк (c), «рельефность» (0 равнина … 1 горы), маска суши и базовая высота без деталей.</summary>
-        static void Continental(float2 q, in NoiseParams n, out float c, out float relief, out float landMask, out float baseH)
-        {
-            float2 o = n.offset;
-            c = math.clamp(Fbm(q / n.continentSize + o, 3, 2f, 0.5f) * Spread + n.landAmount, -1f, 1f);
+            float c = math.clamp(Fbm(q / n.continentSize + o, 3, 2f, 0.5f) * Spread + n.landAmount, -1f, 1f);
             float e = math.clamp(Fbm(q / n.erosionSize + o + 71.3f, 3, 2f, 0.5f) * Spread - n.mountainAmount, -1f, 1f);
 
             float oceanT = math.smoothstep(-0.04f, -0.75f, c);
@@ -159,36 +154,10 @@ namespace LowPolyLand
             float inland = math.smoothstep(0f, 0.85f, c);
             float landH = n.plainsHeight * (0.3f + 0.85f * inland);
             float coast = math.smoothstep(-0.14f, 0.09f, c);
-            baseH = math.lerp(oceanH, landH, coast);
+            float baseH = math.lerp(oceanH, landH, coast);
 
-            landMask = math.smoothstep(-0.02f, 0.3f, c);
-            relief = 1f - math.smoothstep(-0.15f, 0.45f, e);
-        }
-
-        static float RiverFieldQ(float2 q, in NoiseParams n)
-        {
-            float2 p = q / n.riverSize + n.offset + 123.4f;
-            return noise.snoise(p) + 0.22f * noise.snoise(p * 3.3f + 5.1f);
-        }
-
-        /// <summary>Уровень воды реки без обрезки по морю (нужен для направления течения).</summary>
-        static float SurfaceRaw(float x, float z, in NoiseParams n)
-        {
-            float2 q = WarpQ(x, z, n);
-            Continental(q, n, out _, out _, out float lm, out float bh);
-            return bh - n.plainsRoll * lm - 0.6f;
-        }
-
-        /// <summary>
-        /// Высота рельефа с вырезанным руслом. riverSurface — уровень воды реки в этой точке
-        /// (плавно растёт от моря вглубь суши), riverMask — 0…1, где 1 = середина русла.
-        /// Воду рисуют там, где riverMask &gt; 0.35 и земля ниже riverSurface.
-        /// </summary>
-        public static float HeightAndRiver(float x, float z, in NoiseParams n, out float riverSurface, out float riverMask)
-        {
-            float2 o = n.offset;
-            float2 q = WarpQ(x, z, n);
-            Continental(q, n, out float c, out float relief, out float landMask, out float baseH);
+            float landMask = math.smoothstep(-0.02f, 0.3f, c);
+            float relief = 1f - math.smoothstep(-0.15f, 0.45f, e);
 
             float d = math.clamp(Fbm(q / n.terrainScale + o + 9.1f, n.octaves, n.lacunarity, n.gain) * 2.2f, -1f, 1f);
             float rollAmp = math.lerp(n.plainsRoll, n.hillHeight, math.smoothstep(0.1f, 0.6f, relief));
@@ -206,50 +175,32 @@ namespace LowPolyLand
                 float t = math.floor(h / n.terraceStep) * n.terraceStep;
                 h = math.lerp(h, t, n.terraceStrength);
             }
-
-            riverSurface = math.max(0f, baseH - n.plainsRoll * landMask - 0.6f);
-            riverMask = 0f;
-            if (n.riverWidth > 0f)
-            {
-                float rn = math.abs(RiverFieldQ(q, n));
-                float rm = 1f - math.smoothstep(0f, n.riverWidth, rn);
-                rm *= math.smoothstep(-0.12f, 0.04f, c) * (1f - math.smoothstep(0.3f, 0.65f, relief));
-                riverMask = rm;
-                if (rm > 0f)
-                {
-                    float bank = riverSurface + 0.5f;
-                    float bed = riverSurface - n.riverDepth;
-                    float target = math.lerp(bank, bed, math.smoothstep(0.4f, 0.9f, rm));
-                    float lowered = math.min(h, target);
-                    float tgt = math.lerp(lowered, target, math.smoothstep(0.35f, 0.7f, landMask));
-                    h = math.lerp(h, tgt, math.smoothstep(0f, 0.35f, rm));
-                }
-            }
             return h;
         }
 
-        public static float Height(float x, float z, in NoiseParams n)
+        /// <summary>Высота с руслами (обёртка над WorldField.Sample). segs/segCount — отрезки рек рядом с точкой (RiverNetwork.Gather).</summary>
+        public static float HeightAndRiver(float x, float z, in NoiseParams n, NativeArray<RiverSeg> segs, int segCount, out RiverSample rs)
         {
-            return HeightAndRiver(x, z, n, out _, out _);
+            Column c = WorldField.Sample(x, z, n, segs, segCount);
+            rs = c.river;
+            return c.height;
         }
 
-        /// <summary>
-        /// Направление течения в точке реки (|вектор| 0…1). Вдоль русла и вниз по склону;
-        /// там, где русло поворачивает против уклона, течение плавно затихает (заводь).
-        /// </summary>
-        public static float2 RiverFlow(float x, float z, in NoiseParams n)
+        public static float HeightRivers(float x, float z, in NoiseParams n, NativeArray<RiverSeg> segs, int segCount)
         {
-            const float e = 3f;
-            float f1 = RiverFieldQ(WarpQ(x + e, z, n), n), f2 = RiverFieldQ(WarpQ(x - e, z, n), n);
-            float f3 = RiverFieldQ(WarpQ(x, z + e, n), n), f4 = RiverFieldQ(WarpQ(x, z - e, n), n);
-            float2 g = new float2(f1 - f2, f3 - f4);
-            float2 t = math.normalizesafe(new float2(-g.y, g.x));
+            return HeightAndRiver(x, z, n, segs, segCount, out _);
+        }
 
-            const float k = 60f;
-            float2 down = -new float2(SurfaceRaw(x + k, z, n) - SurfaceRaw(x - k, z, n),
-                                      SurfaceRaw(x, z + k, n) - SurfaceRaw(x, z - k, n));
-            float dir = math.dot(t, math.normalizesafe(down));
-            return t * math.tanh(dir * 6f);
+        /// <summary>Рельеф без рек (превью в редакторе, быстрые оценки).</summary>
+        public static float Height(float x, float z, in NoiseParams n)
+        {
+            return NaturalHeight(x, z, n);
+        }
+
+        public static float HeightAndRiver(float x, float z, in NoiseParams n, out float riverSurface, out float riverMask)
+        {
+            riverSurface = 0f; riverMask = 0f;
+            return NaturalHeight(x, z, n);
         }
     }
 }

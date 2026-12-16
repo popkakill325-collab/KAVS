@@ -9,26 +9,26 @@ using UnityEngine.Rendering;
 namespace LowPolyLand
 {
     /// <summary>
-    /// Объёмный грунт вокруг игрока: слои (дёрн → грунт → камень), пещеры, руды и копание.
-    /// Дальше от игрока остаётся лёгкая поверхность без пещер.
+    /// Единый объёмный мир. Всё, что ближе радиуса LOD 0 (Lod Radius 0), — это один и тот же меш: поверхность,
+    /// слои грунта, пещеры, руды и раскопки строятся одной функцией плотности из WorldField. Дальше — лёгкая
+    /// поверхность тех же данных. Раскопки не пропадают с расстоянием: изменённые чанки остаются подробными.
     /// </summary>
     public sealed partial class InfiniteLowPolyTerrain
     {
         [Header("Подземелье: слои, пещеры, руды, копание")]
-        [Tooltip("Объёмный грунт рядом с игроком: пещеры, руды, раскопки")]
+        [Tooltip("Единый объёмный мир в радиусе LOD 0: пещеры, руды, раскопки. Выключено — обычная поверхность без копания")]
         public bool underground = true;
-        [Tooltip("Радиус объёмного грунта в чанках (64 м). 1.6 = около 100 м вокруг")]
-        [Range(0f, 4f)] public float volumeRadius = 1.6f;
         public CaveSettings caves = new CaveSettings();
         [Tooltip("Количество руд: 0 = нет, 1 = норма, 2 = много")]
         [Range(0f, 2f)] public float oreAmount = 1f;
         [Tooltip("Расстояние от цели (м), в пределах которого подземные куски получают коллайдер")]
-        [Range(16f, 160f)] public float volumeColliderDistance = 64f;
+        [Range(16f, 160f)] public float volumeColliderDistance = 72f;
 
         /// <summary>Нижняя граница объёмного мира (м). Ниже — сплошное дно.</summary>
         public const float VolYMin = -96f;
         const int VN = BuildVolumeJob.N;
         const int VP = BuildVolumeJob.P;
+        const float VolSkirt = 1.6f;
 
         /// <summary>Игрок выкопал материал: id (1 грунт, 2 камень, 3 песок, 9 железо, 10 медь, 11 серебро, 12 золото) и количество (м³).</summary>
         public event Action<int, int> OnMined;
@@ -43,10 +43,11 @@ namespace LowPolyLand
             public Mesh mesh;
             public MeshCollider col;
             public int verts;
+            public int rim = -1;      // маска юбок, с которой построен текущий меш (-1 — ещё не строился)
         }
         sealed class VolPending
         {
-            public int3 coord; public int version;
+            public int3 coord; public int version; public int rim;
             public JobHandle handle; public VolBuffers buffers; public NativeArray<float> edit;
         }
 
@@ -57,11 +58,21 @@ namespace LowPolyLand
         readonly Stack<NativeArray<float>> editBufPool = new Stack<NativeArray<float>>();
         readonly List<int3> volQueue = new List<int3>();
         readonly List<int3> volUrgent = new List<int3>();
+        readonly HashSet<int3> volUrgentSet = new HashSet<int3>();
         readonly Dictionary<int3, float[]> edits = new Dictionary<int3, float[]>();
+        readonly HashSet<int2> editedChunks = new HashSet<int2>();
+        readonly Dictionary<int2, int> chunkEditTop = new Dictionary<int2, int>();
+        readonly Dictionary<int2, byte[]> disturbed = new Dictionary<int2, byte[]>();
+        readonly HashSet<int2> propsDirty = new HashSet<int2>();
+        readonly List<VolChunk> colTmp = new List<VolChunk>();
+        float propsDirtyTime;
         int volQueueHead;
         CaveParams caveParams;
         OreParams oreParams;
         float nextColliderCheck;
+
+        /// <summary>Сколько подземных блоков (32 м) помещается в чанке по одной оси.</summary>
+        int BlocksPerChunk { get { return Mathf.Max(1, Mathf.RoundToInt(chunkSize / VN)); } }
 
         // ---------- настройка ----------
 
@@ -71,26 +82,63 @@ namespace LowPolyLand
             oreParams = OreParams.Make(noiseParams, oreAmount);
         }
 
-        void MaybeEnableVolume(Chunk ch)
+        static int FloorDiv(int a, int b)
         {
-            if (!underground || volumeRadius <= 0f || ch.vol || ch.lod != 0) return;
-            if (D2(ch.coord, lastCenter) <= volumeRadius * volumeRadius) EnableVolume(ch);
+            int q = a / b;
+            if ((a % b != 0) && ((a < 0) != (b < 0))) q--;
+            return q;
+        }
+
+        static int FloorMod(int a, int b) { return a - FloorDiv(a, b) * b; }
+
+        int2 ChunkOfBlock(int3 b)
+        {
+            int k = BlocksPerChunk;
+            return new int2(FloorDiv(b.x, k), FloorDiv(b.z, k));
+        }
+
+        /// <summary>Какие плоскости блока лежат на границе чанка (1: -x, 2: +x, 4: -z, 8: +z). Зависит только от координат.</summary>
+        int SnapMaskFor(int3 b)
+        {
+            int k = BlocksPerChunk;
+            int mx = FloorMod(b.x, k), mz = FloorMod(b.z, k);
+            int m = 0;
+            if (mx == 0) m |= 1;
+            if (mx == k - 1) m |= 2;
+            if (mz == 0) m |= 4;
+            if (mz == k - 1) m |= 8;
+            return m;
+        }
+
+        bool HasVolume(int2 chunk)
+        {
+            return active.TryGetValue(chunk, out var c) && c.vol;
+        }
+
+        /// <summary>За какими из плоскостей прижима соседний чанк не имеет подземного меша (там нужна юбка).</summary>
+        int SkirtMaskFor(int3 b, int snap)
+        {
+            if (snap == 0) return 0;
+            int2 c = ChunkOfBlock(b);
+            int m = 0;
+            if ((snap & 1) != 0 && !HasVolume(new int2(c.x - 1, c.y))) m |= 1;
+            if ((snap & 2) != 0 && !HasVolume(new int2(c.x + 1, c.y))) m |= 2;
+            if ((snap & 4) != 0 && !HasVolume(new int2(c.x, c.y - 1))) m |= 4;
+            if ((snap & 8) != 0 && !HasVolume(new int2(c.x, c.y + 1))) m |= 8;
+            return m;
+        }
+
+        /// <summary>Подземный мир нужен ровно тем чанкам, у которых LOD 0. Один радиус для всего.</summary>
+        void SyncVolume(Chunk ch)
+        {
+            bool want = underground && ch.lod == 0;
+            if (want && !ch.vol) EnableVolume(ch);
+            else if (!want && ch.vol) DisableVolume(ch);
         }
 
         void RefreshVolume(int2 center)
         {
-            float r2 = volumeRadius * volumeRadius;
-            float off = volumeRadius + 0.6f;
-            float off2 = off * off;
-            bool on = underground && volumeRadius > 0f;
-
-            foreach (var kv in active)
-            {
-                Chunk ch = kv.Value;
-                int dd = D2(kv.Key, center);
-                if (on && ch.lod == 0 && dd <= r2 && !ch.vol) EnableVolume(ch);
-                else if (ch.vol && (!on || dd > off2)) DisableVolume(ch);
-            }
+            foreach (var kv in active) SyncVolume(kv.Value);
 
             if (volQueueHead > 0) { volQueue.RemoveRange(0, Mathf.Min(volQueueHead, volQueue.Count)); }
             volQueue.Sort((a, b) => VolDist(a).CompareTo(VolDist(b)));
@@ -106,11 +154,13 @@ namespace LowPolyLand
 
         void EnableVolume(Chunk ch)
         {
-            int k = Mathf.Max(1, Mathf.RoundToInt(chunkSize / VN));
+            int k = BlocksPerChunk;
             int cyMax = Mathf.Max(0, Mathf.FloorToInt((ch.maxY + 10f - VolYMin) / VN));
+            if (chunkEditTop.TryGetValue(ch.coord, out int top)) cyMax = Mathf.Max(cyMax, top);   // насыпь выше исходного рельефа
             if (ch.volCoords == null) ch.volCoords = new List<int3>();
             ch.volCoords.Clear();
             ch.vol = true;
+            ch.hfColReleased = false;
             ch.volReady = 0;
             ch.volTotal = 0;
 
@@ -129,6 +179,7 @@ namespace LowPolyLand
                     }
                 }
             }
+            RefreshRimAround(ch.coord);
         }
 
         void DisableVolume(Chunk ch)
@@ -138,10 +189,38 @@ namespace LowPolyLand
                 for (int i = 0; i < ch.volCoords.Count; i++) RecycleVol(ch.volCoords[i]);
                 ch.volCoords.Clear();
             }
+            bool had = ch.vol;
             ch.vol = false;
             ch.volHidden = false;
+            ch.hfColReleased = false;
             if (ch.renderer != null) ch.renderer.enabled = true;
             if (ch.go != null && ch.go.activeSelf && colliders) UpdateCollider(ch, lastCenter);
+            if (had) RefreshRimAround(ch.coord);
+        }
+
+        /// <summary>
+        /// Когда у соседнего чанка появляется или пропадает подземный мир, краевые блоки этого чанка должны
+        /// перестроиться: у них меняется набор юбок на стыке.
+        /// </summary>
+        void RefreshRimAround(int2 c)
+        {
+            RefreshRimOf(new int2(c.x - 1, c.y));
+            RefreshRimOf(new int2(c.x + 1, c.y));
+            RefreshRimOf(new int2(c.x, c.y - 1));
+            RefreshRimOf(new int2(c.x, c.y + 1));
+        }
+
+        void RefreshRimOf(int2 c)
+        {
+            if (!active.TryGetValue(c, out var ch) || !ch.vol || ch.volCoords == null) return;
+            for (int i = 0; i < ch.volCoords.Count; i++)
+            {
+                int3 b = ch.volCoords[i];
+                if (!volActive.TryGetValue(b, out var vc) || !vc.ready) continue;
+                int snap = SnapMaskFor(b);
+                if (snap == 0) continue;
+                if (SkirtMaskFor(b, snap) != vc.rim) volQueue.Add(b);
+            }
         }
 
         VolChunk RentVol(int3 coord, Chunk hf)
@@ -170,6 +249,7 @@ namespace LowPolyLand
             vc.hf = hf;
             vc.ready = false;
             vc.verts = 0;
+            vc.rim = -1;
             vc.version++;
             vc.go.transform.localPosition = new Vector3(coord.x * VN, VolYMin + coord.y * VN, coord.z * VN);
             vc.go.SetActive(false);
@@ -187,6 +267,17 @@ namespace LowPolyLand
             volPool.Push(vc);
         }
 
+        /// <summary>Блок, которого ещё нет (насыпь выше исходного рельефа), создаётся на лету.</summary>
+        bool EnsureBlock(int3 coord)
+        {
+            if (volActive.ContainsKey(coord)) return true;
+            if (!active.TryGetValue(ChunkOfBlock(coord), out var ch) || !ch.vol) return false;
+            volActive[coord] = RentVol(coord, ch);
+            ch.volCoords.Add(coord);
+            ch.volTotal++;
+            return true;
+        }
+
         // ---------- задания ----------
 
         void PumpVolume()
@@ -196,7 +287,12 @@ namespace LowPolyLand
             while (volPending.Count < maxJobsInFlight)
             {
                 int3 c;
-                if (volUrgent.Count > 0) { c = volUrgent[volUrgent.Count - 1]; volUrgent.RemoveAt(volUrgent.Count - 1); }
+                if (volUrgent.Count > 0)
+                {
+                    c = volUrgent[volUrgent.Count - 1];
+                    volUrgent.RemoveAt(volUrgent.Count - 1);
+                    volUrgentSet.Remove(c);
+                }
                 else if (volQueueHead < volQueue.Count) c = volQueue[volQueueHead++];
                 else break;
 
@@ -221,7 +317,7 @@ namespace LowPolyLand
 
             if (Time.unscaledTime >= nextColliderCheck)
             {
-                nextColliderCheck = Time.unscaledTime + 0.2f;
+                nextColliderCheck = Time.unscaledTime + 0.1f;
                 UpdateVolumeColliders();
             }
         }
@@ -233,6 +329,11 @@ namespace LowPolyLand
             NativeArray<float> eb = editBufPool.Count > 0 ? editBufPool.Pop() : new NativeArray<float>(VP * VP * VP, Allocator.Persistent);
             bool has = edits.TryGetValue(vc.coord, out float[] grid);
             if (has) eb.CopyFrom(grid);
+            float vox = vc.coord.x * VN, voz = vc.coord.z * VN;
+            var segs = rivers.Gather(vox - 2f, voz - 2f, vox + VN + 2f, voz + VN + 2f, Allocator.Persistent, out int segCount);
+
+            int snap = SnapMaskFor(vc.coord);
+            int skirt = SkirtMaskFor(vc.coord, snap);
 
             var job = new BuildVolumeJob
             {
@@ -244,6 +345,11 @@ namespace LowPolyLand
                 oreP = oreParams,
                 hasEdit = has,
                 edit = eb,
+                segs = segs,
+                segCount = segCount,
+                snapMask = snap,
+                skirtMask = skirt,
+                skirtLen = VolSkirt,
                 vertices = buf.vertices,
                 normals = buf.normals,
                 colors = buf.colors,
@@ -251,7 +357,7 @@ namespace LowPolyLand
                 indices = buf.indices,
                 count = buf.count
             };
-            return new VolPending { coord = vc.coord, version = vc.version, buffers = buf, edit = eb, handle = job.Schedule() };
+            return new VolPending { coord = vc.coord, version = vc.version, rim = skirt, buffers = buf, edit = eb, handle = job.Schedule() };
         }
 
         void ReleaseVol(VolPending j)
@@ -272,6 +378,7 @@ namespace LowPolyLand
             var m = vc.mesh;
             m.Clear(false);
             vc.verts = n;
+            vc.rim = j.rim;
             if (n > 0)
             {
                 m.SetVertices(j.buffers.vertices, 0, n);
@@ -279,7 +386,7 @@ namespace LowPolyLand
                 m.SetColors(j.buffers.colors, 0, n);
                 m.SetUVs(0, j.buffers.uvs, 0, n);
                 m.SetIndices(j.buffers.indices, 0, n, MeshTopology.Triangles, 0, false);
-                m.bounds = new Bounds(new Vector3(VN * 0.5f, VN * 0.5f, VN * 0.5f), new Vector3(VN + 2f, VN + 2f, VN + 2f));
+                m.bounds = new Bounds(new Vector3(VN * 0.5f, VN * 0.5f - 1f, VN * 0.5f), new Vector3(VN + 2f, VN + 4f, VN + 2f));
                 vc.go.SetActive(true);
             }
             else vc.go.SetActive(false);
@@ -299,39 +406,75 @@ namespace LowPolyLand
             }
         }
 
+        /// <summary>
+        /// Подземный меш готов целиком — наземный меш чанка больше не рисуется. Его коллайдер остаётся,
+        /// пока подземные блоки рядом с игроком не получили свои (иначе можно провалиться).
+        /// </summary>
         void HideSurface(Chunk ch)
         {
             ch.volHidden = true;
             if (ch.renderer != null) ch.renderer.enabled = false;
-            if (ch.collider != null) { ch.collider.sharedMesh = null; ch.collider.enabled = false; }
+        }
+
+        bool VolCollidersReady(Chunk ch, Vector3 tp, float near)
+        {
+            if (ch.volCoords == null) return true;
+            for (int i = 0; i < ch.volCoords.Count; i++)
+            {
+                if (!volActive.TryGetValue(ch.volCoords[i], out var vc)) continue;
+                if (!vc.ready) return false;
+                if (vc.verts == 0) continue;
+                if (BlockDistance(vc, tp) > near) continue;
+                if (vc.col == null || !vc.col.enabled || vc.col.sharedMesh == null) return false;
+            }
+            return true;
+        }
+
+        float BlockDistance(VolChunk vc, Vector3 tp)
+        {
+            Vector3 mid = transform.TransformPoint(new Vector3(vc.coord.x * VN + 16f, VolYMin + vc.coord.y * VN + 16f, vc.coord.z * VN + 16f));
+            return (mid - tp).magnitude - 24f;   // до ближней грани куска
         }
 
         void UpdateVolumeColliders()
         {
-            if (target == null) return;
-            if (!colliders) return;
+            if (target == null || !colliders) return;
             Vector3 tp = target.position;
             float near = volumeColliderDistance, far = volumeColliderDistance + 12f;
-            int budget = 2;
 
+            colTmp.Clear();
             foreach (var kv in volActive)
             {
                 var vc = kv.Value;
                 if (!vc.ready || vc.verts == 0) continue;
-                Vector3 mid = new Vector3(vc.coord.x * VN + 16f, VolYMin + vc.coord.y * VN + 16f, vc.coord.z * VN + 16f);
-                float d = (mid - tp).magnitude - 24f; // до ближней грани куска
+                float d = BlockDistance(vc, tp);
                 bool has = vc.col != null && vc.col.enabled && vc.col.sharedMesh != null;
-                if (d <= near && !has && budget > 0)
-                {
-                    if (vc.col == null) vc.col = vc.go.AddComponent<MeshCollider>();
-                    vc.col.enabled = true;
-                    vc.col.sharedMesh = vc.mesh;
-                    budget--;
-                }
+                if (d <= near && !has) colTmp.Add(vc);
                 else if (d > far && vc.col != null && vc.col.enabled)
                 {
                     vc.col.sharedMesh = null;
                     vc.col.enabled = false;
+                }
+            }
+            if (colTmp.Count > 1) colTmp.Sort((a, b) => BlockDistance(a, tp).CompareTo(BlockDistance(b, tp)));
+            int budget = 4;
+            for (int i = 0; i < colTmp.Count && budget > 0; i++, budget--)
+            {
+                var vc = colTmp[i];
+                if (vc.col == null) vc.col = vc.go.AddComponent<MeshCollider>();
+                vc.col.enabled = true;
+                vc.col.sharedMesh = vc.mesh;
+            }
+
+            // наземный коллайдер убираем только когда подземные блоки вокруг игрока уже держат пол
+            foreach (var kv in active)
+            {
+                Chunk ch = kv.Value;
+                if (!ch.vol || !ch.volHidden || ch.hfColReleased) continue;
+                if (VolCollidersReady(ch, tp, near))
+                {
+                    ch.hfColReleased = true;
+                    if (ch.collider != null) { ch.collider.sharedMesh = null; ch.collider.enabled = false; }
                 }
             }
         }
@@ -352,7 +495,8 @@ namespace LowPolyLand
             while (volBufPool.Count > 0) volBufPool.Pop().Dispose();
             while (editBufPool.Count > 0) editBufPool.Pop().Dispose();
             volQueue.Clear(); volQueueHead = 0;
-            volUrgent.Clear();
+            volUrgent.Clear(); volUrgentSet.Clear();
+            propsDirty.Clear();
         }
 
         void DestroyVol(VolChunk vc)
@@ -362,8 +506,6 @@ namespace LowPolyLand
         }
 
         // ---------- копание ----------
-
-        static int FloorDiv(int a, int b) { return Mathf.FloorToInt((float)a / b); }
 
         static int EditIdx(int x, int y, int z) { return x + VP * (y + VP * z); }
 
@@ -385,9 +527,9 @@ namespace LowPolyLand
             int3 oc = OwnerChunk(wx, wy, wz);
             int lx = wx - oc.x * VN, ly = wy - ((int)VolYMin + oc.y * VN), lz = wz - oc.z * VN;
 
+            // отсчёт на краю блока входит и в отступ соседнего блока — правим обе копии
             for (int ox = (lx == 0 ? -1 : 0); ox <= (lx == VN - 1 ? 1 : 0); ox++)
             {
-                if (ox != 0 && !(ox == -1 && lx == 0) && !(ox == 1 && lx == VN - 1)) continue;
                 for (int oy = (ly == 0 ? -1 : 0); oy <= (ly == VN - 1 ? 1 : 0); oy++)
                 {
                     for (int oz = (lz == 0 ? -1 : 0); oz <= (lz == VN - 1 ? 1 : 0); oz++)
@@ -408,9 +550,32 @@ namespace LowPolyLand
             }
         }
 
+        /// <summary>Колонка (wx, wz) тронута раскопками: там не ставим деревья и камни.</summary>
+        void MarkDisturbed(int wx, int wz)
+        {
+            int cs = Mathf.RoundToInt(chunkSize);
+            int2 c = new int2(FloorDiv(wx, cs), FloorDiv(wz, cs));
+            if (!disturbed.TryGetValue(c, out byte[] m))
+            {
+                m = new byte[cs * cs];
+                disturbed[c] = m;
+            }
+            m[FloorMod(wz, cs) * cs + FloorMod(wx, cs)] = 1;
+            propsDirty.Add(c);
+        }
+
+        /// <summary>Блок с правками запоминается: чанк остаётся подробным на любом расстоянии, правки не «забываются».</summary>
+        void NoteEdited(int3 block)
+        {
+            int2 c = ChunkOfBlock(block);
+            editedChunks.Add(c);
+            if (!chunkEditTop.TryGetValue(c, out int top) || block.y > top) chunkEditTop[c] = block.y;
+            if (active.TryGetValue(c, out var ch) && ch.lod != 0) relodQueue.Add(c);
+        }
+
         /// <summary>
         /// Копает (add = false) или насыпает (add = true) шар радиусом radius в мировой точке.
-        /// Работает там, где включён объёмный грунт. Вызывает OnMined с выкопанными материалами.
+        /// Работает в радиусе LOD 0. Вызывает OnMined с выкопанными материалами.
         /// </summary>
         public void Terraform(Vector3 worldPoint, float radius, bool add, float strength = 3.5f)
         {
@@ -421,6 +586,7 @@ namespace LowPolyLand
             int z0 = Mathf.FloorToInt(lp.z - radius), z1 = Mathf.CeilToInt(lp.z + radius);
 
             var touched = new HashSet<int3>();
+            var segs = rivers.Gather(x0 - 2f, z0 - 2f, x1 + 2f, z1 + 2f, Allocator.Temp, out int sc);
             var colH = new Dictionary<int2, float>();
             var colRm = new Dictionary<int2, float>();
             int[] mined = new int[13];
@@ -431,7 +597,7 @@ namespace LowPolyLand
                 {
                     int2 key = new int2(wx, wz);
                     float surfH = 0f, rm = 0f;
-                    bool haveCol = false;
+                    bool haveCol = false, marked = false;
 
                     for (int wy = y0; wy <= y1; wy++)
                     {
@@ -446,12 +612,15 @@ namespace LowPolyLand
                         {
                             if (!colH.TryGetValue(key, out surfH))
                             {
-                                surfH = LowPolyNoise.HeightAndRiver(wx, wz, noiseParams, out _, out rm);
+                                Column col = WorldField.Sample(wx, wz, noiseParams, segs, sc);
+                                surfH = col.height;
+                                rm = col.river.mask;
                                 colH[key] = surfH; colRm[key] = rm;
                             }
                             else rm = colRm[key];
                             haveCol = true;
                         }
+                        if (!marked) { MarkDisturbed(wx, wz); marked = true; }
 
                         if (!add)
                         {
@@ -469,8 +638,14 @@ namespace LowPolyLand
                 }
             }
 
+            segs.Dispose();
+
             foreach (var cc in touched)
-                if (volActive.ContainsKey(cc)) volUrgent.Add(cc);
+            {
+                NoteEdited(cc);
+                if (EnsureBlock(cc) && volUrgentSet.Add(cc)) volUrgent.Add(cc);
+            }
+            propsDirtyTime = Time.unscaledTime + 0.6f;
 
             if (OnMined != null)
                 for (int i = 0; i < mined.Length; i++)
@@ -481,7 +656,12 @@ namespace LowPolyLand
         public void ClearEdits()
         {
             edits.Clear();
-            foreach (var kv in volActive) volUrgent.Add(kv.Key);
+            editedChunks.Clear();
+            chunkEditTop.Clear();
+            disturbed.Clear();
+            foreach (var kv in volActive) if (volUrgentSet.Add(kv.Key)) volUrgent.Add(kv.Key);
+            foreach (var kv in active) propsDirty.Add(kv.Key);
+            propsDirtyTime = Time.unscaledTime;
         }
     }
 }
