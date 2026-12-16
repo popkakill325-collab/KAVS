@@ -14,6 +14,8 @@ namespace LowPolyLand
     {
         public InfiniteLowPolyTerrain terrain;
         public Camera cam;
+        [Tooltip("Корень персонажа, исключаемый из луча копания.")]
+        public Transform ignoreRoot;
         public float reach = 10f;
         public float radius = 1.7f;
         public float interval = 0.12f;
@@ -67,11 +69,28 @@ namespace LowPolyLand
 #endif
             if (!dig && !place) return;
 
-            if (Physics.Raycast(cam.transform.position, cam.transform.forward, out RaycastHit hit, reach))
+            // RaycastAll is intentional: the third-person camera ray can cross the player's own collider.
+            var hits = Physics.RaycastAll(
+                cam.transform.position,
+                cam.transform.forward,
+                reach,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+            for (int i = 0; i < hits.Length; i++)
             {
+                Transform hitTransform = hits[i].transform;
+                if (ignoreRoot != null &&
+                    (hitTransform == ignoreRoot || hitTransform.IsChildOf(ignoreRoot)))
+                    continue;
+
                 nextTime = Time.unscaledTime + interval;
-                if (dig) terrain.Terraform(hit.point - hit.normal * (radius * 0.35f), radius, false);
-                else terrain.Terraform(hit.point + hit.normal * (radius * 0.6f), radius, true);
+                if (dig)
+                    terrain.Terraform(hits[i].point - hits[i].normal * (radius * 0.35f), radius, false);
+                else
+                    terrain.Terraform(hits[i].point + hits[i].normal * (radius * 0.6f), radius, true);
+                break;
             }
         }
 
