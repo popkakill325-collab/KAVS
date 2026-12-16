@@ -100,26 +100,10 @@ public static class Program
         T.target = tgt.transform;
         T.viewRadius = 6; T.unloadMargin = 1; T.lodRadius0 = 2.2f; T.lodRadius1 = 3.6f; T.lodRadius2 = 5f;
         T.immediateRadius = 1; T.treeRadius = 1; T.maxJobsInFlight = 6; T.maxMeshesPerFrame = 4;
-        T.shape.riverWidthScale = 2.5f;   // тяжёлый случай для швов у рек
         Call("OnEnable");
         bool ok = Settle(700);
         Check("initial world settles", ok, "frames ok");
         Verify("start");
-
-        // реки: у чанков с лентой воды есть меш
-        var active = (IDictionary)Get(T, "active");
-        int withRiver = 0;
-        foreach (DictionaryEntry kv in active) { var rg = Get(kv.Value, "riverGO"); if (rg != null && ((GameObject)rg).activeSelf) withRiver++; }
-        Console.WriteLine("   chunks with river ribbon (start area): " + withRiver);
-
-        // телепорт к реке: лента воды должна появиться у чанков с руслом, а земля около русла — без щелей между LOD
-        tgt.transform.position = new Vector3(1499f, 60f, -594f);
-        Settle(900);
-        active = (IDictionary)Get(T, "active");
-        withRiver = 0;
-        foreach (DictionaryEntry kv in active) { var rg = Get(kv.Value, "riverGO"); if (rg != null && ((GameObject)rg).activeSelf) withRiver++; }
-        Check("river ribbons are built around a river", withRiver > 0, "chunks with ribbon=" + withRiver);
-        Verify("at river");
 
         // двигаем игрока на 330 м
         tgt.transform.position = new Vector3(40f + 330f, 60f, 40f + 120f);

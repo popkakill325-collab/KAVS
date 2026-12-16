@@ -9,8 +9,8 @@ using UnityEngine.Rendering;
 namespace LowPolyLand
 {
     /// <summary>
-    /// Бесконечный low-poly мир: рельеф 1×1 м вокруг игрока с уровнями детализации, реки с течением,
-    /// деревья, камни, слои грунта. Повесь на пустой объект в начале координат (scale 1),
+    /// Бесконечный low-poly мир: рельеф вокруг игрока с уровнями детализации,
+    /// деревья, камни, подземелье и независимая поверхность моря. Повесь на пустой объект в начале координат (scale 1),
     /// назначь Target (камера/игрок).
     /// </summary>
     [DisallowMultipleComponent]
@@ -63,11 +63,9 @@ namespace LowPolyLand
         [Header("Внешний вид")]
         public TerrainPalette palette = new TerrainPalette();
         public Shader shader;
-        public Shader riverShader;
         public Shader waterShader;
         [Tooltip("Необязательно: свои материалы (Tools → LowPoly Terrain → Create Materials создаёт их в проекте)")]
         public Material terrainMaterial;
-        public Material riverMaterial;
         public Material waterMaterial;
         [Tooltip("Необязательно: своя текстура деталей вместо процедурной")]
         public Texture2D detailTexture;
@@ -93,8 +91,6 @@ namespace LowPolyLand
             public GameObject go;
             public Mesh mesh;
             public MeshCollider collider;
-            public GameObject riverGO;
-            public Mesh riverMesh;
             public bool hasProps;
             public GameObject propGO;
             public Mesh propMesh;
@@ -123,13 +119,9 @@ namespace LowPolyLand
         readonly List<int2> tmpKeys = new List<int2>();
         int queueHead, relodHead;
 
-        // сшивка LOD и лента воды
+        // сшивка границ между LOD
         readonly HashSet<int2> stitchCheck = new HashSet<int2>();
         readonly List<int2> stitchTmp = new List<int2>();
-        readonly List<RiverSeg> riverSegTmp = new List<RiverSeg>();
-        readonly List<Vector3> rvVerts = new List<Vector3>();
-        readonly List<Color32> rvCols = new List<Color32>();
-        readonly List<int> rvTris = new List<int>();
 
         readonly List<PendingProps> propPending = new List<PendingProps>();
         readonly HashSet<int2> propPendingSet = new HashSet<int2>();
@@ -140,37 +132,19 @@ namespace LowPolyLand
         NoiseParams noiseParams;
         PaletteParams paletteParams;
         int lod0Res, terrainCap;
-        Material runtimeTerrainMat, runtimeRiverMat, runtimeWaterMat;
-        Material activeTerrainMat, activeRiverMat, activeWaterMat;
+        Material runtimeTerrainMat, runtimeWaterMat;
+        Material activeTerrainMat, activeWaterMat;
         Texture2D runtimeDetail;
-        readonly RiverNetwork rivers = new RiverNetwork();
         GameObject waterGO;
         int2 lastCenter;
         bool requestRebuild = true, first = true;
 
         public int ActiveChunks => active.Count;
 
-        /// <summary>
-        /// Всё, что мир знает о вертикали (x, z): рельеф, итоговая высота с руслами, река. Тот же источник данных,
-        /// что у всех чанков и подземных блоков, поэтому ответ совпадает с тем, что нарисовано.
-        /// </summary>
-        public Column SampleColumn(float worldX, float worldZ)
-        {
-            var segs = rivers.Gather(worldX - 1f, worldZ - 1f, worldX + 1f, worldZ + 1f, Allocator.Temp, out int sc);
-            Column c = WorldField.Sample(worldX, worldZ, noiseParams, segs, sc);
-            segs.Dispose();
-            return c;
-        }
-
-        /// <summary>Высота рельефа (с руслами рек, без раскопок) в мировой точке — для спавна объектов.</summary>
+        /// <summary>Высота рельефа в мировой точке — для спавна объектов.</summary>
         public float SampleHeight(float worldX, float worldZ)
         {
-            return SampleColumn(worldX, worldZ).height;
-        }
-
-        bool RiverReady(int2 c)
-        {
-            return rivers.Covers(c.x * chunkSize, c.y * chunkSize, (c.x + 1) * chunkSize, (c.y + 1) * chunkSize);
+            return WorldField.Height(worldX, worldZ, noiseParams);
         }
 
         [ContextMenu("Rebuild")]
@@ -184,10 +158,8 @@ namespace LowPolyLand
         void OnDisable()
         {
             ClearAll();
-            rivers.Clear();
             DestroyWater();
             if (runtimeTerrainMat) Destroy(runtimeTerrainMat);
-            if (runtimeRiverMat) Destroy(runtimeRiverMat);
             if (runtimeWaterMat) Destroy(runtimeWaterMat);
             if (runtimeDetail) Destroy(runtimeDetail);
         }
@@ -215,9 +187,6 @@ namespace LowPolyLand
                 first = true;
             }
 
-            rivers.Tick();
-            rivers.Request(target.position.x, target.position.z, viewRadius * chunkSize + chunkSize, first);
-
             if (first && liftTargetAboveGround) LiftTarget();
 
             int2 c = WorldToChunk(target.position);
@@ -244,7 +213,6 @@ namespace LowPolyLand
         {
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
-            rivers.Configure(noiseParams);
 
             lod0Res = Mathf.Clamp(Mathf.RoundToInt(chunkSize / quadSize), 4, 96);
             terrainCap = 6 * lod0Res * lod0Res + 24 * lod0Res;
@@ -257,7 +225,6 @@ namespace LowPolyLand
             ringOffsets.Sort((a, b) => (a.x * a.x + a.y * a.y).CompareTo(b.x * b.x + b.y * b.y));
 
             if (shader == null) shader = Shader.Find("LowPoly/Surface");
-            if (riverShader == null) riverShader = Shader.Find("LowPoly/River");
             if (waterShader == null) waterShader = Shader.Find("LowPoly/Water");
 
             if (runtimeDetail == null && detailTexture == null) runtimeDetail = ProceduralDetail.Create();
@@ -272,13 +239,6 @@ namespace LowPolyLand
             }
             if (activeTerrainMat.HasProperty("_DetailTex") && activeTerrainMat.GetTexture("_DetailTex") == null)
                 activeTerrainMat.SetTexture("_DetailTex", detail);
-
-            if (riverMaterial != null) activeRiverMat = riverMaterial;
-            else
-            {
-                if (runtimeRiverMat == null) runtimeRiverMat = MakeMaterial("LowPoly River", riverShader);
-                activeRiverMat = runtimeRiverMat;
-            }
 
             if (waterMaterial != null) activeWaterMat = waterMaterial;
             else
@@ -300,7 +260,6 @@ namespace LowPolyLand
         void ConfigureWaterFeatures()
         {
             bool ok = EnableUrpTextures();
-            if (activeRiverMat != null && activeRiverMat.HasProperty("_UseDepth")) activeRiverMat.SetFloat("_UseDepth", ok ? 1f : 0f);
             if (activeWaterMat != null && activeWaterMat.HasProperty("_UseDepth")) activeWaterMat.SetFloat("_UseDepth", ok ? 1f : 0f);
         }
 
@@ -322,7 +281,7 @@ namespace LowPolyLand
         {
             if (sh == null)
             {
-                Debug.LogError("[LowPoly] Не найден шейдер для " + name + ". Назначь шейдеры в полях Shader / River Shader / Water Shader.");
+                Debug.LogError("[LowPoly] Не найден шейдер для " + name + ". Назначь шейдеры в полях Shader / Water Shader.");
                 sh = Shader.Find("Universal Render Pipeline/Unlit");
             }
             return new Material(sh) { name = name };
@@ -503,7 +462,6 @@ namespace LowPolyLand
                 if (queueHead < queue.Count)
                 {
                     int2 c = queue[queueHead];
-                    if (!RiverReady(c)) break;   // русла вокруг ещё прокладываются
                     queueHead++;
                     if (active.ContainsKey(c) || pendingSet.Contains(c)) continue;
                     int lod = DesiredLod(c, lastCenter, -1);
@@ -545,7 +503,6 @@ namespace LowPolyLand
             int res = ResForLod(lod);
             var buf = RentBuffers();
             float quad = chunkSize / res;
-            var segs = rivers.Gather(c.x * chunkSize, c.y * chunkSize, (c.x + 1) * chunkSize, (c.y + 1) * chunkSize, Allocator.Persistent, out int segCount);
             var job = new BuildChunkJob
             {
                 coord = c,
@@ -561,9 +518,7 @@ namespace LowPolyLand
                 uvs = buf.uvs,
                 indices = buf.indices,
                 minMax = buf.minMax,
-                counts = buf.counts,
-                segs = segs,
-                segCount = segCount
+                counts = buf.counts
             };
             return new PendingJob { coord = c, lod = lod, stitch = stitch, relod = relod, version = version, buffers = buf, handle = job.Schedule() };
         }
@@ -601,7 +556,6 @@ namespace LowPolyLand
             ch.lod = j.lod;
             ch.stitch = j.stitch;
             active[j.coord] = ch;
-            BuildRiverMesh(ch);
             if (colliders) UpdateCollider(ch, lastCenter);
             SyncVolume(ch);
             MarkStitch(j.coord);
@@ -659,7 +613,6 @@ namespace LowPolyLand
             int cells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / treeSpacing));
             int cap = Mathf.Min(cells * cells * BuildPropsJob.MaxPerCell, 64000);
             var buf = RentPropBuffers(cap);
-            var segs = rivers.Gather(ch.coord.x * chunkSize, ch.coord.y * chunkSize, (ch.coord.x + 1) * chunkSize, (ch.coord.y + 1) * chunkSize, Allocator.Persistent, out int segCount);
             NativeArray<byte> mask;
             int maskStride = 0;
             if (disturbed.TryGetValue(ch.coord, out byte[] dug))
@@ -686,8 +639,6 @@ namespace LowPolyLand
                 uvs = buf.uvs,
                 indices = buf.indices,
                 info = buf.info,
-                segs = segs,
-                segCount = segCount,
                 disturbed = mask,
                 maskStride = maskStride
             };
@@ -841,54 +792,6 @@ namespace LowPolyLand
             m.bounds = bounds;
         }
 
-        /// <summary>
-        /// Вода рек строится прямо по отрезкам русел из того же источника, что и рельеф (WorldField), и не зависит от LOD земли.
-        /// Каждый отрезок принадлежит ровно одному чанку (по середине), поэтому на границах чанков нет ни швов, ни дублей.
-        /// </summary>
-        void BuildRiverMesh(Chunk ch)
-        {
-            riverSegTmp.Clear();
-            float ox = ch.coord.x * chunkSize, oz = ch.coord.y * chunkSize;
-            rivers.CollectMidpointsIn(ox, oz, ox + chunkSize, oz + chunkSize, riverSegTmp);
-            int used = 0;
-            Vector3 bmin = Vector3.zero, bmax = Vector3.zero;
-            if (riverSegTmp.Count > 0)
-                used = RiverMesher.Build(riverSegTmp, new float2(ox, oz), rvVerts, rvCols, rvTris, out bmin, out bmax);
-            if (used == 0 || rvVerts.Count == 0)
-            {
-                if (ch.riverGO != null) ch.riverGO.SetActive(false);
-                return;
-            }
-
-            EnsureRiverObject(ch);
-            var rm = ch.riverMesh;
-            rm.Clear(false);
-            rm.SetVertices(rvVerts);
-            rm.SetColors(rvCols);
-            rm.SetTriangles(rvTris, 0, false);
-            var rb = new Bounds();
-            rb.SetMinMax(bmin - new Vector3(1f, 2f, 1f), bmax + new Vector3(1f, 2f, 1f));
-            rm.bounds = rb;
-            ch.riverGO.SetActive(true);
-        }
-
-        void EnsureRiverObject(Chunk ch)
-        {
-            if (ch.riverGO != null) return;
-            var go = new GameObject("River");
-            go.transform.SetParent(ch.go.transform, false);
-            if (hideChunksInHierarchy) go.hideFlags = HideFlags.HideInHierarchy;
-            var mf = go.AddComponent<MeshFilter>();
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = activeRiverMat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            var mesh = new Mesh { name = "LowPolyRiver", indexFormat = IndexFormat.UInt16 };
-            mesh.MarkDynamic();
-            mf.sharedMesh = mesh;
-            ch.riverGO = go;
-            ch.riverMesh = mesh;
-        }
-
         void Recycle(int2 c)
         {
             if (!active.TryGetValue(c, out var ch)) return;
@@ -897,7 +800,6 @@ namespace LowPolyLand
             DisableVolume(ch);
             MarkStitch(c);
             ClearProps(ch);
-            if (ch.riverGO != null) ch.riverGO.SetActive(false);
             if (ch.collider != null) { ch.collider.sharedMesh = null; ch.collider.enabled = false; }
             ch.go.SetActive(false);
             chunkPool.Push(ch);
@@ -955,7 +857,6 @@ namespace LowPolyLand
         void DestroyChunk(Chunk c)
         {
             if (c.propMesh) Destroy(c.propMesh);
-            if (c.riverMesh) Destroy(c.riverMesh);
             if (c.mesh) Destroy(c.mesh);
             if (c.go) Destroy(c.go);
         }

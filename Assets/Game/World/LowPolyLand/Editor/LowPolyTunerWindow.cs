@@ -170,27 +170,22 @@ namespace LowPolyLand.EditorTools
             float cell = area / n;
 
             var h = new float[m * m];
-            var sv = new float[m * m];
-            var rv = new float[m * m];
             for (int j = 0; j < m; j++)
                 for (int i = 0; i < m; i++)
                 {
                     float wx = center.x + (i - 1 - n * 0.5f + 0.5f) * cell;
                     float wz = center.y + (j - 1 - n * 0.5f + 0.5f) * cell;
-                    h[j * m + i] = LowPolyNoise.HeightAndRiver(wx, wz, np, out float s, out float r);
-                    sv[j * m + i] = s;
-                    rv[j * m + i] = r;
+                    h[j * m + i] = WorldField.Height(wx, wz, np);
                 }
 
             bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
             Color wc = gen.waterColor;
             float3 water = new float3(wc.r, wc.g, wc.b);
-            float3 river = new float3(0.22f, 0.58f, 0.80f);
             float3 L = math.normalize(new float3(-0.6f, 0.7f, -0.4f));
 
             var pix = new Color32[n * n];
             float lo = float.MaxValue, hi = float.MinValue;
-            int land = 0, riverPx = 0;
+            int land = 0;
 
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
@@ -203,17 +198,14 @@ namespace LowPolyLand.EditorTools
                     float dz = (h[k + m] - h[k - m]) / (2f * cell);
                     float3 nrm = math.normalize(new float3(-dx, 1f, -dz));
 
-                    float moist = LowPolyNoise.Moisture(center.x + (i - n * 0.5f + 0.5f) * cell, center.y + (j - n * 0.5f + 0.5f) * cell, np);
-                    float3 c = TerrainColor.Evaluate(hh, nrm.y, float2.zero, moist, rv[k], pp, out float mat);
+                    float wx = center.x + (i - n * 0.5f + 0.5f) * cell;
+                    float wz = center.y + (j - n * 0.5f + 0.5f) * cell;
+                    float moist = LowPolyNoise.Moisture(wx, wz, np);
+                    float3 c = TerrainColor.Evaluate(hh, nrm.y, float2.zero, moist, pp, out float mat);
                     if (linear)
                         c = new float3(Mathf.LinearToGammaSpace(c.x), Mathf.LinearToGammaSpace(c.y), Mathf.LinearToGammaSpace(c.z));
 
-                    bool isRiver = rv[k] > 0.35f && sv[k] > 0.05f && hh < sv[k];
-                    if (isRiver)
-                    {
-                        c = river; riverPx++; land++;
-                    }
-                    else if (gen.water && hh < pp.waterLevel)
+                    if (gen.water && hh < pp.waterLevel)
                     {
                         float depth = math.saturate((pp.waterLevel - hh) / 12f);
                         c = math.lerp(c, water, wc.a) * (1f - 0.35f * depth);
@@ -231,8 +223,8 @@ namespace LowPolyLand.EditorTools
 
             tex.SetPixels32(pix);
             tex.Apply(false);
-            stats = "Высоты: " + lo.ToString("0") + " … " + hi.ToString("0") + " м    Суша: " + (100f * land / (n * n)).ToString("0")
-                  + "%    (реки в превью не считаются — их сеть прокладывается только в игре)";
+            stats = "Высоты: " + lo.ToString("0") + " … " + hi.ToString("0") + " м    Суша: "
+                  + (100f * land / (n * n)).ToString("0") + "%";
         }
     }
 }

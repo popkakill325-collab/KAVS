@@ -25,7 +25,7 @@ EXCL='InfiniteLowPolyTerrain|TerrainPresets' ./build.sh ../Assets/Game/World/Low
 dotnet out/core.dll
 ```
 
-For `RiverRibbonTest.cs`, use that test file in the second argument and retain the exclusions required by its compile dependencies. `IntegrationTest.cs` has its own source requirements; do not assume one exclusion set fits every test.
+The focused world-geometry checks are in `CoreTest.cs`; the streaming, LOD and digging integration checks are in `IntegrationTest.cs`. Each test is passed explicitly as the second argument to `build.sh`.
 
 The script targets .NET 8 and expects a Linux environment with the .NET SDK and reference packs installed.
 

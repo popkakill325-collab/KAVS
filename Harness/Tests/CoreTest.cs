@@ -11,66 +11,23 @@ public static class Program
 
     public static void Main()
     {
-        foreach (float ws in new[] { 1f, 2.5f, 3f }) RiverWindowTest(ws);
         var shape = new TerrainNoise();
         var np = shape.ToParams(1337);
-        var rn = new RiverNetwork(); rn.Configure(np); rn.Request(0f, 0f, 1000f, true);
-        StitchTest(np, rn);
-        SnTest(np, rn);
+        StitchTest(np);
+        SnTest(np);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
     }
 
-    static void RiverWindowTest(float ws)
-    {
-        var shape = new TerrainNoise(); shape.riverWidthScale = ws;
-        var np = shape.ToParams(1337);
-        var rn = new RiverNetwork(); rn.Configure(np); rn.Request(0f, 0f, 1000f, true);
-        const float C = 64f;
-        var rnd = new Unity.Mathematics.Random(777);
-        int cand = 0, bad = 0; double worst = 0;
-        var big = rn.Gather(-26000, -26000, 26000, 26000, Allocator.Temp, out int nall);
-        for (int i = 0; i < nall; i++)
-        {
-            var sg = big[i];
-            if (math.max(sg.wa, sg.wb) < 30f && (i % 7) != 0) continue;
-            for (int k = 0; k < 12; k++)
-            {
-                float2 mid = (sg.a + sg.b) * 0.5f;
-                float x = mid.x + rnd.NextFloat(-120f, 120f), z = mid.y + rnd.NextFloat(-120f, 120f);
-                int cx = (int)Math.Floor(x / C), cz = (int)Math.Floor(z / C);
-                var sN = rn.Gather(cx * C, cz * C, (cx + 1) * C, (cz + 1) * C, Allocator.Temp, out int n1);
-                var sW = rn.Gather(x - 2500f, z - 2500f, x + 2500f, z + 2500f, Allocator.Temp, out int n2);
-                cand++;
-                double d = Math.Abs(WorldField.Height(x, z, np, sN, n1) - WorldField.Height(x, z, np, sW, n2));
-                if (d > 1e-3) { bad++; worst = Math.Max(worst, d); }
-            }
-        }
-        // дополнительно: порядок отрезков не влияет
-        var segs = rn.Gather(0, 0, 64, 64, Allocator.Temp, out int ns);
-        var rev = new NativeArray<RiverSeg>(Math.Max(1, ns), Allocator.Temp);
-        for (int i = 0; i < ns; i++) rev[i] = segs[ns - 1 - i];
-        double ord = 0;
-        for (int k = 0; k < 300 && ns > 0; k++)
-        {
-            float x = rnd.NextFloat(-60, 120), z = rnd.NextFloat(-60, 120);
-            ord = Math.Max(ord, Math.Abs(WorldField.Height(x, z, np, segs, ns) - WorldField.Height(x, z, np, rev, ns)));
-        }
-        Check("river carve independent of gather window (width x" + ws + ")", bad == 0, "points=" + cand + " window-dependent=" + bad + " worst=" + worst.ToString("0.000") + " m; maxInfluence=" + rn.MaxInfluence.ToString("0") + " m");
-        Check("river carve independent of segment order (width x" + ws + ")", ord < 1e-4, "max diff=" + ord.ToString("0.00000"));
-    }
-
-    static ChunkBuffers Run(int2 coord, int res, int stitch, in NoiseParams np, RiverNetwork rn, out int vcount)
+    static ChunkBuffers Run(int2 coord, int res, int stitch, in NoiseParams np, out int vcount)
     {
         const float C = 64f;
         var pal = new TerrainPalette().ToParams();
         var buf = new ChunkBuffers(6 * 64 * 64 + 24 * 64);
-        var segs = rn.Gather(coord.x * C, coord.y * C, (coord.x + 1) * C, (coord.y + 1) * C, Allocator.Persistent, out int sc);
         var job = new BuildChunkJob
         {
             coord = coord, chunkSize = C, res = res, skirt = Math.Max(1.2f, C / res * 1.6f), stitch = stitch, noiseP = np, pal = pal,
-            vertices = buf.vertices, normals = buf.normals, colors = buf.colors, uvs = buf.uvs, indices = buf.indices, minMax = buf.minMax, counts = buf.counts,
-            segs = segs, segCount = sc
+            vertices = buf.vertices, normals = buf.normals, colors = buf.colors, uvs = buf.uvs, indices = buf.indices, minMax = buf.minMax, counts = buf.counts
         };
         job.Execute();
         vcount = buf.counts[0];
@@ -107,16 +64,16 @@ public static class Program
         return worst;
     }
 
-    static void StitchTest(NoiseParams np, RiverNetwork rn)
+    static void StitchTest(NoiseParams np)
     {
         double worstNo = 0, worstSt = 0;
         int cases = 0;
         for (int cz = -12; cz <= 12; cz += 3)
         for (int cx = -12; cx <= 12; cx += 3)
         {
-            var coarse = Run(new int2(cx + 1, cz), 32, 0, np, rn, out int nc);
-            var fineNo = Run(new int2(cx, cz), 64, 0, np, rn, out int nn);
-            var fineSt = Run(new int2(cx, cz), 64, 1 << 2, np, rn, out int ns);   // +x сосед на 1 уровень грубее
+            var coarse = Run(new int2(cx + 1, cz), 32, 0, np, out int nc);
+            var fineNo = Run(new int2(cx, cz), 64, 0, np, out int nn);
+            var fineSt = Run(new int2(cx, cz), 64, 1 << 2, np, out int ns);   // +x сосед на 1 уровень грубее
             var bc = Border(coarse, nc, false);
             worstNo = Math.Max(worstNo, EdgeGap(Border(fineNo, nn, true), bc));
             worstSt = Math.Max(worstSt, EdgeGap(Border(fineSt, ns, true), bc));
@@ -147,7 +104,7 @@ public static class Program
         own.Add((p, nextId)); return nextId++;
     }
 
-    static void SnTest(NoiseParams np, RiverNetwork rn)
+    static void SnTest(NoiseParams np)
     {
         var pal = new TerrainPalette().ToParams();
         var caves = new CaveSettings().ToParams(np);
@@ -164,12 +121,11 @@ public static class Program
         for (int bz = 0; bz < 2; bz++)
         {
             var coord = new int3(bx, cy, bz);
-            var segs = rn.Gather(coord.x * 32 - 2, coord.z * 32 - 2, coord.x * 32 + 34, coord.z * 32 + 34, Allocator.Persistent, out int sc);
             int snap = (bx % 2 == 0 ? 1 : 2) | (bz % 2 == 0 ? 4 : 8);
             var job = new BuildVolumeJob
             {
                 chunk = coord, yMin = yMin, noiseP = np, pal = pal, caveP = caves, oreP = ore, hasEdit = false,
-                edit = new NativeArray<float>(34 * 34 * 34, Allocator.Persistent), segs = segs, segCount = sc,
+                edit = new NativeArray<float>(34 * 34 * 34, Allocator.Persistent),
                 snapMask = snap, skirtMask = 0, skirtLen = 1.6f,
                 vertices = new NativeArray<float3>(VolBuffers.Cap, Allocator.Persistent), normals = new NativeArray<float3>(VolBuffers.Cap, Allocator.Persistent),
                 colors = new NativeArray<UnityEngine.Color32>(VolBuffers.Cap, Allocator.Persistent), uvs = new NativeArray<float2>(VolBuffers.Cap, Allocator.Persistent),
@@ -188,10 +144,8 @@ public static class Program
                 float3 ctr = (a + b + c) / 3f;
                 if (nrm.y > 0.5f && ctr.x > 2 && ctr.x < 126 && ctr.z > 2 && ctr.z < 62)
                 {
-                    var sg = rn.Gather(ctr.x - 2, ctr.z - 2, ctr.x + 2, ctr.z + 2, Allocator.Temp, out int s2);
-                    float h = WorldField.Height(ctr.x, ctr.z, np, sg, s2);
+                    float h = WorldField.Height(ctr.x, ctr.z, np);
                     if (ctr.y > h - 3) { double dy = Math.Abs(ctr.y - h); sumDy += dy; maxDy = Math.Max(maxDy, dy); nDy++; float dpl = Math.Min(Math.Min(Math.Abs(ctr.x - 64f), Math.Abs(ctr.z - 32f)), 99f); bool nearPlane = Math.Abs(ctr.x - 64f) < 3f; if (nearPlane) maxNear = Math.Max(maxNear, dy); else maxFar = Math.Max(maxFar, dy); }
-                    sg.Dispose();
                 }
             }
         }

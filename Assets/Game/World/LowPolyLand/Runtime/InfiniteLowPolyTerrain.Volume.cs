@@ -329,9 +329,6 @@ namespace LowPolyLand
             NativeArray<float> eb = editBufPool.Count > 0 ? editBufPool.Pop() : new NativeArray<float>(VP * VP * VP, Allocator.Persistent);
             bool has = edits.TryGetValue(vc.coord, out float[] grid);
             if (has) eb.CopyFrom(grid);
-            float vox = vc.coord.x * VN, voz = vc.coord.z * VN;
-            var segs = rivers.Gather(vox - 2f, voz - 2f, vox + VN + 2f, voz + VN + 2f, Allocator.Persistent, out int segCount);
-
             int snap = SnapMaskFor(vc.coord);
             int skirt = SkirtMaskFor(vc.coord, snap);
 
@@ -345,8 +342,6 @@ namespace LowPolyLand
                 oreP = oreParams,
                 hasEdit = has,
                 edit = eb,
-                segs = segs,
-                segCount = segCount,
                 snapMask = snap,
                 skirtMask = skirt,
                 skirtLen = VolSkirt,
@@ -586,9 +581,7 @@ namespace LowPolyLand
             int z0 = Mathf.FloorToInt(lp.z - radius), z1 = Mathf.CeilToInt(lp.z + radius);
 
             var touched = new HashSet<int3>();
-            var segs = rivers.Gather(x0 - 2f, z0 - 2f, x1 + 2f, z1 + 2f, Allocator.Temp, out int sc);
             var colH = new Dictionary<int2, float>();
-            var colRm = new Dictionary<int2, float>();
             int[] mined = new int[13];
 
             for (int wz = z0; wz <= z1; wz++)
@@ -596,7 +589,7 @@ namespace LowPolyLand
                 for (int wx = x0; wx <= x1; wx++)
                 {
                     int2 key = new int2(wx, wz);
-                    float surfH = 0f, rm = 0f;
+                    float surfH = 0f;
                     bool haveCol = false, marked = false;
 
                     for (int wy = y0; wy <= y1; wy++)
@@ -612,12 +605,9 @@ namespace LowPolyLand
                         {
                             if (!colH.TryGetValue(key, out surfH))
                             {
-                                Column col = WorldField.Sample(wx, wz, noiseParams, segs, sc);
-                                surfH = col.height;
-                                rm = col.river.mask;
-                                colH[key] = surfH; colRm[key] = rm;
+                                surfH = WorldField.Height(wx, wz, noiseParams);
+                                colH[key] = surfH;
                             }
-                            else rm = colRm[key];
                             haveCol = true;
                         }
                         if (!marked) { MarkDisturbed(wx, wz); marked = true; }
@@ -629,7 +619,7 @@ namespace LowPolyLand
                             if (before > 0f && before + delta <= 0f)
                             {
                                 float moist = LowPolyNoise.Moisture(wx, wz, noiseParams);
-                                int mat = VoxelField.MinedMaterial(new float3(wx, wy, wz), surfH, moist, rm, paletteParams, noiseParams, oreParams);
+                                int mat = VoxelField.MinedMaterial(new float3(wx, wy, wz), surfH, moist, paletteParams, noiseParams, oreParams);
                                 if (mat >= 0 && mat < mined.Length) mined[mat]++;
                             }
                         }
@@ -638,7 +628,6 @@ namespace LowPolyLand
                 }
             }
 
-            segs.Dispose();
 
             foreach (var cc in touched)
             {

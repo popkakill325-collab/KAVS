@@ -38,10 +38,10 @@ namespace LowPolyLand
         }
     }
 
-    /// <summary>Сетки по колонкам блока (с отступом 1 м): высота поверхности, маска русла, влажность. Общие для плотности и раскраски.</summary>
+    /// <summary>Сетки по колонкам блока (с отступом 1 м): высота поверхности и влажность.</summary>
     struct ColGrids
     {
-        public NativeArray<float> h, r, m;
+        public NativeArray<float> h, m;
     }
 
     /// <summary>
@@ -68,8 +68,6 @@ namespace LowPolyLand
         public OreParams oreP;
         public bool hasEdit;
         [ReadOnly] public NativeArray<float> edit;
-        [ReadOnly, DeallocateOnJobCompletion] public NativeArray<RiverSeg> segs;
-        public int segCount;
         /// <summary>Какие плоскости блока лежат на границе чанка: 1 = -x, 2 = +x, 4 = -z, 8 = +z.</summary>
         public int snapMask;
         /// <summary>Подмножество snapMask: за этой плоскостью нет подземного меша, нужна юбка.</summary>
@@ -98,7 +96,6 @@ namespace LowPolyLand
             var g = new ColGrids
             {
                 h = new NativeArray<float>(P * P, Allocator.Temp, NativeArrayOptions.UninitializedMemory),
-                r = new NativeArray<float>(P * P, Allocator.Temp, NativeArrayOptions.UninitializedMemory),
                 m = new NativeArray<float>(P * P, Allocator.Temp, NativeArrayOptions.UninitializedMemory)
             };
             for (int z = 0; z < P; z++)
@@ -106,10 +103,8 @@ namespace LowPolyLand
                 for (int x = 0; x < P; x++)
                 {
                     float wx = origin.x + x - 1, wz = origin.z + z - 1;
-                    Column col = WorldField.Sample(wx, wz, noiseP, segs, segCount);
                     int k = z * P + x;
-                    g.h[k] = col.height;
-                    g.r[k] = col.river.mask;
+                    g.h[k] = WorldField.Height(wx, wz, noiseP);
                     g.m[k] = LowPolyNoise.Moisture(wx, wz, noiseP);
                 }
             }
@@ -134,7 +129,7 @@ namespace LowPolyLand
             if (!(anySolid && anyAir))
             {
                 count[0] = 0;
-                dens.Dispose(); g.h.Dispose(); g.r.Dispose(); g.m.Dispose();
+                dens.Dispose(); g.h.Dispose(); g.m.Dispose();
                 return;
             }
 
@@ -244,7 +239,7 @@ namespace LowPolyLand
             }
 
             count[0] = vi;
-            dens.Dispose(); g.h.Dispose(); g.r.Dispose(); g.m.Dispose(); cellPos.Dispose();
+            dens.Dispose(); g.h.Dispose(); g.m.Dispose(); cellPos.Dispose();
         }
 
         static float Bilerp(NativeArray<float> grid, float lx, float lz)
@@ -278,11 +273,10 @@ namespace LowPolyLand
             float3 n = math.normalizesafe(math.cross(b - a, c - a), new float3(0f, 1f, 0f));
             float3 l = (a + b + c) / 3f;
             float3 w = origin + l;
-            // высота/маска/влажность колонки — из тех же сеток, по которым считалась плотность
+            // высота и влажность колонки — из тех же сеток, по которым считалась плотность
             float surfH = Bilerp(g.h, l.x, l.z);
-            float rm = Bilerp(g.r, l.x, l.z);
             float moist = Bilerp(g.m, l.x, l.z);
-            float3 rgb = VoxelField.Shade(w, n, surfH, rm, moist, pal, noiseP, oreP, out float mat, out float dark);
+            float3 rgb = VoxelField.Shade(w, n, surfH, moist, pal, noiseP, oreP, out float mat, out float dark);
             Emit(a, b, c, n, rgb, new float2(mat, dark));
         }
 
@@ -304,10 +298,9 @@ namespace LowPolyLand
             float3 down = new float3(0f, skirtLen, 0f);
             float3 l = (p + q) * 0.5f;
             float surfH = Bilerp(g.h, l.x, l.z);
-            float rm = Bilerp(g.r, l.x, l.z);
             float moist = Bilerp(g.m, l.x, l.z);
             float3 w = origin + l;
-            float3 rgb = VoxelField.Shade(w, new float3(0f, 1f, 0f), surfH, rm, moist, pal, noiseP, oreP, out float mat, out float dark);
+            float3 rgb = VoxelField.Shade(w, new float3(0f, 1f, 0f), surfH, moist, pal, noiseP, oreP, out float mat, out float dark);
             float2 uv = new float2(mat, dark);
             float3 up = new float3(0f, 1f, 0f);
 

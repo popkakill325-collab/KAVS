@@ -70,7 +70,7 @@ namespace LowPolyLand
     public static class VoxelField
     {
         /// <summary>
-        /// Плотность в метрах до поверхности. surfH — высота поверхности в этой колонке (с руслами рек).
+        /// Плотность в метрах до поверхности. surfH — высота поверхности в этой колонке.
         /// Залы и туннели вырезаются под землёй и плавно «затухают» у поверхности.
         /// </summary>
         public static float Density(float3 p, float surfH, in NoiseParams n, in CaveParams c)
@@ -129,7 +129,7 @@ namespace LowPolyLand
         /// Цвет и материал грани подземного меша. Слои от поверхности вниз: дёрн (по правилам поверхности)
         /// → грунт/песок ~3 м → камень с рудами. Для каждой грани depth считается от исходной поверхности.
         /// </summary>
-        public static float3 Shade(float3 w, float3 n, float surfH, float rm, float moist,
+        public static float3 Shade(float3 w, float3 n, float surfH, float moist,
                                    in PaletteParams pal, in NoiseParams np, in OreParams ore,
                                    out float mat, out float dark)
         {
@@ -139,7 +139,7 @@ namespace LowPolyLand
             float jit = 1f + (hsh - 0.5f) * 0.12f;
 
             if (depth > -0.5f && depth < 0.9f)
-                return TerrainColor.Evaluate(surfH, n.y, w.xz, moist, rm, pal, out mat);
+                return TerrainColor.Evaluate(surfH, n.y, w.xz, moist, pal, out mat);
 
             if (depth <= -0.5f)
             {
@@ -147,7 +147,7 @@ namespace LowPolyLand
                 return math.saturate(pal.stone * jit);
             }
 
-            TerrainColor.Evaluate(surfH, 1f, w.xz, moist, rm, pal, out float fMat);
+            TerrainColor.Evaluate(surfH, 1f, w.xz, moist, pal, out float fMat);
             bool sandy = fMat == MatId.Sand;
             bool rocky = fMat == MatId.Rock || fMat == MatId.Snow;
             float dirtDepth = 3f + 1.8f * noise.snoise(w.xz / 14f + np.offset);
@@ -173,12 +173,12 @@ namespace LowPolyLand
         }
 
         /// <summary>Что получает игрок, выкопав точку: 1 грунт, 2 камень, 3 песок, 9–12 руды.</summary>
-        public static int MinedMaterial(float3 p, float surfH, float moist, float rm,
+        public static int MinedMaterial(float3 p, float surfH, float moist,
                                         in PaletteParams pal, in NoiseParams np, in OreParams ore)
         {
             float depth = surfH - p.y;
             if (depth <= -0.5f) return (int)MatId.Rock;
-            TerrainColor.Evaluate(surfH, 1f, p.xz, moist, rm, pal, out float fMat);
+            TerrainColor.Evaluate(surfH, 1f, p.xz, moist, pal, out float fMat);
             bool sandy = fMat == MatId.Sand;
             bool rocky = fMat == MatId.Rock || fMat == MatId.Snow;
             float dirtDepth = 3f + 1.8f * noise.snoise(p.xz / 14f + np.offset);
