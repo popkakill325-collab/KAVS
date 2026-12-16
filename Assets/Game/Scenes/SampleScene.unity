@@ -589,7 +589,7 @@ GameObject:
   - component: {fileID: 900001002}
   - component: {fileID: 900001003}
   m_Layer: 0
-  m_Name: World Generator
+  m_Name: Настройки будущего мира
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
