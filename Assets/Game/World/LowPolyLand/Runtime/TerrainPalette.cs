@@ -17,7 +17,7 @@ namespace LowPolyLand
         [Header("Слои земли (сверху вниз: дёрн → грунт → камень)")]
         public Color seabed = new Color(0.36f, 0.48f, 0.50f);
         public Color sand = new Color(0.93f, 0.85f, 0.60f);
-        [Tooltip("Грунт на склонах и берегах рек")]
+        [Tooltip("Грунт на склонах")]
         public Color dirt = new Color(0.46f, 0.34f, 0.22f);
         [Tooltip("Дёрн в сухих местах")]
         public Color grassDry = new Color(0.70f, 0.74f, 0.36f);
@@ -81,7 +81,7 @@ namespace LowPolyLand
     /// <summary>Слои рельефа: дёрн → грунт → камень → снег, пляж и дно. Общие для мешей и превью в редакторе.</summary>
     public static class TerrainColor
     {
-        public static float3 Evaluate(float h, float ny, float2 cxz, float moisture, float riverMask,
+        public static float3 Evaluate(float h, float ny, float2 cxz, float moisture,
                                       in PaletteParams pal, out float mat)
         {
             float slope = 1f - ny;
@@ -92,7 +92,7 @@ namespace LowPolyLand
                           * (1f - math.smoothstep(pal.rockFrom * 0.75f, pal.rockFrom, h));
             turf = math.lerp(turf, pal.forest, forestT);
 
-            float dirtT = math.max(math.smoothstep(0.07f, 0.17f, slope), math.smoothstep(0.45f, 0.95f, riverMask) * 0.9f);
+            float dirtT = math.smoothstep(0.07f, 0.17f, slope);
             float beach = 1f - math.smoothstep(pal.waterLevel + pal.sandWidth * 0.5f, pal.waterLevel + pal.sandWidth * 1.5f, h);
             float under = math.saturate((pal.waterLevel - h) / 6f);
             float rockT = math.max(

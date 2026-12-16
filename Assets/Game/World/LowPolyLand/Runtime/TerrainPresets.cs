@@ -17,7 +17,7 @@ namespace LowPolyLand
             {
                 case 1: // Равнины
                     s.landAmount = 0.2f; s.mountainAmount = -0.5f; s.hillHeight = 9f; s.plainsRoll = 1.8f;
-                    s.mountainHeight = 60f; s.riverWidthScale = 1.3f;
+                    s.mountainHeight = 60f;
                     trees = 0.55f; rocks = 0.3f;
                     break;
                 case 2: // Горы
@@ -27,7 +27,7 @@ namespace LowPolyLand
                     break;
                 case 3: // Острова
                     s.continentSize = 1500f; s.landAmount = -0.12f; s.oceanDepth = 40f; s.mountainAmount = 0.1f;
-                    s.mountainHeight = 80f; s.warp = 0.5f; s.riverDensity = 0.3f;
+                    s.mountainHeight = 80f; s.warp = 0.5f;
                     p.sandWidth = 2.5f;
                     trees = 0.9f;
                     break;
@@ -43,7 +43,7 @@ namespace LowPolyLand
                     break;
                 case 5: // Пустыня
                     s.terrainScale = 110f; s.octaves = 3; s.gain = 0.4f; s.hillHeight = 24f; s.plainsRoll = 6f;
-                    s.mountainAmount = -0.6f; s.mountainHeight = 40f; s.rivers = false; s.warp = 0.8f;
+                    s.mountainAmount = -0.6f; s.mountainHeight = 40f; s.warp = 0.8f;
                     p.sand = new Color(0.96f, 0.84f, 0.58f); p.dirt = new Color(0.78f, 0.62f, 0.40f);
                     p.grassDry = new Color(0.93f, 0.78f, 0.50f); p.grass = new Color(0.93f, 0.78f, 0.50f);
                     p.forest = new Color(0.86f, 0.68f, 0.42f); p.rock = new Color(0.62f, 0.46f, 0.34f);

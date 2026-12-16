@@ -1,13 +1,11 @@
 using System;
-using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 
 namespace LowPolyLand
 {
     /// <summary>
-    /// Настройки рельефа в стиле Minecraft 1.18: материки, «эрозия» (равнины ↔ горы), пики, холмы
-    /// и настоящие реки: родник в горах → вниз по склону → море (устье) или озеро.
+    /// Настройки процедурного рельефа: материки, равнины, холмы, горы и детали поверхности.
     /// Уровень моря = 0 м (палитра: Water Level оставь 0).
     /// </summary>
     [Serializable]
@@ -38,14 +36,6 @@ namespace LowPolyLand
         [Range(0f, 1.5f)] public float bumpHeight = 0.35f;
         [Min(2f)] public float bumpSize = 7f;
 
-        [Header("Реки: от родников в горах до моря")]
-        public bool rivers = true;
-        [Tooltip("Сколько родников: шанс родника на клетку 700 м в горах и холмах")]
-        [Range(0f, 1f)] public float riverDensity = 0.55f;
-        [Range(0.5f, 3f)] public float riverWidthScale = 1f;
-        [Tooltip("Глубина русла, метры")]
-        [Range(0.5f, 6f)] public float riverDepth = 1.8f;
-
         [Header("Террасы (0 = выкл)")]
         public float terraceStep = 0f;
         [Range(0f, 1f)] public float terraceStrength = 0.5f;
@@ -72,10 +62,6 @@ namespace LowPolyLand
                 warp = warp,
                 bumpHeight = bumpHeight,
                 bumpSize = Mathf.Max(1f, bumpSize),
-                riverOn = rivers && riverDensity > 0.001f ? 1 : 0,
-                riverDensity = riverDensity,
-                riverWidthScale = riverWidthScale,
-                riverDepth = riverDepth,
                 terraceStep = terraceStep,
                 terraceStrength = terraceStrength
             };
@@ -90,8 +76,6 @@ namespace LowPolyLand
         public float erosionSize, mountainAmount, hillHeight, mountainHeight;
         public float terrainScale, lacunarity, gain, warp, bumpHeight, bumpSize;
         public int octaves;
-        public int riverOn;
-        public float riverDensity, riverWidthScale, riverDepth;
         public float terraceStep, terraceStrength;
     }
 
@@ -135,7 +119,7 @@ namespace LowPolyLand
             return math.clamp(Fbm(p, 2, 2f, 0.5f) * 2.2f, -1f, 1f);
         }
 
-        /// <summary>Рельеф без рек (по нему прокладываются русла).</summary>
+        /// <summary>Базовая высота процедурного рельефа.</summary>
         public static float NaturalHeight(float x, float z, in NoiseParams n)
         {
             float2 o = n.offset;
@@ -178,28 +162,9 @@ namespace LowPolyLand
             return h;
         }
 
-        /// <summary>Высота с руслами (обёртка над WorldField.Sample). segs/segCount — отрезки рек рядом с точкой (RiverNetwork.Gather).</summary>
-        public static float HeightAndRiver(float x, float z, in NoiseParams n, NativeArray<RiverSeg> segs, int segCount, out RiverSample rs)
-        {
-            Column c = WorldField.Sample(x, z, n, segs, segCount);
-            rs = c.river;
-            return c.height;
-        }
-
-        public static float HeightRivers(float x, float z, in NoiseParams n, NativeArray<RiverSeg> segs, int segCount)
-        {
-            return HeightAndRiver(x, z, n, segs, segCount, out _);
-        }
-
         /// <summary>Рельеф без рек (превью в редакторе, быстрые оценки).</summary>
         public static float Height(float x, float z, in NoiseParams n)
         {
-            return NaturalHeight(x, z, n);
-        }
-
-        public static float HeightAndRiver(float x, float z, in NoiseParams n, out float riverSurface, out float riverMask)
-        {
-            riverSurface = 0f; riverMask = 0f;
             return NaturalHeight(x, z, n);
         }
     }

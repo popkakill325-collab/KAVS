@@ -75,8 +75,6 @@ namespace LowPolyLand
             n.terrainScale = Slider("Масштаб деталей", n.terrainScale, 40f, 400f);
             n.octaves = Mathf.RoundToInt(Slider("Детали (октавы)", n.octaves, 1f, 6f));
             n.warp = Slider("Искривление", n.warp, 0f, 1.5f);
-            n.riverDensity = Slider("Родники (реки)", n.riverDensity, 0f, 1f);
-            n.riverWidthScale = Slider("Ширина рек", n.riverWidthScale, 0.5f, 3f);
             n.bumpHeight = Slider("Бугры земли", n.bumpHeight, 0f, 1.5f);
             n.terraceStep = Slider("Террасы", n.terraceStep, 0f, 20f);
             gen.treeDensity = Slider("Густота леса", gen.treeDensity, 0f, 1f);

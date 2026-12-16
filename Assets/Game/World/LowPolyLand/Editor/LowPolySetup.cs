@@ -6,7 +6,7 @@ namespace LowPolyLand.EditorTools
 {
     public static class LowPolySetup
     {
-        const string MatDir = "Assets/LowPolyLand/Materials";
+        const string MatDir = "Assets/Game/World/LowPolyLand/Materials";
 
         [MenuItem("GameObject/LowPoly/Infinite Terrain", false, 10)]
         static void Create()
@@ -51,12 +51,10 @@ namespace LowPolyLand.EditorTools
         static void AssignShadersAndMaterials(InfiniteLowPolyTerrain gen)
         {
             gen.shader = Shader.Find("LowPoly/Surface");
-            gen.riverShader = Shader.Find("LowPoly/River");
             gen.waterShader = Shader.Find("LowPoly/Water");
 
-            if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/LowPolyLand", "Materials");
+            if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/Game/World/LowPolyLand", "Materials");
             gen.terrainMaterial = GetOrCreate("LowPoly_Terrain.mat", gen.shader);
-            gen.riverMaterial = GetOrCreate("LowPoly_River.mat", gen.riverShader);
             gen.waterMaterial = GetOrCreate("LowPoly_Sea.mat", gen.waterShader);
             InfiniteLowPolyTerrain.EnableUrpTextures();
             AssetDatabase.SaveAssets();
