@@ -55,6 +55,7 @@ namespace LowPolyLand
         void Update()
         {
             if (terrain == null || cam == null || Time.unscaledTime < nextTime) return;
+            if (LowPolyRuntimePanel.BlocksWorldInput) return;
 
             bool dig, place;
 #if ENABLE_INPUT_SYSTEM
@@ -97,25 +98,35 @@ namespace LowPolyLand
         void OnGUI()
         {
             if (!showHud) return;
-            float s = Mathf.Max(1f, Screen.height / 720f);
-            GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
-
-            if (dot == null)
+            Matrix4x4 previousMatrix = GUI.matrix;
+            Color previousColor = GUI.color;
+            try
             {
-                dot = new Texture2D(1, 1);
-                dot.SetPixel(0, 0, Color.white);
-                dot.Apply();
-            }
-            float cx = Screen.width / s * 0.5f, cy = Screen.height / s * 0.5f;
-            GUI.color = new Color(1f, 1f, 1f, 0.8f);
-            GUI.DrawTexture(new Rect(cx - 1, cy - 8, 2, 16), dot);
-            GUI.DrawTexture(new Rect(cx - 8, cy - 1, 16, 2), dot);
-            GUI.color = Color.white;
+                float s = Mathf.Max(1f, Screen.height / 720f);
+                GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
 
-            GUI.Box(new Rect(8, 8, 150, 26 + Order.Length * 20), "Инвентарь");
-            for (int i = 0; i < Order.Length; i++)
-                GUI.Label(new Rect(16, 30 + i * 20, 140, 20), Names[Order[i]] + ": " + inv[Order[i]]);
-            GUI.Label(new Rect(8, 36 + Order.Length * 20, 320, 20), "ЛКМ — копать, R — насыпать");
+                if (dot == null)
+                {
+                    dot = new Texture2D(1, 1);
+                    dot.SetPixel(0, 0, Color.white);
+                    dot.Apply();
+                }
+                float cx = Screen.width / s * 0.5f, cy = Screen.height / s * 0.5f;
+                GUI.color = new Color(1f, 1f, 1f, 0.8f);
+                GUI.DrawTexture(new Rect(cx - 1, cy - 8, 2, 16), dot);
+                GUI.DrawTexture(new Rect(cx - 8, cy - 1, 16, 2), dot);
+                GUI.color = Color.white;
+
+                GUI.Box(new Rect(8, 8, 150, 26 + Order.Length * 20), "Инвентарь");
+                for (int i = 0; i < Order.Length; i++)
+                    GUI.Label(new Rect(16, 30 + i * 20, 140, 20), Names[Order[i]] + ": " + inv[Order[i]]);
+                GUI.Label(new Rect(8, 36 + Order.Length * 20, 320, 20), "ЛКМ — копать, R — насыпать");
+            }
+            finally
+            {
+                GUI.matrix = previousMatrix;
+                GUI.color = previousColor;
+            }
         }
     }
 }
