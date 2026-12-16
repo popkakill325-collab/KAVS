@@ -16,6 +16,16 @@ public static class Program
     static object Call(string m, params object[] a) { var mi = typeof(InfiniteLowPolyTerrain).GetMethod(m, BF); if (mi == null) throw new Exception("no method " + m); return mi.Invoke(T, a); }
 
     static int Cnt(object o) { return (int)o.GetType().GetProperty("Count").GetValue(o); }
+    static void SetMembership(string field, string method, int2 coord)
+    {
+        object collection = Get(T, field);
+        collection.GetType().GetMethod(method).Invoke(collection, new object[] { coord });
+    }
+    static bool HasCoord(string field, int2 coord)
+    {
+        object collection = Get(T, field);
+        return (bool)collection.GetType().GetMethod("Contains").Invoke(collection, new object[] { coord });
+    }
 
     static void Frames(int n)
     {
@@ -105,8 +115,82 @@ public static class Program
         Check("initial world settles", ok, "frames ok");
         Verify("start");
 
-        // двигаем игрока на 330 м
-        tgt.transform.position = new Vector3(40f + 330f, 60f, 40f + 120f);
+        // Regression: an initial LOD0 job must not be accepted after the target moves away.
+        int2 initialCenter = (int2)Call("WorldToChunk", tgt.transform.position);
+        int2 staleInitialCoord = initialCenter + new int2(2, 0);
+        Call("Recycle", staleInitialCoord);
+        int staleInitialLod = (int)Call("DesiredLod", staleInitialCoord, initialCenter, -1);
+        int staleInitialStitch = (int)Call("StitchFor", staleInitialCoord, staleInitialLod);
+        object staleInitialJob = Call("Schedule", staleInitialCoord, staleInitialLod, staleInitialStitch, false, 0);
+        SetMembership("pendingSet", "Add", staleInitialCoord);
+
+        tgt.transform.position += new Vector3(6f * T.chunkSize, 0f, 0f);
+        int2 movedCenter = (int2)Call("WorldToChunk", tgt.transform.position);
+        Set(T, "lastCenter", movedCenter);
+        Call("RefreshWanted", movedCenter);
+        Call("RefreshVolume", movedCenter);
+        SetMembership("pendingSet", "Remove", staleInitialCoord);
+        Call("Finish", staleInitialJob);
+
+        var active = (IDictionary)Get(T, "active");
+        Check("stale initial LOD result is discarded", !active.Contains(staleInitialCoord),
+            "old LOD=" + staleInitialLod + " current desired=" + Call("DesiredLod", staleInitialCoord, movedCenter, -1));
+        Check("stale initial chunk is requeued", HasCoord("queue", staleInitialCoord), "coord=" + staleInitialCoord);
+        ok = Settle(1200);
+        Check("world settles after stale initial LOD job", ok, "");
+        active = (IDictionary)Get(T, "active");
+        int expectedInitialLod = (int)Call("DesiredLod", staleInitialCoord, movedCenter, -1);
+        Check("initial chunk is rebuilt at current LOD", active.Contains(staleInitialCoord) &&
+            (int)Get(active[staleInitialCoord], "lod") == expectedInitialLod,
+            "expected LOD=" + expectedInitialLod + " actual=" + (active.Contains(staleInitialCoord) ? Get(active[staleInitialCoord], "lod") : "missing"));
+
+        // Regression: a relod job started near the player must not overwrite the chunk after the player leaves.
+        int2 staleRelodCoord = movedCenter + new int2(4, 0);
+        active = (IDictionary)Get(T, "active");
+        Check("relod race test precondition: far chunk is active", active.Contains(staleRelodCoord),
+            "coord=" + staleRelodCoord);
+        Vector3 targetAtRelod = tgt.transform.position + new Vector3(4f * T.chunkSize, 0f, 0f);
+        tgt.transform.position = targetAtRelod;
+        int2 relodCenter = (int2)Call("WorldToChunk", tgt.transform.position);
+        Set(T, "lastCenter", relodCenter);
+        Call("RefreshWanted", relodCenter);
+        Call("RefreshVolume", relodCenter);
+
+        active = (IDictionary)Get(T, "active");
+        object relodChunk = active[staleRelodCoord];
+        int previousRelodLod = (int)Get(relodChunk, "lod");
+        int nearRelodLod = (int)Call("DesiredLod", staleRelodCoord, relodCenter, previousRelodLod);
+        int nearRelodStitch = (int)Call("StitchFor", staleRelodCoord, nearRelodLod);
+        int relodVersion = (int)Get(relodChunk, "version");
+        object staleRelodJob = Call("Schedule", staleRelodCoord, nearRelodLod, nearRelodStitch, true, relodVersion);
+        SetMembership("relodSet", "Add", staleRelodCoord);
+
+        tgt.transform.position = targetAtRelod + new Vector3(6f * T.chunkSize, 0f, 0f);
+        int2 awayCenter = (int2)Call("WorldToChunk", tgt.transform.position);
+        Set(T, "lastCenter", awayCenter);
+        Call("RefreshWanted", awayCenter);
+        Call("RefreshVolume", awayCenter);
+        SetMembership("relodSet", "Remove", staleRelodCoord);
+        Call("Finish", staleRelodJob);
+
+        active = (IDictionary)Get(T, "active");
+        Check("stale relod result cannot overwrite the active chunk", active.Contains(staleRelodCoord) &&
+            (int)Get(active[staleRelodCoord], "lod") == previousRelodLod,
+            "kept LOD=" + previousRelodLod + " current desired=" + Call("DesiredLod", staleRelodCoord, awayCenter, previousRelodLod));
+        ok = Settle(1200);
+        Check("world settles after stale relod job", ok, "");
+        active = (IDictionary)Get(T, "active");
+        int expectedRelodLod = (int)Call("DesiredLod", staleRelodCoord, awayCenter,
+            active.Contains(staleRelodCoord) ? (int)Get(active[staleRelodCoord], "lod") : -1);
+        Check("stale relod is rebuilt at current LOD", active.Contains(staleRelodCoord) &&
+            (int)Get(active[staleRelodCoord], "lod") == expectedRelodLod &&
+            !(bool)Call("NeedsRelod", active[staleRelodCoord], awayCenter),
+            "expected LOD=" + expectedRelodLod + " actual=" + (active.Contains(staleRelodCoord) ? Get(active[staleRelodCoord], "lod") : "missing"));
+
+        Verify("after stale LOD jobs");
+
+        // двигаем игрока ещё на 330 м
+        tgt.transform.position += new Vector3(330f, 0f, 120f);
         ok = Settle(900);
         Check("world settles after moving 350 m", ok, "");
         Verify("moved");

@@ -378,6 +378,24 @@ namespace LowPolyLand
             stitchCheck.Add(new int2(c.x, c.y + 1));
         }
 
+        // Requeue work that became stale while a previous asynchronous mesh job was running.
+        // Search only the unconsumed queue tail so consumed entries do not block a needed rebuild.
+        void EnqueueChunk(int2 c)
+        {
+            if (active.ContainsKey(c) || pendingSet.Contains(c)) return;
+            for (int i = queueHead; i < queue.Count; i++)
+                if (queue[i].Equals(c)) return;
+            queue.Add(c);
+        }
+
+        void EnqueueRelod(int2 c)
+        {
+            if (!active.TryGetValue(c, out var ch) || relodSet.Contains(c) || !NeedsRelod(ch, lastCenter)) return;
+            for (int i = relodHead; i < relodQueue.Count; i++)
+                if (relodQueue[i].Equals(c)) return;
+            relodQueue.Add(c);
+        }
+
         void CheckStitch()
         {
             if (stitchCheck.Count == 0) return;
@@ -385,7 +403,7 @@ namespace LowPolyLand
             foreach (var c in stitchCheck)
                 if (active.TryGetValue(c, out var ch) && !relodSet.Contains(c) && NeedsRelod(ch, lastCenter)) stitchTmp.Add(c);
             stitchCheck.Clear();
-            for (int i = 0; i < stitchTmp.Count; i++) relodQueue.Add(stitchTmp[i]);
+            for (int i = 0; i < stitchTmp.Count; i++) EnqueueRelod(stitchTmp[i]);
         }
 
         int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.FloorToInt(lodRadius0)); }
@@ -532,6 +550,18 @@ namespace LowPolyLand
                     ReturnBuffers(j.buffers);
                     return;
                 }
+
+                // The player or a neighbour may have moved/changed LOD while this job was running.
+                // Never let an old LOD or stitch result overwrite the current chunk mesh.
+                int wantedLod = DesiredLod(j.coord, lastCenter, ex.lod);
+                int wantedStitch = StitchFor(j.coord, wantedLod);
+                if (j.lod != wantedLod || j.stitch != wantedStitch)
+                {
+                    ReturnBuffers(j.buffers);
+                    EnqueueRelod(j.coord);
+                    return;
+                }
+
                 if (ex.collider != null) ex.collider.sharedMesh = null;
                 ApplyMesh(ex, j.buffers);
                 ReturnBuffers(j.buffers);
@@ -543,10 +573,21 @@ namespace LowPolyLand
                 return;
             }
 
-            float unload = viewRadius + unloadMargin;
-            if (D2(j.coord, lastCenter) > unload * unload || active.ContainsKey(j.coord))
+            // New chunks are only admitted inside the current view radius. The unload margin
+            // is for retaining already-active chunks, not for admitting obsolete pending work.
+            float view = viewRadius;
+            if (D2(j.coord, lastCenter) > view * view || active.ContainsKey(j.coord))
             {
                 ReturnBuffers(j.buffers);
+                return;
+            }
+
+            int desiredLod = DesiredLod(j.coord, lastCenter, -1);
+            int desiredStitch = StitchFor(j.coord, desiredLod);
+            if (j.lod != desiredLod || j.stitch != desiredStitch)
+            {
+                ReturnBuffers(j.buffers);
+                EnqueueChunk(j.coord);
                 return;
             }
 
