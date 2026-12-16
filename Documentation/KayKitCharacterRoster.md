@@ -1,32 +1,30 @@
 # KAVS — KayKit Character Roster
 
-Initial import of the six base character models from the licensed KayKit Adventurers 2.0 FREE pack.
+The six imported Adventurers are visual character choices, not fixed gameplay classes:
 
-## Imported source models
+- Barbarian
+- Knight
+- Mage
+- Ranger
+- Rogue
+- Rogue_Hooded
 
-| Model | Intended archetype | Planned signature item |
-|---|---|---|
-| Barbarian | Heavy melee / bruiser | Two-handed axe |
-| Knight | Defensive melee | Sword and shield |
-| Mage | Spellcaster | Staff |
-| Ranger | Ranged hunter | Bow and quiver |
-| Rogue | Agile melee | Dagger |
-| Rogue_Hooded | Stealth / ranged variant | Crossbow |
+All six models use the same `Rig_Medium` joint layout and can share the same animation library. Any character may use any weapon or tool. No weapon is permanently attached to a character and no item is class-locked.
 
-The archetypes and signature items are provisional design notes, not implemented gameplay classes or balance values. Weapons and equipment are deliberately not imported or attached yet; they will be handled as separate assets after the character models are verified in Unity.
+## Current test character
 
-## Unity import location
+**Mage** is selected as the first Unity integration target because it exercises the magic animation family. This is only the current test model; it does not define the character's allowed equipment.
 
-The six FBX models and their five shared texture atlases are copied into:
+## Unity source location
 
 `Assets/Game/Characters/KayKit/Source/`
 
-The original package archive remains unchanged under:
+The original package archive remains under `ASSETS FROM ITCH IO/KayKit_Adventurers_2.0_FREE/`. There is no "Barbarian Large" model in this roster.
 
-`ASSETS FROM ITCH IO/KayKit_Adventurers_2.0_FREE/`
+## Animation compatibility
 
-Only the six base models are included. There is no "Barbarian Large" asset in this roster.
+The full KayKit Character Animations 1.1 pack is stored under `ASSETS FROM ITCH IO/KayKit_Character_Animations_1.1/`. Its eight `Rig_Medium` animation sets are mirrored into the Unity Assets folder by the project changes. All six character skeletons were checked against the animation rig's 23 joint names; they match.
 
 ## Source and license
 
-KayKit: Adventurers Character Pack 2.0, by Kay Lousberg. The source pack's `License.txt` declares CC0.
+KayKit Adventurers Character Pack 2.0 and KayKit Character Animations 1.1. Both archive `License.txt` files declare CC0.

@@ -91,3 +91,22 @@
 #ButtonSprint #ButtonImage {
     background-image: url("./Images/UI_Icon_Sprint.png#UI_Icon_Sprint");
 }
+#ButtonCrouch {
+    width: 110px;
+    height: 110px;
+    position: absolute;
+    right: 255px;
+    bottom: 25px;
+}
+
+.crouch-label {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50%;
+    width: 100%;
+    color: rgba(255, 255, 255, 0.95);
+    font-size: 16px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}

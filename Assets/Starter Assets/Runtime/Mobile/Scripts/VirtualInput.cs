@@ -8,25 +8,46 @@ namespace StarterAssets
         [Header("Output")]
         public StarterAssetsInputs StarterAssetsInputs;
 
+        private StarterAssetsInputs TargetInputs
+        {
+            get
+            {
+                if (StarterAssetsInputs == null)
+                {
+                    GameObject player = GameObject.FindGameObjectWithTag("Player");
+                    if (player != null)
+                        StarterAssetsInputs = player.GetComponent<StarterAssetsInputs>();
+                }
+
+                return StarterAssetsInputs;
+            }
+        }
+
         public void VirtualMoveInput(Vector2 virtualMoveDirection)
         {
-            StarterAssetsInputs.MoveInput(virtualMoveDirection);
+            TargetInputs?.MoveInput(virtualMoveDirection);
         }
 
         public void VirtualLookInput(Vector2 virtualLookDirection)
         {
-            StarterAssetsInputs.lookFromTouch = true; 
-            StarterAssetsInputs.LookInput(virtualLookDirection);
+            if (TargetInputs == null) return;
+            TargetInputs.lookFromTouch = true;
+            TargetInputs.LookInput(virtualLookDirection);
         }
 
         public void VirtualJumpInput(bool virtualJumpState)
         {
-            StarterAssetsInputs.JumpInput(virtualJumpState);
+            TargetInputs?.JumpInput(virtualJumpState);
         }
 
         public void VirtualSprintInput(bool virtualSprintState)
         {
-            StarterAssetsInputs.SprintInput(virtualSprintState);
+            TargetInputs?.SprintInput(virtualSprintState);
+        }
+
+        public void VirtualCrouchInput(bool virtualCrouchState)
+        {
+            TargetInputs?.CrouchInput(virtualCrouchState);
         }
     }
 }

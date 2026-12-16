@@ -23,19 +23,19 @@ namespace StarterAssets
     [Header("Target")]
     public PlayerInput playerInput;
 
+    void Awake()
+    {
+        if (playerInput != null) return;
+
+        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        if (player != null)
+            playerInput = player.GetComponent<PlayerInput>();
+    }
+
     void Start()
     {
-        DisableAutoSwitchControls();
-    }
-
-    void DisableAutoSwitchControls()
-    {
-        playerInput.neverAutoSwitchControlSchemes = true;
-    }
-
-    private void Update()
-    {
-        Debug.Log(playerInput.currentControlScheme);
+        if (playerInput != null)
+            playerInput.neverAutoSwitchControlSchemes = true;
     }
 
 #endif

@@ -23,6 +23,7 @@ namespace StarterAssets
         public UnityEvent<Vector2> LookEvent;
         public UnityEvent<bool> JumpEvent;
         public UnityEvent<bool> SprintEvent;
+        public UnityEvent<bool> CrouchEvent;
 
         private UIDocument m_Document;
 
@@ -71,6 +72,25 @@ namespace StarterAssets
             var sprintButton = m_Document.rootVisualElement.Q<VisualElement>("ButtonSprint");
             sprintButton.RegisterCallback<PointerEnterEvent>(evt => { SprintEvent.Invoke(true); });
             sprintButton.RegisterCallback<PointerLeaveEvent>(evt => { SprintEvent.Invoke(false); });
+
+            var crouchButton = m_Document.rootVisualElement.Q<VisualElement>("ButtonCrouch");
+            crouchButton.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                crouchButton.CapturePointer(evt.pointerId);
+                CrouchEvent.Invoke(true);
+            });
+            crouchButton.RegisterCallback<PointerUpEvent>(evt =>
+            {
+                if (!crouchButton.HasPointerCapture(evt.pointerId)) return;
+                crouchButton.ReleasePointer(evt.pointerId);
+                CrouchEvent.Invoke(false);
+            });
+            crouchButton.RegisterCallback<PointerCancelEvent>(evt =>
+            {
+                if (!crouchButton.HasPointerCapture(evt.pointerId)) return;
+                crouchButton.ReleasePointer(evt.pointerId);
+                CrouchEvent.Invoke(false);
+            });
         }
     }
     public class VirtualJoystick

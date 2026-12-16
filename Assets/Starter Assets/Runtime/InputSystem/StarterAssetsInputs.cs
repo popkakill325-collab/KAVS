@@ -12,6 +12,7 @@ namespace StarterAssets
         public Vector2 look;
         public bool jump;
         public bool sprint;
+        public bool crouch;
 
         [Header("Movement Settings")]
         public bool analogMovement;
@@ -47,6 +48,11 @@ namespace StarterAssets
         {
             if (!uiFocus) SprintInput(value.isPressed);
         }
+
+        public void OnCrouch(InputValue value)
+        {
+            if (!uiFocus) CrouchInput(value.isPressed);
+        }
 #endif
 
         public void SetUiFocus(bool focused)
@@ -58,6 +64,7 @@ namespace StarterAssets
                 look = Vector2.zero;
                 jump = false;
                 sprint = false;
+                crouch = false;
             }
 
             SetCursorState(uiFocus ? false : cursorLocked);
@@ -81,6 +88,11 @@ namespace StarterAssets
         public void SprintInput(bool newSprintState)
         {
             if (!uiFocus) sprint = newSprintState;
+        }
+
+        public void CrouchInput(bool newCrouchState)
+        {
+            if (!uiFocus) crouch = newCrouchState;
         }
 
         private void OnApplicationFocus(bool hasFocus)
