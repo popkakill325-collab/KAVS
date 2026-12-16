@@ -17,14 +17,7 @@ namespace LowPolyLand
         float fps = 60f;
         Vector2 scroll;
 
-        string seedText = "1337";
-
-        void Awake()
-        {
-            gen = GetComponent<InfiniteLowPolyTerrain>();
-            open = startOpen;
-            seedText = gen.seed.ToString();
-        }
+        void Awake() { gen = GetComponent<InfiniteLowPolyTerrain>(); open = startOpen; }
 
         void Update()
         {
@@ -58,7 +51,7 @@ namespace LowPolyLand
             if (!open) return;
 
             var box = new Rect(W - 344, 48, 336, H - 58);
-            GUI.Box(box, "Настройки будущего мира");
+            GUI.Box(box, "Ландшафт");
             GUILayout.BeginArea(new Rect(box.x + 8, box.y + 26, box.width - 16, box.height - 34));
             scroll = GUILayout.BeginScrollView(scroll);
             changed = false;
@@ -66,24 +59,9 @@ namespace LowPolyLand
             GUILayout.Label("FPS " + fps.ToString("0") + "   чанков " + gen.ActiveChunks);
 
             int pr = GUILayout.SelectionGrid(-1, TerrainPresets.Names, 3);
-            if (pr >= 0) { TerrainPresets.Apply(gen, pr); gen.Rebuild(); seedText = gen.seed.ToString(); }
+            if (pr >= 0) { TerrainPresets.Apply(gen, pr); gen.Rebuild(); }
 
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Seed", GUILayout.Width(118));
-            seedText = GUILayout.TextField(seedText, GUILayout.MinWidth(70));
-            if (GUILayout.Button("Применить", GUILayout.Width(82)))
-            {
-                if (int.TryParse(seedText, out int requestedSeed) && requestedSeed != gen.seed)
-                {
-                    gen.seed = requestedSeed;
-                    gen.Rebuild();
-                }
-                else if (requestedSeed == gen.seed) seedText = gen.seed.ToString();
-                else seedText = gen.seed.ToString();
-            }
-            GUILayout.EndHorizontal();
-
-            if (GUILayout.Button("Случайный seed")) { gen.RandomSeed(); seedText = gen.seed.ToString(); }
+            if (GUILayout.Button("Случайный seed (" + gen.seed + ")")) { gen.RandomSeed(); }
 
             var n = gen.shape;
             n.continentSize = Slider("Размер материков", n.continentSize, 1000f, 9000f);
