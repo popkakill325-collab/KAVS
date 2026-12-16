@@ -162,7 +162,7 @@ namespace LowPolyLand
             return h;
         }
 
-        /// <summary>Рельеф без рек (превью в редакторе, быстрые оценки).</summary>
+        /// <summary>Высота рельефа (превью в редакторе и быстрые оценки).</summary>
         public static float Height(float x, float z, in NoiseParams n)
         {
             return NaturalHeight(x, z, n);

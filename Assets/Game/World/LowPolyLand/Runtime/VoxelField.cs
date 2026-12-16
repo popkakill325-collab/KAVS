@@ -70,7 +70,7 @@ namespace LowPolyLand
     public static class VoxelField
     {
         /// <summary>
-        /// Плотность в метрах до поверхности. surfH — высота поверхности в этой колонке (с руслами рек).
+        /// Плотность в метрах до поверхности. surfH — высота поверхности в этой колонке.
         /// Залы и туннели вырезаются под землёй и плавно «затухают» у поверхности.
         /// </summary>
         public static float Density(float3 p, float surfH, in NoiseParams n, in CaveParams c)
