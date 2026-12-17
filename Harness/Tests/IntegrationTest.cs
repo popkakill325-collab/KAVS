@@ -211,12 +211,55 @@ public static class Program
         Check("world settles after moving 350 m", ok, "");
         Verify("moved");
 
-        // копаем рядом с игроком: яма; потом уходим далеко — раскопки должны остаться подробными
+        // Копаем прямо через границу двух активных 64-метровых блоков.
+        // Игрок остаётся в том же центральном чанке, сосед справа также должен быть LOD 0.
         Vector3 p = tgt.transform.position;
-        float gh = T.SampleHeight(p.x, p.z);
-        T.Terraform(new Vector3(p.x, gh - 1f, p.z), 4.5f, false, 6f);
-        T.Terraform(new Vector3(p.x + 6f, gh - 2f, p.z), 4.5f, false, 6f);
-        Settle(200);
+        int2 digCenterChunk = (int2)Call("WorldToChunk", p);
+        float seamX = (digCenterChunk.x + 1) * T.chunkSize;
+        p.x = seamX - 2f;
+        tgt.transform.position = p;
+        p = tgt.transform.position;
+        float gh = T.SampleHeight(seamX, p.z);
+        T.Terraform(new Vector3(seamX, gh - 1f, p.z), 4.5f, false, 6f);
+        T.Terraform(new Vector3(seamX, gh - 2f, p.z + 6f), 4.5f, false, 6f);
+        bool digSettled = Settle(500);
+        Check("excavation across a volume seam settles", digSettled, "pending=" + Pending());
+
+        int wx = Mathf.RoundToInt(seamX);
+        int wy = Mathf.RoundToInt(gh - 1f);
+        int wz = Mathf.RoundToInt(p.z);
+        int3 leftBlock = (int3)Call("OwnerChunk", wx - 1, wy, wz);
+        int3 rightBlock = (int3)Call("OwnerChunk", wx, wy, wz);
+        var editBlocks = (IDictionary)Get(T, "edits");
+        bool haveEditCopies = editBlocks.Contains(leftBlock) && editBlocks.Contains(rightBlock);
+        float leftEditValue = 0f, rightEditValue = 0f;
+        if (haveEditCopies)
+        {
+            float[] leftEdit = (float[])editBlocks[leftBlock];
+            float[] rightEdit = (float[])editBlocks[rightBlock];
+            int leftX = wx - leftBlock.x * BuildVolumeJob.SizeX + 1;
+            int rightX = wx - rightBlock.x * BuildVolumeJob.SizeX + 1;
+            int leftY = wy - ((int)InfiniteLowPolyTerrain.VolYMin + leftBlock.y * BuildVolumeJob.SizeY) + 1;
+            int rightY = wy - ((int)InfiniteLowPolyTerrain.VolYMin + rightBlock.y * BuildVolumeJob.SizeY) + 1;
+            int leftZ = wz - leftBlock.z * BuildVolumeJob.SizeZ + 1;
+            int rightZ = wz - rightBlock.z * BuildVolumeJob.SizeZ + 1;
+            int leftIndex = leftX + BuildVolumeJob.PX * (leftY + BuildVolumeJob.PY * leftZ);
+            int rightIndex = rightX + BuildVolumeJob.PX * (rightY + BuildVolumeJob.PY * rightZ);
+            leftEditValue = leftEdit[leftIndex];
+            rightEditValue = rightEdit[rightIndex];
+        }
+        Check("dig writes identical density edits to both sides of the shared padding",
+            haveEditCopies && leftBlock.x + 1 == rightBlock.x && leftBlock.y == rightBlock.y && leftBlock.z == rightBlock.z &&
+            Math.Abs(leftEditValue - rightEditValue) < 1e-6f && Math.Abs(leftEditValue) > 1e-5f,
+            "left=" + leftEditValue.ToString("0.000000") + " right=" + rightEditValue.ToString("0.000000") +
+            " blocks=" + leftBlock + "/" + rightBlock);
+
+        var volumeBlocks = (IDictionary)Get(T, "volActive");
+        bool bothVolumeBlocksReady = volumeBlocks.Contains(leftBlock) && volumeBlocks.Contains(rightBlock) &&
+            (bool)Get(volumeBlocks[leftBlock], "ready") && (bool)Get(volumeBlocks[rightBlock], "ready");
+        Check("both adjacent underground meshes are rebuilt after boundary digging", bothVolumeBlocksReady,
+            "leftActive=" + volumeBlocks.Contains(leftBlock) + " rightActive=" + volumeBlocks.Contains(rightBlock));
+
         var edited = (System.Collections.IEnumerable)Get(T, "editedChunks");
         int ec = 0; foreach (var _ in edited) ec++;
         var dist = (IDictionary)Get(T, "disturbed");
