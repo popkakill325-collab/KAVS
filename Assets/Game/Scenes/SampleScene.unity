@@ -589,6 +589,7 @@ GameObject:
   - component: {fileID: 900001002}
   - component: {fileID: 900001003}
   - component: {fileID: 900001004}
+  - component: {fileID: 900001005}
   m_Layer: 0
   m_Name: World Generator
   m_TagString: Untagged
@@ -865,6 +866,24 @@ PrefabInstance:
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: c2f2cbe3d01d43d2a581e8f9771aeb42, type: 3}
 
+--- !u!114 &900001005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 900001001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6a9c2e8f41b34d4a9f0b71a3c8d5e2f6, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  previewOnStart: 1
+  seedPasses: 12
+  searchRadius: 2048
+  gridSpacing: 96
+  samplesPerFrame: 192
+  candidateLimit: 24
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
