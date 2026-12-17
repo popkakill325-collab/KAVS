@@ -70,6 +70,10 @@ namespace LowPolyLand
 #endif
             if (!dig && !place) return;
 
+            // Throttle even when the ray misses; otherwise holding dig into empty space
+            // performs a physics query every rendered frame.
+            nextTime = Time.unscaledTime + interval;
+
             int hitCount = Physics.RaycastNonAlloc(
                 cam.transform.position,
                 cam.transform.forward,
@@ -123,7 +127,6 @@ namespace LowPolyLand
                     (hitTransform == ignoreRoot || hitTransform.IsChildOf(ignoreRoot)))
                     continue;
 
-                nextTime = Time.unscaledTime + interval;
                 if (dig)
                     terrain.Terraform(hits[i].point - hits[i].normal * (radius * 0.35f), radius, false);
                 else
