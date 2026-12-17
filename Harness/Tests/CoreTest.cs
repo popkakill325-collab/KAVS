@@ -204,8 +204,8 @@ public static class Program
                             sumDy += dy;
                             maxDy = Math.Max(maxDy, dy);
                             nDy++;
-                            bool nearPlane = Math.Abs(ctr.x - 64f) < 3f;
-                            if (nearPlane) maxNear = Math.Max(maxNear, dy);
+                            bool nearSeam = Math.Abs(ctr.x - 64f) < 3f;
+                            if (nearSeam) maxNear = Math.Max(maxNear, dy);
                             else maxFar = Math.Max(maxFar, dy);
                         }
                     }
@@ -228,16 +228,15 @@ public static class Program
             var rev = new EdgeKey { a = kv.Key.b, b = kv.Key.a };
             if (edgeCount.ContainsKey(rev)) continue;
             var (p, q) = edgePos[kv.Key];
-            bool OnPlane(float v, float plane) => Math.Abs(v - plane) < 2e-3f;
             bool outer = (p.x < 1.01f && q.x < 1.01f) || (p.x > 126.99f && q.x > 126.99f) ||
                          (p.z < 1.01f && q.z < 1.01f) || (p.z > 62.99f && q.z > 62.99f);
-            if (outer) outerOpen++; else { interiorOpen++; sample = p; if (interiorOpen <= 6) Console.WriteLine("   open edge (" + p.x.ToString("0.0000") + "," + p.y.ToString("0.0000") + "," + p.z.ToString("0.0000") + ") -> (" + q.x.ToString("0.0000") + "," + q.y.ToString("0.0000") + ") count=" + kv.Value); }
+            if (outer) outerOpen++; else { interiorOpen++; sample = p; if (interiorOpen <= 6) Console.WriteLine("   open edge (" + p.x.ToString("0.0000") + "," + p.y.ToString("0.0000") + "," + p.z.ToString("0.0000") + ") -> (" + q.x.ToString("0.0000") + "," + q.y.ToString("0.0000") + "," + q.z.ToString("0.0000") + ") count=" + kv.Value); }
         }
         Check("underground segments are watertight across the shared x=64 seam without skirts", interiorOpen == 0,
               "triangles=" + tris + " open edges inside=" + interiorOpen + " (sample " + sample.x.ToString("0.00") + "," + sample.y.ToString("0.00") + "," + sample.z.ToString("0.00") + "), open edges on outer boundary=" + outerOpen);
         Check("underground segment geometry stays within the one-sample border", minX >= -1.01f && maxX <= 129.01f && minZ >= -1.01f && maxZ <= 65.01f,
               "x " + minX.ToString("0.000") + ".." + maxX.ToString("0.000") + "  z " + minZ.ToString("0.000") + ".." + maxZ.ToString("0.000"));
-        Check("underground surface matches the heightfield", maxDy < 0.75, "near snap plane max=" + maxNear.ToString("0.000") + " far max=" + maxFar.ToString("0.000") + "; mean |dy|=" + (sumDy / Math.Max(1, nDy)).ToString("0.000") + " m, max=" + maxDy.ToString("0.000") + " m, tris=" + nDy);
+        Check("underground surface matches the heightfield", maxDy < 0.75, "near shared seam max=" + maxNear.ToString("0.000") + " far max=" + maxFar.ToString("0.000") + "; mean |dy|=" + (sumDy / Math.Max(1, nDy)).ToString("0.000") + " m, max=" + maxDy.ToString("0.000") + " m, tris=" + nDy);
     }
 
     static Dictionary<EdgeKey, (float3, float3)> edgePos = new Dictionary<EdgeKey, (float3, float3)>();
