@@ -10,6 +10,8 @@ public static class Program
 {
     static InfiniteLowPolyTerrain T;
     static int fails = 0;
+    static int prematureVolumeActivations;
+    static int partialMultiBlockFrames;
     const BindingFlags BF = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
     static void Check(string name, bool ok, string info) { Console.WriteLine((ok ? "PASS " : "FAIL ") + name + "  " + info); if (!ok) fails++; }
     static object Get(object o, string n) { var f = o.GetType().GetField(n, BF); if (f == null) throw new Exception("no field " + n); return f.GetValue(o); }
@@ -30,7 +32,43 @@ public static class Program
 
     static void Frames(int n)
     {
-        for (int i = 0; i < n; i++) { Time.unscaledTime += 0.05f; Call("LateUpdate"); }
+        for (int i = 0; i < n; i++)
+        {
+            Time.unscaledTime += 0.05f;
+            Call("LateUpdate");
+            ObserveVolumeHandoff();
+        }
+    }
+
+    static void ObserveVolumeHandoff()
+    {
+        var chunks = (IDictionary)Get(T, "active");
+        var volumes = (IDictionary)Get(T, "volActive");
+        foreach (DictionaryEntry entry in chunks)
+        {
+            object ch = entry.Value;
+            if (!(bool)Get(ch, "vol") || (bool)Get(ch, "volHidden")) continue;
+
+            var coords = (IList)Get(ch, "volCoords");
+            if (coords == null) continue;
+            int ready = 0;
+            for (int i = 0; i < coords.Count; i++)
+            {
+                int3 coord = (int3)coords[i];
+                if (!volumes.Contains(coord)) continue;
+                object vc = volumes[coord];
+                if ((bool)Get(vc, "ready")) ready++;
+
+                if ((int)Get(vc, "verts") > 0)
+                {
+                    var go = (GameObject)Get(vc, "go");
+                    if (go != null && go.activeSelf) prematureVolumeActivations++;
+                }
+            }
+
+            if (coords.Count > 1 && ready > 0 && ready < coords.Count)
+                partialMultiBlockFrames++;
+        }
     }
 
     static int Pending()
@@ -56,6 +94,82 @@ public static class Program
             }
         }
         return false;
+    }
+
+    static void TestVolumeHandoff()
+    {
+        var active = (IDictionary)Get(T, "active");
+        NoiseParams noise = (NoiseParams)Get(T, "noiseParams");
+        object probeChunk = null;
+        float probeHeight = 0f;
+        int2 probeCoord = default;
+
+        foreach (DictionaryEntry entry in active)
+        {
+            object candidate = entry.Value;
+            if ((int)Get(candidate, "lod") != 0) continue;
+            int2 coord = (int2)entry.Key;
+            float x = coord.x * T.chunkSize + T.chunkSize * 0.5f;
+            float z = coord.y * T.chunkSize + T.chunkSize * 0.5f;
+            float h = WorldField.Height(x, z, noise);
+            if (h <= InfiniteLowPolyTerrain.VolYMin + BuildVolumeJob.SizeY) continue;
+            probeChunk = candidate;
+            probeHeight = h;
+            probeCoord = coord;
+            break;
+        }
+
+        if (probeChunk == null)
+        {
+            Check("handoff regression test found a surface above the volume floor", false,
+                "no active LOD0 chunk has a sample above " + (InfiniteLowPolyTerrain.VolYMin + BuildVolumeJob.SizeY) + " m");
+            return;
+        }
+
+        float oldMinY = (float)Get(probeChunk, "minY");
+        float oldMaxY = (float)Get(probeChunk, "maxY");
+        int oldJobs = T.maxJobsInFlight;
+        int oldTotalJobs = T.maxTotalJobsInFlight;
+        Vector3 oldTarget = T.target.position;
+
+        // Force several vertical slices around a known surface point. Sorting from above
+        // guarantees that the surface-bearing slice completes before a lower solid slice.
+        Call("DisableVolume", probeChunk);
+        Set(probeChunk, "minY", InfiniteLowPolyTerrain.VolYMin);
+        Set(probeChunk, "maxY", probeHeight + 96f);
+
+        Vector3 stagedTarget = oldTarget;
+        float localX = probeCoord.x * T.chunkSize + T.chunkSize * 0.5f;
+        float localZ = probeCoord.y * T.chunkSize + T.chunkSize * 0.5f;
+        stagedTarget.y = T.transform.TransformPoint(new Vector3(localX, probeHeight + 256f, localZ)).y;
+        T.target.position = stagedTarget;
+        T.maxJobsInFlight = 1;
+        T.maxTotalJobsInFlight = 1;
+        prematureVolumeActivations = 0;
+        partialMultiBlockFrames = 0;
+
+        Call("EnableVolume", probeChunk);
+        Call("RefreshVolume", (int2)Get(T, "lastCenter"));
+        bool stagedSettled = Settle(500);
+        Check("handoff regression test settles the staged multi-slice chunk", stagedSettled,
+            "chunk=" + probeCoord + " partial multi-block frames=" + partialMultiBlockFrames);
+        Check("handoff regression test exercised an incomplete multi-block state",
+            partialMultiBlockFrames > 0, "partial frames=" + partialMultiBlockFrames);
+        Check("volume blocks remain hidden until the parent surface is swapped",
+            prematureVolumeActivations == 0, "premature visible block-frames=" + prematureVolumeActivations);
+
+        // Restore the exact generated bounds, target and scheduling limits before the rest of the tests.
+        Call("DisableVolume", probeChunk);
+        Set(probeChunk, "minY", oldMinY);
+        Set(probeChunk, "maxY", oldMaxY);
+        T.target.position = oldTarget;
+        T.maxJobsInFlight = oldJobs;
+        T.maxTotalJobsInFlight = oldTotalJobs;
+        Call("EnableVolume", probeChunk);
+        Call("RefreshVolume", (int2)Get(T, "lastCenter"));
+        bool restored = Settle(1200);
+        Check("normal volume range is restored after the handoff regression test", restored,
+            "chunk=" + probeCoord);
     }
 
     static void Verify(string phase)
@@ -90,10 +204,19 @@ public static class Program
             "pending=" + pendingJobs.Count + " duplicate blocks=" + duplicatePending);
 
         var vols = (IDictionary)Get(T, "volActive");
-        int notReady = 0;
+        int notReady = 0, badVolumeVisibility = 0;
         foreach (DictionaryEntry kv in vols)
-            if (!(bool)Get(kv.Value, "ready")) notReady++;
+        {
+            object vc = kv.Value;
+            if (!(bool)Get(vc, "ready")) notReady++;
+            object owner = Get(vc, "hf");
+            bool shouldBeVisible = (bool)Get(owner, "volHidden") && (int)Get(vc, "verts") > 0;
+            bool isVisible = ((GameObject)Get(vc, "go")).activeSelf;
+            if (isVisible != shouldBeVisible) badVolumeVisibility++;
+        }
         Check(phase + ": all active underground segments are ready (no skirt rebuild pass)", notReady == 0, "blocks=" + vols.Count + " notReady=" + notReady);
+        Check(phase + ": volume visibility matches the parent chunk handoff", badVolumeVisibility == 0,
+            "blocks with incorrect visibility=" + badVolumeVisibility);
 
         // колонки: каждый подземный блок лежит в активном чанке с включённым объёмом
         int orphan = 0;
@@ -119,6 +242,7 @@ public static class Program
         Call("OnEnable");
         bool ok = Settle(700);
         Check("initial world settles", ok, "frames ok");
+        TestVolumeHandoff();
 
         Vector3 originalTerrainPosition = T.transform.position;
         T.transform.position = new Vector3(17f, 1f, -10f);

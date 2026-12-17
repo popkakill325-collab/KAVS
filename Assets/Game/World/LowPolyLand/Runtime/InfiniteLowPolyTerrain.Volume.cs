@@ -491,7 +491,9 @@ namespace LowPolyLand
                 m.bounds = new Bounds(
                     new Vector3(VX * 0.5f, VY * 0.5f, VZ * 0.5f),
                     new Vector3(VX + 2f, VY + 2f, VZ + 2f));
-                vc.go.SetActive(true);
+                // Keep this block hidden until every volume block owned by the surface chunk is ready.
+                // If the chunk was already handed off, keep rebuilt blocks visible.
+                vc.go.SetActive(vc.hf != null && vc.hf.volHidden);
             }
             else vc.go.SetActive(false);
 
@@ -516,8 +518,17 @@ namespace LowPolyLand
         /// </summary>
         void HideSurface(Chunk ch)
         {
+            // This method runs on the main thread: switch the whole chunk in one update,
+            // never render a partially completed volume over the still-visible heightfield.
             ch.volHidden = true;
             if (ch.renderer != null) ch.renderer.enabled = false;
+
+            if (ch.volCoords == null) return;
+            for (int i = 0; i < ch.volCoords.Count; i++)
+            {
+                if (!volActive.TryGetValue(ch.volCoords[i], out var vc)) continue;
+                if (vc.go != null) vc.go.SetActive(vc.ready && vc.verts > 0);
+            }
         }
 
         bool VolCollidersReady(Chunk ch, Vector3 tp, float near)
