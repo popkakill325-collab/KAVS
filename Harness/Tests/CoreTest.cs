@@ -141,9 +141,12 @@ public static class Program
 
         // Два соседних блока 64x64 м: плоскость x=64 — общий стык, x=0/128 и z=0/64 — внешняя рамка.
         var edgeCount = new Dictionary<EdgeKey, int>();
-        var verts = new List<(float3, float3, float3)>();
+        var volumeBuffers = new VolBuffers();
+        var edit = new NativeArray<float>(BuildVolumeJob.EditSampleCount, Allocator.Persistent);
         int tris = 0; float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
         double sumDy = 0, maxDy = 0, maxNear = 0, maxFar = 0; int nDy = 0;
+        try
+        {
         for (int cy = 0; cy < 8; cy++)
         for (int bx = 0; bx < 2; bx++)
         for (int bz = 0; bz < 1; bz++)
@@ -153,11 +156,11 @@ public static class Program
             var job = new BuildVolumeJob
             {
                 chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
-                edit = new NativeArray<float>(BuildVolumeJob.EditSampleCount, Allocator.Persistent),
+                edit = edit,
                 snapMask = snap, skirtMask = 0, skirtLen = 1.6f,
-                vertices = new NativeArray<float3>(VolBuffers.Cap, Allocator.Persistent), normals = new NativeArray<float3>(VolBuffers.Cap, Allocator.Persistent),
-                colors = new NativeArray<UnityEngine.Color32>(VolBuffers.Cap, Allocator.Persistent), uvs = new NativeArray<float2>(VolBuffers.Cap, Allocator.Persistent),
-                indices = new NativeArray<ushort>(VolBuffers.Cap, Allocator.Persistent), count = new NativeArray<int>(2, Allocator.Persistent)
+                vertices = volumeBuffers.vertices, normals = volumeBuffers.normals,
+                colors = volumeBuffers.colors, uvs = volumeBuffers.uvs,
+                indices = volumeBuffers.indices, count = volumeBuffers.count
             };
             job.Execute();
             Check("64x64x32 underground segment fits mesh capacity", job.count[1] == 0,
@@ -168,17 +171,27 @@ public static class Program
             {
                 float3 a = job.vertices[v] + org, b = job.vertices[v + 1] + org, c = job.vertices[v + 2] + org;
                 tris++;
-                foreach (var p in new[] { a, b, c }) { minX = Math.Min(minX, p.x); maxX = Math.Max(maxX, p.x); minZ = Math.Min(minZ, p.z); maxZ = Math.Max(maxZ, p.z); }
+                minX = Math.Min(minX, Math.Min(a.x, Math.Min(b.x, c.x)));
+                maxX = Math.Max(maxX, Math.Max(a.x, Math.Max(b.x, c.x)));
+                minZ = Math.Min(minZ, Math.Min(a.z, Math.Min(b.z, c.z)));
+                maxZ = Math.Max(maxZ, Math.Max(a.z, Math.Max(b.z, c.z)));
                 Add(edgeCount, a, b); Add(edgeCount, b, c); Add(edgeCount, c, a);
                 float3 nrm = job.normals[v];
                 float3 ctr = (a + b + c) / 3f;
                 if (nrm.y > 0.5f && ctr.x > 2 && ctr.x < 126 && ctr.z > 2 && ctr.z < 62)
                 {
                     float h = WorldField.Height(ctr.x, ctr.z, np);
-                    if (ctr.y > h - 3) { double dy = Math.Abs(ctr.y - h); sumDy += dy; maxDy = Math.Max(maxDy, dy); nDy++; float dpl = Math.Min(Math.Min(Math.Abs(ctr.x - 64f), Math.Abs(ctr.z - 32f)), 99f); bool nearPlane = Math.Abs(ctr.x - 64f) < 3f; if (nearPlane) maxNear = Math.Max(maxNear, dy); else maxFar = Math.Max(maxFar, dy); }
+                    if (ctr.y > h - 3) { double dy = Math.Abs(ctr.y - h); sumDy += dy; maxDy = Math.Max(maxDy, dy); nDy++; bool nearPlane = Math.Abs(ctr.x - 64f) < 3f; if (nearPlane) maxNear = Math.Max(maxNear, dy); else maxFar = Math.Max(maxFar, dy); }
                 }
             }
         }
+        }
+        finally
+        {
+            if (edit.IsCreated) edit.Dispose();
+            volumeBuffers.Dispose();
+        }
+
         // открытые рёбра: направленное ребро без парного обратного. Допустимы только на внешней рамке области.
         int interiorOpen = 0, rimOpen = 0; float3 sample = default;
         foreach (var kv in edgeCount)
