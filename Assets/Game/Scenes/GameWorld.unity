@@ -626,19 +626,19 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   target: {fileID: 700051399}
   liftTargetAboveGround: 1
-  chunkSize: 32
+  chunkSize: 64
   quadSize: 1
-  viewRadius: 28
-  unloadMargin: 4
-  lodRadius0: 4.4
-  lodRadius1: 11
-  lodRadius2: 19
+  viewRadius: 14
+  unloadMargin: 2
+  lodRadius0: 2.2
+  lodRadius1: 5.5
+  lodRadius2: 9.5
   maxJobsInFlight: 8
   maxMeshesPerFrame: 3
-  immediateRadius: 4
+  immediateRadius: 2
   hideChunksInHierarchy: 1
   colliders: 1
-  colliderRadius: 4
+  colliderRadius: 2
   seed: 1337
   shape:
     continentSize: 4500
@@ -660,7 +660,7 @@ MonoBehaviour:
     terraceStep: 0
     terraceStrength: 0.5
   trees: 1
-  treeRadius: 12
+  treeRadius: 6
   treeSpacing: 5.5
   treeDensity: 0.8
   treeSway: 0.35
