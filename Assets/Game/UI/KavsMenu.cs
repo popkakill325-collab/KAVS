@@ -23,7 +23,6 @@ public class KavsMenu : MonoBehaviour
 
     // Подключи сюда генератор мира. bool = true для новой игры.
     public static event Action<WorldSettings, bool> StartWorld;
-    public static event Action<int> ViewDistanceChanged;
 
     public const string SaveKey = "kavs.world";
     PanelSettings runtimePanelSettings;
@@ -140,7 +139,15 @@ public class KavsMenu : MonoBehaviour
             QualitySettings.vSyncCount = PlayerPrefs.GetInt("kavs.vsync", 0);
         });
         Saved(graphics, "VSync", "kavs.vsync", new[] { "Off", "On" }, 0, i => QualitySettings.vSyncCount = i);
-        Saved(graphics, "View distance", "kavs.view", new[] { "Near", "Medium", "Far" }, 2, i => ViewDistanceChanged?.Invoke(i));
+        Saved(graphics, "View distance", "kavs.viewDistance", new[]
+        {
+            "4 chunks (128 m)", "8 chunks (256 m)", "12 chunks (384 m)",
+            "16 chunks (512 m)", "24 chunks (768 m)", "32 chunks (1024 m)"
+        }, 1, _ => { });
+        Saved(graphics, "Terrain detail", "kavs.terrainDetail", new[]
+        {
+            "Low", "Medium", "High", "Ultra"
+        }, 2, _ => { });
 
         var percent = Enumerable.Range(0, 11).Select(i => $"{i * 10}%").ToArray();
         Saved(audio, "Master volume", "kavs.master", percent, 8, i => AudioListener.volume = i / 10f);
