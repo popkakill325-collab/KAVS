@@ -24,7 +24,7 @@ namespace LowPolyLand
             colors = new NativeArray<Color32>(Cap, A, U);
             uvs = new NativeArray<float2>(Cap, A, U);
             indices = new NativeArray<ushort>(Cap, A, U);
-            count = new NativeArray<int>(1, A);
+            count = new NativeArray<int>(2, A); // [0] = vertices, [1] = overflow
         }
 
         public void Dispose()
@@ -38,10 +38,27 @@ namespace LowPolyLand
         }
     }
 
-    /// <summary>Сетки по колонкам блока (с отступом 1 м): высота поверхности и влажность.</summary>
-    struct ColGrids
+    /// <summary>
+    /// Один раз вычисляет высоту поверхности и влажность для XZ-колонки 32×32 м.
+    /// Все вертикальные блоки этой колонки переиспользуют один и тот же результат.
+    /// </summary>
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
+    struct BuildVolumeColumnJob : IJobParallelFor
     {
-        public NativeArray<float> h, m;
+        public float2 origin;
+        public NoiseParams noiseP;
+        [WriteOnly] public NativeArray<float> heights;
+        [WriteOnly] public NativeArray<float> moisture;
+
+        public void Execute(int index)
+        {
+            int x = index % BuildVolumeJob.P;
+            int z = index / BuildVolumeJob.P;
+            float wx = origin.x + x - 1f;
+            float wz = origin.y + z - 1f;
+            heights[index] = WorldField.Height(wx, wz, noiseP);
+            moisture[index] = LowPolyNoise.Moisture(wx, wz, noiseP);
+        }
     }
 
     /// <summary>
@@ -80,6 +97,8 @@ namespace LowPolyLand
         public NativeArray<float2> uvs;
         public NativeArray<ushort> indices;
         public NativeArray<int> count;
+        [ReadOnly] public NativeArray<float> columnHeights;
+        [ReadOnly] public NativeArray<float> columnMoisture;
 
         int vi;
         float3 origin;
@@ -91,24 +110,10 @@ namespace LowPolyLand
         {
             origin = new float3(chunk.x * N, yMin + chunk.y * N, chunk.z * N);
             vi = 0;
+            count[0] = 0;
+            count[1] = 0;
 
             var dens = new NativeArray<float>(P * P * P, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            var g = new ColGrids
-            {
-                h = new NativeArray<float>(P * P, Allocator.Temp, NativeArrayOptions.UninitializedMemory),
-                m = new NativeArray<float>(P * P, Allocator.Temp, NativeArrayOptions.UninitializedMemory)
-            };
-            for (int z = 0; z < P; z++)
-            {
-                for (int x = 0; x < P; x++)
-                {
-                    float wx = origin.x + x - 1, wz = origin.z + z - 1;
-                    int k = z * P + x;
-                    g.h[k] = WorldField.Height(wx, wz, noiseP);
-                    g.m[k] = LowPolyNoise.Moisture(wx, wz, noiseP);
-                }
-            }
-
             bool anySolid = false, anyAir = false;
             for (int z = 0; z < P; z++)
             {
@@ -118,7 +123,7 @@ namespace LowPolyLand
                     {
                         int idx = DI(x, y, z);
                         float3 wp = origin + new float3(x - 1, y - 1, z - 1);
-                        float d = VoxelField.Density(wp, g.h[z * P + x], noiseP, caveP);
+                        float d = VoxelField.Density(wp, columnHeights[z * P + x], noiseP, caveP);
                         if (hasEdit) d += edit[idx];
                         dens[idx] = d;
                         if (d > 0f) anySolid = true; else anyAir = true;
@@ -129,7 +134,7 @@ namespace LowPolyLand
             if (!(anySolid && anyAir))
             {
                 count[0] = 0;
-                dens.Dispose(); g.h.Dispose(); g.m.Dispose();
+                dens.Dispose();
                 return;
             }
 
@@ -212,34 +217,34 @@ namespace LowPolyLand
                         {
                             float3 a = cellPos[CI(x, y - 1, z - 1)], b = cellPos[CI(x, y, z - 1)];
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x, y - 1, z)];
-                            Quad(a, b, c, d, s0, g);
-                            if (z == 1) Rim(a, b, 4, g);
-                            if (z == N) Rim(d, c, 8, g);
+                            Quad(a, b, c, d, s0);
+                            if (z == 1) Rim(a, b, 4);
+                            if (z == N) Rim(d, c, 8);
                         }
                         if ((dens[DI(x, y + 1, z)] > 0f) != s0)
                         {
                             float3 a = cellPos[CI(x - 1, y, z - 1)], b = cellPos[CI(x - 1, y, z)];
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x, y, z - 1)];
-                            Quad(a, b, c, d, s0, g);
-                            if (x == 1) Rim(a, b, 1, g);
-                            if (x == N) Rim(d, c, 2, g);
-                            if (z == 1) Rim(a, d, 4, g);
-                            if (z == N) Rim(b, c, 8, g);
+                            Quad(a, b, c, d, s0);
+                            if (x == 1) Rim(a, b, 1);
+                            if (x == N) Rim(d, c, 2);
+                            if (z == 1) Rim(a, d, 4);
+                            if (z == N) Rim(b, c, 8);
                         }
                         if ((dens[DI(x, y, z + 1)] > 0f) != s0)
                         {
                             float3 a = cellPos[CI(x - 1, y - 1, z)], b = cellPos[CI(x, y - 1, z)];
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x - 1, y, z)];
-                            Quad(a, b, c, d, s0, g);
-                            if (x == 1) Rim(a, d, 1, g);
-                            if (x == N) Rim(b, c, 2, g);
+                            Quad(a, b, c, d, s0);
+                            if (x == 1) Rim(a, d, 1);
+                            if (x == N) Rim(b, c, 2);
                         }
                     }
                 }
             }
 
             count[0] = vi;
-            dens.Dispose(); g.h.Dispose(); g.m.Dispose(); cellPos.Dispose();
+            dens.Dispose(); cellPos.Dispose();
         }
 
         static float Bilerp(NativeArray<float> grid, float lx, float lz)
@@ -252,30 +257,30 @@ namespace LowPolyLand
             return math.lerp(a, b, tz);
         }
 
-        void Quad(float3 a, float3 b, float3 c, float3 d, bool solidAtStart, in ColGrids g)
+        void Quad(float3 a, float3 b, float3 c, float3 d, bool solidAtStart)
         {
             if (solidAtStart)
             {
-                Tri(a, b, c, g);
-                Tri(a, c, d, g);
+                Tri(a, b, c);
+                Tri(a, c, d);
             }
             else
             {
-                Tri(a, c, b, g);
-                Tri(a, d, c, g);
+                Tri(a, c, b);
+                Tri(a, d, c);
             }
         }
 
-        void Tri(float3 a, float3 b, float3 c, in ColGrids g)
+        void Tri(float3 a, float3 b, float3 c)
         {
-            if (vi + 3 > vertices.Length) return;
+            if (vi + 3 > vertices.Length) { count[1] = 1; return; }
 
             float3 n = math.normalizesafe(math.cross(b - a, c - a), new float3(0f, 1f, 0f));
             float3 l = (a + b + c) / 3f;
             float3 w = origin + l;
             // высота и влажность колонки — из тех же сеток, по которым считалась плотность
-            float surfH = Bilerp(g.h, l.x, l.z);
-            float moist = Bilerp(g.m, l.x, l.z);
+            float surfH = Bilerp(columnHeights, l.x, l.z);
+            float moist = Bilerp(columnMoisture, l.x, l.z);
             float3 rgb = VoxelField.Shade(w, n, surfH, moist, pal, noiseP, oreP, out float mat, out float dark);
             Emit(a, b, c, n, rgb, new float2(mat, dark));
         }
@@ -289,16 +294,16 @@ namespace LowPolyLand
         }
 
         /// <summary>Юбка под ребром края подземного меша (оба конца лежат на плоскости границы чанка).</summary>
-        void Rim(float3 p, float3 q, int side, in ColGrids g)
+        void Rim(float3 p, float3 q, int side)
         {
             if ((skirtMask & side) == 0) return;
-            if (vi + 6 > vertices.Length) return;
+            if (vi + 6 > vertices.Length) { count[1] = 1; return; }
 
             float3 outward = side == 1 ? new float3(-1f, 0f, 0f) : (side == 2 ? new float3(1f, 0f, 0f) : (side == 4 ? new float3(0f, 0f, -1f) : new float3(0f, 0f, 1f)));
             float3 down = new float3(0f, skirtLen, 0f);
             float3 l = (p + q) * 0.5f;
-            float surfH = Bilerp(g.h, l.x, l.z);
-            float moist = Bilerp(g.m, l.x, l.z);
+            float surfH = Bilerp(columnHeights, l.x, l.z);
+            float moist = Bilerp(columnMoisture, l.x, l.z);
             float3 w = origin + l;
             float3 rgb = VoxelField.Shade(w, new float3(0f, 1f, 0f), surfH, moist, pal, noiseP, oreP, out float mat, out float dark);
             float2 uv = new float2(mat, dark);

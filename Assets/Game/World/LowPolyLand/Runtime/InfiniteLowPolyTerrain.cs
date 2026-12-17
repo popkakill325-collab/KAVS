@@ -34,7 +34,11 @@ namespace LowPolyLand
         public float lodRadius1 = 5.5f;
         public float lodRadius2 = 9.5f;
         [Range(1, 16)] public int maxJobsInFlight = 8;
+        [Tooltip("Общий лимит Jobs для поверхности, подземелья и объектов.")]
+        [Range(1, 24)] public int maxTotalJobsInFlight = 12;
         [Range(1, 8)] public int maxMeshesPerFrame = 3;
+        [Tooltip("Общий лимит применений готовых мешей за кадр для всех подсистем.")]
+        [Range(1, 24)] public int maxMeshApplicationsPerFrame = 8;
         [Tooltip("Эти чанки вокруг цели строятся мгновенно при старте")]
         [Range(0, 6)] public int immediateRadius = 2;
         public bool hideChunksInHierarchy = true;
@@ -118,6 +122,9 @@ namespace LowPolyLand
         readonly List<int2> relodQueue = new List<int2>();
         readonly List<int2> tmpKeys = new List<int2>();
         int queueHead, relodHead;
+        int meshApplicationsThisFrame;
+        int pumpRotation;
+        int jobBudgetRotation;
 
         // сшивка границ между LOD
         readonly HashSet<int2> stitchCheck = new HashSet<int2>();
@@ -199,9 +206,27 @@ namespace LowPolyLand
             }
 
             CheckStitch();
-            PumpJobs();
-            PumpVolume();
-            if (trees || rocks) PumpProps();
+            meshApplicationsThisFrame = 0;
+            switch (pumpRotation)
+            {
+                case 0:
+                    PumpJobs();
+                    PumpVolume();
+                    if (trees || rocks) PumpProps();
+                    break;
+                case 1:
+                    PumpVolume();
+                    if (trees || rocks) PumpProps();
+                    PumpJobs();
+                    break;
+                default:
+                    if (trees || rocks) PumpProps();
+                    PumpJobs();
+                    PumpVolume();
+                    break;
+            }
+            pumpRotation = (pumpRotation + 1) % 3;
+            jobBudgetRotation = (jobBudgetRotation + 1) % 3;
             UpdateWater();
         }
 
@@ -259,22 +284,46 @@ namespace LowPolyLand
         /// <summary>Вода берёт глубину и цвет дна из текстур URP — включаем их (в URP Asset: Depth Texture, Opaque Texture).</summary>
         void ConfigureWaterFeatures()
         {
-            bool ok = EnableUrpTextures();
-            if (activeWaterMat != null && activeWaterMat.HasProperty("_UseDepth")) activeWaterMat.SetFloat("_UseDepth", ok ? 1f : 0f);
+            bool depthOk = SetUrpTextureSupport("supportsCameraDepthTexture", true);
+            // Opaque color requires a full-screen scene copy. Keep it for PC refraction,
+            // but use depth-only water on mobile to preserve shoreline foam without the copy.
+            bool wantsOpaque = !Application.isMobilePlatform;
+            bool opaqueOk = SetUrpTextureSupport("supportsCameraOpaqueTexture", wantsOpaque);
+
+            if (activeWaterMat == null) return;
+            if (activeWaterMat.HasProperty("_UseDepth")) activeWaterMat.SetFloat("_UseDepth", depthOk ? 1f : 0f);
+            if (activeWaterMat.HasProperty("_UseOpaque")) activeWaterMat.SetFloat("_UseOpaque", depthOk && wantsOpaque && opaqueOk ? 1f : 0f);
+        }
+
+        static bool SetUrpTextureSupport(string propertyName, bool enabled)
+        {
+            var rp = GraphicsSettings.currentRenderPipeline;
+            if (rp == null) return false;
+
+            var pi = rp.GetType().GetProperty(propertyName);
+            if (pi == null || pi.PropertyType != typeof(bool)) return false;
+
+            try
+            {
+                bool current = (bool)pi.GetValue(rp);
+                if (current != enabled)
+                {
+                    if (!pi.CanWrite) return false;
+                    pi.SetValue(rp, enabled);
+                }
+                return (bool)pi.GetValue(rp) == enabled;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         public static bool EnableUrpTextures()
         {
-            var rp = GraphicsSettings.currentRenderPipeline;
-            if (rp == null) return false;
-            bool ok = true;
-            foreach (var name in new[] { "supportsCameraDepthTexture", "supportsCameraOpaqueTexture" })
-            {
-                var pi = rp.GetType().GetProperty(name);
-                if (pi == null || !pi.CanWrite) { ok = false; continue; }
-                try { if (!(bool)pi.GetValue(rp)) pi.SetValue(rp, true); } catch (Exception) { ok = false; }
-            }
-            return ok;
+            bool depth = SetUrpTextureSupport("supportsCameraDepthTexture", true);
+            bool opaque = SetUrpTextureSupport("supportsCameraOpaqueTexture", true);
+            return depth && opaque;
         }
 
         Material MakeMaterial(string name, Shader sh)
@@ -473,9 +522,61 @@ namespace LowPolyLand
             }
         }
 
+        int TotalPendingJobs => pending.Count + volPending.Count + propPending.Count;
+
+        bool HasSurfaceQueueWork()
+        {
+            return queueHead < queue.Count || relodHead < relodQueue.Count;
+        }
+
+        bool HasVolumeQueueWork()
+        {
+            return volUrgent.Count > 0 || volQueueHead < volQueue.Count;
+        }
+
+        bool HasPropsQueueWork()
+        {
+            return propQueueHead < propQueue.Count ||
+                   (propsDirty.Count > 0 && Time.unscaledTime >= propsDirtyTime);
+        }
+
+        int GetJobQuota(int system)
+        {
+            bool surfaceWork = HasSurfaceQueueWork();
+            bool volumeWork = HasVolumeQueueWork();
+            bool propsWork = HasPropsQueueWork();
+            int activeSystems = (surfaceWork ? 1 : 0) + (volumeWork ? 1 : 0) + (propsWork ? 1 : 0);
+
+            bool requestedWork = system == 0 ? surfaceWork : (system == 1 ? volumeWork : propsWork);
+            if (!requestedWork || activeSystems == 0) return 0;
+
+            int totalBudget = Mathf.Min(
+                Mathf.Max(1, maxTotalJobsInFlight),
+                Mathf.Max(1, maxJobsInFlight) * activeSystems);
+            int baseQuota = totalBudget / activeSystems;
+            int extraQuota = totalBudget % activeSystems;
+            int rotation = jobBudgetRotation % 3;
+
+            for (int offset = 0; offset < 3; offset++)
+            {
+                int candidate = (rotation + offset) % 3;
+                bool candidateWork = candidate == 0 ? surfaceWork : (candidate == 1 ? volumeWork : propsWork);
+                if (!candidateWork) continue;
+                if (candidate == system)
+                {
+                    int quota = baseQuota + (extraQuota > 0 ? 1 : 0);
+                    // Keep the foliage/rock builder's original smaller per-system ceiling.
+                    return system == 2 ? Mathf.Min(quota, Mathf.Max(1, maxJobsInFlight / 2)) : quota;
+                }
+                if (extraQuota > 0) extraQuota--;
+            }
+            return baseQuota;
+        }
+
         void PumpJobs()
         {
-            while (pending.Count < maxJobsInFlight)
+            int scheduleQuota = GetJobQuota(0);
+            while (pending.Count < scheduleQuota && TotalPendingJobs < maxTotalJobsInFlight)
             {
                 if (queueHead < queue.Count)
                 {
@@ -501,7 +602,9 @@ namespace LowPolyLand
             JobHandle.ScheduleBatchedJobs();
 
             int applied = 0;
-            for (int i = 0; i < pending.Count && applied < maxMeshesPerFrame;)
+            for (int i = 0; i < pending.Count &&
+                            applied < maxMeshesPerFrame &&
+                            meshApplicationsThisFrame < maxMeshApplicationsPerFrame;)
             {
                 var j = pending[i];
                 if (j.handle.IsCompleted)
@@ -511,6 +614,7 @@ namespace LowPolyLand
                     if (j.relod) relodSet.Remove(j.coord); else pendingSet.Remove(j.coord);
                     Finish(j);
                     applied++;
+                    meshApplicationsThisFrame++;
                 }
                 else i++;
             }
@@ -624,8 +728,10 @@ namespace LowPolyLand
         void PumpProps()
         {
             ProcessPropsDirty();
-            int maxProps = Mathf.Max(1, maxJobsInFlight / 2);
-            while (propPending.Count < maxProps && propQueueHead < propQueue.Count)
+            int maxProps = GetJobQuota(2);
+            while (propPending.Count < maxProps &&
+                   TotalPendingJobs < maxTotalJobsInFlight &&
+                   propQueueHead < propQueue.Count)
             {
                 int2 c = propQueue[propQueueHead++];
                 if (!active.TryGetValue(c, out var ch) || ch.hasProps || propPendingSet.Contains(c)) continue;
@@ -634,7 +740,9 @@ namespace LowPolyLand
             }
 
             int applied = 0;
-            for (int i = 0; i < propPending.Count && applied < maxMeshesPerFrame;)
+            for (int i = 0; i < propPending.Count &&
+                            applied < maxMeshesPerFrame &&
+                            meshApplicationsThisFrame < maxMeshApplicationsPerFrame;)
             {
                 var j = propPending[i];
                 if (j.handle.IsCompleted)
@@ -644,6 +752,7 @@ namespace LowPolyLand
                     propPendingSet.Remove(j.coord);
                     FinishProps(j);
                     applied++;
+                    meshApplicationsThisFrame++;
                 }
                 else i++;
             }

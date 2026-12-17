@@ -33,11 +33,36 @@ namespace LowPolyLand
         /// <summary>Игрок выкопал материал: id (1 грунт, 2 камень, 3 песок, 9 железо, 10 медь, 11 серебро, 12 золото) и количество (м³).</summary>
         public event Action<int, int> OnMined;
 
+        sealed class VolColumnData
+        {
+            public readonly int2 coord;
+            public NativeArray<float> heights, moisture;
+            public JobHandle buildHandle;
+            public bool buildScheduled;
+            public int activeBlocks, pendingJobs;
+
+            public VolColumnData(int2 coord)
+            {
+                this.coord = coord;
+                const Allocator A = Allocator.Persistent;
+                const NativeArrayOptions U = NativeArrayOptions.UninitializedMemory;
+                heights = new NativeArray<float>(VP * VP, A, U);
+                moisture = new NativeArray<float>(VP * VP, A, U);
+            }
+
+            public void Dispose()
+            {
+                if (heights.IsCreated) heights.Dispose();
+                if (moisture.IsCreated) moisture.Dispose();
+            }
+        }
+
         sealed class VolChunk
         {
             public int3 coord;
             public int version;
             public Chunk hf;
+            public VolColumnData columnData;
             public bool ready;
             public GameObject go;
             public Mesh mesh;
@@ -49,9 +74,11 @@ namespace LowPolyLand
         {
             public int3 coord; public int version; public int rim;
             public JobHandle handle; public VolBuffers buffers; public NativeArray<float> edit;
+            public VolColumnData columnData;
         }
 
         readonly Dictionary<int3, VolChunk> volActive = new Dictionary<int3, VolChunk>();
+        readonly Dictionary<int2, VolColumnData> volColumnData = new Dictionary<int2, VolColumnData>();
         readonly List<VolPending> volPending = new List<VolPending>();
         readonly Stack<VolChunk> volPool = new Stack<VolChunk>();
         readonly Stack<VolBuffers> volBufPool = new Stack<VolBuffers>();
@@ -247,6 +274,7 @@ namespace LowPolyLand
             }
             vc.coord = coord;
             vc.hf = hf;
+            vc.columnData = GetOrCreateVolumeColumnData(new int2(coord.x, coord.z));
             vc.ready = false;
             vc.verts = 0;
             vc.rim = -1;
@@ -264,6 +292,13 @@ namespace LowPolyLand
             if (vc.col != null) { vc.col.sharedMesh = null; vc.col.enabled = false; }
             vc.mesh.Clear();
             vc.go.SetActive(false);
+            if (vc.columnData != null)
+            {
+                var column = vc.columnData;
+                vc.columnData = null;
+                if (column.activeBlocks > 0) column.activeBlocks--;
+                TryReleaseVolumeColumnData(column);
+            }
             volPool.Push(vc);
         }
 
@@ -278,13 +313,34 @@ namespace LowPolyLand
             return true;
         }
 
+        VolColumnData GetOrCreateVolumeColumnData(int2 coord)
+        {
+            if (!volColumnData.TryGetValue(coord, out var data))
+            {
+                data = new VolColumnData(coord);
+                volColumnData.Add(coord, data);
+            }
+            data.activeBlocks++;
+            return data;
+        }
+
+        void TryReleaseVolumeColumnData(VolColumnData data)
+        {
+            if (data == null || data.activeBlocks > 0 || data.pendingJobs > 0) return;
+            if (data.buildScheduled) data.buildHandle.Complete();
+            if (volColumnData.TryGetValue(data.coord, out var current) && object.ReferenceEquals(current, data))
+                volColumnData.Remove(data.coord);
+            data.Dispose();
+        }
+
         // ---------- задания ----------
 
         void PumpVolume()
         {
             if (volActive.Count == 0 && volPending.Count == 0) return;
 
-            while (volPending.Count < maxJobsInFlight)
+            int scheduleQuota = GetJobQuota(1);
+            while (volPending.Count < scheduleQuota && TotalPendingJobs < maxTotalJobsInFlight)
             {
                 int3 c;
                 if (volUrgent.Count > 0)
@@ -302,7 +358,9 @@ namespace LowPolyLand
             if (volQueueHead >= volQueue.Count) { volQueue.Clear(); volQueueHead = 0; }
 
             int applied = 0;
-            for (int i = 0; i < volPending.Count && applied < maxMeshesPerFrame + 2;)
+            for (int i = 0; i < volPending.Count &&
+                            applied < maxMeshesPerFrame + 2 &&
+                            meshApplicationsThisFrame < maxMeshApplicationsPerFrame;)
             {
                 var j = volPending[i];
                 if (j.handle.IsCompleted)
@@ -311,6 +369,7 @@ namespace LowPolyLand
                     volPending.RemoveAt(i);
                     FinishVol(j);
                     applied++;
+                    meshApplicationsThisFrame++;
                 }
                 else i++;
             }
@@ -332,6 +391,26 @@ namespace LowPolyLand
             int snap = SnapMaskFor(vc.coord);
             int skirt = SkirtMaskFor(vc.coord, snap);
 
+            var columns = vc.columnData;
+            if (columns == null)
+            {
+                columns = GetOrCreateVolumeColumnData(new int2(vc.coord.x, vc.coord.z));
+                vc.columnData = columns;
+            }
+            columns.pendingJobs++;
+            if (!columns.buildScheduled)
+            {
+                var columnJob = new BuildVolumeColumnJob
+                {
+                    origin = new float2(columns.coord.x * VN, columns.coord.y * VN),
+                    noiseP = noiseParams,
+                    heights = columns.heights,
+                    moisture = columns.moisture
+                };
+                columns.buildHandle = columnJob.Schedule(VP * VP, 64);
+                columns.buildScheduled = true;
+            }
+
             var job = new BuildVolumeJob
             {
                 chunk = vc.coord,
@@ -350,21 +429,47 @@ namespace LowPolyLand
                 colors = buf.colors,
                 uvs = buf.uvs,
                 indices = buf.indices,
-                count = buf.count
+                count = buf.count,
+                columnHeights = columns.heights,
+                columnMoisture = columns.moisture
             };
-            return new VolPending { coord = vc.coord, version = vc.version, rim = skirt, buffers = buf, edit = eb, handle = job.Schedule() };
+            return new VolPending
+            {
+                coord = vc.coord,
+                version = vc.version,
+                rim = skirt,
+                buffers = buf,
+                edit = eb,
+                columnData = columns,
+                handle = job.Schedule(columns.buildHandle)
+            };
         }
 
         void ReleaseVol(VolPending j)
         {
             if (volBufPool.Count >= 10) j.buffers.Dispose(); else volBufPool.Push(j.buffers);
             if (editBufPool.Count >= 10) j.edit.Dispose(); else editBufPool.Push(j.edit);
+
+            if (j.columnData != null)
+            {
+                var column = j.columnData;
+                j.columnData = null;
+                if (column.pendingJobs > 0) column.pendingJobs--;
+                TryReleaseVolumeColumnData(column);
+            }
         }
 
         void FinishVol(VolPending j)
         {
             if (!volActive.TryGetValue(j.coord, out var vc) || vc.version != j.version)
             {
+                ReleaseVol(j);
+                return;
+            }
+
+            if (j.buffers.count[1] != 0)
+            {
+                Debug.LogError($"[LowPoly] Volume mesh buffer overflow in block {j.coord}. The incomplete mesh was rejected; the previous valid mesh is retained.");
                 ReleaseVol(j);
                 return;
             }
@@ -489,6 +594,8 @@ namespace LowPolyLand
             while (volPool.Count > 0) DestroyVol(volPool.Pop());
             while (volBufPool.Count > 0) volBufPool.Pop().Dispose();
             while (editBufPool.Count > 0) editBufPool.Pop().Dispose();
+            foreach (var column in volColumnData.Values) column.Dispose();
+            volColumnData.Clear();
             volQueue.Clear(); volQueueHead = 0;
             volUrgent.Clear(); volUrgentSet.Clear();
             propsDirty.Clear();
