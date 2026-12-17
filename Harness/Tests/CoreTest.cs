@@ -14,6 +14,7 @@ public static class Program
         var shape = new TerrainNoise();
         var np = shape.ToParams(1337);
         SolidRockTest();
+        VolumeDimensionsTest();
         StitchTest(np);
         SnTest(np);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
@@ -36,6 +37,16 @@ public static class Program
         Check("Air exists only above terrain", aboveSurfaceDensity < 0f, "density=" + aboveSurfaceDensity);
         Check("Deep underground shading is stone", material == MatId.Rock, "material=" + material);
         Check("Deep mining yields stone", minedMaterial == (int)MatId.Rock, "material=" + minedMaterial);
+    }
+
+    static void VolumeDimensionsTest()
+    {
+        Check("Underground footprint matches surface chunk", BuildVolumeJob.SizeX == 64 && BuildVolumeJob.SizeZ == 64,
+            "footprint=" + BuildVolumeJob.SizeX + "x" + BuildVolumeJob.SizeZ + " m");
+        Check("Underground keeps 32m vertical slices", BuildVolumeJob.SizeY == 32,
+            "vertical slice=" + BuildVolumeJob.SizeY + " m");
+        Check("Volume sample dimensions are non-cubic", BuildVolumeJob.EditSampleCount == 66 * 34 * 66,
+            "samples=" + BuildVolumeJob.EditSampleCount);
     }
 
     static ChunkBuffers Run(int2 coord, int res, int stitch, in NoiseParams np, out int vcount)
@@ -128,21 +139,21 @@ public static class Program
         var pal = new TerrainPalette().ToParams();
         float yMin = -96f;
 
-        // область 2x1 чанка (блоки 4x? x2): чанки (0,0) и (1,0); плоскость x=64 — внутри области, x=0 и x=128 — края
+        // Два соседних блока 64x64 м: плоскость x=64 — общий стык, x=0/128 и z=0/64 — внешняя рамка.
         var edgeCount = new Dictionary<EdgeKey, int>();
         var verts = new List<(float3, float3, float3)>();
         int tris = 0; float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
         double sumDy = 0, maxDy = 0, maxNear = 0, maxFar = 0; int nDy = 0;
         for (int cy = 0; cy < 8; cy++)
-        for (int bx = 0; bx < 4; bx++)
-        for (int bz = 0; bz < 2; bz++)
+        for (int bx = 0; bx < 2; bx++)
+        for (int bz = 0; bz < 1; bz++)
         {
             var coord = new int3(bx, cy, bz);
-            int snap = (bx % 2 == 0 ? 1 : 2) | (bz % 2 == 0 ? 4 : 8);
+            int snap = (bx == 0 ? 1 : 2) | 4 | 8;
             var job = new BuildVolumeJob
             {
                 chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
-                edit = new NativeArray<float>(34 * 34 * 34, Allocator.Persistent),
+                edit = new NativeArray<float>(BuildVolumeJob.EditSampleCount, Allocator.Persistent),
                 snapMask = snap, skirtMask = 0, skirtLen = 1.6f,
                 vertices = new NativeArray<float3>(VolBuffers.Cap, Allocator.Persistent), normals = new NativeArray<float3>(VolBuffers.Cap, Allocator.Persistent),
                 colors = new NativeArray<UnityEngine.Color32>(VolBuffers.Cap, Allocator.Persistent), uvs = new NativeArray<float2>(VolBuffers.Cap, Allocator.Persistent),
@@ -150,7 +161,7 @@ public static class Program
             };
             job.Execute();
             int n = job.count[0];
-            float3 org = new float3(coord.x * 32, yMin + coord.y * 32, coord.z * 32);
+            float3 org = new float3(coord.x * BuildVolumeJob.SizeX, yMin + coord.y * BuildVolumeJob.SizeY, coord.z * BuildVolumeJob.SizeZ);
             for (int v = 0; v < n; v += 3)
             {
                 float3 a = job.vertices[v] + org, b = job.vertices[v + 1] + org, c = job.vertices[v + 2] + org;
