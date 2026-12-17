@@ -22,8 +22,8 @@ namespace LowPolyLand
         public bool showHud = true;
 
         static readonly int[] Order = { 1, 2, 3 };
-        static readonly string[] Names = new string[13];
-        readonly int[] inv = new int[13];
+        static readonly string[] Names = new string[4];
+        readonly int[] inv = new int[4];
         float nextTime;
         Texture2D dot;
 
