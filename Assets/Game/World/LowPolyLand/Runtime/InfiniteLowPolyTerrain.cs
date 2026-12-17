@@ -26,13 +26,14 @@ namespace LowPolyLand
         [Min(64f)] public float chunkSize = 64f;
         [Tooltip("Размер квада рельефа рядом с игроком, метры. 1 = сетка 1×1 м")]
         [Range(0.5f, 8f)] public float quadSize = 1f;
-        [Tooltip("Радиус прорисовки в чанках по 64 м. Один чанк KAVS = 4×4 чанка Minecraft.")]
-        [Range(2, 24)] public int viewRadius = 14;
+        [Tooltip("Радиус прорисовки в чанках по 64 м; внутри него используются LOD 0–4.")]
+        [Range(6, 24)] public int viewRadius = 14;
         [Range(0, 4)] public int unloadMargin = 2;
-        [Tooltip("Расстояния в чанках, до которых квад 1×, 2×, 4× (дальше — 8×). Объёмная система включается в LOD 0.")]
-        public float lodRadius0 = 2.2f;
-        public float lodRadius1 = 5.5f;
-        public float lodRadius2 = 9.5f;
+        [Tooltip("Внешние радиусы колец LOD в чанках. LOD 0 при радиусе 1.5 покрывает центральные 3×3 чанка.")]
+        public float lodRadius0 = 1.5f;
+        public float lodRadius1 = 4.5f;
+        public float lodRadius2 = 8f;
+        public float lodRadius3 = 11.5f;
         [Range(1, 16)] public int maxJobsInFlight = 8;
         [Tooltip("Общий лимит Jobs для поверхности, подземелья и объектов.")]
         [Range(1, 24)] public int maxTotalJobsInFlight = 12;
@@ -89,7 +90,7 @@ namespace LowPolyLand
             public int2 coord;
             public int version;
             public int lod;
-            public int stitch;            // сшивка границ с более грубыми соседями (2 бита на сторону)
+            public int stitch;            // сшивка границ с более грубыми соседями (3 бита на сторону)
             public int propVer;
             public bool hfColReleased;    // наземный коллайдер отдан подземным блокам
             public GameObject go;
@@ -174,7 +175,17 @@ namespace LowPolyLand
         void OnValidate()
         {
             chunkSize = Mathf.Max(64f, Mathf.Round(chunkSize / 64f) * 64f);
+            NormalizeLodSettings();
             if (Application.isPlaying && isActiveAndEnabled) requestRebuild = true;
+        }
+
+        void NormalizeLodSettings()
+        {
+            viewRadius = Mathf.Clamp(viewRadius, 6, 24);
+            lodRadius0 = Mathf.Clamp(lodRadius0, 1.5f, viewRadius - 3f);
+            lodRadius1 = Mathf.Clamp(lodRadius1, lodRadius0 + 1f, viewRadius - 2f);
+            lodRadius2 = Mathf.Clamp(lodRadius2, lodRadius1 + 1f, viewRadius - 1f);
+            lodRadius3 = Mathf.Clamp(lodRadius3, lodRadius2 + 1f, viewRadius);
         }
 
         void LateUpdate()
@@ -236,6 +247,7 @@ namespace LowPolyLand
 
         void Setup()
         {
+            NormalizeLodSettings();
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
 
@@ -387,7 +399,8 @@ namespace LowPolyLand
             if (d <= lodRadius0 + (current == 0 ? 0.35f : 0f)) return 0;
             if (d <= lodRadius1 + (current >= 0 && current <= 1 ? 0.35f : 0f)) return 1;
             if (d <= lodRadius2 + (current >= 0 && current <= 2 ? 0.35f : 0f)) return 2;
-            return 3;
+            if (d <= lodRadius3 + (current >= 0 && current <= 3 ? 0.35f : 0f)) return 3;
+            return 4;
         }
 
         /// <summary>
@@ -398,16 +411,16 @@ namespace LowPolyLand
         {
             int m = 0;
             m |= StitchSide(new int2(c.x - 1, c.y), lod) << 0;
-            m |= StitchSide(new int2(c.x + 1, c.y), lod) << 2;
-            m |= StitchSide(new int2(c.x, c.y - 1), lod) << 4;
-            m |= StitchSide(new int2(c.x, c.y + 1), lod) << 6;
+            m |= StitchSide(new int2(c.x + 1, c.y), lod) << 3;
+            m |= StitchSide(new int2(c.x, c.y - 1), lod) << 6;
+            m |= StitchSide(new int2(c.x, c.y + 1), lod) << 9;
             return m;
         }
 
         int StitchSide(int2 n, int lod)
         {
             if (!active.TryGetValue(n, out var nb)) return 0;
-            return Mathf.Clamp(nb.lod - lod, 0, 3);
+            return Mathf.Clamp(nb.lod - lod, 0, 4);
         }
 
         bool NeedsRelod(Chunk ch, int2 center)
@@ -454,7 +467,7 @@ namespace LowPolyLand
             for (int i = 0; i < stitchTmp.Count; i++) EnqueueRelod(stitchTmp[i]);
         }
 
-        int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.FloorToInt(lodRadius0)); }
+        int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.CeilToInt(lodRadius0)); }
 
         void RefreshWanted(int2 center)
         {
