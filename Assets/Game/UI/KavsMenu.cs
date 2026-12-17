@@ -58,7 +58,7 @@ public class KavsMenu : MonoBehaviour
         Text(main, "KAVS", "title");
         if (PlayerPrefs.HasKey(SaveKey))
             Btn(main, "Continue", () => Load(JsonUtility.FromJson<WorldSettings>(PlayerPrefs.GetString(SaveKey)), false));
-        Btn(main, "New Game", () => Show(world));
+        Btn(main, "Play", () => Show(world));
         Btn(main, "Settings", () => Show(settings));
         Btn(main, "Credits", () => Show(credits));
 
