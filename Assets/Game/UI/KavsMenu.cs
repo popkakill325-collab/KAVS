@@ -23,7 +23,8 @@ public class KavsMenu : MonoBehaviour
     public static event Action<WorldSettings, bool> StartWorld;
     public static event Action<int> ViewDistanceChanged;
 
-    const string SaveKey = "kavs.world";
+    public const string SaveKey = "kavs.world";
+    PanelSettings runtimePanelSettings;
     VisualElement root, fade, current;
     readonly Dictionary<VisualElement, VisualElement> first = new();
     bool busy;
@@ -32,8 +33,19 @@ public class KavsMenu : MonoBehaviour
     {
         busy = false;
         first.Clear();
-        root = GetComponent<UIDocument>().rootVisualElement;
+        var document = GetComponent<UIDocument>();
+        if (document.panelSettings == null)
+        {
+            runtimePanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            runtimePanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            runtimePanelSettings.referenceResolution = new Vector2Int(1920, 1080);
+            runtimePanelSettings.sortingOrder = 800f;
+            document.panelSettings = runtimePanelSettings;
+        }
+
+        root = document.rootVisualElement;
         root.Clear();
+        if (style == null) style = Resources.Load<StyleSheet>("KavsMenu");
         if (style != null) root.styleSheets.Add(style);
         root.AddToClassList("root");
 
@@ -74,7 +86,7 @@ public class KavsMenu : MonoBehaviour
         var w = new WorldSettings();
         Text(page, "New World", "head");
         var title = Field(page, new TextField("World name") { value = w.name });
-        var seed = Field(page, new TextField("Seed (empty = random)"));
+        var seed = Field(page, new TextField("Seed (empty = preview world)"));
         Btn(page, "Random seed", () => seed.value = UnityEngine.Random.Range(1, int.MaxValue).ToString());
         Choice(page, "World size", new[] { "Small", "Medium", "Infinite" }, w.size, i => w.size = i);
         Choice(page, "Terrain", new[] { "Flat", "Hilly", "Mountains" }, w.terrain, i => w.terrain = i);
@@ -84,7 +96,7 @@ public class KavsMenu : MonoBehaviour
         Btn(page, "Create World", () =>
         {
             w.name = title.value;
-            w.seed = ParseSeed(seed.value);
+            w.seed = string.IsNullOrWhiteSpace(seed.value) ? 0 : ParseSeed(seed.value);
             w.water = water.value;
             w.trees = trees.value;
             w.resources = res.value;
@@ -190,14 +202,18 @@ public class KavsMenu : MonoBehaviour
 
     static int ParseSeed(string text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return UnityEngine.Random.Range(1, int.MaxValue);
-        if (int.TryParse(text, out int number)) return number;
+        if (int.TryParse(text, out int number)) return number == 0 ? 1 : number;
         unchecked
         {
             int hash = (int)2166136261;
             foreach (char c in text) hash = (hash ^ c) * 16777619;
-            return hash;
+            return hash == 0 ? 1 : hash;
         }
+    }
+
+    void OnDestroy()
+    {
+        if (runtimePanelSettings != null) Destroy(runtimePanelSettings);
     }
 
     VisualElement Page()

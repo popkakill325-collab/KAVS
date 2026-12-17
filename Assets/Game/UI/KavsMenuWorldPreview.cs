@@ -97,7 +97,11 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     private Vector3 selectedAnchor;
 
     private GameObject seedOverlayObject;
+    private GameObject mainMenuObject;
     private PanelSettings seedPanelSettings;
+    private PanelSettings menuPanelSettings;
+    private KavsMenu mainMenu;
+    private WorldSettings pendingWorldSettings;
     private UIDocument seedDocument;
     private Label seedValueLabel;
     private Coroutine searchRoutine;
@@ -106,6 +110,24 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     public int SelectedSeed => selectedSeed;
     public Vector3 SelectedSpawnPoint => selectedAnchor;
     public bool IsShowingMenuPreview => inMenuPreview;
+
+    private void OnEnable()
+    {
+        KavsMenu.StartWorld += HandleStartWorld;
+    }
+
+    private void OnDisable()
+    {
+        KavsMenu.StartWorld -= HandleStartWorld;
+    }
+
+    private void OnDestroy()
+    {
+        if (seedPanelSettings != null)
+            Destroy(seedPanelSettings);
+        if (menuPanelSettings != null)
+            Destroy(menuPanelSettings);
+    }
 
     private void Awake()
     {
@@ -139,6 +161,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         CreateSeedOverlay();
         ready = true;
         inMenuPreview = true;
+        CreateMainMenu();
     }
 
     private IEnumerator Start()
@@ -158,19 +181,40 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     /// </summary>
     public void BeginGameplay()
     {
+        BeginGameplay(0);
+    }
+
+    public void BeginGameplay(int requestedSeed)
+    {
         if (!ready || gameplayTarget == null || gameplayRoot == null)
         {
             Debug.LogWarning("[KAVS Menu Preview] No gameplay target is available.");
             return;
         }
 
+        if (requestedSeed != 0 && requestedSeed != selectedSeed)
+        {
+            if (searchRoutine != null)
+                StopCoroutine(searchRoutine);
+
+            searchRoutine = null;
+            selectedSeed = 0;
+            beginGameplayWhenReady = true;
+            SetSeedLabel("SEARCHING FOR A WORLD");
+            searchRoutine = StartCoroutine(ChooseRandomWorld(requestedSeed));
+            return;
+        }
+
         if (selectedSeed == 0)
         {
             beginGameplayWhenReady = true;
+            if (searchRoutine == null)
+                searchRoutine = StartCoroutine(ChooseRandomWorld(requestedSeed));
             return;
         }
 
         beginGameplayWhenReady = false;
+        PersistPendingWorldSettings();
 
         if (searchRoutine != null)
         {
@@ -235,13 +279,32 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
         if (seedOverlayObject != null)
             seedOverlayObject.SetActive(true);
+        if (mainMenu != null && !mainMenu.gameObject.activeSelf)
+            mainMenu.gameObject.SetActive(true);
 
         inMenuPreview = true;
         SetSeedLabel("SEARCHING FOR A WORLD");
         searchRoutine = StartCoroutine(ChooseRandomWorld());
     }
 
-    private IEnumerator ChooseRandomWorld()
+    private void HandleStartWorld(WorldSettings settings, bool isNew)
+    {
+        pendingWorldSettings = settings;
+        BeginGameplay(settings != null ? settings.seed : 0);
+    }
+
+    private void PersistPendingWorldSettings()
+    {
+        if (pendingWorldSettings == null)
+            return;
+
+        pendingWorldSettings.seed = selectedSeed;
+        PlayerPrefs.SetString(KavsMenu.SaveKey, JsonUtility.ToJson(pendingWorldSettings));
+        PlayerPrefs.Save();
+        pendingWorldSettings = null;
+    }
+
+    private IEnumerator ChooseRandomWorld(int forcedSeed = 0)
     {
         candidates.Clear();
         fallbackCandidate = null;
@@ -251,9 +314,10 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         int processedSamples = 0;
         float frameStartedAt = Time.realtimeSinceStartup;
 
-        for (int seedIndex = 0; seedIndex < seedPasses; seedIndex++)
+        int passCount = forcedSeed == 0 ? seedPasses : 1;
+        for (int seedIndex = 0; seedIndex < passCount; seedIndex++)
         {
-            int seed = random.Next(1, 1000000);
+            int seed = forcedSeed == 0 ? random.Next(1, 1000000) : forcedSeed;
             NoiseParams noise = terrain.shape.ToParams(seed);
 
             for (int gridZ = 0; gridZ < gridCount; gridZ++)
@@ -277,7 +341,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             }
 
             // Do not keep scanning once there is a useful pool of strong options.
-            if (seedIndex >= 3 && candidates.Count >= candidateLimit)
+            if (forcedSeed == 0 && seedIndex >= 3 && candidates.Count >= candidateLimit)
                 break;
         }
 
@@ -290,7 +354,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         }
         else
         {
-            yield return FindFallbackWorld(random);
+            yield return FindFallbackWorld(random, forcedSeed);
             chosen = fallbackCandidate;
         }
 
@@ -313,9 +377,9 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         }
     }
 
-    private IEnumerator FindFallbackWorld(System.Random random)
+    private IEnumerator FindFallbackWorld(System.Random random, int forcedSeed)
     {
-        int seed = random.Next(1, 1000000);
+        int seed = forcedSeed == 0 ? random.Next(1, 1000000) : forcedSeed;
         NoiseParams noise = terrain.shape.ToParams(seed);
         Candidate best = null;
         float bestScore = float.NegativeInfinity;
@@ -579,6 +643,31 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             $"[KAVS Menu Preview] Random menu world selected. Seed {candidate.seed}, " +
             $"anchor {candidate.Anchor}, score {candidate.score:0.0}/100, " +
             $"coast {candidate.coastDistance:0} m, water view {candidate.oceanCoverage:P0}.");
+    }
+
+    private void CreateMainMenu()
+    {
+        mainMenu = FindFirstObjectByType<KavsMenu>();
+        if (mainMenu != null)
+        {
+            mainMenuObject = mainMenu.gameObject;
+            UIDocument existingDocument = mainMenu.GetComponent<UIDocument>();
+            if (existingDocument != null)
+                existingDocument.sortingOrder = 800;
+            return;
+        }
+
+        mainMenuObject = new GameObject("KAVS Main Menu");
+        UIDocument document = mainMenuObject.AddComponent<UIDocument>();
+
+        menuPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+        menuPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+        menuPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
+        menuPanelSettings.sortingOrder = 800f;
+
+        document.panelSettings = menuPanelSettings;
+        document.sortingOrder = 800;
+        mainMenu = mainMenuObject.AddComponent<KavsMenu>();
     }
 
     private void CreateSeedOverlay()
