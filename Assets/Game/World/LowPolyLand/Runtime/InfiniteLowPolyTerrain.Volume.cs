@@ -266,6 +266,24 @@ namespace LowPolyLand
         }
 
         /// <summary>
+        /// Пересобирает готовый сегмент, если после появления/удаления соседа изменился набор краевых юбок.
+        /// </summary>
+        void RefreshRimBlock(int3 coord)
+        {
+            if (!volActive.TryGetValue(coord, out var vc) || !vc.ready) return;
+            int snap = SnapMaskFor(coord);
+            if (SkirtMaskFor(coord, snap) != vc.rim) QueueUrgentVolume(coord);
+        }
+
+        void RefreshRimNeighbors(int3 coord)
+        {
+            RefreshRimBlock(new int3(coord.x - 1, coord.y, coord.z));
+            RefreshRimBlock(new int3(coord.x + 1, coord.y, coord.z));
+            RefreshRimBlock(new int3(coord.x, coord.y, coord.z - 1));
+            RefreshRimBlock(new int3(coord.x, coord.y, coord.z + 1));
+        }
+
+        /// <summary>
         /// Когда у соседнего чанка появляется или пропадает подземный мир, краевые блоки этого чанка должны
         /// перестроиться: у них меняется набор юбок на стыке.
         /// </summary>
@@ -349,6 +367,8 @@ namespace LowPolyLand
             volActive[coord] = RentVol(coord, ch);
             ch.volCoords.Add(coord);
             ch.volTotal++;
+            // Creating a lazy underground block changes the seam mask of any loaded same-Y neighbours.
+            RefreshRimNeighbors(coord);
             return true;
         }
 
