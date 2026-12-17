@@ -133,11 +133,21 @@ namespace LowPolyLand
                 }
             }
 
-            // сшивка с более грубыми соседями (только высоты: цвет и влажность плавные)
-            StitchSide(heights, stride, 0, stitch & 7);          // -x
-            StitchSide(heights, stride, 1, (stitch >> 3) & 7);   // +x
-            StitchSide(heights, stride, 2, (stitch >> 6) & 7);   // -z
-            StitchSide(heights, stride, 3, (stitch >> 9) & 7);   // +z
+            // Сшивка с более грубыми соседями. Для грубой границы берём её реальные sample heights.
+            int stitchNegX = stitch & 7;
+            int stitchPosX = (stitch >> 3) & 7;
+            int stitchNegZ = (stitch >> 6) & 7;
+            int stitchPosZ = (stitch >> 9) & 7;
+            NativeArray<float> coarseEdge = default;
+            if ((stitchNegX | stitchPosX | stitchNegZ | stitchPosZ) != 0)
+                coarseEdge = new NativeArray<float>(res + 1, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+
+            StitchSide(heights, stride, 0, stitchNegX, origin, coarseEdge);
+            StitchSide(heights, stride, 1, stitchPosX, origin, coarseEdge);
+            StitchSide(heights, stride, 2, stitchNegZ, origin, coarseEdge);
+            StitchSide(heights, stride, 3, stitchPosZ, origin, coarseEdge);
+
+            if (coarseEdge.IsCreated) coarseEdge.Dispose();
 
             float lo = float.MaxValue, hi = float.MinValue;
             for (int k = 0; k < stride * stride; k++) { lo = math.min(lo, heights[k]); hi = math.max(hi, heights[k]); }
@@ -177,17 +187,29 @@ namespace LowPolyLand
         }
 
         /// <summary>
-        /// Проецирует каждый внутренний узел детальной границы на фактический отрезок грубой границы.
-        /// Позиция рассчитывается в нормализованной координате стороны, а не через индексный шаг 2^diff:
-        /// это сохраняет шов даже при нечётном базовом разрешении, когда LOD-сетки не имеют целого отношения.
-        /// Концевые узлы остаются неизменными и совпадают в мировых координатах.
+        /// Проецирует узлы детальной границы на полилинию грубого соседа.
+        /// Грубые опорные высоты вычисляются в тех же мировых координатах, что и у его сетки:
+        /// нельзя интерполировать их по ближайшим индексам детального массива при нечётном res.
         /// </summary>
-        void StitchSide(NativeArray<float> heights, int stride, int side, int diff)
+        void StitchSide(NativeArray<float> heights, int stride, int side, int diff,
+            float2 origin, NativeArray<float> coarseEdge)
         {
             if (diff <= 0) return;
 
             int coarseRes = math.max(4, lod0Res >> (lod + diff));
             if (coarseRes >= res) return;
+
+            for (int i = 0; i <= coarseRes; i++)
+            {
+                float t = (float)i / coarseRes;
+                float wx = side < 2
+                    ? origin.x + (side == 1 ? chunkSize : 0f)
+                    : origin.x + t * chunkSize;
+                float wz = side < 2
+                    ? origin.y + t * chunkSize
+                    : origin.y + (side == 3 ? chunkSize : 0f);
+                coarseEdge[i] = WorldField.Height(wx, wz, noiseP);
+            }
 
             for (int i = 1; i < res; i++)
             {
@@ -197,12 +219,13 @@ namespace LowPolyLand
                 if (lo == hi) continue;
 
                 float t = coarseIndex - lo;
-                int ki, klo, khi;
-                if (side == 0) { ki = i * stride; klo = lo * stride; khi = hi * stride; }
-                else if (side == 1) { ki = i * stride + res; klo = lo * stride + res; khi = hi * stride + res; }
-                else if (side == 2) { ki = i; klo = lo; khi = hi; }
-                else { ki = res * stride + i; klo = res * stride + lo; khi = res * stride + hi; }
-                heights[ki] = math.lerp(heights[klo], heights[khi], t);
+                int ki;
+                if (side == 0) ki = i * stride;
+                else if (side == 1) ki = i * stride + res;
+                else if (side == 2) ki = i;
+                else ki = res * stride + i;
+
+                heights[ki] = math.lerp(coarseEdge[lo], coarseEdge[hi], t);
             }
         }
 
