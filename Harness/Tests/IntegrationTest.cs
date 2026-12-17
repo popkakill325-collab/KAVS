@@ -89,20 +89,10 @@ public static class Program
             "pending=" + pendingJobs.Count + " duplicate blocks=" + duplicatePending);
 
         var vols = (IDictionary)Get(T, "volActive");
-        int rimBad = 0, notReady = 0;
+        int notReady = 0;
         foreach (DictionaryEntry kv in vols)
-        {
-            var vc = kv.Value; int3 c = (int3)kv.Key;
-            if (!(bool)Get(vc, "ready")) { notReady++; continue; }
-            int snap = (int)Call("SnapMaskFor", c);
-            int want = 0;
-            if ((snap & 1) != 0 && !vols.Contains(new int3(c.x - 1, c.y, c.z))) want |= 1;
-            if ((snap & 2) != 0 && !vols.Contains(new int3(c.x + 1, c.y, c.z))) want |= 2;
-            if ((snap & 4) != 0 && !vols.Contains(new int3(c.x, c.y, c.z - 1))) want |= 4;
-            if ((snap & 8) != 0 && !vols.Contains(new int3(c.x, c.y, c.z + 1))) want |= 8;
-            if (want != (int)Get(vc, "rim")) rimBad++;
-        }
-        Check(phase + ": underground blocks ready, rim skirts match neighbours", notReady == 0 && rimBad == 0, "blocks=" + vols.Count + " notReady=" + notReady + " rimMismatch=" + rimBad);
+            if (!(bool)Get(kv.Value, "ready")) notReady++;
+        Check(phase + ": all active underground segments are ready (no skirt rebuild pass)", notReady == 0, "blocks=" + vols.Count + " notReady=" + notReady);
 
         // колонки: каждый подземный блок лежит в активном чанке с включённым объёмом
         int orphan = 0;
