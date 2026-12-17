@@ -56,7 +56,7 @@ public static class Program
         var buf = new ChunkBuffers(6 * 64 * 64 + 24 * 64);
         var job = new BuildChunkJob
         {
-            coord = coord, chunkSize = C, res = res, skirt = Math.Max(1.2f, C / res * 1.6f), stitch = stitch, noiseP = np, pal = pal,
+            coord = coord, chunkSize = C, res = res, stitch = stitch, noiseP = np, pal = pal,
             vertices = buf.vertices, normals = buf.normals, colors = buf.colors, uvs = buf.uvs, indices = buf.indices, minMax = buf.minMax, counts = buf.counts
         };
         job.Execute();
@@ -169,14 +169,12 @@ public static class Program
             for (int cy = 0; cy < 8; cy++)
             {
                 var coord = new int3(bx, cy, bz);
-                int snap = (bx == 0 ? 2 : 1) | 4 | 8;
                 var job = new BuildVolumeJob
                 {
                     chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
                     edit = edit,
                     columnHeights = columnHeights,
                     columnMoisture = columnMoisture,
-                    snapMask = snap, skirtMask = 0, skirtLen = 1.6f,
                     vertices = volumeBuffers.vertices, normals = volumeBuffers.normals,
                     colors = volumeBuffers.colors, uvs = volumeBuffers.uvs,
                     indices = volumeBuffers.indices, count = volumeBuffers.count
@@ -223,21 +221,21 @@ public static class Program
             volumeBuffers.Dispose();
         }
 
-        // открытые рёбра: направленное ребро без парного обратного. Допустимы только на внешней рамке области.
-        int interiorOpen = 0, rimOpen = 0; float3 sample = default;
+        // Открытые рёбра допустимы только на внешнем краю тестовой области.
+        int interiorOpen = 0, outerOpen = 0; float3 sample = default;
         foreach (var kv in edgeCount)
         {
             var rev = new EdgeKey { a = kv.Key.b, b = kv.Key.a };
             if (edgeCount.ContainsKey(rev)) continue;
             var (p, q) = edgePos[kv.Key];
             bool OnPlane(float v, float plane) => Math.Abs(v - plane) < 2e-3f;
-            bool rim = (OnPlane(p.x, 0) && OnPlane(q.x, 0)) || (OnPlane(p.x, 128) && OnPlane(q.x, 128)) ||
-                       (OnPlane(p.z, 0) && OnPlane(q.z, 0)) || (OnPlane(p.z, 64) && OnPlane(q.z, 64));
-            if (rim) rimOpen++; else { interiorOpen++; sample = p; if (interiorOpen <= 6) Console.WriteLine("   open edge (" + p.x.ToString("0.0000") + "," + p.y.ToString("0.0000") + "," + p.z.ToString("0.0000") + ") -> (" + q.x.ToString("0.0000") + "," + q.y.ToString("0.0000") + "," + q.z.ToString("0.0000") + ") count=" + kv.Value); }
+            bool outer = (p.x < 1.01f && q.x < 1.01f) || (p.x > 126.99f && q.x > 126.99f) ||
+                         (p.z < 1.01f && q.z < 1.01f) || (p.z > 62.99f && q.z > 62.99f);
+            if (outer) outerOpen++; else { interiorOpen++; sample = p; if (interiorOpen <= 6) Console.WriteLine("   open edge (" + p.x.ToString("0.0000") + "," + p.y.ToString("0.0000") + "," + p.z.ToString("0.0000") + ") -> (" + q.x.ToString("0.0000") + "," + q.y.ToString("0.0000") + ") count=" + kv.Value); }
         }
-        Check("underground blocks are watertight inside the region (incl. chunk-boundary snap at x=64)", interiorOpen == 0,
-              "triangles=" + tris + " open edges inside=" + interiorOpen + " (sample " + sample.x.ToString("0.00") + "," + sample.y.ToString("0.00") + "," + sample.z.ToString("0.00") + "), on outer rim=" + rimOpen);
-        Check("underground mesh ends exactly on chunk-boundary planes", Math.Abs(minX - 0f) < 1e-3f && Math.Abs(maxX - 128f) < 1e-3f && Math.Abs(minZ - 0f) < 1e-3f && Math.Abs(maxZ - 64f) < 1e-3f,
+        Check("underground segments are watertight across the shared x=64 seam without skirts", interiorOpen == 0,
+              "triangles=" + tris + " open edges inside=" + interiorOpen + " (sample " + sample.x.ToString("0.00") + "," + sample.y.ToString("0.00") + "," + sample.z.ToString("0.00") + "), open edges on outer boundary=" + outerOpen);
+        Check("underground segment geometry stays within the one-sample border", minX >= -1.01f && maxX <= 129.01f && minZ >= -1.01f && maxZ <= 65.01f,
               "x " + minX.ToString("0.000") + ".." + maxX.ToString("0.000") + "  z " + minZ.ToString("0.000") + ".." + maxZ.ToString("0.000"));
         Check("underground surface matches the heightfield", maxDy < 0.75, "near snap plane max=" + maxNear.ToString("0.000") + " far max=" + maxFar.ToString("0.000") + "; mean |dy|=" + (sumDy / Math.Max(1, nDy)).ToString("0.000") + " m, max=" + maxDy.ToString("0.000") + " m, tris=" + nDy);
     }
