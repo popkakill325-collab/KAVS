@@ -26,6 +26,7 @@ public sealed class KavsMenuLocationScoutWindow : EditorWindow
         public float oceanCoverage;
         public float yaw;
         public float score;
+        public float cameraGroundHeight;
 
         public Vector3 Anchor => new Vector3(x, terrainHeight, z);
 
@@ -35,7 +36,7 @@ public sealed class KavsMenuLocationScoutWindow : EditorWindow
             {
                 Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
                 Vector3 flat = Anchor - forward * 22f;
-                return new Vector3(flat.x, Mathf.Max(terrainHeight + 8f, terrainHeight + 4f), flat.z);
+                return new Vector3(flat.x, cameraGroundHeight + 6f, flat.z);
             }
         }
 
@@ -201,7 +202,7 @@ public sealed class KavsMenuLocationScoutWindow : EditorWindow
 
         seedCount = Mathf.Max(1, seedCount);
         gridSpacing = Mathf.Max(24f, gridSpacing);
-        gridCount = Mathf.CeilToInt((searchRadius * 2f) / gridSpacing) + 1;
+        gridCount = Mathf.FloorToInt((searchRadius * 2f) / gridSpacing) + 1;
         totalSamples = gridCount * gridCount * seedCount;
         processedSamples = 0;
         currentSeedIndex = 0;
@@ -284,8 +285,8 @@ public sealed class KavsMenuLocationScoutWindow : EditorWindow
         if (slope > MaxSlope)
             return;
 
-        float flatScore = 25f * (1f - Mathf.Clamp01(slope / MaxSlope));
-        float heightScore = 14f * Mathf.Exp(-Mathf.Abs(aboveSea - 5f) / 8f);
+        float flatScore = 30f * (1f - Mathf.Clamp01(slope / MaxSlope));
+        float heightScore = 15f * Mathf.Exp(-Mathf.Abs(aboveSea - 5f) / 8f);
         float bestScore = -1f;
         float bestYaw = 0f;
         float bestCoastDistance = 0f;
@@ -299,8 +300,8 @@ public sealed class KavsMenuLocationScoutWindow : EditorWindow
                 continue;
 
             float coverage = EstimateOceanCoverage(x, z, direction, coastDistance);
-            float coastScore = 20f * (1f - Mathf.Clamp01(Mathf.Abs(coastDistance - 72f) / 144f));
-            float coverageScore = 20f * (1f - Mathf.Clamp01(Mathf.Abs(coverage - 0.58f) / 0.58f));
+            float coastScore = 25f * (1f - Mathf.Clamp01(Mathf.Abs(coastDistance - 72f) / 144f));
+            float coverageScore = 25f * (1f - Mathf.Clamp01(Mathf.Abs(coverage - 0.58f) / 0.58f));
             float moisture = LowPolyNoise.Moisture(x, z, currentNoise);
             float vegetationScore = 5f * Mathf.Clamp01((moisture + 0.2f) / 1.1f);
 
@@ -317,12 +318,19 @@ public sealed class KavsMenuLocationScoutWindow : EditorWindow
         if (bestScore < 0f)
             return;
 
+        Vector3 forwardDirection = Quaternion.Euler(0f, bestYaw, 0f) * Vector3.forward;
+        float cameraGroundHeight = LowPolyNoise.Height(
+            x - forwardDirection.x * 22f,
+            z - forwardDirection.z * 22f,
+            currentNoise);
+
         Candidate candidate = new Candidate
         {
             seed = activeSeed,
             x = x,
             z = z,
             terrainHeight = height,
+            cameraGroundHeight = cameraGroundHeight,
             slope = slope,
             coastDistance = bestCoastDistance,
             oceanCoverage = bestCoverage,
@@ -454,6 +462,7 @@ public sealed class KavsMenuLocationScoutWindow : EditorWindow
             EditorUtility.SetDirty(controller.CinemachineCameraTarget.transform);
         }
 
+        terrain.Rebuild();
         EditorUtility.SetDirty(terrain);
         EditorUtility.SetDirty(terrain.target);
         EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
