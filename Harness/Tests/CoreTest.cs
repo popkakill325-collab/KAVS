@@ -143,6 +143,8 @@ public static class Program
         var edgeCount = new Dictionary<EdgeKey, int>();
         var volumeBuffers = new VolBuffers();
         var edit = new NativeArray<float>(BuildVolumeJob.EditSampleCount, Allocator.Persistent);
+        var columnHeights = new NativeArray<float>(BuildVolumeJob.ColumnSampleCount, Allocator.Persistent);
+        var columnMoisture = new NativeArray<float>(BuildVolumeJob.ColumnSampleCount, Allocator.Persistent);
         int tris = 0; float minX = 1e9f, maxX = -1e9f, minZ = 1e9f, maxZ = -1e9f;
         double sumDy = 0, maxDy = 0, maxNear = 0, maxFar = 0; int nDy = 0;
         try
@@ -153,10 +155,24 @@ public static class Program
         {
             var coord = new int3(bx, cy, bz);
             int snap = (bx == 0 ? 2 : 1) | 4 | 8;
+            for (int z = 0; z < BuildVolumeJob.PZ; z++)
+            {
+                for (int x = 0; x < BuildVolumeJob.PX; x++)
+                {
+                    float wx = coord.x * BuildVolumeJob.SizeX + x - 1f;
+                    float wz = coord.z * BuildVolumeJob.SizeZ + z - 1f;
+                    int index = x + BuildVolumeJob.PX * z;
+                    columnHeights[index] = WorldField.Height(wx, wz, np);
+                    columnMoisture[index] = LowPolyNoise.Moisture(wx, wz, np);
+                }
+            }
+
             var job = new BuildVolumeJob
             {
                 chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
                 edit = edit,
+                columnHeights = columnHeights,
+                columnMoisture = columnMoisture,
                 snapMask = snap, skirtMask = 0, skirtLen = 1.6f,
                 vertices = volumeBuffers.vertices, normals = volumeBuffers.normals,
                 colors = volumeBuffers.colors, uvs = volumeBuffers.uvs,
@@ -189,6 +205,8 @@ public static class Program
         finally
         {
             if (edit.IsCreated) edit.Dispose();
+            if (columnHeights.IsCreated) columnHeights.Dispose();
+            if (columnMoisture.IsCreated) columnMoisture.Dispose();
             volumeBuffers.Dispose();
         }
 
