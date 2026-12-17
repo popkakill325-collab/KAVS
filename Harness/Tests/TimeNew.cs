@@ -37,6 +37,8 @@ public static class Program
                         coord = new int2(cx, cz),
                         chunkSize = chunkSize,
                         res = 64,
+                        lod = 0,
+                        lod0Res = 64,
                         stitch = 0,
                         noiseP = np,
                         pal = pal,
