@@ -84,7 +84,6 @@ public static class Program
             var vc = kv.Value; int3 c = (int3)kv.Key;
             if (!(bool)Get(vc, "ready")) { notReady++; continue; }
             int snap = (int)Call("SnapMaskFor", c);
-            if (snap == 0) continue;
             int want = (int)Call("SkirtMaskFor", c, snap);
             if (want != (int)Get(vc, "rim")) rimBad++;
         }
