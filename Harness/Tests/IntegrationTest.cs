@@ -112,14 +112,26 @@ public static class Program
         var tgt = new GameObject("Player");
         tgt.transform.position = new Vector3(40f, 60f, 40f);
         T.target = tgt.transform;
-        T.viewRadius = 6; T.unloadMargin = 1; T.lodRadius0 = 2.2f; T.lodRadius1 = 3.6f; T.lodRadius2 = 5f;
+        T.viewRadius = 6; T.unloadMargin = 1;
+        T.lodRadius0 = 1.5f; T.lodRadius1 = 3f; T.lodRadius2 = 4.5f; T.lodRadius3 = 5.5f;
         T.immediateRadius = 1; T.treeRadius = 1; T.maxJobsInFlight = 6; T.maxMeshesPerFrame = 4;
         Call("OnEnable");
         bool ok = Settle(700);
         Check("initial world settles", ok, "frames ok");
         Verify("start");
 
-        // Regression: an initial LOD0 job must not be accepted after the target moves away.
+        var startActive = (IDictionary)Get(T, "active");
+        int coreLod0 = 0, outerLod4 = 0;
+        foreach (DictionaryEntry kv in startActive)
+        {
+            int lod = (int)Get(kv.Value, "lod");
+            if (lod == 0) coreLod0++;
+            if (lod == 4) outerLod4++;
+        }
+        Check("central LOD0 area is exactly nine chunks (3x3)", coreLod0 == 9, "LOD0 chunks=" + coreLod0);
+        Check("outer view ring uses LOD4", outerLod4 > 0, "LOD4 chunks=" + outerLod4);
+
+        // Regression: an initial LOD job must not be accepted after the target moves away.
         int2 initialCenter = (int2)Call("WorldToChunk", tgt.transform.position);
         int2 staleInitialCoord = initialCenter + new int2(2, 0);
         Call("Recycle", staleInitialCoord);
