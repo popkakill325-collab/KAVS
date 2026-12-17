@@ -135,21 +135,15 @@ namespace LowPolyLand
             return m;
         }
 
-        bool HasVolume(int2 chunk)
-        {
-            return active.TryGetValue(chunk, out var c) && c.vol;
-        }
-
-        /// <summary>За какими из плоскостей прижима соседний чанк не имеет подземного меша (там нужна юбка).</summary>
+        /// <summary>Юбка нужна там, где за граничной плоскостью нет соответствующего вертикального сегмента.</summary>
         int SkirtMaskFor(int3 b, int snap)
         {
             if (snap == 0) return 0;
-            int2 c = ChunkOfBlock(b);
             int m = 0;
-            if ((snap & 1) != 0 && !HasVolume(new int2(c.x - 1, c.y))) m |= 1;
-            if ((snap & 2) != 0 && !HasVolume(new int2(c.x + 1, c.y))) m |= 2;
-            if ((snap & 4) != 0 && !HasVolume(new int2(c.x, c.y - 1))) m |= 4;
-            if ((snap & 8) != 0 && !HasVolume(new int2(c.x, c.y + 1))) m |= 8;
+            if ((snap & 1) != 0 && !volActive.ContainsKey(new int3(b.x - 1, b.y, b.z))) m |= 1;
+            if ((snap & 2) != 0 && !volActive.ContainsKey(new int3(b.x + 1, b.y, b.z))) m |= 2;
+            if ((snap & 4) != 0 && !volActive.ContainsKey(new int3(b.x, b.y, b.z - 1))) m |= 4;
+            if ((snap & 8) != 0 && !volActive.ContainsKey(new int3(b.x, b.y, b.z + 1))) m |= 8;
             return m;
         }
 
