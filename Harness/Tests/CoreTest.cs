@@ -65,16 +65,18 @@ public static class Program
         return buf;
     }
 
-    static Dictionary<int, float> Border(ChunkBuffers b, int n, bool plusX)
+    static Dictionary<int, float> Border(ChunkBuffers b, int n, int side)
     {
         var d = new Dictionary<int, float>();
-        float edge = plusX ? 64f : 0f;
+        float edge = (side == 0 || side == 2) ? 0f : 64f;
         for (int i = 0; i < n; i++)
         {
             var v = b.vertices[i];
-            if (Math.Abs(v.x - edge) > 1e-4f) continue;
-            int z = (int)Math.Round(v.z * 1000);
-            if (!d.TryGetValue(z, out float y) || v.y > y) d[z] = v.y;
+            float edgeCoord = side < 2 ? v.x : v.z;
+            if (Math.Abs(edgeCoord - edge) > 1e-4f) continue;
+            float along = side < 2 ? v.z : v.x;
+            int key = (int)Math.Round(along * 1000);
+            if (!d.TryGetValue(key, out float y) || v.y > y) d[key] = v.y;
         }
         return d;
     }
@@ -99,29 +101,34 @@ public static class Program
     {
         double worstNo = 0, worstSt = 0;
         int cases = 0;
-        // Include odd base resolutions: integer right-shifts do not always produce a 2:1 ratio.
-        int[] baseResolutions = { 43, 64, 80, 96 };
-        foreach (int lod0Res in baseResolutions)
+        // Odd base resolutions exercise the case where integer LOD shifts are not an exact 2:1 ratio.
+        int[] baseResolutions = { 43, 64, 96 };
+        int2[] samples = { new int2(-6, -6), new int2(0, 0), new int2(6, 6) };
+        for (int r = 0; r < baseResolutions.Length; r++)
         {
+            int lod0Res = baseResolutions[r];
             for (int lod = 0; lod < 4; lod++)
             for (int diff = 1; diff <= 4 - lod; diff++)
+            for (int side = 0; side < 4; side++)
+            for (int sample = 0; sample < samples.Length; sample++)
             {
-                for (int cz = -12; cz <= 12; cz += 6)
-                for (int cx = -12; cx <= 12; cx += 6)
-                {
-                    var coarse = Run(new int2(cx + 1, cz), lod0Res, lod + diff, 0, np, out int nc);
-                    var fineNo = Run(new int2(cx, cz), lod0Res, lod, 0, np, out int nn);
-                    // Three bits per side: +X starts at bit 3. Test every supported LOD gap.
-                    var fineSt = Run(new int2(cx, cz), lod0Res, lod, diff << 3, np, out int ns);
-                    var bc = Border(coarse, nc, false);
-                    worstNo = Math.Max(worstNo, EdgeGap(Border(fineNo, nn, true), bc));
-                    worstSt = Math.Max(worstSt, EdgeGap(Border(fineSt, ns, true), bc));
-                    cases++;
-                    coarse.Dispose(); fineNo.Dispose(); fineSt.Dispose();
-                }
+                int2 fineCoord = samples[sample];
+                int2 offset = side == 0 ? new int2(-1, 0) :
+                              side == 1 ? new int2(1, 0) :
+                              side == 2 ? new int2(0, -1) : new int2(0, 1);
+                int oppositeSide = side ^ 1;
+                int stitchMask = diff << (side * 3);
+                var coarse = Run(fineCoord + offset, lod0Res, lod + diff, 0, np, out int nc);
+                var fineNo = Run(fineCoord, lod0Res, lod, 0, np, out int nn);
+                var fineSt = Run(fineCoord, lod0Res, lod, stitchMask, np, out int ns);
+                var bc = Border(coarse, nc, oppositeSide);
+                worstNo = Math.Max(worstNo, EdgeGap(Border(fineNo, nn, side), bc));
+                worstSt = Math.Max(worstSt, EdgeGap(Border(fineSt, ns, side), bc));
+                cases++;
+                coarse.Dispose(); fineNo.Dispose(); fineSt.Dispose();
             }
         }
-        Check("LOD seam: normalized fine edge matches coarse edge for LOD gaps 1..4 and odd resolutions",
+        Check("LOD seams: all four sides match for LOD gaps 1..4 and odd resolutions",
             worstSt < 1e-3,
             "cases=" + cases + " worst gap WITHOUT stitch=" + worstNo.ToString("0.000") +
             " m, WITH stitch=" + worstSt.ToString("0.0000") + " m");
