@@ -96,7 +96,7 @@ namespace LowPolyLand
         public int2 coord;
         public float chunkSize;
         public int res;
-        /// <summary>2 бита на сторону (-x, +x, -z, +z): на сколько уровней LOD сосед грубее этого чанка.</summary>
+        /// <summary>3 бита на сторону (-x, +x, -z, +z): на сколько уровней LOD сосед грубее этого чанка (0..4).</summary>
         public int stitch;
         public NoiseParams noiseP;
         public PaletteParams pal;
@@ -132,10 +132,10 @@ namespace LowPolyLand
             }
 
             // сшивка с более грубыми соседями (только высоты: цвет и влажность плавные)
-            StitchSide(heights, stride, 0, stitch & 3);          // -x
-            StitchSide(heights, stride, 1, (stitch >> 2) & 3);   // +x
-            StitchSide(heights, stride, 2, (stitch >> 4) & 3);   // -z
-            StitchSide(heights, stride, 3, (stitch >> 6) & 3);   // +z
+            StitchSide(heights, stride, 0, stitch & 7);          // -x
+            StitchSide(heights, stride, 1, (stitch >> 3) & 7);   // +x
+            StitchSide(heights, stride, 2, (stitch >> 6) & 7);   // -z
+            StitchSide(heights, stride, 3, (stitch >> 9) & 7);   // +z
 
             float lo = float.MaxValue, hi = float.MinValue;
             for (int k = 0; k < stride * stride; k++) { lo = math.min(lo, heights[k]); hi = math.max(hi, heights[k]); }
