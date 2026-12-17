@@ -149,55 +149,68 @@ public static class Program
         double sumDy = 0, maxDy = 0, maxNear = 0, maxFar = 0; int nDy = 0;
         try
         {
-        for (int cy = 0; cy < 8; cy++)
         for (int bx = 0; bx < 2; bx++)
         for (int bz = 0; bz < 1; bz++)
         {
-            var coord = new int3(bx, cy, bz);
-            int snap = (bx == 0 ? 2 : 1) | 4 | 8;
+            // Column data is independent of vertical segment; compute it once for all eight slices.
+            var columnCoord = new int3(bx, 0, bz);
             for (int z = 0; z < BuildVolumeJob.PZ; z++)
             {
                 for (int x = 0; x < BuildVolumeJob.PX; x++)
                 {
-                    float wx = coord.x * BuildVolumeJob.SizeX + x - 1f;
-                    float wz = coord.z * BuildVolumeJob.SizeZ + z - 1f;
+                    float wx = columnCoord.x * BuildVolumeJob.SizeX + x - 1f;
+                    float wz = columnCoord.z * BuildVolumeJob.SizeZ + z - 1f;
                     int index = x + BuildVolumeJob.PX * z;
                     columnHeights[index] = WorldField.Height(wx, wz, np);
                     columnMoisture[index] = LowPolyNoise.Moisture(wx, wz, np);
                 }
             }
 
-            var job = new BuildVolumeJob
+            for (int cy = 0; cy < 8; cy++)
             {
-                chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
-                edit = edit,
-                columnHeights = columnHeights,
-                columnMoisture = columnMoisture,
-                snapMask = snap, skirtMask = 0, skirtLen = 1.6f,
-                vertices = volumeBuffers.vertices, normals = volumeBuffers.normals,
-                colors = volumeBuffers.colors, uvs = volumeBuffers.uvs,
-                indices = volumeBuffers.indices, count = volumeBuffers.count
-            };
-            job.Execute();
-            Check("64x64x32 underground segment fits mesh capacity", job.count[1] == 0,
-                "block=" + coord + " vertices=" + job.count[0]);
-            int n = job.count[0];
-            float3 org = new float3(coord.x * BuildVolumeJob.SizeX, yMin + coord.y * BuildVolumeJob.SizeY, coord.z * BuildVolumeJob.SizeZ);
-            for (int v = 0; v < n; v += 3)
-            {
-                float3 a = job.vertices[v] + org, b = job.vertices[v + 1] + org, c = job.vertices[v + 2] + org;
-                tris++;
-                minX = Math.Min(minX, Math.Min(a.x, Math.Min(b.x, c.x)));
-                maxX = Math.Max(maxX, Math.Max(a.x, Math.Max(b.x, c.x)));
-                minZ = Math.Min(minZ, Math.Min(a.z, Math.Min(b.z, c.z)));
-                maxZ = Math.Max(maxZ, Math.Max(a.z, Math.Max(b.z, c.z)));
-                Add(edgeCount, a, b); Add(edgeCount, b, c); Add(edgeCount, c, a);
-                float3 nrm = job.normals[v];
-                float3 ctr = (a + b + c) / 3f;
-                if (nrm.y > 0.5f && ctr.x > 2 && ctr.x < 126 && ctr.z > 2 && ctr.z < 62)
+                var coord = new int3(bx, cy, bz);
+                int snap = (bx == 0 ? 2 : 1) | 4 | 8;
+                var job = new BuildVolumeJob
                 {
-                    float h = WorldField.Height(ctr.x, ctr.z, np);
-                    if (ctr.y > h - 3) { double dy = Math.Abs(ctr.y - h); sumDy += dy; maxDy = Math.Max(maxDy, dy); nDy++; bool nearPlane = Math.Abs(ctr.x - 64f) < 3f; if (nearPlane) maxNear = Math.Max(maxNear, dy); else maxFar = Math.Max(maxFar, dy); }
+                    chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
+                    edit = edit,
+                    columnHeights = columnHeights,
+                    columnMoisture = columnMoisture,
+                    snapMask = snap, skirtMask = 0, skirtLen = 1.6f,
+                    vertices = volumeBuffers.vertices, normals = volumeBuffers.normals,
+                    colors = volumeBuffers.colors, uvs = volumeBuffers.uvs,
+                    indices = volumeBuffers.indices, count = volumeBuffers.count
+                };
+                job.Execute();
+                Check("64x64x32 underground segment fits mesh capacity", job.count[1] == 0,
+                    "block=" + coord + " vertices=" + job.count[0]);
+                int n = job.count[0];
+                float3 org = new float3(coord.x * BuildVolumeJob.SizeX, yMin + coord.y * BuildVolumeJob.SizeY, coord.z * BuildVolumeJob.SizeZ);
+                for (int v = 0; v < n; v += 3)
+                {
+                    float3 a = job.vertices[v] + org, b = job.vertices[v + 1] + org, c = job.vertices[v + 2] + org;
+                    tris++;
+                    minX = Math.Min(minX, Math.Min(a.x, Math.Min(b.x, c.x)));
+                    maxX = Math.Max(maxX, Math.Max(a.x, Math.Max(b.x, c.x)));
+                    minZ = Math.Min(minZ, Math.Min(a.z, Math.Min(b.z, c.z)));
+                    maxZ = Math.Max(maxZ, Math.Max(a.z, Math.Max(b.z, c.z)));
+                    Add(edgeCount, a, b); Add(edgeCount, b, c); Add(edgeCount, c, a);
+                    float3 nrm = job.normals[v];
+                    float3 ctr = (a + b + c) / 3f;
+                    if (nrm.y > 0.5f && ctr.x > 2 && ctr.x < 126 && ctr.z > 2 && ctr.z < 62)
+                    {
+                        float h = WorldField.Height(ctr.x, ctr.z, np);
+                        if (ctr.y > h - 3)
+                        {
+                            double dy = Math.Abs(ctr.y - h);
+                            sumDy += dy;
+                            maxDy = Math.Max(maxDy, dy);
+                            nDy++;
+                            bool nearPlane = Math.Abs(ctr.x - 64f) < 3f;
+                            if (nearPlane) maxNear = Math.Max(maxNear, dy);
+                            else maxFar = Math.Max(maxFar, dy);
+                        }
+                    }
                 }
             }
         }
