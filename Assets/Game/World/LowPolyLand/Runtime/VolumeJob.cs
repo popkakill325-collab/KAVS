@@ -79,10 +79,7 @@ namespace LowPolyLand
 
         public int3 chunk;
         public float yMin;
-        public NoiseParams noiseP;
         public PaletteParams pal;
-        public CaveParams caveP;
-        public OreParams oreP;
         public bool hasEdit;
         [ReadOnly] public NativeArray<float> edit;
         /// <summary>Какие плоскости блока лежат на границе чанка: 1 = -x, 2 = +x, 4 = -z, 8 = +z.</summary>
@@ -123,7 +120,7 @@ namespace LowPolyLand
                     {
                         int idx = DI(x, y, z);
                         float3 wp = origin + new float3(x - 1, y - 1, z - 1);
-                        float d = VoxelField.Density(wp, columnHeights[z * P + x], noiseP, caveP);
+                        float d = VoxelField.Density(wp, columnHeights[z * P + x]);
                         if (hasEdit) d += edit[idx];
                         dens[idx] = d;
                         if (d > 0f) anySolid = true; else anyAir = true;
@@ -281,7 +278,7 @@ namespace LowPolyLand
             // высота и влажность колонки — из тех же сеток, по которым считалась плотность
             float surfH = Bilerp(columnHeights, l.x, l.z);
             float moist = Bilerp(columnMoisture, l.x, l.z);
-            float3 rgb = VoxelField.Shade(w, n, surfH, moist, pal, noiseP, oreP, out float mat, out float dark);
+            float3 rgb = VoxelField.Shade(w, n, surfH, moist, pal, out float mat, out float dark);
             Emit(a, b, c, n, rgb, new float2(mat, dark));
         }
 
@@ -305,7 +302,7 @@ namespace LowPolyLand
             float surfH = Bilerp(columnHeights, l.x, l.z);
             float moist = Bilerp(columnMoisture, l.x, l.z);
             float3 w = origin + l;
-            float3 rgb = VoxelField.Shade(w, new float3(0f, 1f, 0f), surfH, moist, pal, noiseP, oreP, out float mat, out float dark);
+            float3 rgb = VoxelField.Shade(w, new float3(0f, 1f, 0f), surfH, moist, pal, out float mat, out float dark);
             float2 uv = new float2(mat, dark);
             float3 up = new float3(0f, 1f, 0f);
 
