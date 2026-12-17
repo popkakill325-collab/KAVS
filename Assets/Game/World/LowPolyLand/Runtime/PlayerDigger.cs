@@ -24,6 +24,7 @@ namespace LowPolyLand
         static readonly int[] Order = { 1, 2, 3 };
         static readonly string[] Names = new string[4];
         readonly int[] inv = new int[4];
+        readonly RaycastHit[] hitBuffer = new RaycastHit[32];
         float nextTime;
         Texture2D dot;
 
@@ -69,16 +70,53 @@ namespace LowPolyLand
 #endif
             if (!dig && !place) return;
 
-            // RaycastAll is intentional: the third-person camera ray can cross the player's own collider.
-            var hits = Physics.RaycastAll(
+            int hitCount = Physics.RaycastNonAlloc(
                 cam.transform.position,
                 cam.transform.forward,
+                hitBuffer,
                 reach,
                 Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
-            for (int i = 0; i < hits.Length; i++)
+            // NonAlloc results are unordered. Fall back only in unusually crowded scenes
+            // where the reusable buffer is full, so we never silently miss the nearest hit.
+            if (hitCount == hitBuffer.Length)
+            {
+                RaycastHit[] overflowHits = Physics.RaycastAll(
+                    cam.transform.position,
+                    cam.transform.forward,
+                    reach,
+                    Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore);
+                SortHits(overflowHits, overflowHits.Length);
+                ProcessHits(overflowHits, overflowHits.Length, dig);
+            }
+            else
+            {
+                SortHits(hitBuffer, hitCount);
+                ProcessHits(hitBuffer, hitCount, dig);
+            }
+        }
+
+        static void SortHits(RaycastHit[] hits, int count)
+        {
+            // In-place insertion sort avoids the comparer/delegate allocations of Array.Sort.
+            for (int i = 1; i < count; i++)
+            {
+                RaycastHit value = hits[i];
+                int j = i - 1;
+                while (j >= 0 && hits[j].distance > value.distance)
+                {
+                    hits[j + 1] = hits[j];
+                    j--;
+                }
+                hits[j + 1] = value;
+            }
+        }
+
+        void ProcessHits(RaycastHit[] hits, int count, bool dig)
+        {
+            for (int i = 0; i < count; i++)
             {
                 Transform hitTransform = hits[i].transform;
                 if (ignoreRoot != null &&
