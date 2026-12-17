@@ -1,0 +1,20 @@
+.root { flex-grow: 1; background-color: rgba(42, 22, 72, 0.3); color: rgb(255, 245, 238); }
+.screen { position: absolute; left: 0; top: 0; right: 0; bottom: 0; align-items: center; justify-content: center;
+  opacity: 0; visibility: hidden; translate: 0 12px; transition-property: opacity, translate; transition-duration: 0.3s; }
+.screen.on { opacity: 1; visibility: visible; translate: 0 0; }
+.title { font-size: 96px; letter-spacing: 46px; margin-bottom: 48px; text-shadow: 0 4px 24px rgba(14, 10, 26, 0.6); color: rgb(255, 245, 238); }
+.head { font-size: 52px; letter-spacing: 14px; margin-bottom: 32px; color: rgb(255, 245, 238); }
+.item { background-color: rgba(0, 0, 0, 0); border-width: 0; border-bottom-width: 3px; border-color: rgba(0, 0, 0, 0); border-radius: 0;
+  font-size: 36px; margin: 8px; padding: 4px 6px; color: rgb(255, 245, 238); text-shadow: 0 2px 12px rgba(14, 10, 26, 0.7);
+  transition-property: color, border-color, scale; transition-duration: 0.15s; }
+.item:focus { color: rgb(255, 176, 102); border-bottom-color: rgb(255, 176, 102); scale: 1.08 1.08; }
+.row { flex-direction: row; width: 900px; justify-content: space-between; align-items: center; }
+.bar { flex-direction: row; }
+.label { font-size: 30px; color: rgb(255, 245, 238); }
+.value { font-size: 30px; width: 280px; -unity-text-align: middle-center; color: rgb(255, 245, 238); }
+.field { width: 900px; min-height: 52px; font-size: 30px; }
+.field .unity-base-field__label { min-width: 340px; color: rgb(255, 245, 238); }
+.field .unity-base-text-field__input { background-color: rgba(29, 20, 51, 0.8); border-width: 0; color: rgb(255, 245, 238); }
+.fade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: black; align-items: center; justify-content: center;
+  opacity: 0; transition-property: opacity; transition-duration: 0.5s; }
+.fade.on { opacity: 1; }
