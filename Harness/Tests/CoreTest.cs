@@ -128,7 +128,7 @@ public static class Program
                 coarse.Dispose(); fineNo.Dispose(); fineSt.Dispose();
             }
         }
-        Check("LOD seams: all four sides match for LOD gaps 1..4 and odd resolutions",
+        Check("LOD seams: all four sides match for LOD gaps 1..4 and aligned base resolutions",
             worstSt < 1e-3,
             "cases=" + cases + " worst gap WITHOUT stitch=" + worstNo.ToString("0.000") +
             " m, WITH stitch=" + worstSt.ToString("0.0000") + " m");
