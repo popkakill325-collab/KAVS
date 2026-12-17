@@ -24,8 +24,8 @@ public static class Program
             for (int r = 0; r < 3; r++)
             for (int cy = 2; cy <= 4; cy++)
             {
-                var coord = new int3(cx * 2, cy, cz * 2);
-                var job = new BuildVolumeJob { chunk = coord, yMin = -96f, pal = pal, hasEdit = false, edit = new NativeArray<float>(34 * 34 * 34, Allocator.Persistent), snapMask = 5, skirtMask = 5, skirtLen = 1.6f,
+                var coord = new int3(cx, cy, cz);
+                var job = new BuildVolumeJob { chunk = coord, yMin = -96f, pal = pal, hasEdit = false, edit = new NativeArray<float>(BuildVolumeJob.EditSampleCount, Allocator.Persistent), snapMask = 5, skirtMask = 5, skirtLen = 1.6f,
                     vertices = new NativeArray<float3>(65532, Allocator.Persistent), normals = new NativeArray<float3>(65532, Allocator.Persistent), colors = new NativeArray<UnityEngine.Color32>(65532, Allocator.Persistent), uvs = new NativeArray<float2>(65532, Allocator.Persistent), indices = new NativeArray<ushort>(65532, Allocator.Persistent), count = new NativeArray<int>(2, Allocator.Persistent) };
                 job.Execute(); blocks++;
             }
