@@ -211,11 +211,11 @@ namespace LowPolyLand
             }
 
             // по одному квадрату на каждое ребро со сменой знака (ребро принадлежит куску, где лежит его начало)
-            for (int z = 1; z <= SizeZ; z++)
+            for (int z = 1; z <= SizeZ && count[1] == 0; z++)
             {
-                for (int y = 1; y <= SizeY; y++)
+                for (int y = 1; y <= SizeY && count[1] == 0; y++)
                 {
-                    for (int x = 1; x <= SizeX; x++)
+                    for (int x = 1; x <= SizeX && count[1] == 0; x++)
                     {
                         bool s0 = dens[DI(x, y, z)] > 0f;
                         if ((dens[DI(x + 1, y, z)] > 0f) != s0)
@@ -312,16 +312,14 @@ namespace LowPolyLand
             float3 w = origin + l;
             float3 rgb = VoxelField.Shade(w, new float3(0f, 1f, 0f), surfH, moist, pal, out float mat, out float dark);
             float2 uv = new float2(mat, dark);
-            float3 up = new float3(0f, 1f, 0f);
-
-            SkirtTri(p, q, q - down, outward, up, rgb, uv);
-            SkirtTri(p, q - down, p - down, outward, up, rgb, uv);
+            SkirtTri(p, q, q - down, outward, rgb, uv);
+            SkirtTri(p, q - down, p - down, outward, rgb, uv);
         }
 
-        void SkirtTri(float3 a, float3 b, float3 c, float3 outward, float3 n, float3 rgb, float2 uv)
+        void SkirtTri(float3 a, float3 b, float3 c, float3 outward, float3 rgb, float2 uv)
         {
             if (math.dot(math.cross(b - a, c - a), outward) < 0f) { float3 t = b; b = c; c = t; }
-            Emit(a, b, c, n, rgb, uv);
+            Emit(a, b, c, outward, rgb, uv);
         }
     }
 }
