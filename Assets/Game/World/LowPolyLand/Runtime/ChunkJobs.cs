@@ -96,7 +96,6 @@ namespace LowPolyLand
         public int2 coord;
         public float chunkSize;
         public int res;
-        public float skirt;
         /// <summary>2 бита на сторону (-x, +x, -z, +z): на сколько уровней LOD сосед грубее этого чанка.</summary>
         public int stitch;
         public NoiseParams noiseP;
@@ -169,16 +168,6 @@ namespace LowPolyLand
                 }
             }
 
-            // юбка по четырём краям
-            for (int i = 0; i < res; i++)
-            {
-                float a0 = i * step, a1 = a0 + step;
-                Skirt(new float3(a0, heights[i], 0f), new float3(a1, heights[i + 1], 0f), new float3(0f, 0f, -1f), origin, moist[i]);
-                Skirt(new float3(a0, heights[res * stride + i], chunkSize), new float3(a1, heights[res * stride + i + 1], chunkSize), new float3(0f, 0f, 1f), origin, moist[res * stride + i]);
-                Skirt(new float3(0f, heights[i * stride], a0), new float3(0f, heights[(i + 1) * stride], a1), new float3(-1f, 0f, 0f), origin, moist[i * stride]);
-                Skirt(new float3(chunkSize, heights[i * stride + res], a0), new float3(chunkSize, heights[(i + 1) * stride + res], a1), new float3(1f, 0f, 0f), origin, moist[i * stride + res]);
-            }
-
             counts[0] = vi;
 
             heights.Dispose();
@@ -228,25 +217,7 @@ namespace LowPolyLand
             vertices[vi] = c; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
         }
 
-        void Skirt(float3 a, float3 b, float3 outward, float2 origin, float moisture)
-        {
-            float3 down = new float3(0f, skirt, 0f);
-            float hAvg = (a.y + b.y) * 0.5f;
-            float2 cxz = origin + new float2((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f);
-            float3 rgb = TerrainColor.Evaluate(hAvg, 1f, cxz, moisture, pal, out float mat);
-            SkirtTri(a, b, b - down, outward, ToC32(rgb, 255), mat);
-            SkirtTri(a, b - down, a - down, outward, ToC32(rgb, 255), mat);
-        }
 
-        void SkirtTri(float3 a, float3 b, float3 c, float3 outward, Color32 col, float mat)
-        {
-            if (math.dot(math.cross(b - a, c - a), outward) < 0f) { float3 t = b; b = c; c = t; }
-            float3 n = new float3(0f, 1f, 0f);
-            float2 uv = new float2(mat, 0f);
-            vertices[vi] = a; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
-            vertices[vi] = b; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
-            vertices[vi] = c; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
-        }
     }
 
     /// <summary>
