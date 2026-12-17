@@ -31,7 +31,6 @@ namespace LowPolyLand
         const int VPZ = BuildVolumeJob.PZ;
         const int VolumeEditSamples = BuildVolumeJob.EditSampleCount;
         const int VolumeColumnSamples = BuildVolumeJob.ColumnSampleCount;
-        const float VolSkirt = 1.6f;
 
         /// <summary>Игрок выкопал материал: верхний грунт/песок или камень, количество в м³.</summary>
         public event Action<int, int> OnMined;
@@ -71,11 +70,10 @@ namespace LowPolyLand
             public Mesh mesh;
             public MeshCollider col;
             public int verts;
-            public int rim = -1;      // маска юбок, с которой построен текущий меш (-1 — ещё не строился)
         }
         sealed class VolPending
         {
-            public int3 coord; public VolChunk chunk; public int version; public int rim;
+            public int3 coord; public VolChunk chunk; public int version;
             public JobHandle handle; public VolBuffers buffers; public NativeArray<float> edit;
             public VolColumnData columnData;
         }
@@ -121,31 +119,6 @@ namespace LowPolyLand
         {
             int k = BlocksPerChunk;
             return new int2(FloorDiv(b.x, k), FloorDiv(b.z, k));
-        }
-
-        /// <summary>Какие плоскости блока лежат на границе чанка (1: -x, 2: +x, 4: -z, 8: +z). Зависит только от координат.</summary>
-        int SnapMaskFor(int3 b)
-        {
-            int k = BlocksPerChunk;
-            int mx = FloorMod(b.x, k), mz = FloorMod(b.z, k);
-            int m = 0;
-            if (mx == 0) m |= 1;
-            if (mx == k - 1) m |= 2;
-            if (mz == 0) m |= 4;
-            if (mz == k - 1) m |= 8;
-            return m;
-        }
-
-        /// <summary>Юбка нужна там, где за граничной плоскостью нет соответствующего вертикального сегмента.</summary>
-        int SkirtMaskFor(int3 b, int snap)
-        {
-            if (snap == 0) return 0;
-            int m = 0;
-            if ((snap & 1) != 0 && !volActive.ContainsKey(new int3(b.x - 1, b.y, b.z))) m |= 1;
-            if ((snap & 2) != 0 && !volActive.ContainsKey(new int3(b.x + 1, b.y, b.z))) m |= 2;
-            if ((snap & 4) != 0 && !volActive.ContainsKey(new int3(b.x, b.y, b.z - 1))) m |= 4;
-            if ((snap & 8) != 0 && !volActive.ContainsKey(new int3(b.x, b.y, b.z + 1))) m |= 8;
-            return m;
         }
 
         /// <summary>Подземный мир нужен ровно тем чанкам, у которых LOD 0. Один радиус для всего.</summary>
@@ -214,7 +187,6 @@ namespace LowPolyLand
                 }
             }
 
-            RefreshRimAround(ch.coord);
         }
 
         void DisableVolume(Chunk ch)
@@ -224,13 +196,11 @@ namespace LowPolyLand
                 for (int i = 0; i < ch.volCoords.Count; i++) RecycleVol(ch.volCoords[i]);
                 ch.volCoords.Clear();
             }
-            bool had = ch.vol;
             ch.vol = false;
             ch.volHidden = false;
             ch.hfColReleased = false;
             if (ch.renderer != null) ch.renderer.enabled = true;
             if (ch.go != null && ch.go.activeSelf && colliders) UpdateCollider(ch, lastCenter);
-            if (had) RefreshRimAround(ch.coord);
         }
 
         void QueueVolume(int3 coord)
@@ -265,48 +235,6 @@ namespace LowPolyLand
             if (volUrgentSet.Add(coord)) volUrgent.Add(coord);
         }
 
-        /// <summary>
-        /// Пересобирает готовый сегмент, если после появления/удаления соседа изменился набор краевых юбок.
-        /// </summary>
-        void RefreshRimBlock(int3 coord)
-        {
-            if (!volActive.TryGetValue(coord, out var vc) || !vc.ready) return;
-            int snap = SnapMaskFor(coord);
-            if (SkirtMaskFor(coord, snap) != vc.rim) QueueUrgentVolume(coord);
-        }
-
-        void RefreshRimNeighbors(int3 coord)
-        {
-            RefreshRimBlock(new int3(coord.x - 1, coord.y, coord.z));
-            RefreshRimBlock(new int3(coord.x + 1, coord.y, coord.z));
-            RefreshRimBlock(new int3(coord.x, coord.y, coord.z - 1));
-            RefreshRimBlock(new int3(coord.x, coord.y, coord.z + 1));
-        }
-
-        /// <summary>
-        /// Когда у соседнего чанка появляется или пропадает подземный мир, краевые блоки этого чанка должны
-        /// перестроиться: у них меняется набор юбок на стыке.
-        /// </summary>
-        void RefreshRimAround(int2 c)
-        {
-            RefreshRimOf(new int2(c.x - 1, c.y));
-            RefreshRimOf(new int2(c.x + 1, c.y));
-            RefreshRimOf(new int2(c.x, c.y - 1));
-            RefreshRimOf(new int2(c.x, c.y + 1));
-        }
-
-        void RefreshRimOf(int2 c)
-        {
-            if (!active.TryGetValue(c, out var ch) || !ch.vol || ch.volCoords == null) return;
-            for (int i = 0; i < ch.volCoords.Count; i++)
-            {
-                int3 b = ch.volCoords[i];
-                if (!volActive.TryGetValue(b, out var vc) || !vc.ready) continue;
-                int snap = SnapMaskFor(b);
-                if (SkirtMaskFor(b, snap) != vc.rim) QueueVolume(b);
-            }
-        }
-
         VolChunk RentVol(int3 coord, Chunk hf)
         {
             VolChunk vc;
@@ -334,7 +262,6 @@ namespace LowPolyLand
             vc.columnData = GetOrCreateVolumeColumnData(new int2(coord.x, coord.z));
             vc.ready = false;
             vc.verts = 0;
-            vc.rim = -1;
             vc.version++;
             vc.go.transform.localPosition = new Vector3(coord.x * VX, VolYMin + coord.y * VY, coord.z * VZ);
             vc.go.SetActive(false);
@@ -367,8 +294,6 @@ namespace LowPolyLand
             volActive[coord] = RentVol(coord, ch);
             ch.volCoords.Add(coord);
             ch.volTotal++;
-            // Creating a lazy underground block changes the seam mask of any loaded same-Y neighbours.
-            RefreshRimNeighbors(coord);
             return true;
         }
 
@@ -455,8 +380,6 @@ namespace LowPolyLand
             NativeArray<float> eb = editBufPool.Count > 0 ? editBufPool.Pop() : new NativeArray<float>(VolumeEditSamples, Allocator.Persistent);
             bool has = edits.TryGetValue(vc.coord, out float[] grid);
             if (has) eb.CopyFrom(grid);
-            int snap = SnapMaskFor(vc.coord);
-            int skirt = SkirtMaskFor(vc.coord, snap);
 
             var columns = vc.columnData;
             if (columns == null)
@@ -485,9 +408,6 @@ namespace LowPolyLand
                 pal = paletteParams,
                 hasEdit = has,
                 edit = eb,
-                snapMask = snap,
-                skirtMask = skirt,
-                skirtLen = VolSkirt,
                 vertices = buf.vertices,
                 normals = buf.normals,
                 colors = buf.colors,
@@ -502,7 +422,6 @@ namespace LowPolyLand
                 coord = vc.coord,
                 chunk = vc,
                 version = vc.version,
-                rim = skirt,
                 buffers = buf,
                 edit = eb,
                 columnData = columns,
@@ -532,16 +451,6 @@ namespace LowPolyLand
                 return;
             }
 
-            // A neighbour may have enabled/disabled its volume while this job was running.
-            // Never apply a mesh with an obsolete boundary skirt mask.
-            int currentRim = SkirtMaskFor(j.coord, SnapMaskFor(j.coord));
-            if (j.rim != currentRim)
-            {
-                ReleaseVol(j);
-                QueueVolume(j.coord);
-                return;
-            }
-
             if (j.buffers.count[1] != 0)
             {
                 Debug.LogError($"[LowPoly] Volume mesh buffer overflow in block {j.coord}. The incomplete mesh was rejected; the previous valid mesh is retained.");
@@ -553,7 +462,6 @@ namespace LowPolyLand
             var m = vc.mesh;
             m.Clear(false);
             vc.verts = n;
-            vc.rim = j.rim;
             if (n > 0)
             {
                 m.SetVertices(j.buffers.vertices, 0, n);
@@ -562,8 +470,8 @@ namespace LowPolyLand
                 m.SetUVs(0, j.buffers.uvs, 0, n);
                 m.SetIndices(j.buffers.indices, 0, n, MeshTopology.Triangles, 0, false);
                 m.bounds = new Bounds(
-                    new Vector3(VX * 0.5f, VY * 0.5f - 1f, VZ * 0.5f),
-                    new Vector3(VX + 2f, VY + 4f, VZ + 2f));
+                    new Vector3(VX * 0.5f, VY * 0.5f, VZ * 0.5f),
+                    new Vector3(VX + 2f, VY + 2f, VZ + 2f));
                 vc.go.SetActive(true);
             }
             else vc.go.SetActive(false);
