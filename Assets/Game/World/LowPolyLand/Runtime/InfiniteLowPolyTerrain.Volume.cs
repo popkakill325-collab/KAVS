@@ -75,7 +75,7 @@ namespace LowPolyLand
         }
         sealed class VolPending
         {
-            public int3 coord; public int version; public int rim;
+            public int3 coord; public VolChunk chunk; public int version; public int rim;
             public JobHandle handle; public VolBuffers buffers; public NativeArray<float> edit;
             public VolColumnData columnData;
         }
@@ -480,6 +480,7 @@ namespace LowPolyLand
             return new VolPending
             {
                 coord = vc.coord,
+                chunk = vc,
                 version = vc.version,
                 rim = skirt,
                 buffers = buf,
@@ -505,7 +506,7 @@ namespace LowPolyLand
 
         void FinishVol(VolPending j)
         {
-            if (!volActive.TryGetValue(j.coord, out var vc) || vc.version != j.version)
+            if (!volActive.TryGetValue(j.coord, out var vc) || !object.ReferenceEquals(vc, j.chunk) || vc.version != j.version)
             {
                 ReleaseVol(j);
                 return;
