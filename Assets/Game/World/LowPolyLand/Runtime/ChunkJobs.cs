@@ -96,6 +96,8 @@ namespace LowPolyLand
         public int2 coord;
         public float chunkSize;
         public int res;
+        public int lod;
+        public int lod0Res;
         /// <summary>3 бита на сторону (-x, +x, -z, +z): на сколько уровней LOD сосед грубее этого чанка (0..4).</summary>
         public int stitch;
         public NoiseParams noiseP;
@@ -175,20 +177,26 @@ namespace LowPolyLand
         }
 
         /// <summary>
-        /// Узлы вдоль стороны, которых нет у более грубого соседа (шаг соседа в 2^diff раз крупнее),
-        /// ложатся на прямую между его узлами. Углы и узлы, совпадающие с узлами соседа, не трогаем.
+        /// Проецирует каждый внутренний узел детальной границы на фактический отрезок грубой границы.
+        /// Позиция рассчитывается в нормализованной координате стороны, а не через индексный шаг 2^diff:
+        /// это сохраняет шов даже при нечётном базовом разрешении, когда LOD-сетки не имеют целого отношения.
+        /// Концевые узлы остаются неизменными и совпадают в мировых координатах.
         /// </summary>
         void StitchSide(NativeArray<float> heights, int stride, int side, int diff)
         {
             if (diff <= 0) return;
-            int f = math.min(1 << diff, res);
-            if (f < 2) return;
+
+            int coarseRes = math.max(4, lod0Res >> (lod + diff));
+            if (coarseRes >= res) return;
+
             for (int i = 1; i < res; i++)
             {
-                int rem = i % f;
-                if (rem == 0) continue;
-                int lo = i - rem, hi = math.min(lo + f, res);
-                float t = (float)rem / (hi - lo);
+                float coarseIndex = (float)i * coarseRes / res;
+                int lo = (int)math.floor(coarseIndex);
+                int hi = math.min(lo + 1, coarseRes);
+                if (lo == hi) continue;
+
+                float t = coarseIndex - lo;
                 int ki, klo, khi;
                 if (side == 0) { ki = i * stride; klo = lo * stride; khi = hi * stride; }
                 else if (side == 1) { ki = i * stride + res; klo = lo * stride + res; khi = hi * stride + res; }
