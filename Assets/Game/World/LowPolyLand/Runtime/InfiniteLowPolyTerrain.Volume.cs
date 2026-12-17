@@ -244,6 +244,19 @@ namespace LowPolyLand
             volQueue.Add(coord);
         }
 
+        void QueueUrgentVolume(int3 coord)
+        {
+            // Promote an already queued normal-priority block instead of scheduling it twice.
+            for (int i = volQueueHead; i < volQueue.Count; i++)
+            {
+                if (!volQueue[i].Equals(coord)) continue;
+                volQueue.RemoveAt(i);
+                break;
+            }
+
+            if (volUrgentSet.Add(coord)) volUrgent.Add(coord);
+        }
+
         /// <summary>
         /// Когда у соседнего чанка появляется или пропадает подземный мир, краевые блоки этого чанка должны
         /// перестроиться: у них меняется набор юбок на стыке.
@@ -776,7 +789,7 @@ namespace LowPolyLand
             foreach (var cc in touched)
             {
                 NoteEdited(cc);
-                if (EnsureBlock(cc) && volUrgentSet.Add(cc)) volUrgent.Add(cc);
+                if (EnsureBlock(cc)) QueueUrgentVolume(cc);
             }
             propsDirtyTime = Time.unscaledTime + 0.6f;
 
@@ -796,7 +809,7 @@ namespace LowPolyLand
             editedChunks.Clear();
             chunkEditTop.Clear();
             disturbed.Clear();
-            foreach (var kv in volActive) if (volUrgentSet.Add(kv.Key)) volUrgent.Add(kv.Key);
+            foreach (var kv in volActive) QueueUrgentVolume(kv.Key);
             foreach (var kv in active) propsDirty.Add(kv.Key);
             propsDirtyTime = Time.unscaledTime;
         }
