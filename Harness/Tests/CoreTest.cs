@@ -13,10 +13,29 @@ public static class Program
     {
         var shape = new TerrainNoise();
         var np = shape.ToParams(1337);
+        SolidRockTest();
         StitchTest(np);
         SnTest(np);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
+    }
+
+    static void SolidRockTest()
+    {
+        var palette = new TerrainPalette().ToParams();
+        const float surfaceHeight = 12f;
+
+        float undergroundDensity = VoxelField.Density(new float3(0f, -30f, 0f), surfaceHeight);
+        float aboveSurfaceDensity = VoxelField.Density(new float3(0f, 20f, 0f), surfaceHeight);
+        VoxelField.Shade(new float3(0f, -20f, 0f), new float3(0f, 1f, 0f),
+            surfaceHeight, 0.5f, palette, out float material, out float darkness);
+        int minedMaterial = VoxelField.MinedMaterial(
+            new float3(0f, -20f, 0f), surfaceHeight, 0.5f, palette);
+
+        Check("Underground is continuously solid", undergroundDensity > 0f, "density=" + undergroundDensity);
+        Check("Air exists only above terrain", aboveSurfaceDensity < 0f, "density=" + aboveSurfaceDensity);
+        Check("Deep underground shading is stone", material == MatId.Rock, "material=" + material);
+        Check("Deep mining yields stone", minedMaterial == (int)MatId.Rock, "material=" + minedMaterial);
     }
 
     static ChunkBuffers Run(int2 coord, int res, int stitch, in NoiseParams np, out int vcount)
