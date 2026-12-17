@@ -21,7 +21,7 @@ namespace LowPolyLand
         public float interval = 0.12f;
         public bool showHud = true;
 
-        static readonly int[] Order = { 1, 2, 3, 9, 10, 11, 12 };
+        static readonly int[] Order = { 1, 2, 3 };
         static readonly string[] Names = new string[13];
         readonly int[] inv = new int[13];
         float nextTime;
@@ -30,7 +30,6 @@ namespace LowPolyLand
         void Awake()
         {
             Names[1] = "Грунт"; Names[2] = "Камень"; Names[3] = "Песок";
-            Names[9] = "Железо"; Names[10] = "Медь"; Names[11] = "Серебро"; Names[12] = "Золото";
         }
 
         void OnEnable()
