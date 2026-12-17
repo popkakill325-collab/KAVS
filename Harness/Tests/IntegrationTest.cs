@@ -11,6 +11,7 @@ public static class Program
     static InfiniteLowPolyTerrain T;
     static int fails = 0;
     static int prematureVolumeActivations;
+    static int renderableVolumeBlocksBeforeSwap;
     static int partialMultiBlockFrames;
     const BindingFlags BF = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
     static void Check(string name, bool ok, string info) { Console.WriteLine((ok ? "PASS " : "FAIL ") + name + "  " + info); if (!ok) fails++; }
@@ -61,6 +62,7 @@ public static class Program
 
                 if ((int)Get(vc, "verts") > 0)
                 {
+                    renderableVolumeBlocksBeforeSwap++;
                     var go = (GameObject)Get(vc, "go");
                     if (go != null && go.activeSelf) prematureVolumeActivations++;
                 }
@@ -146,6 +148,7 @@ public static class Program
         T.maxJobsInFlight = 1;
         T.maxTotalJobsInFlight = 1;
         prematureVolumeActivations = 0;
+        renderableVolumeBlocksBeforeSwap = 0;
         partialMultiBlockFrames = 0;
 
         Call("EnableVolume", probeChunk);
@@ -155,6 +158,8 @@ public static class Program
             "chunk=" + probeCoord + " partial multi-block frames=" + partialMultiBlockFrames);
         Check("handoff regression test exercised an incomplete multi-block state",
             partialMultiBlockFrames > 0, "partial frames=" + partialMultiBlockFrames);
+        Check("handoff regression test built a non-empty surface volume block",
+            renderableVolumeBlocksBeforeSwap > 0, "non-empty block observations=" + renderableVolumeBlocksBeforeSwap);
         Check("volume blocks remain hidden until the parent surface is swapped",
             prematureVolumeActivations == 0, "premature visible block-frames=" + prematureVolumeActivations);
 
