@@ -696,7 +696,7 @@ namespace LowPolyLand
 
             var touched = new HashSet<int3>();
             var colH = new Dictionary<int2, float>();
-            int[] mined = new int[13];
+            int[] mined = new int[4];
 
             for (int wz = z0; wz <= z1; wz++)
             {
