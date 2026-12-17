@@ -9,18 +9,14 @@ using UnityEngine.Rendering;
 namespace LowPolyLand
 {
     /// <summary>
-    /// Единый объёмный мир. Всё, что ближе радиуса LOD 0 (Lod Radius 0), — это один и тот же меш: поверхность,
-    /// слои грунта, пещеры, руды и раскопки строятся одной функцией плотности из WorldField. Дальше — лёгкая
-    /// поверхность тех же данных. Раскопки не пропадают с расстоянием: изменённые чанки остаются подробными.
+    /// Объёмная система раскопок. Под поверхностью находится сплошная порода без пещер и рудных включений.
+    /// Раскопанные изменения хранятся отдельно и применяются к тому же детерминированному полю плотности.
     /// </summary>
     public sealed partial class InfiniteLowPolyTerrain
     {
-        [Header("Подземелье: слои, пещеры, руды, копание")]
-        [Tooltip("Единый объёмный мир в радиусе LOD 0: пещеры, руды, раскопки. Выключено — обычная поверхность без копания")]
+        [Header("Подземелье: сплошная порода и копание")]
+        [Tooltip("Объёмная порода в радиусе LOD 0. Выключено — обычная поверхность без копания")]
         public bool underground = true;
-        public CaveSettings caves = new CaveSettings();
-        [Tooltip("Количество руд: 0 = нет, 1 = норма, 2 = много")]
-        [Range(0f, 2f)] public float oreAmount = 1f;
         [Tooltip("Расстояние от цели (м), в пределах которого подземные куски получают коллайдер")]
         [Range(16f, 160f)] public float volumeColliderDistance = 72f;
 
@@ -30,7 +26,7 @@ namespace LowPolyLand
         const int VP = BuildVolumeJob.P;
         const float VolSkirt = 1.6f;
 
-        /// <summary>Игрок выкопал материал: id (1 грунт, 2 камень, 3 песок, 9 железо, 10 медь, 11 серебро, 12 золото) и количество (м³).</summary>
+        /// <summary>Игрок выкопал материал: верхний грунт/песок или камень, количество в м³.</summary>
         public event Action<int, int> OnMined;
 
         sealed class VolColumnData
@@ -94,20 +90,12 @@ namespace LowPolyLand
         readonly List<VolChunk> colTmp = new List<VolChunk>();
         float propsDirtyTime;
         int volQueueHead;
-        CaveParams caveParams;
-        OreParams oreParams;
         float nextColliderCheck;
 
         /// <summary>Сколько подземных блоков (32 м) помещается в чанке по одной оси.</summary>
         int BlocksPerChunk { get { return Mathf.Max(1, Mathf.RoundToInt(chunkSize / VN)); } }
 
         // ---------- настройка ----------
-
-        void SetupVolume()
-        {
-            caveParams = caves.ToParams(noiseParams);
-            oreParams = OreParams.Make(noiseParams, oreAmount);
-        }
 
         static int FloorDiv(int a, int b)
         {
@@ -415,10 +403,7 @@ namespace LowPolyLand
             {
                 chunk = vc.coord,
                 yMin = VolYMin,
-                noiseP = noiseParams,
                 pal = paletteParams,
-                caveP = caveParams,
-                oreP = oreParams,
                 hasEdit = has,
                 edit = eb,
                 snapMask = snap,
@@ -721,12 +706,12 @@ namespace LowPolyLand
 
                         if (!add)
                         {
-                            float baseD = VoxelField.Density(new float3(wx, wy, wz), surfH, noiseParams, caveParams);
+                            float baseD = VoxelField.Density(new float3(wx, wy, wz), surfH);
                             float before = baseD + GetEdit(wx, wy, wz);
                             if (before > 0f && before + delta <= 0f)
                             {
                                 float moist = LowPolyNoise.Moisture(wx, wz, noiseParams);
-                                int mat = VoxelField.MinedMaterial(new float3(wx, wy, wz), surfH, moist, paletteParams, noiseParams, oreParams);
+                                int mat = VoxelField.MinedMaterial(new float3(wx, wy, wz), surfH, moist, paletteParams);
                                 if (mat >= 0 && mat < mined.Length) mined[mat]++;
                             }
                         }
