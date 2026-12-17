@@ -109,7 +109,7 @@ namespace LowPolyLand
             public int2 coord; public int lod; public int stitch; public bool relod; public int version;
             public JobHandle handle; public ChunkBuffers buffers;
         }
-        sealed class PendingProps { public int2 coord; public int version; public int propVer; public JobHandle handle; public PropBuffers buffers; }
+        sealed class PendingProps { public int2 coord; public int version; public int propVer; public JobHandle handle; public PropBuffers buffers; public NativeArray<byte> disturbed; }
 
         readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
         readonly List<PendingJob> pending = new List<PendingJob>();
@@ -791,11 +791,13 @@ namespace LowPolyLand
                 disturbed = mask,
                 maskStride = maskStride
             };
-            return new PendingProps { coord = ch.coord, version = ch.version, propVer = ch.propVer, buffers = buf, handle = job.Schedule() };
+            return new PendingProps { coord = ch.coord, version = ch.version, propVer = ch.propVer, buffers = buf, disturbed = mask, handle = job.Schedule() };
         }
 
         void FinishProps(PendingProps j)
         {
+            try
+            {
             float lim = treeRadius + 1;
             if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
             {
@@ -831,8 +833,12 @@ namespace LowPolyLand
 
             ch.hasProps = true;
             ReturnPropBuffers(j.buffers);
+            }
+            finally
+            {
+                if (j.disturbed.IsCreated) j.disturbed.Dispose();
+            }
         }
-
         void EnsurePropObject(Chunk ch)
         {
             if (ch.propGO != null) return;
@@ -987,6 +993,7 @@ namespace LowPolyLand
             for (int i = 0; i < propPending.Count; i++)
             {
                 propPending[i].handle.Complete();
+                if (propPending[i].disturbed.IsCreated) propPending[i].disturbed.Dispose();
                 propPending[i].buffers.Dispose();
             }
             propPending.Clear();
