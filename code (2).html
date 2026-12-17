@@ -1,0 +1,655 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KAVS — Main Menu (Centered)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'selected-accent': '#F2A65A',
+        'title-ink': '#F4EDE4',
+        'light-primary': '#8B5006',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#F2A65A',
+        'light-on-primary-container': '#6B3C00',
+        'light-secondary': '#785839',
+        'light-on-secondary': '#FFFFFF',
+        'light-surface': '#FFF8F5',
+        'light-on-surface': '#211A15',
+        'light-on-surface-variant': '#524438',
+        'light-outline': '#857466',
+        'dark-primary': '#FFC794',
+        'dark-on-primary': '#4B2800',
+        'dark-primary-container': '#F2A65A',
+        'dark-on-primary-container': '#6B3C00',
+        'dark-secondary': '#E9BF99',
+        'dark-on-secondary': '#442B10',
+        'dark-surface': '#18120D',
+        'dark-surface-container-lowest': '#130D08',
+        'dark-surface-container-low': '#211A15',
+        'dark-surface-container': '#251E19',
+        'dark-on-surface': '#EDE0D7',
+        'dark-on-surface-variant': '#D7C3B3',
+        'dark-outline': '#9F8D7F',
+      },
+      borderRadius: {
+        'sm': '2px',
+        'DEFAULT': '4px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '120px',
+        'top-margin': '112px',
+        'bottom-margin': '48px',
+      },
+      fontFamily: {
+        'display': ['"DM Sans"', 'sans-serif'],
+        'title': ['"DM Sans"', 'sans-serif'],
+        'body': ['"DM Sans"', 'sans-serif'],
+        'label': ['"DM Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '72px', letterSpacing: '16px', fontWeight: '500' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '8px', fontWeight: '500' }],
+        'title-lg': ['28px', { lineHeight: '36px', letterSpacing: '0.2px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', letterSpacing: '0.2px', fontWeight: '400' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.5px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '300ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@200;300;400;500&amp;display=swap" rel="stylesheet">
+  <style>
+    [hidden] { display: none !important; }
+
+    /* Screen cross-fade + 12px rise, 300ms */
+    @keyframes viewEnter {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .view-enter {
+      animation: viewEnter 300ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+
+    /* Staggered menu items, 60ms apart */
+    @keyframes itemStaggerIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .menu-stagger {
+      animation: itemStaggerIn 240ms cubic-bezier(0.2, 0, 0, 1) both;
+    }
+    .menu-stagger-1 { animation-delay: 0ms; }
+    .menu-stagger-2 { animation-delay: 60ms; }
+    .menu-stagger-3 { animation-delay: 120ms; }
+    .menu-stagger-4 { animation-delay: 180ms; }
+
+    /* Underline grows from the center, 150ms */
+    .underline-center {
+      position: relative;
+    }
+    .underline-center::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -2px;
+      height: 1px;
+      background-color: #FFFFFF;
+      transform: scaleX(0);
+      transform-origin: center;
+      transition: transform 150ms ease-out;
+    }
+    .underline-center[aria-current="true"]::after,
+    .underline-center[aria-selected="true"]::after,
+    .underline-center[aria-pressed="true"]::after {
+      transform: scaleX(1);
+    }
+
+    /* Minimal sliders */
+    input[type="range"].kavs-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 220px;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.35);
+      border-radius: 9999px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"].kavs-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: none;
+      cursor: pointer;
+    }
+    input[type="range"].kavs-slider::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: none;
+      cursor: pointer;
+    }
+
+    /* Create World fade to black */
+    .fade-black-overlay {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 600ms ease-out;
+    }
+    .fade-black-overlay.is-active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  </style>
+</head>
+<body class="bg-dark-surface text-light-on-primary font-body antialiased selection:bg-light-on-primary selection:text-dark-surface">
+  <div class="relative w-full min-h-[1024px] overflow-hidden bg-dark-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Live 3D World Placeholder Background -->
+    <img src="https://lh3.googleusercontent.com/aida/ALJJyrCD-5w-0IUbSZejzAY3HWjSY01bA6aoBKH9Fb8acaRylXLja0JgbQepMRrY5i-5UIjNWyeWXn0Fw_A7kcypfta6sJzBe6lmXKWUMaxv3p6xT12NC6W-RXnQzZJQX-KkcJB_h1g6XDQ893Oh0OZmiKvarIw4r1Th3II4SYUgvoyh83xh7GoXtuTIkS2dGPxEzUfrP3j7adzJAJIYK-lhh-x90Gx-w03bMm6AiprKbHe6x5nOHGCv1sAXNprPCOY_PA" alt="Low-poly camp at sunset with orange autumn pines framing both sides, two hide huts, a glowing campfire on the left, a pale snowy mountain behind the center, water on the right, and flowers in the foreground" class="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none">
+
+    <!-- Even ~25% cool purple dim over Main Menu, slightly darker on subscreens -->
+    <div data-dim-layer aria-hidden="true" class="absolute inset-0 pointer-events-none transition-colors duration-surface-enter" style="background-color: rgba(24, 16, 42, 0.28);"></div>
+
+    <!-- VIEW 1: MAIN MENU -->
+    <main data-view="main" class="view-enter relative z-10 w-full min-h-[1024px] flex flex-col items-center justify-center pb-section" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col items-center gap-section">
+        <header>
+          <!-- COMPONENT: typography-display -->
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-display text-display-lg font-extralight text-light-on-primary uppercase select-none text-center" style="font-size: 96px; line-height: 1.05; letter-spacing: 0.48em; padding-left: 0.48em; text-shadow: 0 4px 28px rgba(14, 10, 26, 0.55);">KAVS</h1>
+        </header>
+
+        <nav aria-label="Main menu" class="flex flex-col items-center gap-gutter-lg">
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" data-menu-item data-action="continue" aria-current="true" type="button" class="underline-center menu-stagger menu-stagger-1 inline-flex items-center justify-center text-light-on-primary font-normal scale-110 pb-gutter-xs transition-transform duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 14px rgba(14, 10, 26, 0.55);">
+            <span class="font-title text-title-lg" data-design-text-token="title-lg">Continue</span>
+          </button>
+
+          <!-- COMPONENT: button-tertiary -->
+          <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" data-menu-item data-action="new-world" aria-current="false" type="button" class="underline-center menu-stagger menu-stagger-2 inline-flex items-center justify-center text-light-on-primary font-light opacity-90 pb-gutter-xs transition-transform duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 14px rgba(14, 10, 26, 0.55);">
+            <span class="font-title text-title-lg" data-design-text-token="title-lg">New Game</span>
+          </button>
+
+          <!-- COMPONENT: button-tertiary -->
+          <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" data-menu-item data-action="settings" aria-current="false" type="button" class="underline-center menu-stagger menu-stagger-3 inline-flex items-center justify-center text-light-on-primary font-light opacity-90 pb-gutter-xs transition-transform duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 14px rgba(14, 10, 26, 0.55);">
+            <span class="font-title text-title-lg" data-design-text-token="title-lg">Settings</span>
+          </button>
+
+          <!-- COMPONENT: button-tertiary -->
+          <button data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" data-menu-item data-action="credits" aria-current="false" type="button" class="underline-center menu-stagger menu-stagger-4 inline-flex items-center justify-center text-light-on-primary font-light opacity-90 pb-gutter-xs transition-transform duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 14px rgba(14, 10, 26, 0.55);">
+            <span class="font-title text-title-lg" data-design-text-token="title-lg">Credits</span>
+          </button>
+        </nav>
+      </div>
+    </main>
+
+    <!-- Small version number in the bottom right corner (shown on Main Menu) -->
+    <footer data-main-version class="absolute bottom-bottom-margin right-bottom-margin z-10">
+      <!-- COMPONENT: typography-label -->
+      <span data-component-id="typography-label" data-component-type="typography" data-component-variant="label" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-primary opacity-80 tabular-nums" style="text-shadow: 0 1px 8px rgba(14, 10, 26, 0.6);">v0.4.2</span>
+    </footer>
+
+    <!-- VIEW 2: SETTINGS -->
+    <section data-view="settings" hidden aria-label="Settings" class="view-enter relative z-10 w-full min-h-[1024px] flex flex-col items-center justify-between pt-top-margin pb-top-margin px-gutter-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="w-full flex flex-col items-center gap-section" style="max-width: 800px;">
+        <header class="flex flex-col items-center gap-gutter-xl">
+          <h2 class="font-display text-display-lg font-extralight text-light-on-primary select-none text-center" style="font-size: 52px; line-height: 1.15; letter-spacing: 0.28em; padding-left: 0.28em; text-shadow: 0 4px 24px rgba(14, 10, 26, 0.6);">Settings</h2>
+
+          <nav aria-label="Settings categories" class="flex items-center justify-center gap-section">
+            <button type="button" data-tab-btn="graphics" aria-selected="true" class="underline-center font-title text-title-lg text-light-on-primary font-normal pb-gutter-xs transition-opacity duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Graphics</button>
+            <button type="button" data-tab-btn="audio" aria-selected="false" class="underline-center font-title text-title-lg text-light-on-primary font-light opacity-75 hover:opacity-100 pb-gutter-xs transition-opacity duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Audio</button>
+            <button type="button" data-tab-btn="controls" aria-selected="false" class="underline-center font-title text-title-lg text-light-on-primary font-light opacity-75 hover:opacity-100 pb-gutter-xs transition-opacity duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Controls</button>
+          </nav>
+        </header>
+
+        <div data-tab-panel="graphics" class="w-full flex flex-col gap-gutter-lg pt-gutter-md">
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="1920 × 1080|2560 × 1440|3840 × 2160" data-index="1">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Resolution</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Previous Resolution" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">2560 × 1440</span>
+              <button type="button" data-next aria-label="Next Resolution" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="Fullscreen|Borderless|Windowed" data-index="1">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Window Mode</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Previous Window Mode" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Borderless</span>
+              <button type="button" data-next aria-label="Next Window Mode" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="Low|Medium|High|Ultra" data-index="2">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Quality</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Previous Quality" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">High</span>
+              <button type="button" data-next aria-label="Next Quality" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="Off|On" data-index="0">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">VSync</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Previous VSync" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Off</span>
+              <button type="button" data-next aria-label="Next VSync" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="Near|Medium|Far" data-index="2">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">View Distance</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Previous View Distance" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Far</span>
+              <button type="button" data-next aria-label="Next View Distance" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+        </div>
+
+        <div data-tab-panel="audio" hidden class="w-full flex flex-col gap-gutter-lg pt-gutter-md">
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="60%|70%|80%|90%|100%" data-index="2">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Master Volume</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Decrease Master Volume" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">80%</span>
+              <button type="button" data-next aria-label="Increase Master Volume" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="45%|55%|65%|75%|85%" data-index="2">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Music</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Decrease Music" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">65%</span>
+              <button type="button" data-next aria-label="Increase Music" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="70%|80%|90%|100%" data-index="2">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Ambience</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Decrease Ambience" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">90%</span>
+              <button type="button" data-next aria-label="Increase Ambience" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+        </div>
+
+        <div data-tab-panel="controls" hidden class="w-full flex flex-col gap-gutter-lg pt-gutter-md">
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="0.8|1.0|1.2|1.5" data-index="2">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Mouse Sensitivity</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Decrease Mouse Sensitivity" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">1.2</span>
+              <button type="button" data-next aria-label="Increase Mouse Sensitivity" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="Off|On" data-index="0">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Invert Y-Axis</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Previous Invert Y-Axis" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Off</span>
+              <button type="button" data-next aria-label="Next Invert Y-Axis" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs" data-setting-row data-options="Hold|Toggle" data-index="0">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Sprint Mode</span>
+            <div class="flex items-center gap-gutter-lg">
+              <button type="button" data-prev aria-label="Previous Sprint Mode" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&lt;</button>
+              <span data-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-center min-w-44" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Hold</span>
+              <button type="button" data-next aria-label="Next Sprint Mode" class="font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 px-gutter-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">&gt;</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <button data-back-btn type="button" class="inline-flex items-center justify-center text-light-on-primary font-light opacity-90 hover:opacity-100 hover:scale-105 pb-gutter-xs transition-transform duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 14px rgba(14, 10, 26, 0.55);">
+          <span class="font-title text-title-lg">Back</span>
+        </button>
+      </footer>
+    </section>
+
+    <!-- VIEW 3: NEW WORLD -->
+    <section data-view="new-world" hidden aria-label="New World" class="view-enter relative z-10 w-full min-h-[1024px] flex flex-col items-center justify-between pt-top-margin pb-top-margin px-gutter-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="w-full flex flex-col items-center gap-section" style="max-width: 800px;">
+        <header>
+          <h2 class="font-display text-display-lg font-extralight text-light-on-primary select-none text-center" style="font-size: 52px; line-height: 1.15; letter-spacing: 0.28em; padding-left: 0.28em; text-shadow: 0 4px 24px rgba(14, 10, 26, 0.6);">New World</h2>
+        </header>
+
+        <div class="w-full flex flex-col gap-gutter-lg">
+          <div class="w-full flex items-center justify-between py-gutter-xs">
+            <label for="proto-world-name" class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">World name</label>
+            <input id="proto-world-name" type="text" value="Driftwood Cove" placeholder="Enter world name" class="w-72 bg-transparent border-0 border-b border-light-on-primary/50 focus:border-light-on-primary focus:ring-0 px-0 py-gutter-xs text-right font-title text-title-lg font-normal text-light-on-primary placeholder:text-light-on-primary/50" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs">
+            <label for="proto-world-seed" class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Seed</label>
+            <div class="flex items-center gap-gutter-lg">
+              <input id="proto-world-seed" type="text" value placeholder="Empty means random" class="w-56 bg-transparent border-0 border-b border-light-on-primary/50 focus:border-light-on-primary focus:ring-0 px-0 py-gutter-xs text-right font-body text-body-sm font-normal text-light-on-primary placeholder:text-light-on-primary/65 tabular-nums" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">
+              <button type="button" data-random-seed class="font-body text-body-sm text-light-on-primary opacity-85 hover:opacity-100 pb-gutter-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Random</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">World size</span>
+            <div class="flex items-center gap-gutter-lg" role="group" aria-label="World size">
+              <button type="button" data-choice-group="size" aria-pressed="false" class="underline-center font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 pb-gutter-xs transition-opacity duration-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Small</button>
+              <button type="button" data-choice-group="size" aria-pressed="true" class="underline-center font-title text-title-lg font-normal text-light-on-primary pb-gutter-xs transition-opacity duration-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Medium</button>
+              <button type="button" data-choice-group="size" aria-pressed="false" class="underline-center font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 pb-gutter-xs transition-opacity duration-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Infinite</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs">
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Terrain</span>
+            <div class="flex items-center gap-gutter-lg" role="group" aria-label="Terrain">
+              <button type="button" data-choice-group="terrain" aria-pressed="false" class="underline-center font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 pb-gutter-xs transition-opacity duration-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Flat</button>
+              <button type="button" data-choice-group="terrain" aria-pressed="true" class="underline-center font-title text-title-lg font-normal text-light-on-primary pb-gutter-xs transition-opacity duration-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Hilly</button>
+              <button type="button" data-choice-group="terrain" aria-pressed="false" class="underline-center font-title text-title-lg font-light text-light-on-primary opacity-75 hover:opacity-100 pb-gutter-xs transition-opacity duration-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Mountains</button>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs">
+            <label for="proto-slider-water" class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Water level</label>
+            <div class="flex items-center gap-gutter-lg">
+              <input id="proto-slider-water" type="range" min="0" max="100" value="45" data-slider class="kavs-slider focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">
+              <span data-slider-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-right min-w-16" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">45%</span>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs">
+            <label for="proto-slider-trees" class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Trees</label>
+            <div class="flex items-center gap-gutter-lg">
+              <input id="proto-slider-trees" type="range" min="0" max="100" value="65" data-slider class="kavs-slider focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">
+              <span data-slider-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-right min-w-16" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">65%</span>
+            </div>
+          </div>
+
+          <div class="w-full flex items-center justify-between py-gutter-xs">
+            <label for="proto-slider-resources" class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Resources</label>
+            <div class="flex items-center gap-gutter-lg">
+              <input id="proto-slider-resources" type="range" min="0" max="100" value="50" data-slider class="kavs-slider focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary">
+              <span data-slider-value class="font-title text-title-lg font-normal text-light-on-primary tabular-nums text-right min-w-16" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">50%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer class="flex items-center justify-center gap-section">
+        <button data-create-world aria-current="true" type="button" class="underline-center inline-flex items-center justify-center text-light-on-primary font-normal pb-gutter-xs transition-transform duration-state-change ease-state-change hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 14px rgba(14, 10, 26, 0.55);">
+          <span class="font-title text-title-lg">Create World</span>
+        </button>
+
+        <button data-back-btn type="button" class="inline-flex items-center justify-center text-light-on-primary font-light opacity-85 hover:opacity-100 pb-gutter-xs transition-opacity duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 14px rgba(14, 10, 26, 0.55);">
+          <span class="font-title text-title-lg">Back</span>
+        </button>
+      </footer>
+    </section>
+
+    <!-- VIEW 4: CREDITS -->
+    <section data-view="credits" hidden aria-label="Credits" class="view-enter relative z-10 w-full min-h-[1024px] flex flex-col items-center justify-between pt-top-margin pb-top-margin px-gutter-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="w-full flex flex-col items-center gap-section" style="max-width: 800px;">
+        <header>
+          <h2 class="font-display text-display-lg font-extralight text-light-on-primary select-none text-center" style="font-size: 52px; line-height: 1.15; letter-spacing: 0.28em; padding-left: 0.28em; text-shadow: 0 4px 24px rgba(14, 10, 26, 0.6);">Credits</h2>
+        </header>
+
+        <div class="w-full flex flex-col items-center gap-gutter-xl text-center">
+          <div class="flex flex-col items-center gap-gutter-xs">
+            <span class="font-body text-body-sm text-light-on-primary opacity-75 uppercase tracking-widest" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Direction &amp; World</span>
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">KAVS Studio</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-gutter-xs">
+            <span class="font-body text-body-sm text-light-on-primary opacity-75 uppercase tracking-widest" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Low-Poly Art &amp; Shaders</span>
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Coastal Team</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-gutter-xs">
+            <span class="font-body text-body-sm text-light-on-primary opacity-75 uppercase tracking-widest" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Sound &amp; Ambience</span>
+            <span class="font-title text-title-lg font-light text-light-on-primary" style="text-shadow: 0 2px 12px rgba(14, 10, 26, 0.55);">Campfire Audio</span>
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <button data-back-btn type="button" class="inline-flex items-center justify-center text-light-on-primary font-light opacity-90 hover:opacity-100 hover:scale-105 pb-gutter-xs transition-transform duration-state-change ease-state-change focus:outline-none focus-visible:ring-2 focus-visible:ring-light-on-primary" style="text-shadow: 0 2px 14px rgba(14, 10, 26, 0.55);">
+          <span class="font-title text-title-lg">Back</span>
+        </button>
+      </footer>
+    </section>
+
+    <!-- Fade to black overlay for Create World / Continue -->
+    <div data-generating-overlay aria-live="polite" class="fade-black-overlay fixed inset-0 z-50 bg-black flex items-center justify-center">
+      <p class="font-body text-body-sm text-light-on-primary opacity-80 tracking-wider">Generating world...</p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const views = {
+        main: document.querySelector('[data-view="main"]'),
+        settings: document.querySelector('[data-view="settings"]'),
+        'new-world': document.querySelector('[data-view="new-world"]'),
+        credits: document.querySelector('[data-view="credits"]'),
+      };
+      const dimLayer = document.querySelector('[data-dim-layer]');
+      const mainVersion = document.querySelector('[data-main-version]');
+      const items = Array.from(document.querySelectorAll('[data-menu-item]'));
+      const generatingOverlay = document.querySelector('[data-generating-overlay]');
+      let fadeTimer = null;
+
+      let currentView = 'main';
+      let activeIndex = 0;
+
+      function triggerFadeAndReturn(message) {
+        if (!generatingOverlay) return;
+        if (fadeTimer) clearTimeout(fadeTimer);
+        generatingOverlay.querySelector('p').textContent = message;
+        generatingOverlay.classList.add('is-active');
+        fadeTimer = setTimeout(() => {
+          showView('main');
+          generatingOverlay.classList.remove('is-active');
+        }, 1200);
+      }
+
+      function setActiveMenu(index) {
+        activeIndex = (index + items.length) % items.length;
+        items.forEach((btn, i) => {
+          const isSelected = i === activeIndex;
+          btn.setAttribute('aria-current', isSelected ? 'true' : 'false');
+          btn.dataset.componentVariant = isSelected ? 'primary' : 'tertiary';
+          if (isSelected) {
+            btn.classList.remove('font-light', 'opacity-90');
+            btn.classList.add('font-normal', 'scale-110');
+          } else {
+            btn.classList.remove('font-normal', 'scale-110');
+            btn.classList.add('font-light', 'opacity-90');
+          }
+        });
+      }
+
+      function showView(target) {
+        if (!views[target] || currentView === target) return;
+        currentView = target;
+        Object.entries(views).forEach(([key, el]) => {
+          if (key === target) {
+            el.hidden = false;
+            el.classList.remove('view-enter');
+            void el.offsetWidth;
+            el.classList.add('view-enter');
+          } else {
+            el.hidden = true;
+          }
+        });
+        if (mainVersion) mainVersion.hidden = target !== 'main';
+        if (dimLayer) {
+          dimLayer.style.backgroundColor = target === 'main'
+            ? 'rgba(24, 16, 42, 0.28)'
+            : 'rgba(20, 13, 36, 0.45)';
+        }
+      }
+
+      // Unified mouse hover and click on Main Menu
+      items.forEach((btn, index) => {
+        btn.addEventListener('mouseenter', () => setActiveMenu(index));
+        btn.addEventListener('click', () => {
+          setActiveMenu(index);
+          const action = btn.dataset.action;
+          if (action === 'new-world') showView('new-world');
+          else if (action === 'settings') showView('settings');
+          else if (action === 'credits') showView('credits');
+          else if (action === 'continue') triggerFadeAndReturn('Loading world...');
+        });
+      });
+
+      // Back buttons
+      document.querySelectorAll('[data-back-btn]').forEach((btn) => {
+        btn.addEventListener('click', () => showView('main'));
+      });
+
+      // Keyboard navigation (Up/Down/Enter/Esc)
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (generatingOverlay && generatingOverlay.classList.contains('is-active')) {
+            generatingOverlay.classList.remove('is-active');
+            return;
+          }
+          if (currentView !== 'main') {
+            e.preventDefault();
+            showView('main');
+          }
+          return;
+        }
+        if (currentView === 'main') {
+          if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+            e.preventDefault();
+            setActiveMenu(activeIndex + 1);
+          } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+            e.preventDefault();
+            setActiveMenu(activeIndex - 1);
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            items[activeIndex].click();
+          }
+        }
+      });
+
+      // Settings tabs
+      const tabButtons = Array.from(document.querySelectorAll('[data-tab-btn]'));
+      const tabPanels = Array.from(document.querySelectorAll('[data-tab-panel]'));
+      tabButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.tabBtn;
+          tabButtons.forEach((b) => {
+            const active = b.dataset.tabBtn === target;
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+            b.classList.toggle('font-normal', active);
+            b.classList.toggle('font-light', !active);
+            b.classList.toggle('opacity-75', !active);
+          });
+          tabPanels.forEach((panel) => {
+            panel.hidden = panel.dataset.tabPanel !== target;
+          });
+        });
+      });
+
+      // Settings < > rows
+      document.querySelectorAll('[data-setting-row]').forEach((row) => {
+        const options = row.dataset.options.split('|');
+        let index = parseInt(row.dataset.index || '0', 10);
+        const valueEl = row.querySelector('[data-value]');
+        row.querySelector('[data-prev]')?.addEventListener('click', () => {
+          index = (index - 1 + options.length) % options.length;
+          valueEl.textContent = options[index];
+        });
+        row.querySelector('[data-next]')?.addEventListener('click', () => {
+          index = (index + 1) % options.length;
+          valueEl.textContent = options[index];
+        });
+      });
+
+      // New World seed randomizer
+      const seedInput = document.getElementById('proto-world-seed');
+      document.querySelector('[data-random-seed]')?.addEventListener('click', () => {
+        if (seedInput) seedInput.value = String(Math.floor(100000 + Math.random() * 899999));
+      });
+
+      // New World choice groups
+      document.querySelectorAll('[data-choice-group]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const group = btn.dataset.choiceGroup;
+          document.querySelectorAll(`[data-choice-group="${group}"]`).forEach((b) => {
+            const active = b === btn;
+            b.setAttribute('aria-pressed', active ? 'true' : 'false');
+            b.classList.toggle('font-normal', active);
+            b.classList.toggle('font-light', !active);
+            b.classList.toggle('opacity-75', !active);
+          });
+        });
+      });
+
+      // New World sliders
+      document.querySelectorAll('[data-slider]').forEach((slider) => {
+        const valueEl = slider.parentElement.querySelector('[data-slider-value]');
+        slider.addEventListener('input', () => {
+          if (valueEl) valueEl.textContent = `${slider.value}%`;
+        });
+      });
+
+      // Create World fade to black, then return to Main Menu
+      document.querySelector('[data-create-world]')?.addEventListener('click', () => {
+        triggerFadeAndReturn('Generating world...');
+      });
+    })();
+  </script>
+
+
+</body></html>
