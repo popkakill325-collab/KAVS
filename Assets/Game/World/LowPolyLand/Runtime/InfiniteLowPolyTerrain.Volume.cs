@@ -203,7 +203,7 @@ namespace LowPolyLand
                         volActive[coord] = RentVol(coord, ch);
                         ch.volCoords.Add(coord);
                         ch.volTotal++;
-                        volQueue.Add(coord);
+                        QueueVolume(coord);
                     }
                 }
             }
@@ -213,7 +213,7 @@ namespace LowPolyLand
                 foreach (var coord in editedBlocks)
                 {
                     if (volActive.ContainsKey(coord)) continue;
-                    if (EnsureBlock(coord)) volQueue.Add(coord);
+                    if (EnsureBlock(coord)) QueueVolume(coord);
                 }
             }
 
@@ -234,6 +234,14 @@ namespace LowPolyLand
             if (ch.renderer != null) ch.renderer.enabled = true;
             if (ch.go != null && ch.go.activeSelf && colliders) UpdateCollider(ch, lastCenter);
             if (had) RefreshRimAround(ch.coord);
+        }
+
+        void QueueVolume(int3 coord)
+        {
+            if (volUrgentSet.Contains(coord)) return;
+            for (int i = volQueueHead; i < volQueue.Count; i++)
+                if (volQueue[i].Equals(coord)) return;
+            volQueue.Add(coord);
         }
 
         /// <summary>
@@ -257,7 +265,7 @@ namespace LowPolyLand
                 if (!volActive.TryGetValue(b, out var vc) || !vc.ready) continue;
                 int snap = SnapMaskFor(b);
                 if (snap == 0) continue;
-                if (SkirtMaskFor(b, snap) != vc.rim) volQueue.Add(b);
+                if (SkirtMaskFor(b, snap) != vc.rim) QueueVolume(b);
             }
         }
 
@@ -472,6 +480,16 @@ namespace LowPolyLand
             if (!volActive.TryGetValue(j.coord, out var vc) || vc.version != j.version)
             {
                 ReleaseVol(j);
+                return;
+            }
+
+            // A neighbour may have enabled/disabled its volume while this job was running.
+            // Never apply a mesh with an obsolete boundary skirt mask.
+            int currentRim = SkirtMaskFor(j.coord, SnapMaskFor(j.coord));
+            if (j.rim != currentRim)
+            {
+                ReleaseVol(j);
+                QueueVolume(j.coord);
                 return;
             }
 
@@ -709,33 +727,29 @@ namespace LowPolyLand
             int z0 = Mathf.FloorToInt(lp.z - radius), z1 = Mathf.CeilToInt(lp.z + radius);
 
             var touched = new HashSet<int3>();
-            var colH = new Dictionary<int2, float>();
-            int[] mined = new int[4];
+            int minedDirt = 0, minedRock = 0, minedSand = 0;
+            float radiusSq = radius * radius;
 
             for (int wz = z0; wz <= z1; wz++)
             {
                 for (int wx = x0; wx <= x1; wx++)
                 {
-                    int2 key = new int2(wx, wz);
                     float surfH = 0f;
                     bool haveCol = false, marked = false;
 
                     for (int wy = y0; wy <= y1; wy++)
                     {
                         float dx = wx - lp.x, dy = wy - lp.y, dz = wz - lp.z;
-                        float dist = Mathf.Sqrt(dx * dx + dy * dy + dz * dz);
-                        if (dist >= radius) continue;
+                        float distSq = dx * dx + dy * dy + dz * dz;
+                        if (distSq >= radiusSq) continue;
+                        float dist = Mathf.Sqrt(distSq);
                         float w = 1f - dist / radius;
                         w = w * w * (3f - 2f * w);
                         float delta = (add ? 1f : -1f) * strength * w;
 
                         if (!haveCol)
                         {
-                            if (!colH.TryGetValue(key, out surfH))
-                            {
-                                surfH = WorldField.Height(wx, wz, noiseParams);
-                                colH[key] = surfH;
-                            }
+                            surfH = WorldField.Height(wx, wz, noiseParams);
                             haveCol = true;
                         }
                         if (!marked) { MarkDisturbed(wx, wz); marked = true; }
@@ -748,7 +762,9 @@ namespace LowPolyLand
                             {
                                 float moist = LowPolyNoise.Moisture(wx, wz, noiseParams);
                                 int mat = VoxelField.MinedMaterial(new float3(wx, wy, wz), surfH, moist, paletteParams);
-                                if (mat >= 0 && mat < mined.Length) mined[mat]++;
+                                if (mat == (int)MatId.Dirt) minedDirt++;
+                                else if (mat == (int)MatId.Rock) minedRock++;
+                                else if (mat == (int)MatId.Sand) minedSand++;
                             }
                         }
                         AddEdit(wx, wy, wz, delta, touched);
@@ -765,8 +781,11 @@ namespace LowPolyLand
             propsDirtyTime = Time.unscaledTime + 0.6f;
 
             if (OnMined != null)
-                for (int i = 0; i < mined.Length; i++)
-                    if (mined[i] > 0) OnMined(i, mined[i]);
+            {
+                if (minedDirt > 0) OnMined((int)MatId.Dirt, minedDirt);
+                if (minedRock > 0) OnMined((int)MatId.Rock, minedRock);
+                if (minedSand > 0) OnMined((int)MatId.Sand, minedSand);
+            }
         }
 
         /// <summary>Забыть все раскопки.</summary>
