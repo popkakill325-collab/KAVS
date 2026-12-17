@@ -293,11 +293,11 @@ public static class KayKitCharacterSetup
         AnimatorState jumpStart = AddState(machine, "Jump_Start", RequireClip(clips, "Jump_Start"), new Vector3(250, 180, 0));
         AnimatorState inAir = AddState(machine, "In_Air", RequireClip(clips, "Jump_Idle"), new Vector3(520, 180, 0));
         AnimatorState land = AddState(machine, "Jump_Land", RequireClip(clips, "Jump_Land"), new Vector3(790, 180, 0));
-        AddConditionalTransition(locomotion, jumpStart, AnimatorConditionMode.If, "Jump");
-        AddConditionalTransition(locomotion, inAir, AnimatorConditionMode.If, "FreeFall");
+        AddConditionalTransition(locomotion, jumpStart, (AnimatorConditionMode.If, "Jump", 0f));
+        AddConditionalTransition(locomotion, inAir, (AnimatorConditionMode.If, "FreeFall", 0f));
         AnimatorStateTransition jumpToAir = jumpStart.AddTransition(inAir);
         SetExitTransition(jumpToAir, 0.9f);
-        AddConditionalTransition(inAir, land, AnimatorConditionMode.If, "Grounded");
+        AddConditionalTransition(inAir, land, (AnimatorConditionMode.If, "Grounded", 0f));
         AnimatorStateTransition landToMove = land.AddTransition(locomotion);
         SetExitTransition(landToMove, 0.9f);
 
