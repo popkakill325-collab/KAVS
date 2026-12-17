@@ -177,6 +177,14 @@ public static class Program
             "chunk=" + probeCoord);
     }
 
+    static bool HasVisibleVolumeBlock(IDictionary volumes, int3 coord)
+    {
+        if (!volumes.Contains(coord)) return false;
+        object vc = volumes[coord];
+        return (bool)Get(vc, "ready") && (int)Get(vc, "verts") > 0 &&
+               (bool)Get(Get(vc, "hf"), "volHidden");
+    }
+
     static void Verify(string phase)
     {
         var active = (IDictionary)Get(T, "active");
@@ -209,7 +217,7 @@ public static class Program
             "pending=" + pendingJobs.Count + " duplicate blocks=" + duplicatePending);
 
         var vols = (IDictionary)Get(T, "volActive");
-        int notReady = 0, badVolumeVisibility = 0;
+        int notReady = 0, badVolumeVisibility = 0, badVolumeSnapMask = 0;
         foreach (DictionaryEntry kv in vols)
         {
             object vc = kv.Value;
@@ -218,10 +226,22 @@ public static class Program
             bool shouldBeVisible = (bool)Get(owner, "volHidden") && (int)Get(vc, "verts") > 0;
             bool isVisible = ((GameObject)Get(vc, "go")).activeSelf;
             if (isVisible != shouldBeVisible) badVolumeVisibility++;
+
+            int3 block = (int3)kv.Key;
+            int expectedMask = 0;
+            if (!HasVisibleVolumeBlock(vols, new int3(block.x - 1, block.y, block.z))) expectedMask |= 1;
+            if (!HasVisibleVolumeBlock(vols, new int3(block.x + 1, block.y, block.z))) expectedMask |= 2;
+            if (!HasVisibleVolumeBlock(vols, new int3(block.x, block.y, block.z - 1))) expectedMask |= 4;
+            if (!HasVisibleVolumeBlock(vols, new int3(block.x, block.y, block.z + 1))) expectedMask |= 8;
+            int builtMask = (int)Get(vc, "meshSnapMask");
+            int liveMask = (int)Call("SnapMaskFor", block);
+            if (builtMask != expectedMask || liveMask != expectedMask) badVolumeSnapMask++;
         }
         Check(phase + ": all active underground segments are ready (no skirt rebuild pass)", notReady == 0, "blocks=" + vols.Count + " notReady=" + notReady);
         Check(phase + ": volume visibility matches the parent chunk handoff", badVolumeVisibility == 0,
             "blocks with incorrect visibility=" + badVolumeVisibility);
+        Check(phase + ": only faces against a heightfield are projected; visible volume seams stay unsnapped",
+            badVolumeSnapMask == 0, "blocks with stale or excessive snap masks=" + badVolumeSnapMask);
 
         // колонки: каждый подземный блок лежит в активном чанке с включённым объёмом
         int orphan = 0;

@@ -302,7 +302,7 @@ public static class Program
                 {
                     chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
                     edit = edit,
-                    snapMask = 15,
+                    snapMask = bx == 0 ? 13 : 14,
                     columnHeights = columnHeights,
                     columnMoisture = columnMoisture,
                     vertices = volumeBuffers.vertices, normals = volumeBuffers.normals,
@@ -362,12 +362,12 @@ public static class Program
                          (p.z < 1.01f && q.z < 1.01f) || (p.z > 62.99f && q.z > 62.99f);
             if (outer) outerOpen++; else { interiorOpen++; sample = p; if (interiorOpen <= 6) Console.WriteLine("   open edge (" + p.x.ToString("0.0000") + "," + p.y.ToString("0.0000") + "," + p.z.ToString("0.0000") + ") -> (" + q.x.ToString("0.0000") + "," + q.y.ToString("0.0000") + "," + q.z.ToString("0.0000") + ") count=" + kv.Value); }
         }
-        Check("underground segments are watertight across the shared x=64 seam with boundary projection and no walls", interiorOpen == 0,
+        Check("underground segments are watertight across the shared x=64 seam without snapping the shared face", interiorOpen == 0,
               "triangles=" + tris + " open edges inside=" + interiorOpen + " (sample " + sample.x.ToString("0.00") + "," + sample.y.ToString("0.00") + "," + sample.z.ToString("0.00") + "), open edges on outer boundary=" + outerOpen);
         Check("underground segment geometry stays within the one-sample border", minX >= -1.01f && maxX <= 129.01f && minZ >= -1.01f && maxZ <= 65.01f,
               "x " + minX.ToString("0.000") + ".." + maxX.ToString("0.000") + "  z " + minZ.ToString("0.000") + ".." + maxZ.ToString("0.000"));
         Check("underground surface matches the heightfield away from snapped boundaries", maxFar < 0.75, "far max=" + maxFar.ToString("0.000") + " m; near seam max=" + maxNear.ToString("0.000") + " m; mean |dy|=" + (sumDy / Math.Max(1, nDy)).ToString("0.000") + " m, total max=" + maxDy.ToString("0.000") + " m, tris=" + nDy);
-        Check("underground boundary projection stays within its vertical correction limit", maxNear < 2.0, "near shared seam max |dy|=" + maxNear.ToString("0.000") + " m (correction clamp=1.5 m)");
+        Check("shared underground seam has no new triangular height spikes", maxNear < 0.75, "near shared seam max |dy|=" + maxNear.ToString("0.000") + " m; far max=" + maxFar.ToString("0.000") + " m");
     }
 
     static Dictionary<EdgeKey, (float3, float3)> edgePos = new Dictionary<EdgeKey, (float3, float3)>();

@@ -70,10 +70,11 @@ namespace LowPolyLand
             public Mesh mesh;
             public MeshCollider col;
             public int verts;
+            public int meshSnapMask = -1;
         }
         sealed class VolPending
         {
-            public int3 coord; public VolChunk chunk; public int version;
+            public int3 coord; public VolChunk chunk; public int version; public int snapMask;
             public JobHandle handle; public VolBuffers buffers; public NativeArray<float> edit;
             public VolColumnData columnData;
         }
@@ -125,18 +126,39 @@ namespace LowPolyLand
         /// Returns the horizontal segment faces that coincide with the parent surface-chunk boundary.
         /// This is coordinate-derived seam alignment only; it does not create boundary walls.
         /// </summary>
+        bool HasVisibleVolume(int3 coord)
+        {
+            return volActive.TryGetValue(coord, out var vc) &&
+                   vc.ready && vc.verts > 0 &&
+                   vc.hf != null && vc.hf.volHidden;
+        }
+
         int SnapMaskFor(int3 block)
         {
-            int blocksPerChunk = BlocksPerChunk;
-            int localX = FloorMod(block.x, blocksPerChunk);
-            int localZ = FloorMod(block.z, blocksPerChunk);
+            // Project only where this face still meets a heightfield surface.
+            // Two adjacent underground meshes share the padded density samples and
+            // must keep their unmodified Surface Nets vertices on the common seam.
             int mask = 0;
-
-            if (localX == 0) mask |= 1;
-            if (localX == blocksPerChunk - 1) mask |= 2;
-            if (localZ == 0) mask |= 4;
-            if (localZ == blocksPerChunk - 1) mask |= 8;
+            if (!HasVisibleVolume(new int3(block.x - 1, block.y, block.z))) mask |= 1;
+            if (!HasVisibleVolume(new int3(block.x + 1, block.y, block.z))) mask |= 2;
+            if (!HasVisibleVolume(new int3(block.x, block.y, block.z - 1))) mask |= 4;
+            if (!HasVisibleVolume(new int3(block.x, block.y, block.z + 1))) mask |= 8;
             return mask;
+        }
+
+        void RefreshVolumeSnapNeighbors(int3 block)
+        {
+            RefreshVolumeSnapBlock(new int3(block.x - 1, block.y, block.z));
+            RefreshVolumeSnapBlock(new int3(block.x + 1, block.y, block.z));
+            RefreshVolumeSnapBlock(new int3(block.x, block.y, block.z - 1));
+            RefreshVolumeSnapBlock(new int3(block.x, block.y, block.z + 1));
+        }
+
+        void RefreshVolumeSnapBlock(int3 block)
+        {
+            if (!volActive.TryGetValue(block, out var vc)) return;
+            if (vc.meshSnapMask != SnapMaskFor(block))
+                QueueUrgentVolume(block);
         }
 
         /// <summary>Подземный мир нужен ровно тем чанкам, у которых LOD 0. Один радиус для всего.</summary>
@@ -280,6 +302,7 @@ namespace LowPolyLand
             vc.columnData = GetOrCreateVolumeColumnData(new int2(coord.x, coord.z));
             vc.ready = false;
             vc.verts = 0;
+            vc.meshSnapMask = -1;
             vc.version++;
             vc.go.transform.localPosition = new Vector3(coord.x * VX, VolYMin + coord.y * VY, coord.z * VZ);
             vc.go.SetActive(false);
@@ -302,6 +325,7 @@ namespace LowPolyLand
                 TryReleaseVolumeColumnData(column);
             }
             volPool.Push(vc);
+            RefreshVolumeSnapNeighbors(coord);
         }
 
         /// <summary>Блок, которого ещё нет (насыпь выше исходного рельефа), создаётся на лету.</summary>
@@ -419,6 +443,7 @@ namespace LowPolyLand
                 columns.buildScheduled = true;
             }
 
+            int snapMask = SnapMaskFor(vc.coord);
             var job = new BuildVolumeJob
             {
                 chunk = vc.coord,
@@ -426,7 +451,7 @@ namespace LowPolyLand
                 pal = paletteParams,
                 hasEdit = has,
                 edit = eb,
-                snapMask = SnapMaskFor(vc.coord),
+                snapMask = snapMask,
                 vertices = buf.vertices,
                 normals = buf.normals,
                 colors = buf.colors,
@@ -441,6 +466,7 @@ namespace LowPolyLand
                 coord = vc.coord,
                 chunk = vc,
                 version = vc.version,
+                snapMask = snapMask,
                 buffers = buf,
                 edit = eb,
                 columnData = columns,
@@ -481,6 +507,7 @@ namespace LowPolyLand
             var m = vc.mesh;
             m.Clear(false);
             vc.verts = n;
+            vc.meshSnapMask = j.snapMask;
             if (n > 0)
             {
                 m.SetVertices(j.buffers.vertices, 0, n);
@@ -526,9 +553,15 @@ namespace LowPolyLand
             if (ch.volCoords == null) return;
             for (int i = 0; i < ch.volCoords.Count; i++)
             {
-                if (!volActive.TryGetValue(ch.volCoords[i], out var vc)) continue;
+                int3 coord = ch.volCoords[i];
+                if (!volActive.TryGetValue(coord, out var vc)) continue;
                 if (vc.go != null) vc.go.SetActive(vc.ready && vc.verts > 0);
             }
+
+            // Neighbouring chunks may have been projected against this chunk's heightfield.
+            // Rebuild only faces whose seam mode changed after this volume became visible.
+            for (int i = 0; i < ch.volCoords.Count; i++)
+                RefreshVolumeSnapNeighbors(ch.volCoords[i]);
         }
 
         bool VolCollidersReady(Chunk ch, Vector3 tp, float near)
