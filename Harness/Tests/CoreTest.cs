@@ -160,6 +160,8 @@ public static class Program
                 indices = new NativeArray<ushort>(VolBuffers.Cap, Allocator.Persistent), count = new NativeArray<int>(2, Allocator.Persistent)
             };
             job.Execute();
+            Check("64x64x32 underground segment fits mesh capacity", job.count[1] == 0,
+                "block=" + coord + " vertices=" + job.count[0]);
             int n = job.count[0];
             float3 org = new float3(coord.x * BuildVolumeJob.SizeX, yMin + coord.y * BuildVolumeJob.SizeY, coord.z * BuildVolumeJob.SizeZ);
             for (int v = 0; v < n; v += 3)
