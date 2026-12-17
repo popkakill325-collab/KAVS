@@ -40,8 +40,8 @@ namespace LowPolyLand
         [Range(1, 8)] public int maxMeshesPerFrame = 3;
         [Tooltip("Общий лимит применений готовых мешей за кадр для всех подсистем.")]
         [Range(1, 24)] public int maxMeshApplicationsPerFrame = 8;
-        [Tooltip("Эти чанки вокруг цели строятся мгновенно при старте")]
-        [Range(0, 6)] public int immediateRadius = 2;
+        [Tooltip("Квадратный радиус мгновенной загрузки в чанках: 1 = центральные 3×3 чанка.")]
+        [Range(0, 6)] public int immediateRadius = 1;
         public bool hideChunksInHierarchy = true;
 
         [Header("Физика")]
@@ -521,12 +521,20 @@ namespace LowPolyLand
 
         void BuildImmediate()
         {
-            int r2 = immediateRadius * immediateRadius;
+            int radius = Mathf.Max(0, immediateRadius);
+            // The queue is sorted by Euclidean distance. Every chunk inside a Chebyshev
+            // square of radius r has D2 <= 2*r*r, so this bound cannot skip a core chunk.
+            int maxDistanceSq = 2 * radius * radius;
             while (queueHead < queue.Count)
             {
                 int2 c = queue[queueHead];
-                if (D2(c, lastCenter) > r2) break;
+                if (D2(c, lastCenter) > maxDistanceSq) break;
                 queueHead++;
+
+                int dx = Mathf.Abs(c.x - lastCenter.x);
+                int dz = Mathf.Abs(c.y - lastCenter.y);
+                if (Mathf.Max(dx, dz) > radius) continue;
+
                 int lod = DesiredLod(c, lastCenter, -1);
                 var job = Schedule(c, lod, StitchFor(c, lod), false, 0);
                 job.handle.Complete();
