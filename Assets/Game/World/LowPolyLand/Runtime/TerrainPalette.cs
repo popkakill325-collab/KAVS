@@ -7,8 +7,7 @@ namespace LowPolyLand
     /// <summary>Идентификаторы материалов (в UV0.x вершины). По ним шейдер накладывает текстуру.</summary>
     public static class MatId
     {
-        public const float Turf = 0f, Dirt = 1f, Rock = 2f, Sand = 3f, Snow = 4f, Bark = 5f, Birch = 6f, Leaves = 7f, Needles = 8f,
-                                    Iron = 9f, Copper = 10f, Silver = 11f, Gold = 12f;
+        public const float Turf = 0f, Dirt = 1f, Rock = 2f, Sand = 3f, Snow = 4f, Bark = 5f, Birch = 6f, Leaves = 7f, Needles = 8f;
     }
 
     [Serializable]
