@@ -10,7 +10,8 @@ namespace LowPolyLand
 {
     /// <summary>
     /// Объёмная система раскопок. Под поверхностью находится сплошная порода без пещер и рудных включений.
-    /// Раскопанные изменения хранятся отдельно и применяются к тому же детерминированному полю плотности.
+    /// На старте создаются только блоки, пересекающие диапазон высот рельефа; более глубокие блоки
+    /// гарантированно сплошные и создаются через EnsureBlock только при раскопке.
     /// </summary>
     public sealed partial class InfiniteLowPolyTerrain
     {
@@ -170,8 +171,9 @@ namespace LowPolyLand
         void EnableVolume(Chunk ch)
         {
             int k = BlocksPerChunk;
-            int cyMax = Mathf.Max(0, Mathf.FloorToInt((ch.maxY + 10f - VolYMin) / VN));
+            int cyMax = Mathf.Max(0, Mathf.FloorToInt((ch.maxY - VolYMin) / VN));
             if (chunkEditTop.TryGetValue(ch.coord, out int top)) cyMax = Mathf.Max(cyMax, top);   // насыпь выше исходного рельефа
+            int cyMin = Mathf.Clamp(Mathf.FloorToInt((ch.minY - VolYMin) / VN), 0, cyMax);
             if (ch.volCoords == null) ch.volCoords = new List<int3>();
             ch.volCoords.Clear();
             ch.vol = true;
@@ -179,7 +181,9 @@ namespace LowPolyLand
             ch.volReady = 0;
             ch.volTotal = 0;
 
-            for (int cy = 0; cy <= cyMax; cy++)
+            // Blocks below the lowest natural surface are guaranteed solid. Do not allocate or mesh them
+            // until excavation explicitly touches them; EnsureBlock creates those blocks on demand.
+            for (int cy = cyMin; cy <= cyMax; cy++)
             {
                 for (int i = 0; i < k; i++)
                 {
