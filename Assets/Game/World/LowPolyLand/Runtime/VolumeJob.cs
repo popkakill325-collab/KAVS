@@ -65,10 +65,8 @@ namespace LowPolyLand
     /// Объёмный сегмент сплошной породы 64×32×64 м (ячейки 1 м): Surface Nets строит только поверхность
     /// рельефа и новые стенки раскопок. Глубокие нетронутые сегменты не создаются. Высота берётся из WorldField.
     ///
-    /// Стыки. Ячейки считаются с отступом в 1 м, поэтому соседние куски совпадают вершина в вершину.
-    /// Ячейки, лежащие на плоскости границы чанка (snapMask), прижимаются к ней: край подземного меша ложится
-    /// ровно на линию стыка с наземным чанком. Там, где за плоскостью нет подземного меша (skirtMask), добавляется
-    /// короткая юбка, чтобы между мешами не просвечивало небо.
+    /// Стыки. Один дополнительный слой семплов по краям даёт соседним сегментам общие данные.
+    /// Геометрия не прижимается к граничной плоскости и не дополняется искусственными стенками.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
     struct BuildVolumeJob : IJob
@@ -90,12 +88,6 @@ namespace LowPolyLand
         public PaletteParams pal;
         public bool hasEdit;
         [ReadOnly] public NativeArray<float> edit;
-        /// <summary>Какие плоскости блока лежат на границе чанка: 1 = -x, 2 = +x, 4 = -z, 8 = +z.</summary>
-        public int snapMask;
-        /// <summary>Подмножество snapMask: за этой плоскостью нет подземного меша, нужна юбка.</summary>
-        public int skirtMask;
-        public float skirtLen;
-
         public NativeArray<float3> vertices;
         public NativeArray<float3> normals;
         public NativeArray<Color32> colors;
@@ -178,33 +170,6 @@ namespace LowPolyLand
                         }
                         float3 v = new float3(cx - 1, cy - 1, cz - 1) + sum / math.max(1, cnt);
 
-                        // ячейки, примыкающие к плоскости границы чанка (сверху по оси), садятся на неё.
-                        // Сдвиг идёт вдоль касательной плоскости поверхности (по градиенту плотности), чтобы
-                        // не получить ступеньку по высоте на склонах.
-                        bool snapX = ((snapMask & 1) != 0 && cx == 0) || ((snapMask & 2) != 0 && cx == SizeX);
-                        bool snapZ = ((snapMask & 4) != 0 && cz == 0) || ((snapMask & 8) != 0 && cz == SizeZ);
-                        if (snapX || snapZ)
-                        {
-                            float d000 = dens[DI(cx, cy, cz)], d100 = dens[DI(cx + 1, cy, cz)], d010 = dens[DI(cx, cy + 1, cz)], d110 = dens[DI(cx + 1, cy + 1, cz)];
-                            float d001 = dens[DI(cx, cy, cz + 1)], d101 = dens[DI(cx + 1, cy, cz + 1)], d011 = dens[DI(cx, cy + 1, cz + 1)], d111 = dens[DI(cx + 1, cy + 1, cz + 1)];
-                            float gx = ((d100 - d000) + (d110 - d010) + (d101 - d001) + (d111 - d011)) * 0.25f;
-                            float gy = ((d010 - d000) + (d110 - d100) + (d011 - d001) + (d111 - d101)) * 0.25f;
-                            float gz = ((d001 - d000) + (d101 - d100) + (d011 - d010) + (d111 - d110)) * 0.25f;
-                            float dy = 0f;
-                            if (snapX)
-                            {
-                                float target = cx == 0 ? 0f : SizeX;
-                                if (math.abs(gy) > 0.2f) dy += -gx * (target - v.x) / gy;
-                                v.x = target;
-                            }
-                            if (snapZ)
-                            {
-                                float target = cz == 0 ? 0f : SizeZ;
-                                if (math.abs(gy) > 0.2f) dy += -gz * (target - v.z) / gy;
-                                v.z = target;
-                            }
-                            v.y += math.clamp(dy, -1.5f, 1.5f);
-                        }
                         cellPos[CI(cx, cy, cz)] = v;
                     }
                 }
@@ -223,26 +188,18 @@ namespace LowPolyLand
                             float3 a = cellPos[CI(x, y - 1, z - 1)], b = cellPos[CI(x, y, z - 1)];
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x, y - 1, z)];
                             Quad(a, b, c, d, s0);
-                            if (z == 1) Rim(a, b, 4);
-                            if (z == SizeZ) Rim(d, c, 8);
                         }
                         if ((dens[DI(x, y + 1, z)] > 0f) != s0)
                         {
                             float3 a = cellPos[CI(x - 1, y, z - 1)], b = cellPos[CI(x - 1, y, z)];
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x, y, z - 1)];
                             Quad(a, b, c, d, s0);
-                            if (x == 1) Rim(a, b, 1);
-                            if (x == SizeX) Rim(d, c, 2);
-                            if (z == 1) Rim(a, d, 4);
-                            if (z == SizeZ) Rim(b, c, 8);
                         }
                         if ((dens[DI(x, y, z + 1)] > 0f) != s0)
                         {
                             float3 a = cellPos[CI(x - 1, y - 1, z)], b = cellPos[CI(x, y - 1, z)];
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x - 1, y, z)];
                             Quad(a, b, c, d, s0);
-                            if (x == 1) Rim(a, d, 1);
-                            if (x == SizeX) Rim(b, c, 2);
                         }
                     }
                 }
@@ -298,28 +255,6 @@ namespace LowPolyLand
             vertices[vi] = c; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
         }
 
-        /// <summary>Юбка под ребром края подземного меша (оба конца лежат на плоскости границы чанка).</summary>
-        void Rim(float3 p, float3 q, int side)
-        {
-            if ((skirtMask & side) == 0) return;
-            if (vi + 6 > vertices.Length) { count[1] = 1; return; }
 
-            float3 outward = side == 1 ? new float3(-1f, 0f, 0f) : (side == 2 ? new float3(1f, 0f, 0f) : (side == 4 ? new float3(0f, 0f, -1f) : new float3(0f, 0f, 1f)));
-            float3 down = new float3(0f, skirtLen, 0f);
-            float3 l = (p + q) * 0.5f;
-            float surfH = Bilerp(columnHeights, l.x, l.z);
-            float moist = Bilerp(columnMoisture, l.x, l.z);
-            float3 w = origin + l;
-            float3 rgb = VoxelField.Shade(w, new float3(0f, 1f, 0f), surfH, moist, pal, out float mat, out float dark);
-            float2 uv = new float2(mat, dark);
-            SkirtTri(p, q, q - down, outward, rgb, uv);
-            SkirtTri(p, q - down, p - down, outward, rgb, uv);
-        }
-
-        void SkirtTri(float3 a, float3 b, float3 c, float3 outward, float3 rgb, float2 uv)
-        {
-            if (math.dot(math.cross(b - a, c - a), outward) < 0f) { float3 t = b; b = c; c = t; }
-            Emit(a, b, c, outward, rgb, uv);
-        }
     }
 }
