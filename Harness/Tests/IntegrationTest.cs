@@ -94,8 +94,8 @@ public static class Program
         int orphan = 0;
         foreach (DictionaryEntry kv in vols)
         {
-            int3 c = (int3)kv.Key; int k = 2;
-            var cc = new int2(c.x >= 0 ? c.x / k : -((-c.x + k - 1) / k), c.z >= 0 ? c.z / k : -((-c.z + k - 1) / k));
+            int3 c = (int3)kv.Key;
+            int2 cc = (int2)Call("ChunkOfBlock", c);
             if (!active.Contains(cc) || !(bool)Get(active[cc], "vol")) orphan++;
         }
         Check(phase + ": no orphan underground blocks", orphan == 0, "orphans=" + orphan);
