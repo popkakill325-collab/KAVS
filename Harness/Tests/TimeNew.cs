@@ -21,7 +21,7 @@ public static class Program
         })
         {
             const float chunkSize = 64f;
-            var surfaceBuffers = new ChunkBuffers(6 * 64 * 64 + 24 * 64);
+            var surfaceBuffers = new ChunkBuffers(6 * 64 * 64);
             var volumeBuffers = new VolBuffers();
             var edit = new NativeArray<float>(BuildVolumeJob.EditSampleCount, Allocator.Persistent);
             var columnHeights = new NativeArray<float>(BuildVolumeJob.ColumnSampleCount, Allocator.Persistent);
