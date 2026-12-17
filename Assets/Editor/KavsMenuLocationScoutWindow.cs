@@ -450,6 +450,7 @@ public sealed class KavsMenuLocationScoutWindow : EditorWindow
         Undo.RecordObject(terrain.target, "Apply KAVS menu location target");
 
         terrain.seed = candidate.seed;
+        terrain.liftTargetAboveGround = false;
         terrain.target.position = candidate.Anchor;
         terrain.target.rotation = Quaternion.Euler(0f, candidate.yaw, 0f);
 
