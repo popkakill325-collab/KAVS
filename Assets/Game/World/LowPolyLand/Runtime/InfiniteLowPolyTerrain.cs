@@ -395,16 +395,20 @@ namespace LowPolyLand
         int DesiredLod(int2 c, int2 center, int current)
         {
             if (underground && editedChunks.Count > 0 && editedChunks.Contains(c)) return 0;   // раскопки не пропадают с расстоянием
-            float d = Mathf.Sqrt(D2(c, center));
-            if (d <= lodRadius0 + (current == 0 ? 0.35f : 0f)) return 0;
-            if (d <= lodRadius1 + (current >= 0 && current <= 1 ? 0.35f : 0f)) return 1;
-            if (d <= lodRadius2 + (current >= 0 && current <= 2 ? 0.35f : 0f)) return 2;
-            if (d <= lodRadius3 + (current >= 0 && current <= 3 ? 0.35f : 0f)) return 3;
+            int distanceSq = D2(c, center);
+            float r0 = lodRadius0 + (current == 0 ? 0.35f : 0f);
+            float r1 = lodRadius1 + (current >= 0 && current <= 1 ? 0.35f : 0f);
+            float r2 = lodRadius2 + (current >= 0 && current <= 2 ? 0.35f : 0f);
+            float r3 = lodRadius3 + (current >= 0 && current <= 3 ? 0.35f : 0f);
+            if (distanceSq <= r0 * r0) return 0;
+            if (distanceSq <= r1 * r1) return 1;
+            if (distanceSq <= r2 * r2) return 2;
+            if (distanceSq <= r3 * r3) return 3;
             return 4;
         }
 
         /// <summary>
-        /// Сшивка LOD: на сколько уровней сосед грубее этого чанка (2 бита на сторону: -x, +x, -z, +z).
+        /// Сшивка LOD: на сколько уровней сосед грубее этого чанка (3 бита на сторону: -x, +x, -z, +z; значения 0–4).
         /// Более подробный чанк подгоняет узлы своей границы под рёбра грубого соседа, и щелей нет.
         /// </summary>
         int StitchFor(int2 c, int lod)
