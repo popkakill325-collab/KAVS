@@ -77,6 +77,17 @@ public static class Program
         Check(phase + ": surface hidden only after volume ready (all LOD0 chunks swapped)", notHidden == 0, "not swapped=" + notHidden);
         Check(phase + ": heightfield collider handed over to volume colliders", colNotReleased == 0, "not released=" + colNotReleased);
 
+        var pendingJobs = (IList)Get(T, "volPending");
+        var pendingCoords = new HashSet<int3>();
+        int duplicatePending = 0;
+        for (int i = 0; i < pendingJobs.Count; i++)
+        {
+            int3 coord = (int3)Get(pendingJobs[i], "coord");
+            if (!pendingCoords.Add(coord)) duplicatePending++;
+        }
+        Check(phase + ": at most one in-flight job per underground block", duplicatePending == 0,
+            "pending=" + pendingJobs.Count + " duplicate blocks=" + duplicatePending);
+
         var vols = (IDictionary)Get(T, "volActive");
         int rimBad = 0, notReady = 0;
         foreach (DictionaryEntry kv in vols)
