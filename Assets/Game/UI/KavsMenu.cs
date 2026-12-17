@@ -141,8 +141,8 @@ public class KavsMenu : MonoBehaviour
         Saved(graphics, "VSync", "kavs.vsync", new[] { "Off", "On" }, 0, i => QualitySettings.vSyncCount = i);
         Saved(graphics, "View distance", "kavs.viewDistance", new[]
         {
-            "4 chunks (128 m)", "8 chunks (256 m)", "12 chunks (384 m)",
-            "16 chunks (512 m)", "24 chunks (768 m)", "32 chunks (1024 m)"
+            "2 chunks (128 m)", "4 chunks (256 m)", "6 chunks (384 m)",
+            "8 chunks (512 m)", "12 chunks (768 m)", "16 chunks (1024 m)"
         }, 1, _ => { });
         Saved(graphics, "Terrain detail", "kavs.terrainDetail", new[]
         {
