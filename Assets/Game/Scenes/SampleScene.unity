@@ -883,6 +883,7 @@ MonoBehaviour:
   searchRadius: 2048
   gridSpacing: 96
   samplesPerFrame: 192
+  searchBudgetMilliseconds: 3
   candidateLimit: 24
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

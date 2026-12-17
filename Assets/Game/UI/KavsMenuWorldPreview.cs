@@ -21,6 +21,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     [SerializeField, Min(512f)] private float searchRadius = 2048f;
     [SerializeField, Range(48f, 192f)] private float gridSpacing = 96f;
     [SerializeField, Range(32, 512)] private int samplesPerFrame = 192;
+    [SerializeField, Range(1f, 8f)] private float searchBudgetMilliseconds = 3f;
     [SerializeField, Range(8, 32)] private int candidateLimit = 24;
 
     private static readonly Vector2[] Directions =
@@ -89,6 +90,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     private GameObject gameplayRoot;
     private bool ready;
     private bool inMenuPreview;
+    private bool beginGameplayWhenReady;
 
     private int selectedSeed;
     private float selectedYaw;
@@ -156,11 +158,19 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     /// </summary>
     public void BeginGameplay()
     {
-        if (!ready || selectedSeed == 0 || gameplayTarget == null || gameplayRoot == null)
+        if (!ready || gameplayTarget == null || gameplayRoot == null)
         {
-            Debug.LogWarning("[KAVS Menu Preview] No selected world or gameplay target is available.");
+            Debug.LogWarning("[KAVS Menu Preview] No gameplay target is available.");
             return;
         }
+
+        if (selectedSeed == 0)
+        {
+            beginGameplayWhenReady = true;
+            return;
+        }
+
+        beginGameplayWhenReady = false;
 
         if (searchRoutine != null)
         {
@@ -210,6 +220,8 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         }
 
         terrain.enabled = false;
+        selectedSeed = 0;
+        beginGameplayWhenReady = false;
 
         if (gameplayRoot != null)
             gameplayRoot.SetActive(false);
@@ -237,6 +249,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         System.Random random = CreateRandom();
         int gridCount = Mathf.FloorToInt((searchRadius * 2f) / gridSpacing) + 1;
         int processedSamples = 0;
+        float frameStartedAt = Time.realtimeSinceStartup;
 
         for (int seedIndex = 0; seedIndex < seedPasses; seedIndex++)
         {
@@ -253,10 +266,12 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
                     EvaluateSample(x, z, seed, noise);
 
                     processedSamples++;
-                    if (processedSamples % samplesPerFrame == 0)
+                    if (processedSamples % samplesPerFrame == 0 ||
+                        Time.realtimeSinceStartup - frameStartedAt >= searchBudgetMilliseconds * 0.001f)
                     {
                         SetSeedLabel("SEARCHING FOR A WORLD");
                         yield return null;
+                        frameStartedAt = Time.realtimeSinceStartup;
                     }
                 }
             }
@@ -284,11 +299,18 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             Debug.LogError("[KAVS Menu Preview] No land location could be found. The menu world was not changed.");
             SetSeedLabel("WORLD SEARCH FAILED");
             searchRoutine = null;
+            beginGameplayWhenReady = false;
             yield break;
         }
 
         ApplyPreview(chosen);
         searchRoutine = null;
+
+        if (beginGameplayWhenReady)
+        {
+            beginGameplayWhenReady = false;
+            BeginGameplay();
+        }
     }
 
     private IEnumerator FindFallbackWorld(System.Random random)
@@ -298,12 +320,16 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         Candidate best = null;
         float bestScore = float.NegativeInfinity;
         float waterLevel = terrain.palette != null ? terrain.palette.waterLevel : 0f;
+        float frameStartedAt = Time.realtimeSinceStartup;
 
         // Relaxed fallback: prefer low, flat land even when no coastline was found nearby.
         for (int attempt = 0; attempt < 8192; attempt++)
         {
-            if (attempt > 0 && attempt % 256 == 0)
+            if (Time.realtimeSinceStartup - frameStartedAt >= searchBudgetMilliseconds * 0.001f)
+            {
                 yield return null;
+                frameStartedAt = Time.realtimeSinceStartup;
+            }
 
             float x = Mathf.Lerp(-searchRadius, searchRadius, (float)random.NextDouble());
             float z = Mathf.Lerp(-searchRadius, searchRadius, (float)random.NextDouble());
