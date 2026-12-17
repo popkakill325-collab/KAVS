@@ -99,7 +99,7 @@ namespace LowPolyLand
             public GameObject propGO;
             public Mesh propMesh;
             public MeshRenderer renderer;
-            public float maxY;
+            public float minY, maxY;
             public bool vol, volHidden;
             public int volTotal, volReady;
             public List<int3> volCoords;
@@ -935,6 +935,7 @@ namespace LowPolyLand
             m.SetUVs(0, b.uvs, 0, vc);
             m.SetIndices(b.indices, 0, vc, MeshTopology.Triangles, 0, false);
             float2 mm = b.minMax[0];
+            ch.minY = mm.x;
             ch.maxY = mm.y;
             var bounds = new Bounds();
             bounds.SetMinMax(new Vector3(0f, mm.x - 14f, 0f), new Vector3(chunkSize, mm.y, chunkSize));
