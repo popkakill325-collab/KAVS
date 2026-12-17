@@ -19,6 +19,7 @@ namespace Unity.Collections
     public enum NativeArrayOptions { UninitializedMemory, ClearMemory }
 
     [AttributeUsage(AttributeTargets.Field)] public class ReadOnlyAttribute : Attribute { }
+    [AttributeUsage(AttributeTargets.Field)] public class WriteOnlyAttribute : Attribute { }
     [AttributeUsage(AttributeTargets.Field)] public class DeallocateOnJobCompletionAttribute : Attribute { }
 
     public struct NativeArray<T> : IDisposable where T : struct
@@ -53,7 +54,7 @@ namespace Unity.Jobs
 
     public static class IJobExtensions
     {
-        public static JobHandle Schedule<T>(this T job) where T : struct, IJob { job.Execute(); return default; }
+        public static JobHandle Schedule<T>(this T job, JobHandle dependency = default) where T : struct, IJob { job.Execute(); return default; }
         public static void Run<T>(this T job) where T : struct, IJob { job.Execute(); }
     }
 

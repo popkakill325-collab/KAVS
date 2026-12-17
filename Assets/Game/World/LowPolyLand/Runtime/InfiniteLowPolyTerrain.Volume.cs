@@ -689,7 +689,7 @@ namespace LowPolyLand
             int2 c = ChunkOfBlock(block);
             editedChunks.Add(c);
             if (!chunkEditTop.TryGetValue(c, out int top) || block.y > top) chunkEditTop[c] = block.y;
-            if (active.TryGetValue(c, out var ch) && ch.lod != 0) relodQueue.Add(c);
+            if (active.TryGetValue(c, out var ch) && ch.lod != 0) { relodQueue.Add(c); relodUnsorted = true; }
         }
 
         /// <summary>

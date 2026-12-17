@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Collections;
 using System.Reflection;
@@ -308,6 +309,30 @@ public static class Program
         }
         Check("edited chunks stay full-detail at distance (dig does not vanish)", pinnedLoaded > 0 && pinnedLod0 == pinnedLoaded, "pinned loaded=" + pinnedLoaded + " at LOD0=" + pinnedLod0);
         Verify("mid distance");
+
+        // Regression: short view distances are honoured and LOD presets are not overwritten.
+        T.ClearEdits();
+        T.lodRadius0 = 2.2f; T.lodRadius1 = 5.5f; T.lodRadius2 = 9.5f; T.lodRadius3 = 16.5f;
+        foreach (int radius in new[] { 2, 4 })
+        {
+            T.viewRadius = radius;
+            T.Rebuild();
+            ok = Settle(1200);
+            Check("view distance " + radius + " is honoured", ok && T.viewRadius == radius && T.lodRadius2 == 9.5f,
+                "viewRadius=" + T.viewRadius + " lodRadius2=" + T.lodRadius2 + " chunks=" + T.ActiveChunks);
+        }
+
+        // Regression: a fresh load must not build chunks twice because a coarser neighbour appeared later.
+        T.viewRadius = 12;
+        T.Rebuild();
+        int relodsRequested = 0;
+        for (int frame = 0; frame < 1200; frame++)
+        {
+            Frames(1);
+            relodsRequested = Math.Max(relodsRequested, ((ICollection)Get(T, "relodQueue")).Count);
+        }
+        Check("fresh load needs no second build pass", relodsRequested == 0, "queued relods=" + relodsRequested);
+        Verify("after fresh load");
 
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);

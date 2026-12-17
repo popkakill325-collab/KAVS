@@ -25,9 +25,9 @@ namespace LowPolyLand
         [Tooltip("Размер наземного чанка. 64×64 м совпадает с горизонтальным размером подземного сегмента.")]
         [Min(64f)] public float chunkSize = 64f;
         [Tooltip("Желаемый шаг сетки в метрах. Для чанка 64 м выбираются целочисленные шаги 1, 2 или 4 м; все пять LOD остаются вложенными.")]
-        [Range(0.5f, 8f)] public float quadSize = 1f;
+        [Range(1f, 4f)] public float quadSize = 1f;
         [Tooltip("Радиус прорисовки в чанках по 64 м; LOD 4 закрывает внешнее кольцо.")]
-        [Range(6, 24)] public int viewRadius = 22;
+        [Range(2, 24)] public int viewRadius = 22;
         [Range(0, 4)] public int unloadMargin = 2;
         [Tooltip("Внешние радиусы колец LOD в чанках. LOD 0 при радиусе 1.5 покрывает центральные 3×3 чанка.")]
         public float lodRadius0 = 1.5f;
@@ -123,6 +123,8 @@ namespace LowPolyLand
         readonly List<int2> relodQueue = new List<int2>();
         readonly List<int2> tmpKeys = new List<int2>();
         int queueHead, relodHead;
+        bool relodUnsorted;
+        IComparer<int2> relodOrder;
         int meshApplicationsThisFrame;
         int pumpRotation;
         int jobBudgetRotation;
@@ -136,6 +138,8 @@ namespace LowPolyLand
         readonly Stack<PropBuffers> propBufferPool = new Stack<PropBuffers>();
         readonly List<int2> propQueue = new List<int2>();
         int propQueueHead;
+
+        float lod0Radius, lod1Radius, lod2Radius, lod3Radius;
 
         NoiseParams noiseParams;
         PaletteParams paletteParams;
@@ -182,13 +186,17 @@ namespace LowPolyLand
             if (Application.isPlaying && isActiveAndEnabled) requestRebuild = true;
         }
 
+        /// <summary>
+        /// Считает рабочие радиусы LOD. Поля инспектора не перезаписываются, поэтому пресеты детализации
+        /// сохраняются при смене дальности. Радиус за пределом viewRadius значит, что более грубого кольца нет.
+        /// </summary>
         void NormalizeLodSettings()
         {
-            viewRadius = Mathf.Clamp(viewRadius, 6, 24);
-            lodRadius0 = Mathf.Clamp(lodRadius0, 1.5f, viewRadius - 3f);
-            lodRadius1 = Mathf.Clamp(lodRadius1, lodRadius0 + 1f, viewRadius - 2f);
-            lodRadius2 = Mathf.Clamp(lodRadius2, lodRadius1 + 1f, viewRadius - 1f);
-            lodRadius3 = Mathf.Clamp(lodRadius3, lodRadius2 + 1f, viewRadius);
+            viewRadius = Mathf.Clamp(viewRadius, 2, 24);
+            lod0Radius = Mathf.Clamp(lodRadius0, 1.5f, viewRadius);
+            lod1Radius = Mathf.Max(lodRadius1, lod0Radius + 1f);
+            lod2Radius = Mathf.Max(lodRadius2, lod1Radius + 1f);
+            lod3Radius = Mathf.Max(lodRadius3, lod2Radius + 1f);
         }
 
         void LateUpdate()
@@ -404,10 +412,10 @@ namespace LowPolyLand
         {
             if (underground && editedChunks.Count > 0 && editedChunks.Contains(c)) return 0;   // раскопки не пропадают с расстоянием
             int distanceSq = D2(c, center);
-            float r0 = lodRadius0 + (current == 0 ? 0.35f : 0f);
-            float r1 = lodRadius1 + (current >= 0 && current <= 1 ? 0.35f : 0f);
-            float r2 = lodRadius2 + (current >= 0 && current <= 2 ? 0.35f : 0f);
-            float r3 = lodRadius3 + (current >= 0 && current <= 3 ? 0.35f : 0f);
+            float r0 = lod0Radius + (current == 0 ? 0.35f : 0f);
+            float r1 = lod1Radius + (current >= 0 && current <= 1 ? 0.35f : 0f);
+            float r2 = lod2Radius + (current >= 0 && current <= 2 ? 0.35f : 0f);
+            float r3 = lod3Radius + (current >= 0 && current <= 3 ? 0.35f : 0f);
             if (distanceSq <= r0 * r0) return 0;
             if (distanceSq <= r1 * r1) return 1;
             if (distanceSq <= r2 * r2) return 2;
@@ -431,8 +439,13 @@ namespace LowPolyLand
 
         int StitchSide(int2 n, int lod)
         {
-            if (!active.TryGetValue(n, out var nb)) return 0;
-            return Mathf.Clamp(nb.lod - lod, 0, 4);
+            int neighbourLod;
+            if (active.TryGetValue(n, out var nb)) neighbourLod = nb.lod;
+            // Соседа ещё нет, но он в зоне прорисовки: сшиваем сразу под его будущий LOD,
+            // чтобы не строить этот чанк второй раз после появления соседа.
+            else if (D2(n, lastCenter) <= viewRadius * viewRadius) neighbourLod = DesiredLod(n, lastCenter, -1);
+            else return 0;
+            return Mathf.Clamp(neighbourLod - lod, 0, 4);
         }
 
         bool NeedsRelod(Chunk ch, int2 center)
@@ -458,7 +471,8 @@ namespace LowPolyLand
             if (active.ContainsKey(c) || pendingSet.Contains(c)) return;
             for (int i = queueHead; i < queue.Count; i++)
                 if (queue[i].Equals(c)) return;
-            queue.Add(c);
+            // Повторная постройка идёт в начало: иначе на месте чанка останется дыра до конца очереди.
+            queue.Insert(queueHead, c);
         }
 
         void EnqueueRelod(int2 c)
@@ -467,6 +481,16 @@ namespace LowPolyLand
             for (int i = relodHead; i < relodQueue.Count; i++)
                 if (relodQueue[i].Equals(c)) return;
             relodQueue.Add(c);
+            relodUnsorted = true;
+        }
+
+        void SortRelodQueue()
+        {
+            if (!relodUnsorted) return;
+            relodUnsorted = false;
+            if (relodOrder == null)
+                relodOrder = Comparer<int2>.Create((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
+            relodQueue.Sort(relodHead, relodQueue.Count - relodHead, relodOrder);
         }
 
         void CheckStitch()
@@ -479,7 +503,7 @@ namespace LowPolyLand
             for (int i = 0; i < stitchTmp.Count; i++) EnqueueRelod(stitchTmp[i]);
         }
 
-        int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.CeilToInt(lodRadius0)); }
+        int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.CeilToInt(lod0Radius)); }
 
         void RefreshWanted(int2 center)
         {
@@ -507,6 +531,7 @@ namespace LowPolyLand
                 if (NeedsRelod(kv.Value, center)) relodQueue.Add(kv.Key);
             }
             relodQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
+            relodUnsorted = false;
 
             if (colliders)
                 foreach (var kv in active) UpdateCollider(kv.Value, center);
@@ -608,18 +633,15 @@ namespace LowPolyLand
         void PumpJobs()
         {
             int scheduleQuota = GetJobQuota(0);
+            SortRelodQueue();
             while (pending.Count < scheduleQuota && TotalPendingJobs < maxTotalJobsInFlight)
             {
-                if (queueHead < queue.Count)
-                {
-                    int2 c = queue[queueHead];
-                    queueHead++;
-                    if (active.ContainsKey(c) || pendingSet.Contains(c)) continue;
-                    int lod = DesiredLod(c, lastCenter, -1);
-                    pending.Add(Schedule(c, lod, StitchFor(c, lod), false, 0));
-                    pendingSet.Add(c);
-                }
-                else if (relodHead < relodQueue.Count)
+                bool hasNew = queueHead < queue.Count;
+                bool hasRelod = relodHead < relodQueue.Count;
+                if (!hasNew && !hasRelod) break;
+
+                // Берём то, что ближе к игроку. При равенстве первым идёт отсутствующий чанк.
+                if (hasRelod && (!hasNew || D2(relodQueue[relodHead], lastCenter) < D2(queue[queueHead], lastCenter)))
                 {
                     int2 c = relodQueue[relodHead++];
                     if (!active.TryGetValue(c, out var ch) || relodSet.Contains(c)) continue;
@@ -629,7 +651,14 @@ namespace LowPolyLand
                     pending.Add(Schedule(c, want, stitch, true, ch.version));
                     relodSet.Add(c);
                 }
-                else break;
+                else
+                {
+                    int2 c = queue[queueHead++];
+                    if (active.ContainsKey(c) || pendingSet.Contains(c)) continue;
+                    int lod = DesiredLod(c, lastCenter, -1);
+                    pending.Add(Schedule(c, lod, StitchFor(c, lod), false, 0));
+                    pendingSet.Add(c);
+                }
             }
             JobHandle.ScheduleBatchedJobs();
 

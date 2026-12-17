@@ -5,12 +5,15 @@ The Harness is a standalone .NET test harness for selected parts of the LowPolyL
 ## Requirements
 
 - .NET SDK 8
-- Unity Mathematics source checked out into `Harness/UM`
+- Unity Mathematics runtime sources in `Harness/UM` (without the package tests)
 
 From the repository root:
 
 ```bash
-git clone https://github.com/Unity-Technologies/Unity.Mathematics Harness/UM
+rm -rf /tmp/um Harness/UM
+git clone --depth 1 https://github.com/Unity-Technologies/Unity.Mathematics /tmp/um
+mkdir -p Harness/UM
+cp -r /tmp/um/src/Unity.Mathematics/. Harness/UM/
 ```
 
 The build script includes C# source under `Harness/UM` and `Harness/Stubs`.
