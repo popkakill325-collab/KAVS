@@ -274,7 +274,6 @@ namespace LowPolyLand
                 activeWaterMat = runtimeWaterMat;
             }
 
-            SetupVolume();
             ConfigureWaterFeatures();
             DestroyWater();
             if (water) CreateWater();
