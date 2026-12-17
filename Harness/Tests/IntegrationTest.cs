@@ -95,7 +95,11 @@ public static class Program
             var vc = kv.Value; int3 c = (int3)kv.Key;
             if (!(bool)Get(vc, "ready")) { notReady++; continue; }
             int snap = (int)Call("SnapMaskFor", c);
-            int want = (int)Call("SkirtMaskFor", c, snap);
+            int want = 0;
+            if ((snap & 1) != 0 && !vols.Contains(new int3(c.x - 1, c.y, c.z))) want |= 1;
+            if ((snap & 2) != 0 && !vols.Contains(new int3(c.x + 1, c.y, c.z))) want |= 2;
+            if ((snap & 4) != 0 && !vols.Contains(new int3(c.x, c.y, c.z - 1))) want |= 4;
+            if ((snap & 8) != 0 && !vols.Contains(new int3(c.x, c.y, c.z + 1))) want |= 8;
             if (want != (int)Get(vc, "rim")) rimBad++;
         }
         Check(phase + ": underground blocks ready, rim skirts match neighbours", notReady == 0 && rimBad == 0, "blocks=" + vols.Count + " notReady=" + notReady + " rimMismatch=" + rimBad);
