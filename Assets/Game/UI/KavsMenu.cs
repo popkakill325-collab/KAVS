@@ -9,6 +9,8 @@ public class WorldSettings
 {
     public string name = "Driftwood Cove";
     public int seed;
+    public bool hasSpawnPoint;
+    public float spawnX, spawnY, spawnZ, spawnYaw;
     public int size = 1;      // 0 Small, 1 Medium, 2 Infinite
     public int terrain = 1;   // 0 Flat, 1 Hilly, 2 Mountains
     public int water = 45, trees = 65, resources = 50;

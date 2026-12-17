@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using LowPolyLand;
 
@@ -15,6 +16,8 @@ using LowPolyLand;
 [RequireComponent(typeof(InfiniteLowPolyTerrain))]
 public sealed class KavsMenuWorldPreview : MonoBehaviour
 {
+    private const string GameplayScenePath = "Assets/Game/Scenes/GameWorld.unity";
+
     [Header("Menu preview")]
     [SerializeField] private bool previewOnStart = true;
     [SerializeField, Range(4, 24)] private int seedPasses = 12;
@@ -214,39 +217,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         }
 
         beginGameplayWhenReady = false;
-        PersistPendingWorldSettings();
-
-        if (searchRoutine != null)
-        {
-            StopCoroutine(searchRoutine);
-            searchRoutine = null;
-        }
-
-        terrain.enabled = false;
-        terrain.seed = selectedSeed;
-        terrain.liftTargetAboveGround = false;
-        terrain.target = gameplayTarget;
-
-        gameplayTarget.SetPositionAndRotation(
-            selectedAnchor + Vector3.up * 0.15f,
-            Quaternion.Euler(0f, selectedYaw, 0f));
-
-        Transform cameraTarget = FindChild(gameplayRoot.transform, "CinemachineCameraTarget");
-        if (cameraTarget != null)
-            cameraTarget.rotation = Quaternion.Euler(8f, selectedYaw, 0f);
-
-        gameplayRoot.SetActive(true);
-
-        if (seedOverlayObject != null)
-            seedOverlayObject.SetActive(false);
-
-        if (cameraBrain != null)
-            cameraBrain.enabled = cameraBrainWasEnabled;
-
-        previewCamera.fieldOfView = originalCameraFov;
-        terrain.enabled = true;
-        terrain.Rebuild();
-        inMenuPreview = false;
+        LoadGameplayScene();
     }
 
     /// <summary>
@@ -289,8 +260,28 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
     private void HandleStartWorld(WorldSettings settings, bool isNew)
     {
+        if (settings == null)
+        {
+            Debug.LogError("[KAVS Menu Preview] The menu returned empty world settings.");
+            return;
+        }
+
         pendingWorldSettings = settings;
-        BeginGameplay(settings != null ? settings.seed : 0);
+
+        // Continue restores the exact seed and spawn point from the previous session.
+        if (!isNew && settings.seed != 0 && settings.hasSpawnPoint)
+        {
+            selectedSeed = settings.seed;
+            selectedAnchor = new Vector3(settings.spawnX, settings.spawnY, settings.spawnZ);
+            selectedYaw = settings.spawnYaw;
+            beginGameplayWhenReady = false;
+            LoadGameplayScene();
+            return;
+        }
+
+        // A new world with an empty seed reuses the already visible preview.
+        // An explicitly entered seed triggers a fresh location search for that seed.
+        BeginGameplay(settings.seed);
     }
 
     private void PersistPendingWorldSettings()
@@ -299,9 +290,40 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             return;
 
         pendingWorldSettings.seed = selectedSeed;
+        pendingWorldSettings.hasSpawnPoint = true;
+        pendingWorldSettings.spawnX = selectedAnchor.x;
+        pendingWorldSettings.spawnY = selectedAnchor.y;
+        pendingWorldSettings.spawnZ = selectedAnchor.z;
+        pendingWorldSettings.spawnYaw = selectedYaw;
+
         PlayerPrefs.SetString(KavsMenu.SaveKey, JsonUtility.ToJson(pendingWorldSettings));
         PlayerPrefs.Save();
         pendingWorldSettings = null;
+    }
+
+    private void LoadGameplayScene()
+    {
+        if (selectedSeed == 0)
+        {
+            Debug.LogWarning("[KAVS Menu Preview] Cannot enter the game before a world has been selected.");
+            return;
+        }
+
+        PersistPendingWorldSettings();
+
+        if (searchRoutine != null)
+        {
+            StopCoroutine(searchRoutine);
+            searchRoutine = null;
+        }
+
+        if (!Application.CanStreamedLevelBeLoaded(GameplayScenePath))
+        {
+            Debug.LogError($"[KAVS Menu Preview] Gameplay scene is not enabled in Build Settings: {GameplayScenePath}");
+            return;
+        }
+
+        SceneManager.LoadScene(GameplayScenePath, LoadSceneMode.Single);
     }
 
     private IEnumerator ChooseRandomWorld(int forcedSeed = 0)
