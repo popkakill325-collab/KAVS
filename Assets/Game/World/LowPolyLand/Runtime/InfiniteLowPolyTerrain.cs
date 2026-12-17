@@ -26,14 +26,14 @@ namespace LowPolyLand
         [Min(64f)] public float chunkSize = 64f;
         [Tooltip("Размер квада рельефа рядом с игроком, метры. 1 = сетка 1×1 м")]
         [Range(0.5f, 8f)] public float quadSize = 1f;
-        [Tooltip("Радиус прорисовки в чанках по 64 м; внутри него используются LOD 0–4.")]
-        [Range(6, 24)] public int viewRadius = 14;
+        [Tooltip("Радиус прорисовки в чанках по 64 м; LOD 4 закрывает внешнее кольцо.")]
+        [Range(6, 24)] public int viewRadius = 22;
         [Range(0, 4)] public int unloadMargin = 2;
         [Tooltip("Внешние радиусы колец LOD в чанках. LOD 0 при радиусе 1.5 покрывает центральные 3×3 чанка.")]
         public float lodRadius0 = 1.5f;
-        public float lodRadius1 = 4.5f;
-        public float lodRadius2 = 8f;
-        public float lodRadius3 = 11.5f;
+        public float lodRadius1 = 6f;
+        public float lodRadius2 = 11f;
+        public float lodRadius3 = 16.5f;
         [Range(1, 16)] public int maxJobsInFlight = 8;
         [Tooltip("Общий лимит Jobs для поверхности, подземелья и объектов.")]
         [Range(1, 24)] public int maxTotalJobsInFlight = 12;
