@@ -107,8 +107,6 @@ public static class Program
     static void SnTest(NoiseParams np)
     {
         var pal = new TerrainPalette().ToParams();
-        var caves = new CaveSettings().ToParams(np);
-        var ore = OreParams.Make(np, 1f);
         float yMin = -96f;
 
         // область 2x1 чанка (блоки 4x? x2): чанки (0,0) и (1,0); плоскость x=64 — внутри области, x=0 и x=128 — края
@@ -124,12 +122,12 @@ public static class Program
             int snap = (bx % 2 == 0 ? 1 : 2) | (bz % 2 == 0 ? 4 : 8);
             var job = new BuildVolumeJob
             {
-                chunk = coord, yMin = yMin, noiseP = np, pal = pal, caveP = caves, oreP = ore, hasEdit = false,
+                chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
                 edit = new NativeArray<float>(34 * 34 * 34, Allocator.Persistent),
                 snapMask = snap, skirtMask = 0, skirtLen = 1.6f,
                 vertices = new NativeArray<float3>(VolBuffers.Cap, Allocator.Persistent), normals = new NativeArray<float3>(VolBuffers.Cap, Allocator.Persistent),
                 colors = new NativeArray<UnityEngine.Color32>(VolBuffers.Cap, Allocator.Persistent), uvs = new NativeArray<float2>(VolBuffers.Cap, Allocator.Persistent),
-                indices = new NativeArray<ushort>(VolBuffers.Cap, Allocator.Persistent), count = new NativeArray<int>(1, Allocator.Persistent)
+                indices = new NativeArray<ushort>(VolBuffers.Cap, Allocator.Persistent), count = new NativeArray<int>(2, Allocator.Persistent)
             };
             job.Execute();
             int n = job.count[0];
