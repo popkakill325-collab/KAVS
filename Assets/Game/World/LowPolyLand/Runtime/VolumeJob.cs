@@ -39,8 +39,8 @@ namespace LowPolyLand
     }
 
     /// <summary>
-    /// Один раз вычисляет высоту поверхности и влажность для XZ-колонки 32×32 м.
-    /// Все вертикальные блоки этой колонки переиспользуют один и тот же результат.
+    /// Один раз вычисляет высоту поверхности и влажность для XZ-колонки 64×64 м.
+    /// Вертикальные сегменты этой колонки переиспользуют один и тот же результат.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
     struct BuildVolumeColumnJob : IJobParallelFor
@@ -52,8 +52,8 @@ namespace LowPolyLand
 
         public void Execute(int index)
         {
-            int x = index % BuildVolumeJob.P;
-            int z = index / BuildVolumeJob.P;
+            int x = index % BuildVolumeJob.PX;
+            int z = index / BuildVolumeJob.PX;
             float wx = origin.x + x - 1f;
             float wz = origin.y + z - 1f;
             heights[index] = WorldField.Height(wx, wz, noiseP);
@@ -62,8 +62,8 @@ namespace LowPolyLand
     }
 
     /// <summary>
-    /// Объёмный кусок сплошной породы 32×32×32 м (ячейки 1 м): Surface Nets строит только поверхность
-    /// рельефа и новые стенки раскопок. Глубокие нетронутые блоки не создаются. Высота берётся из WorldField.
+    /// Объёмный сегмент сплошной породы 64×32×64 м (ячейки 1 м): Surface Nets строит только поверхность
+    /// рельефа и новые стенки раскопок. Глубокие нетронутые сегменты не создаются. Высота берётся из WorldField.
     ///
     /// Стыки. Ячейки считаются с отступом в 1 м, поэтому соседние куски совпадают вершина в вершину.
     /// Ячейки, лежащие на плоскости границы чанка (snapMask), прижимаются к ней: край подземного меша ложится
@@ -73,9 +73,17 @@ namespace LowPolyLand
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
     struct BuildVolumeJob : IJob
     {
-        public const int N = 32;
-        public const int P = N + 2;     // отсчётов плотности по оси
-        public const int C = P - 1;     // ячеек по оси
+        public const int SizeX = 64;
+        public const int SizeY = 32;
+        public const int SizeZ = 64;
+        public const int PX = SizeX + 2;
+        public const int PY = SizeY + 2;
+        public const int PZ = SizeZ + 2;
+        public const int CX = PX - 1;
+        public const int CY = PY - 1;
+        public const int CZ = PZ - 1;
+        public const int EditSampleCount = PX * PY * PZ;
+        public const int ColumnSampleCount = PX * PZ;
 
         public int3 chunk;
         public float yMin;
@@ -100,27 +108,27 @@ namespace LowPolyLand
         int vi;
         float3 origin;
 
-        static int DI(int x, int y, int z) { return x + P * (y + P * z); }
-        static int CI(int x, int y, int z) { return x + C * (y + C * z); }
+        static int DI(int x, int y, int z) { return x + PX * (y + PY * z); }
+        static int CI(int x, int y, int z) { return x + CX * (y + CY * z); }
 
         public void Execute()
         {
-            origin = new float3(chunk.x * N, yMin + chunk.y * N, chunk.z * N);
+            origin = new float3(chunk.x * SizeX, yMin + chunk.y * SizeY, chunk.z * SizeZ);
             vi = 0;
             count[0] = 0;
             count[1] = 0;
 
-            var dens = new NativeArray<float>(P * P * P, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var dens = new NativeArray<float>(EditSampleCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             bool anySolid = false, anyAir = false;
-            for (int z = 0; z < P; z++)
+            for (int z = 0; z < PZ; z++)
             {
-                for (int y = 0; y < P; y++)
+                for (int y = 0; y < PY; y++)
                 {
-                    for (int x = 0; x < P; x++)
+                    for (int x = 0; x < PX; x++)
                     {
                         int idx = DI(x, y, z);
                         float3 wp = origin + new float3(x - 1, y - 1, z - 1);
-                        float d = VoxelField.Density(wp, columnHeights[z * P + x]);
+                        float d = VoxelField.Density(wp, columnHeights[z * PX + x]);
                         if (hasEdit) d += edit[idx];
                         dens[idx] = d;
                         if (d > 0f) anySolid = true; else anyAir = true;
@@ -136,12 +144,12 @@ namespace LowPolyLand
             }
 
             // вершина в каждой ячейке, где поверхность пересекает рёбра
-            var cellPos = new NativeArray<float3>(C * C * C, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            for (int cz = 0; cz < C; cz++)
+            var cellPos = new NativeArray<float3>(CX * CY * CZ, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            for (int cz = 0; cz < CZ; cz++)
             {
-                for (int cy = 0; cy < C; cy++)
+                for (int cy = 0; cy < CY; cy++)
                 {
-                    for (int cx = 0; cx < C; cx++)
+                    for (int cx = 0; cx < CX; cx++)
                     {
                         int solid = 0;
                         for (int i = 0; i < 8; i++)
@@ -173,8 +181,8 @@ namespace LowPolyLand
                         // ячейки, примыкающие к плоскости границы чанка (сверху по оси), садятся на неё.
                         // Сдвиг идёт вдоль касательной плоскости поверхности (по градиенту плотности), чтобы
                         // не получить ступеньку по высоте на склонах.
-                        bool snapX = ((snapMask & 1) != 0 && cx == 0) || ((snapMask & 2) != 0 && cx == N);
-                        bool snapZ = ((snapMask & 4) != 0 && cz == 0) || ((snapMask & 8) != 0 && cz == N);
+                        bool snapX = ((snapMask & 1) != 0 && cx == 0) || ((snapMask & 2) != 0 && cx == SizeX);
+                        bool snapZ = ((snapMask & 4) != 0 && cz == 0) || ((snapMask & 8) != 0 && cz == SizeZ);
                         if (snapX || snapZ)
                         {
                             float d000 = dens[DI(cx, cy, cz)], d100 = dens[DI(cx + 1, cy, cz)], d010 = dens[DI(cx, cy + 1, cz)], d110 = dens[DI(cx + 1, cy + 1, cz)];
@@ -185,13 +193,13 @@ namespace LowPolyLand
                             float dy = 0f;
                             if (snapX)
                             {
-                                float target = cx == 0 ? 0f : N;
+                                float target = cx == 0 ? 0f : SizeX;
                                 if (math.abs(gy) > 0.2f) dy += -gx * (target - v.x) / gy;
                                 v.x = target;
                             }
                             if (snapZ)
                             {
-                                float target = cz == 0 ? 0f : N;
+                                float target = cz == 0 ? 0f : SizeZ;
                                 if (math.abs(gy) > 0.2f) dy += -gz * (target - v.z) / gy;
                                 v.z = target;
                             }
@@ -203,11 +211,11 @@ namespace LowPolyLand
             }
 
             // по одному квадрату на каждое ребро со сменой знака (ребро принадлежит куску, где лежит его начало)
-            for (int z = 1; z <= N; z++)
+            for (int z = 1; z <= SizeZ; z++)
             {
-                for (int y = 1; y <= N; y++)
+                for (int y = 1; y <= SizeY; y++)
                 {
-                    for (int x = 1; x <= N; x++)
+                    for (int x = 1; x <= SizeX; x++)
                     {
                         bool s0 = dens[DI(x, y, z)] > 0f;
                         if ((dens[DI(x + 1, y, z)] > 0f) != s0)
@@ -216,7 +224,7 @@ namespace LowPolyLand
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x, y - 1, z)];
                             Quad(a, b, c, d, s0);
                             if (z == 1) Rim(a, b, 4);
-                            if (z == N) Rim(d, c, 8);
+                            if (z == SizeZ) Rim(d, c, 8);
                         }
                         if ((dens[DI(x, y + 1, z)] > 0f) != s0)
                         {
@@ -224,9 +232,9 @@ namespace LowPolyLand
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x, y, z - 1)];
                             Quad(a, b, c, d, s0);
                             if (x == 1) Rim(a, b, 1);
-                            if (x == N) Rim(d, c, 2);
+                            if (x == SizeX) Rim(d, c, 2);
                             if (z == 1) Rim(a, d, 4);
-                            if (z == N) Rim(b, c, 8);
+                            if (z == SizeZ) Rim(b, c, 8);
                         }
                         if ((dens[DI(x, y, z + 1)] > 0f) != s0)
                         {
@@ -234,7 +242,7 @@ namespace LowPolyLand
                             float3 c = cellPos[CI(x, y, z)], d = cellPos[CI(x - 1, y, z)];
                             Quad(a, b, c, d, s0);
                             if (x == 1) Rim(a, d, 1);
-                            if (x == N) Rim(b, c, 2);
+                            if (x == SizeX) Rim(b, c, 2);
                         }
                     }
                 }
@@ -246,11 +254,11 @@ namespace LowPolyLand
 
         static float Bilerp(NativeArray<float> grid, float lx, float lz)
         {
-            float fx = math.clamp(lx + 1f, 0f, P - 1f), fz = math.clamp(lz + 1f, 0f, P - 1f);
-            int ix = math.min((int)fx, P - 2), iz = math.min((int)fz, P - 2);
+            float fx = math.clamp(lx + 1f, 0f, PX - 1f), fz = math.clamp(lz + 1f, 0f, PZ - 1f);
+            int ix = math.min((int)fx, PX - 2), iz = math.min((int)fz, PZ - 2);
             float tx = fx - ix, tz = fz - iz;
-            float a = math.lerp(grid[iz * P + ix], grid[iz * P + ix + 1], tx);
-            float b = math.lerp(grid[(iz + 1) * P + ix], grid[(iz + 1) * P + ix + 1], tx);
+            float a = math.lerp(grid[iz * PX + ix], grid[iz * PX + ix + 1], tx);
+            float b = math.lerp(grid[(iz + 1) * PX + ix], grid[(iz + 1) * PX + ix + 1], tx);
             return math.lerp(a, b, tz);
         }
 
