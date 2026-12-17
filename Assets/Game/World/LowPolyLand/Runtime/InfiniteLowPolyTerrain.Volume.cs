@@ -97,6 +97,7 @@ namespace LowPolyLand
         readonly Dictionary<int2, int> chunkEditTop = new Dictionary<int2, int>();
         readonly Dictionary<int2, byte[]> disturbed = new Dictionary<int2, byte[]>();
         readonly HashSet<int2> propsDirty = new HashSet<int2>();
+        readonly HashSet<int3> touchedEditBlocks = new HashSet<int3>();
         readonly List<VolChunk> colTmp = new List<VolChunk>();
         float propsDirtyTime;
         int volQueueHead;
@@ -755,7 +756,7 @@ namespace LowPolyLand
             int y0 = Mathf.Max(Mathf.FloorToInt(lp.y - radius), (int)VolYMin + 1), y1 = Mathf.CeilToInt(lp.y + radius);
             int z0 = Mathf.FloorToInt(lp.z - radius), z1 = Mathf.CeilToInt(lp.z + radius);
 
-            var touched = new HashSet<int3>();
+            touchedEditBlocks.Clear();
             int minedDirt = 0, minedRock = 0, minedSand = 0;
             float radiusSq = radius * radius;
 
@@ -796,13 +797,13 @@ namespace LowPolyLand
                                 else if (mat == (int)MatId.Sand) minedSand++;
                             }
                         }
-                        AddEdit(wx, wy, wz, delta, touched);
+                        AddEdit(wx, wy, wz, delta, touchedEditBlocks);
                     }
                 }
             }
 
 
-            foreach (var cc in touched)
+            foreach (var cc in touchedEditBlocks)
             {
                 NoteEdited(cc);
                 if (EnsureBlock(cc)) QueueUrgentVolume(cc);
