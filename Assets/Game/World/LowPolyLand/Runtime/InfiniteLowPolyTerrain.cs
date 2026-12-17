@@ -240,7 +240,7 @@ namespace LowPolyLand
             paletteParams = palette.ToParams();
 
             lod0Res = Mathf.Clamp(Mathf.RoundToInt(chunkSize / quadSize), 4, 96);
-            terrainCap = 6 * lod0Res * lod0Res + 24 * lod0Res;
+            terrainCap = 6 * lod0Res * lod0Res;
 
             ringOffsets.Clear();
             int r = viewRadius;
