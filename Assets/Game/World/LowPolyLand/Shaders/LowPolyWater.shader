@@ -15,7 +15,8 @@ Shader "LowPoly/Water"
         _SpecPower ("Sun glint sharpness", Range(8,256)) = 90
         _SpecStrength ("Sun glint strength", Range(0,2)) = 0.8
         _Ambient ("Extra ambient", Range(0,1)) = 0.15
-        [HideInInspector] _UseDepth ("Use depth/opaque textures", Float) = 1
+        [HideInInspector] _UseDepth ("Use depth texture", Float) = 1
+        [HideInInspector] _UseOpaque ("Use opaque color texture", Float) = 1
     }
     SubShader
     {
@@ -55,6 +56,7 @@ Shader "LowPoly/Water"
                 half _SpecStrength;
                 half _Ambient;
                 half _UseDepth;
+                half _UseOpaque;
             CBUFFER_END
 
             struct Attributes { float4 positionOS : POSITION; };
@@ -102,8 +104,13 @@ Shader "LowPoly/Water"
                     float sceneEye = LinearEyeDepth(SampleSceneDepth(suv), _ZBufferParams);
                     float surfEye = -TransformWorldToView(IN.positionWS).z;
                     depthM = max(0.0, sceneEye - surfEye);
-                    float2 ruv = suv + n.xz * _Refraction * saturate(depthM * 0.5);
-                    under = SampleSceneColor(ruv);
+
+                    // The opaque-color copy is optional and is disabled on mobile.
+                    if (_UseOpaque > 0.5)
+                    {
+                        float2 ruv = suv + n.xz * _Refraction * saturate(depthM * 0.5);
+                        under = SampleSceneColor(ruv);
+                    }
                 }
 
                 half t01 = saturate(depthM / _DepthFade);

@@ -84,20 +84,20 @@ namespace LowPolyLand
     }
 
     /// <summary>
-    /// Один чанк рельефа: плоские треугольники (flat shading) и юбка по краям.
+    /// Один чанк рельефа: плоские треугольники (flat shading), без искусственных стенок по краям.
     /// Высота берётся из WorldField, поэтому любой LOD описывает ту же самую поверхность, что и подземные блоки.
     /// Швы между уровнями детализации закрывает сшивка: узлы на границе с более грубым соседом
-    /// садятся на его рёбра (линейная интерполяция), так что границы совпадают без щелей. Юбка — страховка.
+    /// садятся на его рёбра линейной интерполяцией. Границы совпадают без добавления искусственной геометрии.
     /// Море строится отдельной поверхностью и не зависит от LOD суши.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
     struct BuildChunkJob : IJob
     {
         public int2 coord;
-        public float chunkSize;
+        public int chunkSize;
+        public int sampleStep;
         public int res;
-        public float skirt;
-        /// <summary>2 бита на сторону (-x, +x, -z, +z): на сколько уровней LOD сосед грубее этого чанка.</summary>
+        /// <summary>3 бита на сторону (-x, +x, -z, +z): на сколько уровней LOD сосед грубее этого чанка (0..4).</summary>
         public int stitch;
         public NoiseParams noiseP;
         public PaletteParams pal;
@@ -115,8 +115,10 @@ namespace LowPolyLand
         public void Execute()
         {
             int stride = res + 1;
-            float step = chunkSize / res;
-            float2 origin = new float2(coord.x, coord.y) * chunkSize;
+            float step = sampleStep;
+            long originX = WorldGrid.ChunkOrigin(coord.x, chunkSize);
+            long originZ = WorldGrid.ChunkOrigin(coord.y, chunkSize);
+            float2 origin = new float2((float)originX, (float)originZ);
 
             var heights = new NativeArray<float>(stride * stride, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             var moist = new NativeArray<float>(stride * stride, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
@@ -125,18 +127,20 @@ namespace LowPolyLand
             {
                 for (int x = 0; x < stride; x++)
                 {
-                    float wx = origin.x + x * step, wz = origin.y + z * step;
+                    // X/Z sample positions are integer metres; height Y remains continuous.
+                    float wx = (float)WorldGrid.SampleCoordinate(coord.x, chunkSize, x, sampleStep);
+                    float wz = (float)WorldGrid.SampleCoordinate(coord.y, chunkSize, z, sampleStep);
                     int k = z * stride + x;
                     heights[k] = WorldField.Height(wx, wz, noiseP);
                     moist[k] = LowPolyNoise.Moisture(wx, wz, noiseP);
                 }
             }
 
-            // сшивка с более грубыми соседями (только высоты: цвет и влажность плавные)
-            StitchSide(heights, stride, 0, stitch & 3);          // -x
-            StitchSide(heights, stride, 1, (stitch >> 2) & 3);   // +x
-            StitchSide(heights, stride, 2, (stitch >> 4) & 3);   // -z
-            StitchSide(heights, stride, 3, (stitch >> 6) & 3);   // +z
+            // Сшивка с более грубыми соседями (только высоты: цвет и влажность плавные).
+            StitchSide(heights, stride, 0, stitch & 7);          // -x
+            StitchSide(heights, stride, 1, (stitch >> 3) & 7);   // +x
+            StitchSide(heights, stride, 2, (stitch >> 6) & 7);   // -z
+            StitchSide(heights, stride, 3, (stitch >> 9) & 7);   // +z
 
             float lo = float.MaxValue, hi = float.MinValue;
             for (int k = 0; k < stride * stride; k++) { lo = math.min(lo, heights[k]); hi = math.max(hi, heights[k]); }
@@ -155,8 +159,10 @@ namespace LowPolyLand
                     float3 p11 = new float3(x1, heights[k11], z1);
                     float mAvg = (moist[k00] + moist[k10] + moist[k01] + moist[k11]) * 0.25f;
 
-                    int gx = coord.x * res + x, gz = coord.y * res + z;
-                    if (((gx + gz) & 1) == 0)
+                    // Fixed checkerboard diagonal from global LOD-cell coordinates; never random.
+                    long gx = (long)coord.x * res + x;
+                    long gz = (long)coord.y * res + z;
+                    if (((gx + gz) & 1L) == 0L)
                     {
                         Tri(p00, p01, p10, origin, mAvg);
                         Tri(p01, p11, p10, origin, mAvg);
@@ -169,16 +175,6 @@ namespace LowPolyLand
                 }
             }
 
-            // юбка по четырём краям
-            for (int i = 0; i < res; i++)
-            {
-                float a0 = i * step, a1 = a0 + step;
-                Skirt(new float3(a0, heights[i], 0f), new float3(a1, heights[i + 1], 0f), new float3(0f, 0f, -1f), origin, moist[i]);
-                Skirt(new float3(a0, heights[res * stride + i], chunkSize), new float3(a1, heights[res * stride + i + 1], chunkSize), new float3(0f, 0f, 1f), origin, moist[res * stride + i]);
-                Skirt(new float3(0f, heights[i * stride], a0), new float3(0f, heights[(i + 1) * stride], a1), new float3(-1f, 0f, 0f), origin, moist[i * stride]);
-                Skirt(new float3(chunkSize, heights[i * stride + res], a0), new float3(chunkSize, heights[(i + 1) * stride + res], a1), new float3(1f, 0f, 0f), origin, moist[i * stride + res]);
-            }
-
             counts[0] = vi;
 
             heights.Dispose();
@@ -186,8 +182,9 @@ namespace LowPolyLand
         }
 
         /// <summary>
-        /// Узлы вдоль стороны, которых нет у более грубого соседа (шаг соседа в 2^diff раз крупнее),
-        /// ложатся на прямую между его узлами. Углы и узлы, совпадающие с узлами соседа, не трогаем.
+        /// Узлы детальной границы, отсутствующие у более грубого соседа,
+        /// ложатся на его отрезки линейной интерполяцией. Базовое разрешение
+        /// выровнено по 16, поэтому узлы всех пяти LOD вложены друг в друга.
         /// </summary>
         void StitchSide(NativeArray<float> heights, int stride, int side, int diff)
         {
@@ -228,25 +225,7 @@ namespace LowPolyLand
             vertices[vi] = c; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
         }
 
-        void Skirt(float3 a, float3 b, float3 outward, float2 origin, float moisture)
-        {
-            float3 down = new float3(0f, skirt, 0f);
-            float hAvg = (a.y + b.y) * 0.5f;
-            float2 cxz = origin + new float2((a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f);
-            float3 rgb = TerrainColor.Evaluate(hAvg, 1f, cxz, moisture, pal, out float mat);
-            SkirtTri(a, b, b - down, outward, ToC32(rgb, 255), mat);
-            SkirtTri(a, b - down, a - down, outward, ToC32(rgb, 255), mat);
-        }
 
-        void SkirtTri(float3 a, float3 b, float3 c, float3 outward, Color32 col, float mat)
-        {
-            if (math.dot(math.cross(b - a, c - a), outward) < 0f) { float3 t = b; b = c; c = t; }
-            float3 n = new float3(0f, 1f, 0f);
-            float2 uv = new float2(mat, 0f);
-            vertices[vi] = a; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
-            vertices[vi] = b; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
-            vertices[vi] = c; normals[vi] = n; colors[vi] = col; uvs[vi] = uv; indices[vi] = (ushort)vi; vi++;
-        }
     }
 
     /// <summary>

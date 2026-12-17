@@ -21,16 +21,16 @@ namespace LowPolyLand
         public float interval = 0.12f;
         public bool showHud = true;
 
-        static readonly int[] Order = { 1, 2, 3, 9, 10, 11, 12 };
-        static readonly string[] Names = new string[13];
-        readonly int[] inv = new int[13];
+        static readonly int[] Order = { 1, 2, 3 };
+        static readonly string[] Names = new string[4];
+        readonly int[] inv = new int[4];
+        readonly RaycastHit[] hitBuffer = new RaycastHit[32];
         float nextTime;
         Texture2D dot;
 
         void Awake()
         {
             Names[1] = "Грунт"; Names[2] = "Камень"; Names[3] = "Песок";
-            Names[9] = "Железо"; Names[10] = "Медь"; Names[11] = "Серебро"; Names[12] = "Золото";
         }
 
         void OnEnable()
@@ -70,23 +70,63 @@ namespace LowPolyLand
 #endif
             if (!dig && !place) return;
 
-            // RaycastAll is intentional: the third-person camera ray can cross the player's own collider.
-            var hits = Physics.RaycastAll(
+            // Throttle even when the ray misses; otherwise holding dig into empty space
+            // performs a physics query every rendered frame.
+            nextTime = Time.unscaledTime + interval;
+
+            int hitCount = Physics.RaycastNonAlloc(
                 cam.transform.position,
                 cam.transform.forward,
+                hitBuffer,
                 reach,
                 Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
-            System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
 
-            for (int i = 0; i < hits.Length; i++)
+            // NonAlloc results are unordered. Fall back only in unusually crowded scenes
+            // where the reusable buffer is full, so we never silently miss the nearest hit.
+            if (hitCount == hitBuffer.Length)
+            {
+                RaycastHit[] overflowHits = Physics.RaycastAll(
+                    cam.transform.position,
+                    cam.transform.forward,
+                    reach,
+                    Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore);
+                SortHits(overflowHits, overflowHits.Length);
+                ProcessHits(overflowHits, overflowHits.Length, dig);
+            }
+            else
+            {
+                SortHits(hitBuffer, hitCount);
+                ProcessHits(hitBuffer, hitCount, dig);
+            }
+        }
+
+        static void SortHits(RaycastHit[] hits, int count)
+        {
+            // In-place insertion sort avoids the comparer/delegate allocations of Array.Sort.
+            for (int i = 1; i < count; i++)
+            {
+                RaycastHit value = hits[i];
+                int j = i - 1;
+                while (j >= 0 && hits[j].distance > value.distance)
+                {
+                    hits[j + 1] = hits[j];
+                    j--;
+                }
+                hits[j + 1] = value;
+            }
+        }
+
+        void ProcessHits(RaycastHit[] hits, int count, bool dig)
+        {
+            for (int i = 0; i < count; i++)
             {
                 Transform hitTransform = hits[i].transform;
                 if (ignoreRoot != null &&
                     (hitTransform == ignoreRoot || hitTransform.IsChildOf(ignoreRoot)))
                     continue;
 
-                nextTime = Time.unscaledTime + interval;
                 if (dig)
                     terrain.Terraform(hits[i].point - hits[i].normal * (radius * 0.35f), radius, false);
                 else

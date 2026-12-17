@@ -145,6 +145,7 @@ namespace LowPolyLand
                 changed = false;
 
                 GUILayout.Label("FPS " + fps.ToString("0") + "   чанков " + gen.ActiveChunks);
+                GUILayout.Label("Чанк 64 м = 4×4 чанка Minecraft");
 
                 int preset = GUILayout.SelectionGrid(-1, TerrainPresets.Names, 3);
                 if (preset >= 0)
@@ -176,11 +177,9 @@ namespace LowPolyLand
                 shape.terraceStep = Slider("Террасы", shape.terraceStep, 0f, 20f);
                 gen.treeDensity = Slider("Густота леса", gen.treeDensity, 0f, 1f);
                 gen.rockDensity = Slider("Камни", gen.rockDensity, 0f, 1f);
-                gen.viewRadius = Mathf.RoundToInt(Slider("Дальность", gen.viewRadius, 3f, 24f));
-                gen.oreAmount = Slider("Руды", gen.oreAmount, 0f, 2f);
-                gen.caves.cavernThreshold = Slider("Размер пещер", gen.caves.cavernThreshold, 0.35f, 0.8f);
+                gen.viewRadius = Mathf.RoundToInt(Slider("Дальность (чанки по 64 м)", gen.viewRadius, 2f, 24f));
 
-                bool underground = GUILayout.Toggle(gen.underground, "Подземелье (пещеры, копание)");
+                bool underground = GUILayout.Toggle(gen.underground, "Подземелье (сплошной камень, копание)");
                 if (underground != gen.underground) { gen.underground = underground; changed = true; }
                 bool trees = GUILayout.Toggle(gen.trees, "Деревья");
                 if (trees != gen.trees) { gen.trees = trees; changed = true; }

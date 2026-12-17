@@ -33,6 +33,9 @@ float LP_SwayW(float2 uv)
 
 float3 LP_ApplySway(float3 posWS, float weight)
 {
+    // Terrain and cave vertices have zero sway weight; avoid two trigonometric evaluations.
+    if (weight <= 0.0001) return posWS;
+
     float s = weight * _Sway;
     float t = _Time.y;
     posWS.x += sin(t * 1.7 + posWS.x * 0.21 + posWS.z * 0.17) * s;
@@ -43,6 +46,11 @@ float3 LP_ApplySway(float3 posWS, float weight)
 // Текстура по мировым координатам с выбором проекции по нормали (без UV у мешей).
 half3 LP_Tri(float3 p, half3 n, float s)
 {
+    // Most terrain faces are close to horizontal: the XZ projection is sufficient there.
+    // Keep full triplanar blending for cliffs, cave walls, and steep slopes.
+    if (abs(n.y) > 0.85h)
+        return SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, p.xz * s).rgb;
+
     half3 w = pow(abs(n), 4);
     w /= (w.x + w.y + w.z + 1e-4h);
     half3 tx = SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, p.zy * s).rgb;

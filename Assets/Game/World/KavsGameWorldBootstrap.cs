@@ -39,6 +39,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
 
         terrain.enabled = false;
         terrain.seed = settings.seed != 0 ? settings.seed : 1337;
+        ApplyGraphicsSettings(terrain);
         terrain.liftTargetAboveGround = false;
         terrain.target = playerRoot;
 
@@ -60,6 +61,39 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         terrain.Rebuild();
 
         Debug.Log($"[KAVS World Bootstrap] Loaded seed {terrain.seed} at {spawn}.");
+    }
+
+    private static void ApplyGraphicsSettings(InfiniteLowPolyTerrain terrain)
+    {
+        int distancePreset = Mathf.Clamp(PlayerPrefs.GetInt("kavs.viewDistance", 1), 0, 5);
+        int[] viewDistances = { 2, 4, 6, 8, 12, 16 };
+        terrain.viewRadius = viewDistances[distancePreset];
+
+        // Detail controls LOD transition distances independently from view distance.
+        int detailPreset = Mathf.Clamp(PlayerPrefs.GetInt("kavs.terrainDetail", 2), 0, 3);
+        switch (detailPreset)
+        {
+            case 0: // Low
+                terrain.lodRadius0 = 1f;
+                terrain.lodRadius1 = 2.5f;
+                terrain.lodRadius2 = 4.5f;
+                break;
+            case 1: // Medium
+                terrain.lodRadius0 = 1.5f;
+                terrain.lodRadius1 = 3.5f;
+                terrain.lodRadius2 = 6.5f;
+                break;
+            case 2: // High
+                terrain.lodRadius0 = 2.2f;
+                terrain.lodRadius1 = 5.5f;
+                terrain.lodRadius2 = 9.5f;
+                break;
+            default: // Ultra
+                terrain.lodRadius0 = 3f;
+                terrain.lodRadius1 = 7f;
+                terrain.lodRadius2 = 11f;
+                break;
+        }
     }
 
     private static Transform FindChild(Transform root, string childName)

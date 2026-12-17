@@ -676,10 +676,6 @@ MonoBehaviour:
     rock: {r: 0.5, g: 0.48, b: 0.46, a: 1}
     snow: {r: 0.96, g: 0.98, b: 1, a: 1}
     stone: {r: 0.43, g: 0.42, b: 0.43, a: 1}
-    iron: {r: 0.72, g: 0.4, b: 0.3, a: 1}
-    copper: {r: 0.86, g: 0.5, b: 0.24, a: 1}
-    silver: {r: 0.8, g: 0.84, b: 0.9, a: 1}
-    gold: {r: 1, g: 0.82, b: 0.22, a: 1}
     trunk: {r: 0.4, g: 0.27, b: 0.16, a: 1}
     birch: {r: 0.9, g: 0.89, b: 0.84, a: 1}
     leaves: {r: 0.36, g: 0.64, b: 0.2, a: 1}
@@ -706,7 +702,6 @@ MonoBehaviour:
   fogColor: {r: 0.72, g: 0.84, b: 0.95, a: 1}
   tintCameraBackground: 1
   underground: 1
-  oreAmount: 1
   volumeColliderDistance: 72
 --- !u!114 &900001004
 MonoBehaviour:

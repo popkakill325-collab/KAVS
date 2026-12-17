@@ -22,21 +22,26 @@ namespace LowPolyLand
         public bool liftTargetAboveGround = true;
 
         [Header("Чанки и детализация")]
-        [Tooltip("Кратно 32 м (размер объёмных кусков)")]
-        [Min(32f)] public float chunkSize = 64f;
-        [Tooltip("Размер квада рельефа рядом с игроком, метры. 1 = сетка 1×1 м")]
-        [Range(0.5f, 8f)] public float quadSize = 1f;
-        [Tooltip("Дальность прорисовки в чанках")]
-        [Range(2, 40)] public int viewRadius = 14;
+        [Tooltip("Размер наземного чанка. 64×64 м совпадает с горизонтальным размером подземного сегмента.")]
+        [Min(64f)] public float chunkSize = 64f;
+        [Tooltip("Желаемый шаг сетки в метрах. Для чанка 64 м выбираются целочисленные шаги 1, 2 или 4 м; все пять LOD остаются вложенными.")]
+        [Range(1f, 4f)] public float quadSize = 1f;
+        [Tooltip("Радиус прорисовки в чанках по 64 м; LOD 4 закрывает внешнее кольцо.")]
+        [Range(2, 24)] public int viewRadius = 22;
         [Range(0, 4)] public int unloadMargin = 2;
-        [Tooltip("Расстояния в чанках, до которых квад 1×, 2×, 4× (дальше — 8×). В радиусе LOD 0 — единый объёмный мир: земля, пещеры, раскопки")]
-        public float lodRadius0 = 2.2f;
-        public float lodRadius1 = 5.5f;
-        public float lodRadius2 = 9.5f;
+        [Tooltip("Внешние радиусы колец LOD в чанках. LOD 0 при радиусе 1.5 покрывает центральные 3×3 чанка.")]
+        public float lodRadius0 = 1.5f;
+        public float lodRadius1 = 6f;
+        public float lodRadius2 = 11f;
+        public float lodRadius3 = 16.5f;
         [Range(1, 16)] public int maxJobsInFlight = 8;
+        [Tooltip("Общий лимит Jobs для поверхности, подземелья и объектов.")]
+        [Range(1, 24)] public int maxTotalJobsInFlight = 12;
         [Range(1, 8)] public int maxMeshesPerFrame = 3;
-        [Tooltip("Эти чанки вокруг цели строятся мгновенно при старте")]
-        [Range(0, 6)] public int immediateRadius = 2;
+        [Tooltip("Общий лимит применений готовых мешей за кадр для всех подсистем.")]
+        [Range(1, 24)] public int maxMeshApplicationsPerFrame = 8;
+        [Tooltip("Квадратный радиус мгновенной загрузки в чанках: 1 = центральные 3×3 чанка.")]
+        [Range(0, 6)] public int immediateRadius = 1;
         public bool hideChunksInHierarchy = true;
 
         [Header("Физика")]
@@ -85,7 +90,7 @@ namespace LowPolyLand
             public int2 coord;
             public int version;
             public int lod;
-            public int stitch;            // сшивка границ с более грубыми соседями (2 бита на сторону)
+            public int stitch;            // сшивка границ с более грубыми соседями (3 бита на сторону)
             public int propVer;
             public bool hfColReleased;    // наземный коллайдер отдан подземным блокам
             public GameObject go;
@@ -95,7 +100,7 @@ namespace LowPolyLand
             public GameObject propGO;
             public Mesh propMesh;
             public MeshRenderer renderer;
-            public float maxY;
+            public float minY, maxY;
             public bool vol, volHidden;
             public int volTotal, volReady;
             public List<int3> volCoords;
@@ -118,6 +123,11 @@ namespace LowPolyLand
         readonly List<int2> relodQueue = new List<int2>();
         readonly List<int2> tmpKeys = new List<int2>();
         int queueHead, relodHead;
+        bool relodUnsorted;
+        IComparer<int2> relodOrder;
+        int meshApplicationsThisFrame;
+        int pumpRotation;
+        int jobBudgetRotation;
 
         // сшивка границ между LOD
         readonly HashSet<int2> stitchCheck = new HashSet<int2>();
@@ -129,9 +139,11 @@ namespace LowPolyLand
         readonly List<int2> propQueue = new List<int2>();
         int propQueueHead;
 
+        float lod0Radius, lod1Radius, lod2Radius, lod3Radius;
+
         NoiseParams noiseParams;
         PaletteParams paletteParams;
-        int lod0Res, terrainCap;
+        int lod0Res, lod0SampleStep, chunkSizeUnits, terrainCap;
         Material runtimeTerrainMat, runtimeWaterMat;
         Material activeTerrainMat, activeWaterMat;
         Texture2D runtimeDetail;
@@ -144,7 +156,10 @@ namespace LowPolyLand
         /// <summary>Высота рельефа в мировой точке — для спавна объектов.</summary>
         public float SampleHeight(float worldX, float worldZ)
         {
-            return WorldField.Height(worldX, worldZ, noiseParams);
+            // Generated meshes and the canonical grid live in this component's local frame.
+            Vector3 local = transform.InverseTransformPoint(new Vector3(worldX, transform.position.y, worldZ));
+            float localHeight = WorldField.Height(local.x, local.z, noiseParams);
+            return transform.TransformPoint(new Vector3(local.x, localHeight, local.z)).y;
         }
 
         [ContextMenu("Rebuild")]
@@ -166,8 +181,22 @@ namespace LowPolyLand
 
         void OnValidate()
         {
-            chunkSize = Mathf.Max(32f, Mathf.Round(chunkSize / 32f) * 32f);
+            chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize, Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
+            NormalizeLodSettings();
             if (Application.isPlaying && isActiveAndEnabled) requestRebuild = true;
+        }
+
+        /// <summary>
+        /// Считает рабочие радиусы LOD. Поля инспектора не перезаписываются, поэтому пресеты детализации
+        /// сохраняются при смене дальности. Радиус за пределом viewRadius значит, что более грубого кольца нет.
+        /// </summary>
+        void NormalizeLodSettings()
+        {
+            viewRadius = Mathf.Clamp(viewRadius, 2, 24);
+            lod0Radius = Mathf.Clamp(lodRadius0, 1.5f, viewRadius);
+            lod1Radius = Mathf.Max(lodRadius1, lod0Radius + 1f);
+            lod2Radius = Mathf.Max(lodRadius2, lod1Radius + 1f);
+            lod3Radius = Mathf.Max(lodRadius3, lod2Radius + 1f);
         }
 
         void LateUpdate()
@@ -199,23 +228,46 @@ namespace LowPolyLand
             }
 
             CheckStitch();
-            PumpJobs();
-            PumpVolume();
-            if (trees || rocks) PumpProps();
+            meshApplicationsThisFrame = 0;
+            switch (pumpRotation)
+            {
+                case 0:
+                    PumpJobs();
+                    PumpVolume();
+                    if (trees || rocks) PumpProps();
+                    break;
+                case 1:
+                    PumpVolume();
+                    if (trees || rocks) PumpProps();
+                    PumpJobs();
+                    break;
+                default:
+                    if (trees || rocks) PumpProps();
+                    PumpJobs();
+                    PumpVolume();
+                    break;
+            }
+            pumpRotation = (pumpRotation + 1) % 3;
+            jobBudgetRotation = (jobBudgetRotation + 1) % 3;
             UpdateWater();
         }
 
         // ---------- setup ----------
 
-        int ResForLod(int lod) { return Mathf.Max(4, lod0Res >> lod); }
+        int ResForLod(int lod) { return Mathf.Max(1, lod0Res >> lod); }
 
         void Setup()
         {
+            NormalizeLodSettings();
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
 
-            lod0Res = Mathf.Clamp(Mathf.RoundToInt(chunkSize / quadSize), 4, 96);
-            terrainCap = 6 * lod0Res * lod0Res + 24 * lod0Res;
+            // Keep chunk bounds integral even when Setup is triggered outside the Inspector.
+            chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize,
+                Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
+            chunkSizeUnits = Mathf.RoundToInt(chunkSize);
+            lod0Res = WorldGrid.ResolveSurfaceResolution(chunkSizeUnits, quadSize, out lod0SampleStep);
+            terrainCap = 6 * lod0Res * lod0Res;
 
             ringOffsets.Clear();
             int r = viewRadius;
@@ -249,7 +301,6 @@ namespace LowPolyLand
                 activeWaterMat = runtimeWaterMat;
             }
 
-            SetupVolume();
             ConfigureWaterFeatures();
             DestroyWater();
             if (water) CreateWater();
@@ -259,22 +310,46 @@ namespace LowPolyLand
         /// <summary>Вода берёт глубину и цвет дна из текстур URP — включаем их (в URP Asset: Depth Texture, Opaque Texture).</summary>
         void ConfigureWaterFeatures()
         {
-            bool ok = EnableUrpTextures();
-            if (activeWaterMat != null && activeWaterMat.HasProperty("_UseDepth")) activeWaterMat.SetFloat("_UseDepth", ok ? 1f : 0f);
+            bool depthOk = SetUrpTextureSupport("supportsCameraDepthTexture", true);
+            // Opaque color requires a full-screen scene copy. Keep it for PC refraction,
+            // but use depth-only water on mobile to preserve shoreline foam without the copy.
+            bool wantsOpaque = !Application.isMobilePlatform;
+            bool opaqueOk = SetUrpTextureSupport("supportsCameraOpaqueTexture", wantsOpaque);
+
+            if (activeWaterMat == null) return;
+            if (activeWaterMat.HasProperty("_UseDepth")) activeWaterMat.SetFloat("_UseDepth", depthOk ? 1f : 0f);
+            if (activeWaterMat.HasProperty("_UseOpaque")) activeWaterMat.SetFloat("_UseOpaque", depthOk && wantsOpaque && opaqueOk ? 1f : 0f);
+        }
+
+        static bool SetUrpTextureSupport(string propertyName, bool enabled)
+        {
+            var rp = GraphicsSettings.currentRenderPipeline;
+            if (rp == null) return false;
+
+            var pi = rp.GetType().GetProperty(propertyName);
+            if (pi == null || pi.PropertyType != typeof(bool)) return false;
+
+            try
+            {
+                bool current = (bool)pi.GetValue(rp);
+                if (current != enabled)
+                {
+                    if (!pi.CanWrite) return false;
+                    pi.SetValue(rp, enabled);
+                }
+                return (bool)pi.GetValue(rp) == enabled;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         public static bool EnableUrpTextures()
         {
-            var rp = GraphicsSettings.currentRenderPipeline;
-            if (rp == null) return false;
-            bool ok = true;
-            foreach (var name in new[] { "supportsCameraDepthTexture", "supportsCameraOpaqueTexture" })
-            {
-                var pi = rp.GetType().GetProperty(name);
-                if (pi == null || !pi.CanWrite) { ok = false; continue; }
-                try { if (!(bool)pi.GetValue(rp)) pi.SetValue(rp, true); } catch (Exception) { ok = false; }
-            }
-            return ok;
+            bool depth = SetUrpTextureSupport("supportsCameraDepthTexture", true);
+            bool opaque = SetUrpTextureSupport("supportsCameraOpaqueTexture", true);
+            return depth && opaque;
         }
 
         Material MakeMaterial(string name, Shader sh)
@@ -312,7 +387,8 @@ namespace LowPolyLand
         void LiftTarget()
         {
             Vector3 p = target.position;
-            float ground = Mathf.Max(SampleHeight(p.x, p.z), palette.waterLevel);
+            float worldWaterLevel = transform.TransformPoint(new Vector3(0f, palette.waterLevel, 0f)).y;
+            float ground = Mathf.Max(SampleHeight(p.x, p.z), worldWaterLevel);
             float minY = ground + 12f;
             if (p.y < minY) target.position = new Vector3(p.x, minY, p.z);
         }
@@ -335,31 +411,41 @@ namespace LowPolyLand
         int DesiredLod(int2 c, int2 center, int current)
         {
             if (underground && editedChunks.Count > 0 && editedChunks.Contains(c)) return 0;   // раскопки не пропадают с расстоянием
-            float d = Mathf.Sqrt(D2(c, center));
-            if (d <= lodRadius0 + (current == 0 ? 0.35f : 0f)) return 0;
-            if (d <= lodRadius1 + (current >= 0 && current <= 1 ? 0.35f : 0f)) return 1;
-            if (d <= lodRadius2 + (current >= 0 && current <= 2 ? 0.35f : 0f)) return 2;
-            return 3;
+            int distanceSq = D2(c, center);
+            float r0 = lod0Radius + (current == 0 ? 0.35f : 0f);
+            float r1 = lod1Radius + (current >= 0 && current <= 1 ? 0.35f : 0f);
+            float r2 = lod2Radius + (current >= 0 && current <= 2 ? 0.35f : 0f);
+            float r3 = lod3Radius + (current >= 0 && current <= 3 ? 0.35f : 0f);
+            if (distanceSq <= r0 * r0) return 0;
+            if (distanceSq <= r1 * r1) return 1;
+            if (distanceSq <= r2 * r2) return 2;
+            if (distanceSq <= r3 * r3) return 3;
+            return 4;
         }
 
         /// <summary>
-        /// Сшивка LOD: на сколько уровней сосед грубее этого чанка (2 бита на сторону: -x, +x, -z, +z).
+        /// Сшивка LOD: на сколько уровней сосед грубее этого чанка (3 бита на сторону: -x, +x, -z, +z; значения 0–4).
         /// Более подробный чанк подгоняет узлы своей границы под рёбра грубого соседа, и щелей нет.
         /// </summary>
         int StitchFor(int2 c, int lod)
         {
             int m = 0;
             m |= StitchSide(new int2(c.x - 1, c.y), lod) << 0;
-            m |= StitchSide(new int2(c.x + 1, c.y), lod) << 2;
-            m |= StitchSide(new int2(c.x, c.y - 1), lod) << 4;
-            m |= StitchSide(new int2(c.x, c.y + 1), lod) << 6;
+            m |= StitchSide(new int2(c.x + 1, c.y), lod) << 3;
+            m |= StitchSide(new int2(c.x, c.y - 1), lod) << 6;
+            m |= StitchSide(new int2(c.x, c.y + 1), lod) << 9;
             return m;
         }
 
         int StitchSide(int2 n, int lod)
         {
-            if (!active.TryGetValue(n, out var nb)) return 0;
-            return Mathf.Clamp(nb.lod - lod, 0, 3);
+            int neighbourLod;
+            if (active.TryGetValue(n, out var nb)) neighbourLod = nb.lod;
+            // Соседа ещё нет, но он в зоне прорисовки: сшиваем сразу под его будущий LOD,
+            // чтобы не строить этот чанк второй раз после появления соседа.
+            else if (D2(n, lastCenter) <= viewRadius * viewRadius) neighbourLod = DesiredLod(n, lastCenter, -1);
+            else return 0;
+            return Mathf.Clamp(neighbourLod - lod, 0, 4);
         }
 
         bool NeedsRelod(Chunk ch, int2 center)
@@ -385,7 +471,8 @@ namespace LowPolyLand
             if (active.ContainsKey(c) || pendingSet.Contains(c)) return;
             for (int i = queueHead; i < queue.Count; i++)
                 if (queue[i].Equals(c)) return;
-            queue.Add(c);
+            // Повторная постройка идёт в начало: иначе на месте чанка останется дыра до конца очереди.
+            queue.Insert(queueHead, c);
         }
 
         void EnqueueRelod(int2 c)
@@ -394,6 +481,16 @@ namespace LowPolyLand
             for (int i = relodHead; i < relodQueue.Count; i++)
                 if (relodQueue[i].Equals(c)) return;
             relodQueue.Add(c);
+            relodUnsorted = true;
+        }
+
+        void SortRelodQueue()
+        {
+            if (!relodUnsorted) return;
+            relodUnsorted = false;
+            if (relodOrder == null)
+                relodOrder = Comparer<int2>.Create((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
+            relodQueue.Sort(relodHead, relodQueue.Count - relodHead, relodOrder);
         }
 
         void CheckStitch()
@@ -406,7 +503,7 @@ namespace LowPolyLand
             for (int i = 0; i < stitchTmp.Count; i++) EnqueueRelod(stitchTmp[i]);
         }
 
-        int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.FloorToInt(lodRadius0)); }
+        int EffectiveColliderRadius() { return Mathf.Min(colliderRadius, Mathf.CeilToInt(lod0Radius)); }
 
         void RefreshWanted(int2 center)
         {
@@ -434,6 +531,7 @@ namespace LowPolyLand
                 if (NeedsRelod(kv.Value, center)) relodQueue.Add(kv.Key);
             }
             relodQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
+            relodUnsorted = false;
 
             if (colliders)
                 foreach (var kv in active) UpdateCollider(kv.Value, center);
@@ -460,12 +558,20 @@ namespace LowPolyLand
 
         void BuildImmediate()
         {
-            int r2 = immediateRadius * immediateRadius;
+            int radius = Mathf.Max(0, immediateRadius);
+            // The queue is sorted by Euclidean distance. Every chunk inside a Chebyshev
+            // square of radius r has D2 <= 2*r*r, so this bound cannot skip a core chunk.
+            int maxDistanceSq = 2 * radius * radius;
             while (queueHead < queue.Count)
             {
                 int2 c = queue[queueHead];
-                if (D2(c, lastCenter) > r2) break;
+                if (D2(c, lastCenter) > maxDistanceSq) break;
                 queueHead++;
+
+                int dx = Mathf.Abs(c.x - lastCenter.x);
+                int dz = Mathf.Abs(c.y - lastCenter.y);
+                if (Mathf.Max(dx, dz) > radius) continue;
+
                 int lod = DesiredLod(c, lastCenter, -1);
                 var job = Schedule(c, lod, StitchFor(c, lod), false, 0);
                 job.handle.Complete();
@@ -473,20 +579,69 @@ namespace LowPolyLand
             }
         }
 
+        int TotalPendingJobs => pending.Count + volPending.Count + propPending.Count;
+
+        bool HasSurfaceQueueWork()
+        {
+            return queueHead < queue.Count || relodHead < relodQueue.Count;
+        }
+
+        bool HasVolumeQueueWork()
+        {
+            return volUrgent.Count > 0 || volQueueHead < volQueue.Count;
+        }
+
+        bool HasPropsQueueWork()
+        {
+            return propQueueHead < propQueue.Count ||
+                   (propsDirty.Count > 0 && Time.unscaledTime >= propsDirtyTime);
+        }
+
+        int GetJobQuota(int system)
+        {
+            bool surfaceWork = HasSurfaceQueueWork();
+            bool volumeWork = HasVolumeQueueWork();
+            bool propsWork = HasPropsQueueWork();
+            int activeSystems = (surfaceWork ? 1 : 0) + (volumeWork ? 1 : 0) + (propsWork ? 1 : 0);
+
+            bool requestedWork = system == 0 ? surfaceWork : (system == 1 ? volumeWork : propsWork);
+            if (!requestedWork || activeSystems == 0) return 0;
+
+            int totalBudget = Mathf.Min(
+                Mathf.Max(1, maxTotalJobsInFlight),
+                Mathf.Max(1, maxJobsInFlight) * activeSystems);
+            int baseQuota = totalBudget / activeSystems;
+            int extraQuota = totalBudget % activeSystems;
+            int rotation = jobBudgetRotation % 3;
+
+            for (int offset = 0; offset < 3; offset++)
+            {
+                int candidate = (rotation + offset) % 3;
+                bool candidateWork = candidate == 0 ? surfaceWork : (candidate == 1 ? volumeWork : propsWork);
+                if (!candidateWork) continue;
+                if (candidate == system)
+                {
+                    int quota = baseQuota + (extraQuota > 0 ? 1 : 0);
+                    // Keep the foliage/rock builder's original smaller per-system ceiling.
+                    return system == 2 ? Mathf.Min(quota, Mathf.Max(1, maxJobsInFlight / 2)) : quota;
+                }
+                if (extraQuota > 0) extraQuota--;
+            }
+            return baseQuota;
+        }
+
         void PumpJobs()
         {
-            while (pending.Count < maxJobsInFlight)
+            int scheduleQuota = GetJobQuota(0);
+            SortRelodQueue();
+            while (pending.Count < scheduleQuota && TotalPendingJobs < maxTotalJobsInFlight)
             {
-                if (queueHead < queue.Count)
-                {
-                    int2 c = queue[queueHead];
-                    queueHead++;
-                    if (active.ContainsKey(c) || pendingSet.Contains(c)) continue;
-                    int lod = DesiredLod(c, lastCenter, -1);
-                    pending.Add(Schedule(c, lod, StitchFor(c, lod), false, 0));
-                    pendingSet.Add(c);
-                }
-                else if (relodHead < relodQueue.Count)
+                bool hasNew = queueHead < queue.Count;
+                bool hasRelod = relodHead < relodQueue.Count;
+                if (!hasNew && !hasRelod) break;
+
+                // Берём то, что ближе к игроку. При равенстве первым идёт отсутствующий чанк.
+                if (hasRelod && (!hasNew || D2(relodQueue[relodHead], lastCenter) < D2(queue[queueHead], lastCenter)))
                 {
                     int2 c = relodQueue[relodHead++];
                     if (!active.TryGetValue(c, out var ch) || relodSet.Contains(c)) continue;
@@ -496,12 +651,21 @@ namespace LowPolyLand
                     pending.Add(Schedule(c, want, stitch, true, ch.version));
                     relodSet.Add(c);
                 }
-                else break;
+                else
+                {
+                    int2 c = queue[queueHead++];
+                    if (active.ContainsKey(c) || pendingSet.Contains(c)) continue;
+                    int lod = DesiredLod(c, lastCenter, -1);
+                    pending.Add(Schedule(c, lod, StitchFor(c, lod), false, 0));
+                    pendingSet.Add(c);
+                }
             }
             JobHandle.ScheduleBatchedJobs();
 
             int applied = 0;
-            for (int i = 0; i < pending.Count && applied < maxMeshesPerFrame;)
+            for (int i = 0; i < pending.Count &&
+                            applied < maxMeshesPerFrame &&
+                            meshApplicationsThisFrame < maxMeshApplicationsPerFrame;)
             {
                 var j = pending[i];
                 if (j.handle.IsCompleted)
@@ -511,6 +675,7 @@ namespace LowPolyLand
                     if (j.relod) relodSet.Remove(j.coord); else pendingSet.Remove(j.coord);
                     Finish(j);
                     applied++;
+                    meshApplicationsThisFrame++;
                 }
                 else i++;
             }
@@ -519,14 +684,14 @@ namespace LowPolyLand
         PendingJob Schedule(int2 c, int lod, int stitch, bool relod, int version)
         {
             int res = ResForLod(lod);
+            int sampleStep = lod0SampleStep << Mathf.Clamp(lod, 0, 4);
             var buf = RentBuffers();
-            float quad = chunkSize / res;
             var job = new BuildChunkJob
             {
                 coord = c,
-                chunkSize = chunkSize,
+                chunkSize = chunkSizeUnits,
+                sampleStep = sampleStep,
                 res = res,
-                skirt = Mathf.Max(1.2f, quad * 1.6f),
                 stitch = stitch,
                 noiseP = noiseParams,
                 pal = paletteParams,
@@ -624,8 +789,10 @@ namespace LowPolyLand
         void PumpProps()
         {
             ProcessPropsDirty();
-            int maxProps = Mathf.Max(1, maxJobsInFlight / 2);
-            while (propPending.Count < maxProps && propQueueHead < propQueue.Count)
+            int maxProps = GetJobQuota(2);
+            while (propPending.Count < maxProps &&
+                   TotalPendingJobs < maxTotalJobsInFlight &&
+                   propQueueHead < propQueue.Count)
             {
                 int2 c = propQueue[propQueueHead++];
                 if (!active.TryGetValue(c, out var ch) || ch.hasProps || propPendingSet.Contains(c)) continue;
@@ -634,7 +801,9 @@ namespace LowPolyLand
             }
 
             int applied = 0;
-            for (int i = 0; i < propPending.Count && applied < maxMeshesPerFrame;)
+            for (int i = 0; i < propPending.Count &&
+                            applied < maxMeshesPerFrame &&
+                            meshApplicationsThisFrame < maxMeshApplicationsPerFrame;)
             {
                 var j = propPending[i];
                 if (j.handle.IsCompleted)
@@ -644,6 +813,7 @@ namespace LowPolyLand
                     propPendingSet.Remove(j.coord);
                     FinishProps(j);
                     applied++;
+                    meshApplicationsThisFrame++;
                 }
                 else i++;
             }
@@ -827,6 +997,7 @@ namespace LowPolyLand
             m.SetUVs(0, b.uvs, 0, vc);
             m.SetIndices(b.indices, 0, vc, MeshTopology.Triangles, 0, false);
             float2 mm = b.minMax[0];
+            ch.minY = mm.x;
             ch.maxY = mm.y;
             var bounds = new Bounds();
             bounds.SetMinMax(new Vector3(0f, mm.x - 14f, 0f), new Vector3(chunkSize, mm.y, chunkSize));
