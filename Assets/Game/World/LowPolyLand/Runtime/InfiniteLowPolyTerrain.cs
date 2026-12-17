@@ -243,7 +243,7 @@ namespace LowPolyLand
 
         // ---------- setup ----------
 
-        int ResForLod(int lod) { return Mathf.Max(4, lod0Res >> lod); }
+        int ResForLod(int lod) { return Mathf.Max(1, lod0Res >> lod); }
 
         void Setup()
         {
@@ -251,7 +251,10 @@ namespace LowPolyLand
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
 
-            lod0Res = Mathf.Clamp(Mathf.RoundToInt(chunkSize / quadSize), 4, 96);
+            int requestedRes = Mathf.Clamp(Mathf.RoundToInt(chunkSize / quadSize), 4, 96);
+            // Every LOD must share boundary vertices with the next one. A multiple of 16
+            // keeps the full 0..4 resolution ladder exactly nested, even for odd quadSize values.
+            lod0Res = Mathf.Clamp(Mathf.RoundToInt(requestedRes / 16f) * 16, 16, 96);
             terrainCap = 6 * lod0Res * lod0Res;
 
             ringOffsets.Clear();
@@ -653,8 +656,6 @@ namespace LowPolyLand
                 coord = c,
                 chunkSize = chunkSize,
                 res = res,
-                lod = lod,
-                lod0Res = lod0Res,
                 stitch = stitch,
                 noiseP = noiseParams,
                 pal = paletteParams,
