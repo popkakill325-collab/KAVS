@@ -66,7 +66,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
     private static void ApplyGraphicsSettings(InfiniteLowPolyTerrain terrain)
     {
         int distancePreset = Mathf.Clamp(PlayerPrefs.GetInt("kavs.viewDistance", 1), 0, 5);
-        int[] viewDistances = { 4, 8, 12, 16, 24, 32 };
+        int[] viewDistances = { 2, 4, 6, 8, 12, 16 };
         terrain.viewRadius = viewDistances[distancePreset];
 
         // Detail controls LOD transition distances independently from view distance.
@@ -74,24 +74,24 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         switch (detailPreset)
         {
             case 0: // Low
-                terrain.lodRadius0 = 2f;
-                terrain.lodRadius1 = 5f;
-                terrain.lodRadius2 = 9f;
+                terrain.lodRadius0 = 1f;
+                terrain.lodRadius1 = 2.5f;
+                terrain.lodRadius2 = 4.5f;
                 break;
             case 1: // Medium
-                terrain.lodRadius0 = 3f;
-                terrain.lodRadius1 = 7f;
-                terrain.lodRadius2 = 13f;
+                terrain.lodRadius0 = 1.5f;
+                terrain.lodRadius1 = 3.5f;
+                terrain.lodRadius2 = 6.5f;
                 break;
             case 2: // High
-                terrain.lodRadius0 = 4.4f;
-                terrain.lodRadius1 = 11f;
-                terrain.lodRadius2 = 19f;
+                terrain.lodRadius0 = 2.2f;
+                terrain.lodRadius1 = 5.5f;
+                terrain.lodRadius2 = 9.5f;
                 break;
             default: // Ultra
-                terrain.lodRadius0 = 6f;
-                terrain.lodRadius1 = 14f;
-                terrain.lodRadius2 = 22f;
+                terrain.lodRadius0 = 3f;
+                terrain.lodRadius1 = 7f;
+                terrain.lodRadius2 = 11f;
                 break;
         }
     }
