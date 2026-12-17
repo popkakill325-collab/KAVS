@@ -277,7 +277,6 @@ namespace LowPolyLand
                 int3 b = ch.volCoords[i];
                 if (!volActive.TryGetValue(b, out var vc) || !vc.ready) continue;
                 int snap = SnapMaskFor(b);
-                if (snap == 0) continue;
                 if (SkirtMaskFor(b, snap) != vc.rim) QueueVolume(b);
             }
         }
