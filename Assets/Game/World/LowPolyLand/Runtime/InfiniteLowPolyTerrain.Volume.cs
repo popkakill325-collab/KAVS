@@ -84,6 +84,7 @@ namespace LowPolyLand
         readonly List<int3> volUrgent = new List<int3>();
         readonly HashSet<int3> volUrgentSet = new HashSet<int3>();
         readonly Dictionary<int3, float[]> edits = new Dictionary<int3, float[]>();
+        readonly Dictionary<int2, HashSet<int3>> editedBlocksByChunk = new Dictionary<int2, HashSet<int3>>();
         readonly HashSet<int2> editedChunks = new HashSet<int2>();
         readonly Dictionary<int2, int> chunkEditTop = new Dictionary<int2, int>();
         readonly Dictionary<int2, byte[]> disturbed = new Dictionary<int2, byte[]>();
@@ -198,6 +199,16 @@ namespace LowPolyLand
                     }
                 }
             }
+            // Restore only blocks that contain saved excavation edits. Unmodified deep rock stays unloaded.
+            if (editedBlocksByChunk.TryGetValue(ch.coord, out var editedBlocks))
+            {
+                foreach (var coord in editedBlocks)
+                {
+                    if (volActive.ContainsKey(coord)) continue;
+                    if (EnsureBlock(coord)) volQueue.Add(coord);
+                }
+            }
+
             RefreshRimAround(ch.coord);
         }
 
@@ -631,6 +642,13 @@ namespace LowPolyLand
                         {
                             g = new float[VP * VP * VP];
                             edits[cc] = g;
+                            int2 ownerChunk = ChunkOfBlock(cc);
+                            if (!editedBlocksByChunk.TryGetValue(ownerChunk, out var blockSet))
+                            {
+                                blockSet = new HashSet<int3>();
+                                editedBlocksByChunk.Add(ownerChunk, blockSet);
+                            }
+                            blockSet.Add(cc);
                         }
                         int ix = wx - cc.x * VN + 1, iy = wy - ((int)VolYMin + cc.y * VN) + 1, iz = wz - cc.z * VN + 1;
                         int idx = EditIdx(ix, iy, iz);
@@ -741,6 +759,7 @@ namespace LowPolyLand
         public void ClearEdits()
         {
             edits.Clear();
+            editedBlocksByChunk.Clear();
             editedChunks.Clear();
             chunkEditTop.Clear();
             disturbed.Clear();
