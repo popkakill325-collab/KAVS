@@ -623,13 +623,11 @@ namespace LowPolyLand
         {
             int res = ResForLod(lod);
             var buf = RentBuffers();
-            float quad = chunkSize / res;
             var job = new BuildChunkJob
             {
                 coord = c,
                 chunkSize = chunkSize,
                 res = res,
-                skirt = Mathf.Max(1.2f, quad * 1.6f),
                 stitch = stitch,
                 noiseP = noiseParams,
                 pal = paletteParams,
