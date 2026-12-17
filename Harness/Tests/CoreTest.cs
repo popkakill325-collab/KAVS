@@ -149,7 +149,7 @@ public static class Program
         for (int bz = 0; bz < 1; bz++)
         {
             var coord = new int3(bx, cy, bz);
-            int snap = (bx == 0 ? 1 : 2) | 4 | 8;
+            int snap = (bx == 0 ? 2 : 1) | 4 | 8;
             var job = new BuildVolumeJob
             {
                 chunk = coord, yMin = yMin, pal = pal, hasEdit = false,
