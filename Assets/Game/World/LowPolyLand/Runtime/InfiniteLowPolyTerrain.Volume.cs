@@ -172,9 +172,10 @@ namespace LowPolyLand
         void EnableVolume(Chunk ch)
         {
             int k = BlocksPerChunk;
-            int cyMax = Mathf.Max(0, Mathf.FloorToInt((ch.maxY - VolYMin) / VN));
+            const float surfacePadding = 2f; // запас на вертикальную подгонку граничных вершин volume mesh
+            int cyMax = Mathf.Max(0, Mathf.FloorToInt((ch.maxY + surfacePadding - VolYMin) / VN));
             if (chunkEditTop.TryGetValue(ch.coord, out int top)) cyMax = Mathf.Max(cyMax, top);   // насыпь выше исходного рельефа
-            int cyMin = Mathf.Clamp(Mathf.FloorToInt((ch.minY - VolYMin) / VN), 0, cyMax);
+            int cyMin = Mathf.Clamp(Mathf.FloorToInt((ch.minY - surfacePadding - VolYMin) / VN), 0, cyMax);
             if (ch.volCoords == null) ch.volCoords = new List<int3>();
             ch.volCoords.Clear();
             ch.vol = true;
