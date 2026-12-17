@@ -563,6 +563,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         seedPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
         seedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
         seedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
+        seedPanelSettings.sortingOrder = 900f;
 
         seedDocument = seedOverlayObject.AddComponent<UIDocument>();
         seedDocument.panelSettings = seedPanelSettings;
