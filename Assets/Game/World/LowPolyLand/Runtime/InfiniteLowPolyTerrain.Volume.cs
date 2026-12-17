@@ -121,6 +121,24 @@ namespace LowPolyLand
             return new int2(FloorDiv(b.x, k), FloorDiv(b.z, k));
         }
 
+        /// <summary>
+        /// Returns the horizontal segment faces that coincide with the parent surface-chunk boundary.
+        /// This is coordinate-derived seam alignment only; it does not create boundary walls.
+        /// </summary>
+        int SnapMaskFor(int3 block)
+        {
+            int blocksPerChunk = BlocksPerChunk;
+            int localX = FloorMod(block.x, blocksPerChunk);
+            int localZ = FloorMod(block.z, blocksPerChunk);
+            int mask = 0;
+
+            if (localX == 0) mask |= 1;
+            if (localX == blocksPerChunk - 1) mask |= 2;
+            if (localZ == 0) mask |= 4;
+            if (localZ == blocksPerChunk - 1) mask |= 8;
+            return mask;
+        }
+
         /// <summary>Подземный мир нужен ровно тем чанкам, у которых LOD 0. Один радиус для всего.</summary>
         void SyncVolume(Chunk ch)
         {
@@ -408,6 +426,7 @@ namespace LowPolyLand
                 pal = paletteParams,
                 hasEdit = has,
                 edit = eb,
+                snapMask = SnapMaskFor(vc.coord),
                 vertices = buf.vertices,
                 normals = buf.normals,
                 colors = buf.colors,
