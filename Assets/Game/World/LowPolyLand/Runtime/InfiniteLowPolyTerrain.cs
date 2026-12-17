@@ -109,7 +109,7 @@ namespace LowPolyLand
             public int2 coord; public int lod; public int stitch; public bool relod; public int version;
             public JobHandle handle; public ChunkBuffers buffers;
         }
-        sealed class PendingProps { public int2 coord; public int version; public int propVer; public JobHandle handle; public PropBuffers buffers; public NativeArray<byte> disturbed; }
+        sealed class PendingProps { public int2 coord; public int version; public int propVer; public JobHandle handle; public PropBuffers buffers; }
 
         readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
         readonly List<PendingJob> pending = new List<PendingJob>();
@@ -791,55 +791,46 @@ namespace LowPolyLand
                 disturbed = mask,
                 maskStride = maskStride
             };
-            return new PendingProps { coord = ch.coord, version = ch.version, propVer = ch.propVer, buffers = buf, disturbed = mask, handle = job.Schedule() };
+            return new PendingProps { coord = ch.coord, version = ch.version, propVer = ch.propVer, buffers = buf, handle = job.Schedule() };
         }
 
         void FinishProps(PendingProps j)
         {
-            try
+            float lim = treeRadius + 1;
+            if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
             {
-                float lim = treeRadius + 1;
-                if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
-                {
-                    ReturnPropBuffers(j.buffers);
-                    return;
-                }
-
-                if (ch.propVer != j.propVer)
-                {
-                    // The chunk was modified while this job was running; discard and rebuild.
-                    ReturnPropBuffers(j.buffers);
-                    propQueue.Add(j.coord);
-                    return;
-                }
-
-                float3 info = j.buffers.info[0];
-                int count = (int)info.x;
-                if (count > 0)
-                {
-                    EnsurePropObject(ch);
-                    var m = ch.propMesh;
-                    m.Clear(false);
-                    m.SetVertices(j.buffers.vertices, 0, count);
-                    m.SetNormals(j.buffers.normals, 0, count);
-                    m.SetColors(j.buffers.colors, 0, count);
-                    m.SetUVs(0, j.buffers.uvs, 0, count);
-                    m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
-                    var b = new Bounds();
-                    b.SetMinMax(new Vector3(-5f, info.y - 1f, -5f), new Vector3(chunkSize + 5f, info.z + 1f, chunkSize + 5f));
-                    m.bounds = b;
-                    ch.propGO.SetActive(true);
-                }
-                else if (ch.propGO != null) ch.propGO.SetActive(false);
-
-                ch.hasProps = true;
                 ReturnPropBuffers(j.buffers);
+                return;
             }
-            finally
+            if (ch.propVer != j.propVer)
             {
-                // BuildPropsJob reads this persistent snapshot; release it after its handle completed.
-                if (j.disturbed.IsCreated) j.disturbed.Dispose();
+                // за время расчёта чанк копали: результат устарел, считаем заново
+                ReturnPropBuffers(j.buffers);
+                propQueue.Add(j.coord);
+                return;
             }
+
+            float3 info = j.buffers.info[0];
+            int count = (int)info.x;
+            if (count > 0)
+            {
+                EnsurePropObject(ch);
+                var m = ch.propMesh;
+                m.Clear(false);
+                m.SetVertices(j.buffers.vertices, 0, count);
+                m.SetNormals(j.buffers.normals, 0, count);
+                m.SetColors(j.buffers.colors, 0, count);
+                m.SetUVs(0, j.buffers.uvs, 0, count);
+                m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
+                var b = new Bounds();
+                b.SetMinMax(new Vector3(-5f, info.y - 1f, -5f), new Vector3(chunkSize + 5f, info.z + 1f, chunkSize + 5f));
+                m.bounds = b;
+                ch.propGO.SetActive(true);
+            }
+            else if (ch.propGO != null) ch.propGO.SetActive(false);
+
+            ch.hasProps = true;
+            ReturnPropBuffers(j.buffers);
         }
 
         void EnsurePropObject(Chunk ch)
@@ -996,7 +987,6 @@ namespace LowPolyLand
             for (int i = 0; i < propPending.Count; i++)
             {
                 propPending[i].handle.Complete();
-                if (propPending[i].disturbed.IsCreated) propPending[i].disturbed.Dispose();
                 propPending[i].buffers.Dispose();
             }
             propPending.Clear();
