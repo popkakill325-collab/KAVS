@@ -65,8 +65,9 @@ namespace LowPolyLand
     /// Объёмный сегмент сплошной породы 64×32×64 м (ячейки 1 м): Surface Nets строит только поверхность
     /// рельефа и новые стенки раскопок. Глубокие нетронутые сегменты не создаются. Высота берётся из WorldField.
     ///
-    /// Стыки. Один дополнительный слой семплов по краям даёт соседним сегментам общие данные.
-    /// Геометрия не прижимается к граничной плоскости и не дополняется искусственными стенками.
+    /// Стыки. Один дополнительный слой семплов даёт соседним сегментам одинаковые значения плотности
+    /// на общей границе. Крайние вершины проецируются на общую плоскость X/Z с ограниченной поправкой
+    /// по касательному направлению. Это согласует геометрию без искусственных стенок и юбок.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
     struct BuildVolumeJob : IJob
@@ -88,6 +89,8 @@ namespace LowPolyLand
         public PaletteParams pal;
         public bool hasEdit;
         [ReadOnly] public NativeArray<float> edit;
+        /// <summary>Горизонтальные плоскости сегмента, совпадающие с границами наземного чанка: 1=-X, 2=+X, 4=-Z, 8=+Z.</summary>
+        public int snapMask;
         public NativeArray<float3> vertices;
         public NativeArray<float3> normals;
         public NativeArray<Color32> colors;
@@ -170,7 +173,39 @@ namespace LowPolyLand
                         }
                         float3 v = new float3(cx - 1, cy - 1, cz - 1) + sum / math.max(1, cnt);
 
-                        cellPos[CI(cx, cy, cz)] = v;
+// Project boundary-cell vertices onto the exact shared X/Z plane.
+// The tangent correction follows the local density gradient so the seam
+// does not introduce a vertical step on a slope. No wall geometry is emitted.
+bool snapX = ((snapMask & 1) != 0 && cx == 0) || ((snapMask & 2) != 0 && cx == SizeX);
+bool snapZ = ((snapMask & 4) != 0 && cz == 0) || ((snapMask & 8) != 0 && cz == SizeZ);
+if (snapX || snapZ)
+{
+    float d000 = dens[DI(cx, cy, cz)], d100 = dens[DI(cx + 1, cy, cz)];
+    float d010 = dens[DI(cx, cy + 1, cz)], d110 = dens[DI(cx + 1, cy + 1, cz)];
+    float d001 = dens[DI(cx, cy, cz + 1)], d101 = dens[DI(cx + 1, cy, cz + 1)];
+    float d011 = dens[DI(cx, cy + 1, cz + 1)], d111 = dens[DI(cx + 1, cy + 1, cz + 1)];
+
+    float gx = ((d100 - d000) + (d110 - d010) + (d101 - d001) + (d111 - d011)) * 0.25f;
+    float gy = ((d010 - d000) + (d110 - d100) + (d011 - d001) + (d111 - d101)) * 0.25f;
+    float gz = ((d001 - d000) + (d101 - d100) + (d011 - d010) + (d111 - d110)) * 0.25f;
+
+    float dy = 0f;
+    if (snapX)
+    {
+        float boundaryX = cx == 0 ? 0f : SizeX;
+        if (math.abs(gy) > 0.2f) dy += -gx * (boundaryX - v.x) / gy;
+        v.x = boundaryX;
+    }
+    if (snapZ)
+    {
+        float boundaryZ = cz == 0 ? 0f : SizeZ;
+        if (math.abs(gy) > 0.2f) dy += -gz * (boundaryZ - v.z) / gy;
+        v.z = boundaryZ;
+    }
+    v.y += math.clamp(dy, -1.5f, 1.5f);
+}
+
+cellPos[CI(cx, cy, cz)] = v;
                     }
                 }
             }
