@@ -27,12 +27,8 @@ namespace LowPolyLand
         public Color rock = new Color(0.50f, 0.48f, 0.46f);
         public Color snow = new Color(0.96f, 0.98f, 1.00f);
 
-        [Header("Под землёй: камень и руды")]
+        [Header("Под землёй: сплошной камень")]
         public Color stone = new Color(0.43f, 0.42f, 0.43f);
-        public Color iron = new Color(0.72f, 0.40f, 0.30f);
-        public Color copper = new Color(0.86f, 0.50f, 0.24f);
-        public Color silver = new Color(0.80f, 0.84f, 0.90f);
-        public Color gold = new Color(1.00f, 0.82f, 0.22f);
 
         [Header("Деревья")]
         public Color trunk = new Color(0.40f, 0.27f, 0.16f);
@@ -62,7 +58,7 @@ namespace LowPolyLand
         {
             seabed = C(seabed), sand = C(sand), dirt = C(dirt), grassDry = C(grassDry), grass = C(grass),
             forest = C(forest), rock = C(rock), snow = C(snow),
-            stone = C(stone), iron = C(iron), copper = C(copper), silver = C(silver), gold = C(gold),
+            stone = C(stone),
             trunk = C(trunk), birch = C(birch), leaves = C(leaves), birchLeaves = C(birchLeaves),
             acacia = C(acacia), pine = C(pine),
             waterLevel = waterLevel, sandWidth = sandWidth, forestFrom = forestFrom, forestTo = forestTo,
@@ -73,7 +69,7 @@ namespace LowPolyLand
     public struct PaletteParams
     {
         public float3 seabed, sand, dirt, grassDry, grass, forest, rock, snow;
-        public float3 stone, iron, copper, silver, gold;
+        public float3 stone;
         public float3 trunk, birch, leaves, birchLeaves, acacia, pine;
         public float waterLevel, sandWidth, forestFrom, forestTo, rockFrom, snowFrom, rockSlope, jitter;
     }
