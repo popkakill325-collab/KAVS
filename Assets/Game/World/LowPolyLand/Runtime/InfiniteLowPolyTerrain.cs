@@ -653,6 +653,8 @@ namespace LowPolyLand
                 coord = c,
                 chunkSize = chunkSize,
                 res = res,
+                lod = lod,
+                lod0Res = lod0Res,
                 stitch = stitch,
                 noiseP = noiseParams,
                 pal = paletteParams,
