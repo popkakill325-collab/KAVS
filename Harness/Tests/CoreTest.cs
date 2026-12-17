@@ -52,12 +52,12 @@ public static class Program
     static ChunkBuffers Run(int2 coord, int lod0Res, int lod, int stitch, in NoiseParams np, out int vcount)
     {
         const float C = 64f;
-        int res = Math.Max(4, lod0Res >> lod);
+        int res = Math.Max(1, lod0Res >> lod);
         var pal = new TerrainPalette().ToParams();
         var buf = new ChunkBuffers(6 * lod0Res * lod0Res);
         var job = new BuildChunkJob
         {
-            coord = coord, chunkSize = C, res = res, lod = lod, lod0Res = lod0Res, stitch = stitch, noiseP = np, pal = pal,
+            coord = coord, chunkSize = C, res = res, stitch = stitch, noiseP = np, pal = pal,
             vertices = buf.vertices, normals = buf.normals, colors = buf.colors, uvs = buf.uvs, indices = buf.indices, minMax = buf.minMax, counts = buf.counts
         };
         job.Execute();
@@ -101,8 +101,8 @@ public static class Program
     {
         double worstNo = 0, worstSt = 0;
         int cases = 0;
-        // Odd base resolutions exercise the case where integer LOD shifts are not an exact 2:1 ratio.
-        int[] baseResolutions = { 43, 64, 96 };
+        // The runtime aligns base resolution to a multiple of 16 so all five LOD grids are nested.
+        int[] baseResolutions = { 16, 32, 48, 64, 80, 96 };
         int2[] samples = { new int2(-6, -6), new int2(0, 0), new int2(6, 6) };
         for (int r = 0; r < baseResolutions.Length; r++)
         {
