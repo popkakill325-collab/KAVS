@@ -49,14 +49,15 @@ public static class Program
             "samples=" + BuildVolumeJob.EditSampleCount);
     }
 
-    static ChunkBuffers Run(int2 coord, int res, int stitch, in NoiseParams np, out int vcount)
+    static ChunkBuffers Run(int2 coord, int lod0Res, int lod, int stitch, in NoiseParams np, out int vcount)
     {
         const float C = 64f;
+        int res = Math.Max(4, lod0Res >> lod);
         var pal = new TerrainPalette().ToParams();
-        var buf = new ChunkBuffers(6 * 64 * 64);
+        var buf = new ChunkBuffers(6 * lod0Res * lod0Res);
         var job = new BuildChunkJob
         {
-            coord = coord, chunkSize = C, res = res, stitch = stitch, noiseP = np, pal = pal,
+            coord = coord, chunkSize = C, res = res, lod = lod, lod0Res = lod0Res, stitch = stitch, noiseP = np, pal = pal,
             vertices = buf.vertices, normals = buf.normals, colors = buf.colors, uvs = buf.uvs, indices = buf.indices, minMax = buf.minMax, counts = buf.counts
         };
         job.Execute();
@@ -98,24 +99,29 @@ public static class Program
     {
         double worstNo = 0, worstSt = 0;
         int cases = 0;
-        for (int diff = 1; diff <= 4; diff++)
+        // Include odd base resolutions: integer right-shifts do not always produce a 2:1 ratio.
+        int[] baseResolutions = { 43, 64, 80, 96 };
+        foreach (int lod0Res in baseResolutions)
         {
-            int coarseRes = Math.Max(4, 64 >> diff);
-            for (int cz = -12; cz <= 12; cz += 6)
-            for (int cx = -12; cx <= 12; cx += 6)
+            for (int lod = 0; lod < 4; lod++)
+            for (int diff = 1; diff <= 4 - lod; diff++)
             {
-                var coarse = Run(new int2(cx + 1, cz), coarseRes, 0, np, out int nc);
-                var fineNo = Run(new int2(cx, cz), 64, 0, np, out int nn);
-                // Three bits per side: +X starts at bit 3. Test every supported LOD gap.
-                var fineSt = Run(new int2(cx, cz), 64, diff << 3, np, out int ns);
-                var bc = Border(coarse, nc, false);
-                worstNo = Math.Max(worstNo, EdgeGap(Border(fineNo, nn, true), bc));
-                worstSt = Math.Max(worstSt, EdgeGap(Border(fineSt, ns, true), bc));
-                cases++;
-                coarse.Dispose(); fineNo.Dispose(); fineSt.Dispose();
+                for (int cz = -12; cz <= 12; cz += 6)
+                for (int cx = -12; cx <= 12; cx += 6)
+                {
+                    var coarse = Run(new int2(cx + 1, cz), lod0Res, lod + diff, 0, np, out int nc);
+                    var fineNo = Run(new int2(cx, cz), lod0Res, lod, 0, np, out int nn);
+                    // Three bits per side: +X starts at bit 3. Test every supported LOD gap.
+                    var fineSt = Run(new int2(cx, cz), lod0Res, lod, diff << 3, np, out int ns);
+                    var bc = Border(coarse, nc, false);
+                    worstNo = Math.Max(worstNo, EdgeGap(Border(fineNo, nn, true), bc));
+                    worstSt = Math.Max(worstSt, EdgeGap(Border(fineSt, ns, true), bc));
+                    cases++;
+                    coarse.Dispose(); fineNo.Dispose(); fineSt.Dispose();
+                }
             }
         }
-        Check("LOD seam: fine edge matches coarse edge for LOD gaps 1..4",
+        Check("LOD seam: normalized fine edge matches coarse edge for LOD gaps 1..4 and odd resolutions",
             worstSt < 1e-3,
             "cases=" + cases + " worst gap WITHOUT stitch=" + worstNo.ToString("0.000") +
             " m, WITH stitch=" + worstSt.ToString("0.0000") + " m");
