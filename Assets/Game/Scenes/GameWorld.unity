@@ -636,7 +636,7 @@ MonoBehaviour:
   lodRadius3: 11.5
   maxJobsInFlight: 8
   maxMeshesPerFrame: 3
-  immediateRadius: 2
+  immediateRadius: 1
   hideChunksInHierarchy: 1
   colliders: 1
   colliderRadius: 2
