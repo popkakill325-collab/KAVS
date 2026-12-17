@@ -22,17 +22,17 @@ namespace LowPolyLand
         public bool liftTargetAboveGround = true;
 
         [Header("Чанки и детализация")]
-        [Tooltip("Кратно 32 м (размер объёмных кусков)")]
-        [Min(32f)] public float chunkSize = 64f;
+        [Tooltip("Размер наземного чанка. 32 м совпадает с размером подземного блока по XZ.")]
+        [Min(32f)] public float chunkSize = 32f;
         [Tooltip("Размер квада рельефа рядом с игроком, метры. 1 = сетка 1×1 м")]
         [Range(0.5f, 8f)] public float quadSize = 1f;
-        [Tooltip("Дальность прорисовки в чанках")]
-        [Range(2, 40)] public int viewRadius = 14;
-        [Range(0, 4)] public int unloadMargin = 2;
+        [Tooltip("Радиус прорисовки в чанках по 32 м. Один чанк KAVS = 2×2 чанка Minecraft.")]
+        [Range(2, 48)] public int viewRadius = 28;
+        [Range(0, 8)] public int unloadMargin = 4;
         [Tooltip("Расстояния в чанках, до которых квад 1×, 2×, 4× (дальше — 8×). В радиусе LOD 0 — единый объёмный мир: земля, пещеры, раскопки")]
-        public float lodRadius0 = 2.2f;
-        public float lodRadius1 = 5.5f;
-        public float lodRadius2 = 9.5f;
+        public float lodRadius0 = 4.4f;
+        public float lodRadius1 = 11f;
+        public float lodRadius2 = 19f;
         [Range(1, 16)] public int maxJobsInFlight = 8;
         [Tooltip("Общий лимит Jobs для поверхности, подземелья и объектов.")]
         [Range(1, 24)] public int maxTotalJobsInFlight = 12;
@@ -40,12 +40,12 @@ namespace LowPolyLand
         [Tooltip("Общий лимит применений готовых мешей за кадр для всех подсистем.")]
         [Range(1, 24)] public int maxMeshApplicationsPerFrame = 8;
         [Tooltip("Эти чанки вокруг цели строятся мгновенно при старте")]
-        [Range(0, 6)] public int immediateRadius = 2;
+        [Range(0, 12)] public int immediateRadius = 4;
         public bool hideChunksInHierarchy = true;
 
         [Header("Физика")]
         public bool colliders = true;
-        [Range(0, 6)] public int colliderRadius = 2;
+        [Range(0, 12)] public int colliderRadius = 4;
 
         [Header("Форма")]
         public int seed = 1337;
@@ -54,7 +54,7 @@ namespace LowPolyLand
         [Header("Деревья и кусты")]
         public bool trees = true;
         [Tooltip("Дальность деревьев и камней в чанках")]
-        [Range(0, 12)] public int treeRadius = 6;
+        [Range(0, 24)] public int treeRadius = 12;
         [Range(3f, 14f)] public float treeSpacing = 5.5f;
         [Range(0f, 1f)] public float treeDensity = 0.8f;
         [Tooltip("Сила покачивания на ветру")]
