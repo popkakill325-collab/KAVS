@@ -71,6 +71,7 @@ namespace LowPolyLand
             public MeshCollider col;
             public int verts;
             public int meshSnapMask = -1;
+            public int pendingSnapMask = -1;
         }
         sealed class VolPending
         {
@@ -157,7 +158,14 @@ namespace LowPolyLand
         void RefreshVolumeSnapBlock(int3 block)
         {
             if (!volActive.TryGetValue(block, out var vc)) return;
-            if (vc.meshSnapMask != SnapMaskFor(block))
+            int desiredMask = SnapMaskFor(block);
+            if (volPendingSet.Contains(block))
+            {
+                if (vc.pendingSnapMask != desiredMask)
+                    QueueUrgentVolume(block);
+                return;
+            }
+            if (vc.meshSnapMask != desiredMask)
                 QueueUrgentVolume(block);
         }
 
@@ -303,6 +311,7 @@ namespace LowPolyLand
             vc.ready = false;
             vc.verts = 0;
             vc.meshSnapMask = -1;
+            vc.pendingSnapMask = -1;
             vc.version++;
             vc.go.transform.localPosition = new Vector3(coord.x * VX, VolYMin + coord.y * VY, coord.z * VZ);
             vc.go.SetActive(false);
@@ -314,6 +323,7 @@ namespace LowPolyLand
             if (!volActive.TryGetValue(coord, out var vc)) return;
             volActive.Remove(coord);
             vc.version++;
+            vc.pendingSnapMask = -1;
             if (vc.col != null) { vc.col.sharedMesh = null; vc.col.enabled = false; }
             vc.mesh.Clear();
             vc.go.SetActive(false);
@@ -444,6 +454,7 @@ namespace LowPolyLand
             }
 
             int snapMask = SnapMaskFor(vc.coord);
+            vc.pendingSnapMask = snapMask;
             var job = new BuildVolumeJob
             {
                 chunk = vc.coord,
@@ -495,6 +506,8 @@ namespace LowPolyLand
                 ReleaseVol(j);
                 return;
             }
+
+            vc.pendingSnapMask = -1;
 
             if (j.buffers.count[1] != 0)
             {

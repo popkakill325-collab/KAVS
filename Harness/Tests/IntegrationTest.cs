@@ -228,6 +228,8 @@ public static class Program
             if (isVisible != shouldBeVisible) badVolumeVisibility++;
 
             int3 block = (int3)kv.Key;
+            int pendingMask = (int)Get(vc, "pendingSnapMask");
+            if (pendingMask != -1) badVolumeSnapMask++;
             int expectedMask = 0;
             if (!HasVisibleVolumeBlock(vols, new int3(block.x - 1, block.y, block.z))) expectedMask |= 1;
             if (!HasVisibleVolumeBlock(vols, new int3(block.x + 1, block.y, block.z))) expectedMask |= 2;
