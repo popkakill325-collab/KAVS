@@ -54,8 +54,8 @@ namespace LowPolyLand
         {
             int x = index % BuildVolumeJob.PX;
             int z = index / BuildVolumeJob.PX;
-            float wx = origin.x + x - 1f;
-            float wz = origin.y + z - 1f;
+            float wx = origin.x + (x - 1) * WorldGrid.CellSize;
+            float wz = origin.y + (z - 1) * WorldGrid.CellSize;
             heights[index] = WorldField.Height(wx, wz, noiseP);
             moisture[index] = LowPolyNoise.Moisture(wx, wz, noiseP);
         }
@@ -72,9 +72,9 @@ namespace LowPolyLand
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
     struct BuildVolumeJob : IJob
     {
-        public const int SizeX = 64;
+        public const int SizeX = WorldGrid.DefaultChunkSize;
         public const int SizeY = 32;
-        public const int SizeZ = 64;
+        public const int SizeZ = WorldGrid.DefaultChunkSize;
         public const int PX = SizeX + 2;
         public const int PY = SizeY + 2;
         public const int PZ = SizeZ + 2;
@@ -122,7 +122,10 @@ namespace LowPolyLand
                     for (int x = 0; x < PX; x++)
                     {
                         int idx = DI(x, y, z);
-                        float3 wp = origin + new float3(x - 1, y - 1, z - 1);
+                        float3 wp = origin + new float3(
+                            (x - 1) * WorldGrid.CellSize,
+                            (y - 1) * WorldGrid.CellSize,
+                            (z - 1) * WorldGrid.CellSize);
                         float d = VoxelField.Density(wp, columnHeights[z * PX + x]);
                         if (hasEdit) d += edit[idx];
                         dens[idx] = d;

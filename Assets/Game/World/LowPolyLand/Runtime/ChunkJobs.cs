@@ -94,7 +94,8 @@ namespace LowPolyLand
     struct BuildChunkJob : IJob
     {
         public int2 coord;
-        public float chunkSize;
+        public int chunkSize;
+        public int sampleStep;
         public int res;
         /// <summary>3 бита на сторону (-x, +x, -z, +z): на сколько уровней LOD сосед грубее этого чанка (0..4).</summary>
         public int stitch;
@@ -114,8 +115,10 @@ namespace LowPolyLand
         public void Execute()
         {
             int stride = res + 1;
-            float step = chunkSize / res;
-            float2 origin = new float2(coord.x, coord.y) * chunkSize;
+            float step = sampleStep;
+            long originX = WorldGrid.ChunkOrigin(coord.x, chunkSize);
+            long originZ = WorldGrid.ChunkOrigin(coord.y, chunkSize);
+            float2 origin = new float2((float)originX, (float)originZ);
 
             var heights = new NativeArray<float>(stride * stride, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             var moist = new NativeArray<float>(stride * stride, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
@@ -124,7 +127,9 @@ namespace LowPolyLand
             {
                 for (int x = 0; x < stride; x++)
                 {
-                    float wx = origin.x + x * step, wz = origin.y + z * step;
+                    // X/Z sample positions are integer metres; height Y remains continuous.
+                    float wx = (float)WorldGrid.SampleCoordinate(coord.x, chunkSize, x, sampleStep);
+                    float wz = (float)WorldGrid.SampleCoordinate(coord.y, chunkSize, z, sampleStep);
                     int k = z * stride + x;
                     heights[k] = WorldField.Height(wx, wz, noiseP);
                     moist[k] = LowPolyNoise.Moisture(wx, wz, noiseP);
@@ -154,8 +159,10 @@ namespace LowPolyLand
                     float3 p11 = new float3(x1, heights[k11], z1);
                     float mAvg = (moist[k00] + moist[k10] + moist[k01] + moist[k11]) * 0.25f;
 
-                    int gx = coord.x * res + x, gz = coord.y * res + z;
-                    if (((gx + gz) & 1) == 0)
+                    // Fixed checkerboard diagonal from global LOD-cell coordinates; never random.
+                    long gx = (long)coord.x * res + x;
+                    long gz = (long)coord.y * res + z;
+                    if (((gx + gz) & 1L) == 0L)
                     {
                         Tri(p00, p01, p10, origin, mAvg);
                         Tri(p01, p11, p10, origin, mAvg);

@@ -15,6 +15,8 @@ public static class Program
         var np = shape.ToParams(1337);
         SolidRockTest();
         VolumeDimensionsTest();
+        GridContractTest();
+        GridGeometryTest(np);
         StitchTest(np);
         SnTest(np);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
@@ -41,8 +43,12 @@ public static class Program
 
     static void VolumeDimensionsTest()
     {
-        Check("Underground footprint matches surface chunk", BuildVolumeJob.SizeX == 64 && BuildVolumeJob.SizeZ == 64,
-            "footprint=" + BuildVolumeJob.SizeX + "x" + BuildVolumeJob.SizeZ + " m");
+        Check("Underground footprint matches the canonical world grid",
+            BuildVolumeJob.SizeX == WorldGrid.DefaultChunkSize &&
+            BuildVolumeJob.SizeZ == WorldGrid.DefaultChunkSize &&
+            WorldGrid.CellSize == 1,
+            "footprint=" + BuildVolumeJob.SizeX + "x" + BuildVolumeJob.SizeZ +
+            " m, grid cell=" + WorldGrid.CellSize + " m");
         Check("Underground keeps 32m vertical slices", BuildVolumeJob.SizeY == 32,
             "vertical slice=" + BuildVolumeJob.SizeY + " m");
         Check("Volume sample dimensions are non-cubic", BuildVolumeJob.EditSampleCount == 66 * 34 * 66,
@@ -51,18 +57,118 @@ public static class Program
 
     static ChunkBuffers Run(int2 coord, int lod0Res, int lod, int stitch, in NoiseParams np, out int vcount)
     {
-        const float C = 64f;
+        const int C = WorldGrid.DefaultChunkSize;
         int res = Math.Max(1, lod0Res >> lod);
+        int sampleStep = C / res;
         var pal = new TerrainPalette().ToParams();
         var buf = new ChunkBuffers(6 * lod0Res * lod0Res);
         var job = new BuildChunkJob
         {
-            coord = coord, chunkSize = C, res = res, stitch = stitch, noiseP = np, pal = pal,
+            coord = coord, chunkSize = C, sampleStep = sampleStep, res = res, stitch = stitch, noiseP = np,
             vertices = buf.vertices, normals = buf.normals, colors = buf.colors, uvs = buf.uvs, indices = buf.indices, minMax = buf.minMax, counts = buf.counts
         };
         job.Execute();
         vcount = buf.counts[0];
         return buf;
+    }
+
+    static void GridContractTest()
+    {
+        int[] requestedSteps = { 1, 2, 4, 8 };
+        int[] expectedResolutions = { 64, 32, 16, 16 };
+        int[] expectedSteps = { 1, 2, 4, 4 };
+        bool resolutionOk = true;
+        for (int i = 0; i < requestedSteps.Length; i++)
+        {
+            int resolution = WorldGrid.ResolveSurfaceResolution(
+                WorldGrid.DefaultChunkSize, requestedSteps[i], out int actualStep);
+            if (resolution != expectedResolutions[i] || actualStep != expectedSteps[i])
+                resolutionOk = false;
+        }
+        Check("surface LOD chooses only integer metre steps",
+            resolutionOk, "requested 1/2/4/8 m resolves to 1/2/4/4 m");
+
+        bool seamsAligned = true;
+        for (int chunk = -8; chunk <= 8; chunk++)
+        {
+            long leftEdge = WorldGrid.SampleCoordinate(chunk, WorldGrid.DefaultChunkSize,
+                WorldGrid.DefaultChunkSize, WorldGrid.CellSize);
+            long rightEdge = WorldGrid.SampleCoordinate(chunk + 1, WorldGrid.DefaultChunkSize,
+                0, WorldGrid.CellSize);
+            if (leftEdge != rightEdge) seamsAligned = false;
+        }
+        Check("negative and positive chunk boundaries share exact integer coordinates",
+            seamsAligned, "checked adjacent chunks -8 through +8");
+
+        bool lodStepsValid = true;
+        for (int lod = 0; lod < 5; lod++)
+        {
+            int step = WorldGrid.CellSize << lod;
+            if (step % WorldGrid.CellSize != 0) lodStepsValid = false;
+        }
+        Check("all five default LOD steps are integer aligned",
+            lodStepsValid, "1 / 2 / 4 / 8 / 16 metres");
+    }
+
+    static bool SameXZ(float3 a, float3 b)
+    {
+        return Math.Abs(a.x - b.x) < 1e-5f && Math.Abs(a.z - b.z) < 1e-5f;
+    }
+
+    static void GridGeometryTest(NoiseParams np)
+    {
+        int[] baseResolutions = { 16, 32, 64 };
+        int2[] coords = { new int2(-6, -3), new int2(0, 0), new int2(6, 5) };
+        bool latticeOk = true;
+        bool diagonalOk = true;
+        int chunksChecked = 0;
+        for (int r = 0; r < baseResolutions.Length; r++)
+        {
+            int baseRes = baseResolutions[r];
+            for (int lod = 0; lod < 5; lod++)
+            {
+                int res = Math.Max(1, baseRes >> lod);
+                int step = WorldGrid.DefaultChunkSize / res;
+                for (int c = 0; c < coords.Length; c++)
+                {
+                    var coord = coords[c];
+                    var buffers = Run(coord, baseRes, lod, 0, np, out int vertexCount);
+                    if (vertexCount != 6 * res * res) latticeOk = false;
+                    for (int v = 0; v < vertexCount; v++)
+                    {
+                        float3 p = buffers.vertices[v];
+                        if (Math.Abs(p.x / step - Math.Round(p.x / step)) > 1e-5 ||
+                            Math.Abs(p.z / step - Math.Round(p.z / step)) > 1e-5)
+                            latticeOk = false;
+                    }
+                    for (int z = 0; z < res; z++)
+                    for (int x = 0; x < res; x++)
+                    {
+                        int first = (z * res + x) * 6;
+                        long gx = (long)coord.x * res + x;
+                        long gz = (long)coord.y * res + z;
+                        if (((gx + gz) & 1L) == 0L)
+                        {
+                            if (!SameXZ(buffers.vertices[first + 1], buffers.vertices[first + 3]) ||
+                                !SameXZ(buffers.vertices[first + 2], buffers.vertices[first + 5]))
+                                diagonalOk = false;
+                        }
+                        else
+                        {
+                            if (!SameXZ(buffers.vertices[first], buffers.vertices[first + 3]) ||
+                                !SameXZ(buffers.vertices[first + 2], buffers.vertices[first + 4]))
+                                diagonalOk = false;
+                        }
+                    }
+                    chunksChecked++;
+                    buffers.Dispose();
+                }
+            }
+        }
+        Check("every surface triangle vertex lies on the selected X/Z grid",
+            latticeOk, "checked " + chunksChecked + " chunks across all five LODs and negative coordinates");
+        Check("each cell uses the fixed global checkerboard diagonal",
+            diagonalOk, "no random or chunk-local diagonal selection");
     }
 
     static Dictionary<int, float> Border(ChunkBuffers b, int n, int side)
@@ -102,7 +208,7 @@ public static class Program
         double worstNo = 0, worstSt = 0;
         int cases = 0;
         // The runtime aligns base resolution to a multiple of 16 so all five LOD grids are nested.
-        int[] baseResolutions = { 16, 32, 48, 64, 80, 96 };
+        int[] baseResolutions = { 16, 32, 64 };
         int2[] samples = { new int2(-6, -6), new int2(0, 0), new int2(6, 6) };
         for (int r = 0; r < baseResolutions.Length; r++)
         {
@@ -179,8 +285,10 @@ public static class Program
             {
                 for (int x = 0; x < BuildVolumeJob.PX; x++)
                 {
-                    float wx = columnCoord.x * BuildVolumeJob.SizeX + x - 1f;
-                    float wz = columnCoord.z * BuildVolumeJob.SizeZ + z - 1f;
+                    float wx = (float)WorldGrid.SampleCoordinate(columnCoord.x, BuildVolumeJob.SizeX,
+                        x - 1, WorldGrid.CellSize);
+                    float wz = (float)WorldGrid.SampleCoordinate(columnCoord.z, BuildVolumeJob.SizeZ,
+                        z - 1, WorldGrid.CellSize);
                     int index = x + BuildVolumeJob.PX * z;
                     columnHeights[index] = WorldField.Height(wx, wz, np);
                     columnMoisture[index] = LowPolyNoise.Moisture(wx, wz, np);

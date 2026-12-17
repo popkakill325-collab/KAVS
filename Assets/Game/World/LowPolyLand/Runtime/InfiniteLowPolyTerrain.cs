@@ -24,7 +24,7 @@ namespace LowPolyLand
         [Header("Чанки и детализация")]
         [Tooltip("Размер наземного чанка. 64×64 м совпадает с горизонтальным размером подземного сегмента.")]
         [Min(64f)] public float chunkSize = 64f;
-        [Tooltip("Желаемый размер квада рельефа, метры. Базовое разрешение автоматически выравнивается по 16 для точной сшивки всех LOD.")]
+        [Tooltip("Желаемый шаг сетки в метрах. Для чанка 64 м выбираются целочисленные шаги 1, 2 или 4 м; все пять LOD остаются вложенными.")]
         [Range(0.5f, 8f)] public float quadSize = 1f;
         [Tooltip("Радиус прорисовки в чанках по 64 м; LOD 4 закрывает внешнее кольцо.")]
         [Range(6, 24)] public int viewRadius = 22;
@@ -139,7 +139,7 @@ namespace LowPolyLand
 
         NoiseParams noiseParams;
         PaletteParams paletteParams;
-        int lod0Res, terrainCap;
+        int lod0Res, lod0SampleStep, chunkSizeUnits, terrainCap;
         Material runtimeTerrainMat, runtimeWaterMat;
         Material activeTerrainMat, activeWaterMat;
         Texture2D runtimeDetail;
@@ -152,7 +152,10 @@ namespace LowPolyLand
         /// <summary>Высота рельефа в мировой точке — для спавна объектов.</summary>
         public float SampleHeight(float worldX, float worldZ)
         {
-            return WorldField.Height(worldX, worldZ, noiseParams);
+            // Generated meshes and the canonical grid live in this component's local frame.
+            Vector3 local = transform.InverseTransformPoint(new Vector3(worldX, transform.position.y, worldZ));
+            float localHeight = WorldField.Height(local.x, local.z, noiseParams);
+            return transform.TransformPoint(new Vector3(local.x, localHeight, local.z)).y;
         }
 
         [ContextMenu("Rebuild")]
@@ -174,7 +177,7 @@ namespace LowPolyLand
 
         void OnValidate()
         {
-            chunkSize = Mathf.Max(64f, Mathf.Round(chunkSize / 64f) * 64f);
+            chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize, Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
             NormalizeLodSettings();
             if (Application.isPlaying && isActiveAndEnabled) requestRebuild = true;
         }
@@ -251,10 +254,11 @@ namespace LowPolyLand
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
 
-            int requestedRes = Mathf.Clamp(Mathf.RoundToInt(chunkSize / quadSize), 4, 96);
-            // Every LOD must share boundary vertices with the next one. A multiple of 16
-            // keeps the full 0..4 resolution ladder exactly nested, even for odd quadSize values.
-            lod0Res = Mathf.Clamp(Mathf.RoundToInt(requestedRes / 16f) * 16, 16, 96);
+            // Keep chunk bounds integral even when Setup is triggered outside the Inspector.
+            chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize,
+                Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
+            chunkSizeUnits = Mathf.RoundToInt(chunkSize);
+            lod0Res = WorldGrid.ResolveSurfaceResolution(chunkSizeUnits, quadSize, out lod0SampleStep);
             terrainCap = 6 * lod0Res * lod0Res;
 
             ringOffsets.Clear();
@@ -375,7 +379,8 @@ namespace LowPolyLand
         void LiftTarget()
         {
             Vector3 p = target.position;
-            float ground = Mathf.Max(SampleHeight(p.x, p.z), palette.waterLevel);
+            float worldWaterLevel = transform.TransformPoint(new Vector3(0f, palette.waterLevel, 0f)).y;
+            float ground = Mathf.Max(SampleHeight(p.x, p.z), worldWaterLevel);
             float minY = ground + 12f;
             if (p.y < minY) target.position = new Vector3(p.x, minY, p.z);
         }
@@ -650,11 +655,13 @@ namespace LowPolyLand
         PendingJob Schedule(int2 c, int lod, int stitch, bool relod, int version)
         {
             int res = ResForLod(lod);
+            int sampleStep = lod0SampleStep << Mathf.Clamp(lod, 0, 4);
             var buf = RentBuffers();
             var job = new BuildChunkJob
             {
                 coord = c,
-                chunkSize = chunkSize,
+                chunkSize = chunkSizeUnits,
+                sampleStep = sampleStep,
                 res = res,
                 stitch = stitch,
                 noiseP = noiseParams,

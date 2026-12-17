@@ -20,7 +20,7 @@ public static class Program
             ("terrain", 23, -10)
         })
         {
-            const float chunkSize = 64f;
+            const int chunkSize = WorldGrid.DefaultChunkSize;
             var surfaceBuffers = new ChunkBuffers(6 * 64 * 64);
             var volumeBuffers = new VolBuffers();
             var edit = new NativeArray<float>(BuildVolumeJob.EditSampleCount, Allocator.Persistent);
@@ -36,6 +36,7 @@ public static class Program
                     {
                         coord = new int2(cx, cz),
                         chunkSize = chunkSize,
+                        sampleStep = WorldGrid.CellSize,
                         res = 64,
                         stitch = 0,
                         noiseP = np,
@@ -57,8 +58,10 @@ public static class Program
                 {
                     for (int x = 0; x < BuildVolumeJob.PX; x++)
                     {
-                        float wx = cx * BuildVolumeJob.SizeX + x - 1f;
-                        float wz = cz * BuildVolumeJob.SizeZ + z - 1f;
+                        float wx = (float)WorldGrid.SampleCoordinate(cx, BuildVolumeJob.SizeX,
+                            x - 1, WorldGrid.CellSize);
+                        float wz = (float)WorldGrid.SampleCoordinate(cz, BuildVolumeJob.SizeZ,
+                            z - 1, WorldGrid.CellSize);
                         int index = x + BuildVolumeJob.PX * z;
                         columnHeights[index] = WorldField.Height(wx, wz, np);
                         columnMoisture[index] = LowPolyNoise.Moisture(wx, wz, np);

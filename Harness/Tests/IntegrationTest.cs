@@ -118,6 +118,18 @@ public static class Program
         Call("OnEnable");
         bool ok = Settle(700);
         Check("initial world settles", ok, "frames ok");
+
+        Vector3 originalTerrainPosition = T.transform.position;
+        T.transform.position = new Vector3(17f, 1f, -10f);
+        NoiseParams terrainNoise = (NoiseParams)Get(T, "noiseParams");
+        float expectedWorldHeight = WorldField.Height(40f, 50f, terrainNoise) + 1f;
+        float actualWorldHeight = T.SampleHeight(57f, 40f);
+        Check("world height queries use the terrain's local grid origin",
+            Math.Abs(actualWorldHeight - expectedWorldHeight) < 1e-4f,
+            "expected=" + expectedWorldHeight.ToString("0.0000") +
+            " actual=" + actualWorldHeight.ToString("0.0000"));
+        T.transform.position = originalTerrainPosition;
+
         Verify("start");
 
         var startActive = (IDictionary)Get(T, "active");
