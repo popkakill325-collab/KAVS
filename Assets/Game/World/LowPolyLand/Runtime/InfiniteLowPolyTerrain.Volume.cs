@@ -83,6 +83,8 @@ namespace LowPolyLand
         readonly Dictionary<int3, VolChunk> volActive = new Dictionary<int3, VolChunk>();
         readonly Dictionary<int2, VolColumnData> volColumnData = new Dictionary<int2, VolColumnData>();
         readonly List<VolPending> volPending = new List<VolPending>();
+        readonly HashSet<int3> volPendingSet = new HashSet<int3>();
+        readonly HashSet<int3> volDirtySet = new HashSet<int3>();
         readonly Stack<VolChunk> volPool = new Stack<VolChunk>();
         readonly Stack<VolBuffers> volBufPool = new Stack<VolBuffers>();
         readonly Stack<NativeArray<float>> editBufPool = new Stack<NativeArray<float>>();
@@ -238,6 +240,11 @@ namespace LowPolyLand
 
         void QueueVolume(int3 coord)
         {
+            if (volPendingSet.Contains(coord))
+            {
+                volDirtySet.Add(coord);
+                return;
+            }
             if (volUrgentSet.Contains(coord)) return;
             for (int i = volQueueHead; i < volQueue.Count; i++)
                 if (volQueue[i].Equals(coord)) return;
@@ -246,6 +253,12 @@ namespace LowPolyLand
 
         void QueueUrgentVolume(int3 coord)
         {
+            if (volPendingSet.Contains(coord))
+            {
+                volDirtySet.Add(coord);
+                return;
+            }
+
             // Promote an already queued normal-priority block instead of scheduling it twice.
             for (int i = volQueueHead; i < volQueue.Count; i++)
             {
@@ -384,6 +397,11 @@ namespace LowPolyLand
                 else break;
 
                 if (!volActive.TryGetValue(c, out var vc)) continue;
+                if (!volPendingSet.Add(c))
+                {
+                    volDirtySet.Add(c);
+                    continue;
+                }
                 volPending.Add(ScheduleVol(vc));
             }
             if (volQueueHead >= volQueue.Count) { volQueue.Clear(); volQueueHead = 0; }
@@ -398,7 +416,10 @@ namespace LowPolyLand
                 {
                     j.handle.Complete();
                     volPending.RemoveAt(i);
+                    volPendingSet.Remove(j.coord);
                     FinishVol(j);
+                    if (volDirtySet.Remove(j.coord) && volActive.ContainsKey(j.coord))
+                        QueueUrgentVolume(j.coord);
                     applied++;
                     meshApplicationsThisFrame++;
                 }
@@ -632,6 +653,8 @@ namespace LowPolyLand
                 volPending[i].edit.Dispose();
             }
             volPending.Clear();
+            volPendingSet.Clear();
+            volDirtySet.Clear();
 
             foreach (var kv in volActive) DestroyVol(kv.Value);
             volActive.Clear();
