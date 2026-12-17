@@ -23,8 +23,14 @@ namespace LowPolyLand
 
         /// <summary>Нижняя граница объёмного мира (м). Ниже — сплошное дно.</summary>
         public const float VolYMin = -96f;
-        const int VN = BuildVolumeJob.N;
-        const int VP = BuildVolumeJob.P;
+        const int VX = BuildVolumeJob.SizeX;
+        const int VY = BuildVolumeJob.SizeY;
+        const int VZ = BuildVolumeJob.SizeZ;
+        const int VPX = BuildVolumeJob.PX;
+        const int VPY = BuildVolumeJob.PY;
+        const int VPZ = BuildVolumeJob.PZ;
+        const int VolumeEditSamples = BuildVolumeJob.EditSampleCount;
+        const int VolumeColumnSamples = BuildVolumeJob.ColumnSampleCount;
         const float VolSkirt = 1.6f;
 
         /// <summary>Игрок выкопал материал: верхний грунт/песок или камень, количество в м³.</summary>
@@ -43,8 +49,8 @@ namespace LowPolyLand
                 this.coord = coord;
                 const Allocator A = Allocator.Persistent;
                 const NativeArrayOptions U = NativeArrayOptions.UninitializedMemory;
-                heights = new NativeArray<float>(VP * VP, A, U);
-                moisture = new NativeArray<float>(VP * VP, A, U);
+                heights = new NativeArray<float>(VolumeColumnSamples, A, U);
+                moisture = new NativeArray<float>(VolumeColumnSamples, A, U);
             }
 
             public void Dispose()
@@ -94,8 +100,8 @@ namespace LowPolyLand
         int volQueueHead;
         float nextColliderCheck;
 
-        /// <summary>Сколько подземных блоков (32 м) помещается в чанке по одной оси.</summary>
-        int BlocksPerChunk { get { return Mathf.Max(1, Mathf.RoundToInt(chunkSize / VN)); } }
+        /// <summary>Сколько подземных сегментов шириной 64 м помещается в наземном чанке.</summary>
+        int BlocksPerChunk { get { return Mathf.Max(1, Mathf.RoundToInt(chunkSize / VX)); } }
 
         // ---------- настройка ----------
 
@@ -165,17 +171,18 @@ namespace LowPolyLand
         float VolDist(int3 c)
         {
             if (target == null) return 0f;
-            Vector3 mid = new Vector3(c.x * VN + 16f, VolYMin + c.y * VN + 16f, c.z * VN + 16f);
-            return (mid - target.position).sqrMagnitude;
+            Vector3 localMid = new Vector3(c.x * VX + VX * 0.5f, VolYMin + c.y * VY + VY * 0.5f, c.z * VZ + VZ * 0.5f);
+            Vector3 worldMid = transform.TransformPoint(localMid);
+            return (worldMid - target.position).sqrMagnitude;
         }
 
         void EnableVolume(Chunk ch)
         {
             int k = BlocksPerChunk;
             const float surfacePadding = 2f; // запас на вертикальную подгонку граничных вершин volume mesh
-            int cyMax = Mathf.Max(0, Mathf.FloorToInt((ch.maxY + surfacePadding - VolYMin) / VN));
+            int cyMax = Mathf.Max(0, Mathf.FloorToInt((ch.maxY + surfacePadding - VolYMin) / VY));
             if (chunkEditTop.TryGetValue(ch.coord, out int top)) cyMax = Mathf.Max(cyMax, top);   // насыпь выше исходного рельефа
-            int cyMin = Mathf.Clamp(Mathf.FloorToInt((ch.minY - surfacePadding - VolYMin) / VN), 0, cyMax);
+            int cyMin = Mathf.Clamp(Mathf.FloorToInt((ch.minY - surfacePadding - VolYMin) / VY), 0, cyMax);
             if (ch.volCoords == null) ch.volCoords = new List<int3>();
             ch.volCoords.Clear();
             ch.vol = true;
@@ -283,7 +290,7 @@ namespace LowPolyLand
             vc.verts = 0;
             vc.rim = -1;
             vc.version++;
-            vc.go.transform.localPosition = new Vector3(coord.x * VN, VolYMin + coord.y * VN, coord.z * VN);
+            vc.go.transform.localPosition = new Vector3(coord.x * VX, VolYMin + coord.y * VY, coord.z * VZ);
             vc.go.SetActive(false);
             return vc;
         }
@@ -389,7 +396,7 @@ namespace LowPolyLand
         {
             vc.version++;
             var buf = volBufPool.Count > 0 ? volBufPool.Pop() : new VolBuffers();
-            NativeArray<float> eb = editBufPool.Count > 0 ? editBufPool.Pop() : new NativeArray<float>(VP * VP * VP, Allocator.Persistent);
+            NativeArray<float> eb = editBufPool.Count > 0 ? editBufPool.Pop() : new NativeArray<float>(VolumeEditSamples, Allocator.Persistent);
             bool has = edits.TryGetValue(vc.coord, out float[] grid);
             if (has) eb.CopyFrom(grid);
             int snap = SnapMaskFor(vc.coord);
@@ -406,12 +413,12 @@ namespace LowPolyLand
             {
                 var columnJob = new BuildVolumeColumnJob
                 {
-                    origin = new float2(columns.coord.x * VN, columns.coord.y * VN),
+                    origin = new float2(columns.coord.x * VX, columns.coord.y * VZ),
                     noiseP = noiseParams,
                     heights = columns.heights,
                     moisture = columns.moisture
                 };
-                columns.buildHandle = columnJob.Schedule(VP * VP, 64);
+                columns.buildHandle = columnJob.Schedule(VolumeColumnSamples, 64);
                 columns.buildScheduled = true;
             }
 
@@ -487,7 +494,9 @@ namespace LowPolyLand
                 m.SetColors(j.buffers.colors, 0, n);
                 m.SetUVs(0, j.buffers.uvs, 0, n);
                 m.SetIndices(j.buffers.indices, 0, n, MeshTopology.Triangles, 0, false);
-                m.bounds = new Bounds(new Vector3(VN * 0.5f, VN * 0.5f - 1f, VN * 0.5f), new Vector3(VN + 2f, VN + 4f, VN + 2f));
+                m.bounds = new Bounds(
+                    new Vector3(VX * 0.5f, VY * 0.5f - 1f, VZ * 0.5f),
+                    new Vector3(VX + 2f, VY + 4f, VZ + 2f));
                 vc.go.SetActive(true);
             }
             else vc.go.SetActive(false);
@@ -533,8 +542,12 @@ namespace LowPolyLand
 
         float BlockDistance(VolChunk vc, Vector3 tp)
         {
-            Vector3 mid = transform.TransformPoint(new Vector3(vc.coord.x * VN + 16f, VolYMin + vc.coord.y * VN + 16f, vc.coord.z * VN + 16f));
-            return (mid - tp).magnitude - 24f;   // до ближней грани куска
+            Vector3 mid = transform.TransformPoint(new Vector3(
+                vc.coord.x * VX + VX * 0.5f,
+                VolYMin + vc.coord.y * VY + VY * 0.5f,
+                vc.coord.z * VZ + VZ * 0.5f));
+            float halfDiagonal = 0.5f * Mathf.Sqrt(VX * VX + VY * VY + VZ * VZ);
+            return (mid - tp).magnitude - halfDiagonal;   // до ближней грани сегмента
         }
 
         void UpdateVolumeColliders()
@@ -610,38 +623,38 @@ namespace LowPolyLand
 
         // ---------- копание ----------
 
-        static int EditIdx(int x, int y, int z) { return x + VP * (y + VP * z); }
+        static int EditIdx(int x, int y, int z) { return x + VPX * (y + VPY * z); }
 
         int3 OwnerChunk(int wx, int wy, int wz)
         {
-            return new int3(FloorDiv(wx, VN), FloorDiv(wy - (int)VolYMin, VN), FloorDiv(wz, VN));
+            return new int3(FloorDiv(wx, VX), FloorDiv(wy - (int)VolYMin, VY), FloorDiv(wz, VZ));
         }
 
         float GetEdit(int wx, int wy, int wz)
         {
             int3 oc = OwnerChunk(wx, wy, wz);
             if (!edits.TryGetValue(oc, out float[] g)) return 0f;
-            int lx = wx - oc.x * VN + 1, ly = wy - ((int)VolYMin + oc.y * VN) + 1, lz = wz - oc.z * VN + 1;
+            int lx = wx - oc.x * VX + 1, ly = wy - ((int)VolYMin + oc.y * VY) + 1, lz = wz - oc.z * VZ + 1;
             return g[EditIdx(lx, ly, lz)];
         }
 
         void AddEdit(int wx, int wy, int wz, float delta, HashSet<int3> touched)
         {
             int3 oc = OwnerChunk(wx, wy, wz);
-            int lx = wx - oc.x * VN, ly = wy - ((int)VolYMin + oc.y * VN), lz = wz - oc.z * VN;
+            int lx = wx - oc.x * VX, ly = wy - ((int)VolYMin + oc.y * VY), lz = wz - oc.z * VZ;
 
             // отсчёт на краю блока входит и в отступ соседнего блока — правим обе копии
-            for (int ox = (lx == 0 ? -1 : 0); ox <= (lx == VN - 1 ? 1 : 0); ox++)
+            for (int ox = (lx == 0 ? -1 : 0); ox <= (lx == VX - 1 ? 1 : 0); ox++)
             {
-                for (int oy = (ly == 0 ? -1 : 0); oy <= (ly == VN - 1 ? 1 : 0); oy++)
+                for (int oy = (ly == 0 ? -1 : 0); oy <= (ly == VY - 1 ? 1 : 0); oy++)
                 {
-                    for (int oz = (lz == 0 ? -1 : 0); oz <= (lz == VN - 1 ? 1 : 0); oz++)
+                    for (int oz = (lz == 0 ? -1 : 0); oz <= (lz == VZ - 1 ? 1 : 0); oz++)
                     {
                         int3 cc = new int3(oc.x + ox, oc.y + oy, oc.z + oz);
                         if (cc.y < 0) continue;
                         if (!edits.TryGetValue(cc, out float[] g))
                         {
-                            g = new float[VP * VP * VP];
+                            g = new float[VolumeEditSamples];
                             edits[cc] = g;
                             int2 ownerChunk = ChunkOfBlock(cc);
                             if (!editedBlocksByChunk.TryGetValue(ownerChunk, out var blockSet))
@@ -651,7 +664,7 @@ namespace LowPolyLand
                             }
                             blockSet.Add(cc);
                         }
-                        int ix = wx - cc.x * VN + 1, iy = wy - ((int)VolYMin + cc.y * VN) + 1, iz = wz - cc.z * VN + 1;
+                        int ix = wx - cc.x * VX + 1, iy = wy - ((int)VolYMin + cc.y * VY) + 1, iz = wz - cc.z * VZ + 1;
                         int idx = EditIdx(ix, iy, iz);
                         g[idx] = Mathf.Clamp(g[idx] + delta, -14f, 14f);
                         touched.Add(cc);
