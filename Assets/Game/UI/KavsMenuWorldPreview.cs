@@ -17,6 +17,7 @@ using LowPolyLand;
 public sealed class KavsMenuWorldPreview : MonoBehaviour
 {
     private const string GameplayScenePath = "Assets/Game/Scenes/GameWorld.unity";
+    private const string GameplaySceneName = "GameWorld";
 
     [Header("Menu preview")]
     [SerializeField] private bool previewOnStart = true;
@@ -317,7 +318,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             searchRoutine = null;
         }
 
-        if (!Application.CanStreamedLevelBeLoaded(GameplayScenePath))
+        if (!Application.CanStreamedLevelBeLoaded(GameplaySceneName))
         {
             Debug.LogError($"[KAVS Menu Preview] Gameplay scene is not enabled in Build Settings: {GameplayScenePath}");
             return;
