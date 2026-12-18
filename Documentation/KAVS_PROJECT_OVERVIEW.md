@@ -71,7 +71,7 @@ KAVS — спокойная островная песочница с иссле�
 - `InfiniteLowPolyTerrain.cs` — основной компонент поверхности, стриминга чанков и их жизненного цикла.
 - `WorldField.cs` и `LowPolyNoise.cs` — общее поле высот и шумовая модель.
 - `ChunkJobs.cs` — генерация геометрии и деталей через Jobs/Burst.
-- `TerrainPalette.cs` и `TerrainPresets.cs` — параметры внешнего вида и формы.
+- `TerrainPalette.cs` — параметры окраски поверхности.
 - `ProceduralDetail.cs` — процедурные детали поверхности.
 - `LowPolyRuntimePanel.cs` — панель настройки генератора во время разработки.
 - `Materials/` и `Shaders/` — материалы и шейдеры поверхности и воды.
