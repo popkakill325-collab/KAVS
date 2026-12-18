@@ -148,6 +148,7 @@ namespace Kavs.World.EditorTools
             GameObject terrainObject = null;
             GameObject waterObject = null;
             GameObject sunObject = null;
+            GameObject cameraObject = null;
             TerrainData data = null;
             Scene previewScene = default;
 
@@ -214,6 +215,7 @@ namespace Kavs.World.EditorTools
                     waterObject = CreateOcean(outputFolder);
 
                 sunObject = CreateSun();
+                cameraObject = CreatePreviewCamera();
                 AssetDatabase.SaveAssets();
 
                 string previewScenePath = outputFolder + "/KAVS_Island_Preview.unity";
@@ -255,6 +257,8 @@ namespace Kavs.World.EditorTools
                     DestroyImmediate(terrainObject);
                 if (sunObject != null)
                     DestroyImmediate(sunObject);
+                if (cameraObject != null)
+                    DestroyImmediate(cameraObject);
                 if (data != null && !AssetDatabase.Contains(data))
                     DestroyImmediate(data);
 
@@ -553,6 +557,23 @@ namespace Kavs.World.EditorTools
             RenderSettings.sun = light;
             Undo.RegisterCreatedObjectUndo(sun, "Create KAVS Island Sun");
             return sun;
+        }
+
+        private GameObject CreatePreviewCamera()
+        {
+            GameObject cameraObject = new GameObject("KAVS Island Preview Camera");
+            cameraObject.tag = "MainCamera";
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.fieldOfView = 52f;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = terrainSize * 3f;
+            camera.clearFlags = CameraClearFlags.Skybox;
+            cameraObject.transform.position = new Vector3(0f, terrainSize * 0.46f, -terrainSize * 0.88f);
+            cameraObject.transform.rotation = Quaternion.LookRotation(
+                new Vector3(0f, 10f, 0f) - cameraObject.transform.position,
+                Vector3.up);
+            Undo.RegisterCreatedObjectUndo(cameraObject, "Create KAVS Island Preview Camera");
+            return cameraObject;
         }
 
         private static string CreateUniqueOutputFolder(int worldSeed)
