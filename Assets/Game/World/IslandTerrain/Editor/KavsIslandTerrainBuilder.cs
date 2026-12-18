@@ -520,20 +520,37 @@ namespace Kavs.World.EditorTools
             seaMaterial.SetFloat("_UseOpaque", activeUrp != null && activeUrp.supportsCameraOpaqueTexture ? 1f : 0f);
             AssetDatabase.CreateAsset(seaMaterial, outputFolder + "/KAVS_Island_Sea.mat");
 
-            GameObject ocean = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ocean.name = "KAVS Ocean Surface";
-            ocean.transform.position = Vector3.zero;
             float oceanSize = terrainSize * 1.7f;
-            ocean.transform.localScale = new Vector3(oceanSize / 10f, 1f, oceanSize / 10f);
+            float half = oceanSize * 0.5f;
+            Mesh oceanMesh = new Mesh
+            {
+                name = "KAVS Ocean Surface Mesh"
+            };
+            oceanMesh.vertices = new[]
+            {
+                new Vector3(-half, 0f, -half),
+                new Vector3(half, 0f, -half),
+                new Vector3(-half, 0f, half),
+                new Vector3(half, 0f, half)
+            };
+            oceanMesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f)
+            };
+            oceanMesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+            oceanMesh.RecalculateNormals();
+            oceanMesh.RecalculateBounds();
+            AssetDatabase.CreateAsset(oceanMesh, outputFolder + "/KAVS_Ocean_Surface_Mesh.asset");
 
-            MeshRenderer renderer = ocean.GetComponent<MeshRenderer>();
+            GameObject ocean = new GameObject("KAVS Ocean Surface");
+            MeshFilter filter = ocean.AddComponent<MeshFilter>();
+            filter.sharedMesh = oceanMesh;
+            MeshRenderer renderer = ocean.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = seaMaterial;
             Undo.RegisterCreatedObjectUndo(ocean, "Create KAVS Ocean Surface");
-
-            Collider oceanCollider = ocean.GetComponent<Collider>();
-            if (oceanCollider != null)
-                Undo.DestroyObjectImmediate(oceanCollider);
-
             return ocean;
         }
 
