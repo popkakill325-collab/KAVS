@@ -53,29 +53,29 @@ Material:
     - _CausticsTiling: 0.5
     - _DepthDistance: 5
     - _EdgeFade: 0.1
-    - _FoamSpeed: 0.05
+    - _FoamSpeed: 0.018
     - _FoamTiling: 0.4
     - _HorizonPower: 4
     - _IntersectionFoamEnabled: 1
     - _IntersectionFoamSoftness: 0.1
     - _IntersectionFoamWidth: 0.4
-    - _NormalSpeed: 0.05
-    - _NormalStrength: 0.5
-    - _NormalTiling: 0.15
+    - _NormalSpeed: 0.018
+    - _NormalStrength: 0.28
+    - _NormalTiling: 0.18
     - _QualityTier: 2
     - _ReceiveShadowsEnabled: 1
-    - _ReflectionStrength: 0.28
+    - _ReflectionStrength: 0.20
     - _ReflectionsEnabled: 1
     - _RefractionEnabled: 1
-    - _RefractionStrength: 0.04
+    - _RefractionStrength: 0.028
     - _ShoreWaveCount: 3
     - _ShoreWaveRange: 1
-    - _ShoreWaveSpeed: 0.25
+    - _ShoreWaveSpeed: 0.16
     - _ShoreWaveWidth: 0.25
     - _ShoreWavesEnabled: 1
-    - _Smoothness: 0.62
-    - _SurfaceFoamAmount: 0.1
-    - _SurfaceFoamCrest: 0.5
+    - _Smoothness: 0.56
+    - _SurfaceFoamAmount: 0.055
+    - _SurfaceFoamCrest: 0.34
     - _SurfaceFoamEnabled: 1
     - _WaveCount: 4
     - _WaveDampingDepth: 2
@@ -85,11 +85,11 @@ Material:
     - _WaveSpeed: 1
     - _WavesEnabled: 1
     m_Colors:
-    - _DeepColor: {r: 0, g: 0.45, b: 0.72, a: 0.95}
+    - _DeepColor: {r: 0.018, g: 0.22, b: 0.36, a: 0.94}
     - _FoamColor: {r: 1, g: 1, b: 1, a: 1}
-    - _HorizonColor: {r: 0.7, g: 0.95, b: 1, a: 0.5}
-    - _ShallowColor: {r: 0.3, g: 0.95, b: 0.85, a: 0.45}
-    - _SpecularColor: {r: 1, g: 1, b: 1, a: 1}
+    - _HorizonColor: {r: 0.58, g: 0.88, b: 0.96, a: 0.34}
+    - _ShallowColor: {r: 0.16, g: 0.78, b: 0.68, a: 0.54}
+    - _SpecularColor: {r: 0.78, g: 0.91, b: 0.94, a: 1}
     - _WaveA: {r: 1, g: 0, b: 0.2, a: 12}
     - _WaveB: {r: 0.6, g: 0.8, b: 0.15, a: 7}
     - _WaveC: {r: -0.4, g: 0.9, b: 0.1, a: 4}

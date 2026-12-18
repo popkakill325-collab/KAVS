@@ -35,6 +35,7 @@ namespace LowPolyLand
         public Color pine = new Color(0.14f, 0.40f, 0.27f);
 
         [Header("Высоты (метры)")]
+        [Tooltip("Средний уровень открытого моря. Спокойные озёра и пруды задают свою высоту отдельно через KAVSCalmWaterBody.")]
         public float waterLevel = 0f;
         public float sandWidth = 1.5f;
         public float forestFrom = 4f, forestTo = 16f;

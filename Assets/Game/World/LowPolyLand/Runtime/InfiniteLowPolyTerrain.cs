@@ -981,10 +981,13 @@ namespace LowPolyLand
             shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
             shorelineWaterSurface.RefreshWaveCache();
 
-            var underwater = shorelineWaterGO.GetComponent<KAVS.Water.KAVSUnderwaterController>();
-            if (underwater == null)
-                underwater = shorelineWaterGO.AddComponent<KAVS.Water.KAVSUnderwaterController>();
-            underwater.Configure(shorelineWaterSurface, followCamera);
+            if (followCamera != null)
+            {
+                var underwater = followCamera.GetComponent<KAVS.Water.KAVSUnderwaterController>();
+                if (underwater == null)
+                    underwater = followCamera.gameObject.AddComponent<KAVS.Water.KAVSUnderwaterController>();
+                underwater.Configure(followCamera);
+            }
         }
 
         static void ConfigureOceanWaveProfile(Material material, int worldSeed)

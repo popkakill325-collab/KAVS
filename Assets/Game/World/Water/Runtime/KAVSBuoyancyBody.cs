@@ -54,10 +54,11 @@ namespace KAVS.Water
             if (body == null || body.isKinematic || !body.useGravity || worldProbePoints == null || worldProbePoints.Length == 0)
                 return;
 
-            if (water == null || !water.isActiveAndEnabled)
-                water = WaterSurface.Find(body.worldCenterOfMass);
+            WaterSurface nearestWater = WaterSurface.Find(body.worldCenterOfMass);
+            if (nearestWater != null)
+                water = nearestWater;
 
-            if (water == null)
+            if (water == null || !water.isActiveAndEnabled)
             {
                 submersion = 0f;
                 return;

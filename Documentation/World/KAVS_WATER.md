@@ -1,31 +1,37 @@
 # KAVS Water
 
-## Runtime architecture
+## Water types
 
-KAVS uses the free ShoreLine 1.1 core under `Assets/HardArtcore/ShoreLine`.
+### Open ocean
+The ocean is one continuous ShoreLine Generated + Ocean Mode surface whose mean height is `TerrainPalette.waterLevel`.
+Its clipmap follows the camera and reaches the horizon. ShoreLine samples the camera depth texture per pixel: when terrain is above the sea surface, the water is depth-faded/occluded; the global ocean mesh is not a water-volume mesh pushed through the island.
 
-- `InfiniteLowPolyTerrain` creates one ocean object and configures `WaterSurface` in Generated + Ocean Mode.
-- ShoreLine's clipmap mesh follows the active camera; Auto resolves to Long on desktop and Short on mobile.
-- Desktop uses `KAVS_Water_Desktop` (tropical High preset). Mobile uses `KAVS_Water_Mobile` (Low preset).
-- The editor installer adds `ShoreLineFeature` to active URP renderer assets. It requires Render Graph mode.
-- `KAVSBuoyancyBody` queries `WaterSurface.SampleSurface`, so buoyancy uses the same Gerstner wave parameters and clock as the shader.
-- When a `LowPolyLand.InfiniteLowPolyTerrain` is present, buoyancy also passes terrain depth to ShoreLine's query so shallow-water wave damping matches the shader.
+Wave directions and phases are derived deterministically from the world seed. Each seed gets four irregularly spaced Gerstner components (48 / 26 / 13 / 6 m), with lower steepness at shorter wavelengths. GPU rendering and CPU buoyancy still read the same material parameters through ShoreLine.
 
-## Making an object float
+### Calm inland water
+`KAVSCalmWaterBody` is separate from the ocean. Add it to a GameObject with a shoreline-shaped MeshFilter mesh and MeshRenderer, assign/keep the still-water material, and set the GameObject Y to that lake/pond's surface height. Its mesh bounds define the water body's footprint. It does not use Ocean Mode, does not follow the camera, and has no Gerstner waves.
 
-Add a non-kinematic Rigidbody, a solid collider, and `KAVS/Water/Плавучесть Rigidbody`.
+The world generator currently generates the open sea only; it does not invent lakes or ponds. This component is the supported path for authored calm water bodies at independent elevations.
 
-`bodyDensity` controls whether it floats or sinks:
+## Underwater camera
 
-- Wood: about 450–750 kg/m³.
-- Water: 1000 kg/m³.
-- Dense stone: about 2200–2800 kg/m³.
+One `KAVSUnderwaterController` is installed on the player camera. It resolves the nearest active `WaterSurface` every frame, uses that surface's CPU wave query, and blends:
+- exponential-squared underwater fog with depth-dependent density;
+- deep-water camera background;
+- an underwater color grade and vignette through a runtime Volume.
 
-With no custom probe points, four buoyancy probes are generated from the object's collider bounds. Set custom local probe points for long hulls or unusual shapes. The component does not add Rigidbody or buoyancy to every object automatically.
+The ShoreLine shader is two-sided and flips its lighting normal on the underside, so the water surface remains visible when the camera is submerged.
 
-## Important boundaries
+## Floating objects
 
-- Water rendering and buoyancy are integrated; splash particles, boat wakes and player swimming are not yet implemented.
-- ShoreLine surface effects can be extended through `WaterEffectSource`; any new wake/ripple source must implement both `Draw` and `AddSurface` where physical height/flow is required.
-- The legacy `LowPoly/Water` shader and its SeaQuad are removed. `TerrainPalette.waterLevel` remains as the world sea-level datum used by coast generation and the new ocean.
-- Unity compilation, scene rendering and physics play tests must still be verified in the Unity Editor.
+Attach a non-kinematic Rigidbody, a solid Collider and `KAVS/Water/Плавучесть Rigidbody`.
+
+`bodyDensity` controls whether the object floats or sinks (wood roughly 450–750 kg/m³; water 1000 kg/m³; dense stone above 2200 kg/m³). Four points are generated from collider bounds by default; custom local probes can be supplied for long hulls. Buoyancy queries the nearest active ShoreLine surface, so it also works in calm inland bodies.
+
+## Current boundaries
+
+- Water rendering and buoyancy share the same Gerstner spectrum and time source.
+- Splash particles, boat wakes and player swimming are not implemented yet.
+- Underwater terrain caustics projected onto the seabed and underwater vegetation/fish are not implemented yet. ShoreLine's existing caustics are a surface-view effect, not a complete underwater ecosystem.
+- The legacy `LowPoly/Water` shader and its SeaQuad are removed.
+- Unity compilation, scene rendering and in-game physics still require verification in the Unity Editor.
