@@ -763,14 +763,14 @@ namespace LowPolyLand
             if (useUnityTerrain)
             {
                 int resolution = UnityTerrainHeightmapResolution;
-                int sampleStep = chunkSizeUnits / (resolution - 1);
+                int terrainStep = chunkSizeUnits / (resolution - 1);
                 var heights = new NativeArray<float>(resolution * resolution, Allocator.Persistent,
                     NativeArrayOptions.UninitializedMemory);
                 var heightJob = new BuildTerrainHeightmapJob
                 {
                     coord = c,
                     chunkSize = chunkSizeUnits,
-                    sampleStep = sampleStep,
+                    sampleStep = terrainStep,
                     resolution = resolution,
                     minHeight = terrainMinHeight,
                     heightRange = terrainHeightRange,
