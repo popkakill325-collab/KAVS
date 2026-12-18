@@ -5,11 +5,22 @@ using UnityEngine.Rendering.Universal;
 
 namespace KAVS.Water
 {
-    /// <summary>One controller per player camera. Selects the nearest active ShoreLine surface.</summary>
+    /// <summary>
+    /// One controller per player camera. Selects the nearest active ShoreLine surface and drives
+    /// underwater fog, color grading, world-projected caustics and suspended particles.
+    /// </summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("KAVS/Water/Подводная среда")]
     public sealed class KAVSUnderwaterController : MonoBehaviour
     {
+        static readonly int UnderwaterBlendId = Shader.PropertyToID("_UnderwaterBlend");
+        static readonly int WaterHeightId = Shader.PropertyToID("_WaterHeight");
+        static readonly int MaxDepthId = Shader.PropertyToID("_MaxDepth");
+        static readonly int CausticsIntensityId = Shader.PropertyToID("_CausticsIntensity");
+        static readonly int CausticsTilingId = Shader.PropertyToID("_CausticsTiling");
+        static readonly int CausticsSpeedId = Shader.PropertyToID("_CausticsSpeed");
+        static readonly int CausticsTintId = Shader.PropertyToID("_CausticsTint");
+
         [SerializeField] Camera targetCamera;
 
         [Header("Определение погружения")]
@@ -27,10 +38,29 @@ namespace KAVS.Water
         [Range(-2f, 0f)] public float exposure = -0.32f;
         [Range(0f, 1f)] public float vignette = 0.18f;
 
+        [Header("Каустики под водой")]
+        [Range(0f, 1f)] public float causticsIntensity = 0.22f;
+        [Min(0.01f)] public float causticsTiling = 0.24f;
+        [Min(0f)] public float causticsSpeed = 0.045f;
+        [Min(0.1f)] public float causticsMaxDepth = 18f;
+        public Color causticsTint = new Color(0.28f, 0.85f, 0.86f, 1f);
+
+        [Header("Частицы в толще воды")]
+        [Range(0f, 40f)] public float suspendedParticleRate = 13f;
+        [Min(1f)] public float particleRadius = 7f;
+
         Volume underwaterVolume;
         VolumeProfile runtimeProfile;
         ColorAdjustments colorAdjustments;
         Vignette vignetteEffect;
+
+        GameObject causticsOverlay;
+        Mesh causticsOverlayMesh;
+        Material causticsMaterial;
+
+        GameObject particlesObject;
+        ParticleSystem suspendedParticles;
+        Material particlesMaterial;
 
         bool submerged;
         float blend;
@@ -42,6 +72,7 @@ namespace KAVS.Water
         Color originalFogColor;
         CameraClearFlags originalClearFlags;
         Color originalBackground;
+        DepthTextureMode originalDepthTextureMode;
         bool cameraStateCaptured;
 
         public bool IsSubmerged => submerged;
@@ -63,13 +94,18 @@ namespace KAVS.Water
 
             CaptureCameraState();
             CreateUnderwaterVolume();
+            CreateCausticsOverlay();
+            CreateSuspendedParticles();
         }
 
         public void Configure(Camera camera)
         {
             if (camera == null) return;
+            if (targetCamera != camera)
+                cameraStateCaptured = false;
             targetCamera = camera;
             CaptureCameraState();
+            ReparentCameraEffects();
         }
 
         void LateUpdate()
@@ -88,6 +124,7 @@ namespace KAVS.Water
                 submerged = false;
                 blend = Mathf.MoveTowards(blend, 0f, transitionSpeed * Time.unscaledDeltaTime);
                 ApplyUnderwaterEnvironment(0f);
+                UpdateUnderwaterVisuals(null);
                 return;
             }
 
@@ -99,6 +136,7 @@ namespace KAVS.Water
 
             blend = Mathf.MoveTowards(blend, submerged ? 1f : 0f, transitionSpeed * Time.unscaledDeltaTime);
             ApplyUnderwaterEnvironment(Mathf.Max(0f, signedDepth));
+            UpdateUnderwaterVisuals(water);
         }
 
         void CaptureCameraState()
@@ -108,6 +146,8 @@ namespace KAVS.Water
 
             originalClearFlags = targetCamera.clearFlags;
             originalBackground = targetCamera.backgroundColor;
+            originalDepthTextureMode = targetCamera.depthTextureMode;
+            targetCamera.depthTextureMode |= DepthTextureMode.Depth;
             cameraStateCaptured = true;
         }
 
@@ -137,6 +177,183 @@ namespace KAVS.Water
             vignetteEffect.smoothness.overrideState = true;
             vignetteEffect.smoothness.value = 0.72f;
             vignetteEffect.color.value = new Color(0.01f, 0.12f, 0.18f, 1f);
+        }
+
+        void CreateCausticsOverlay()
+        {
+            Material source = Resources.Load<Material>("KAVS_UnderwaterCaustics");
+            Shader shader = Shader.Find("KAVS/UnderwaterCaustics");
+            if (source == null || shader == null)
+            {
+                Debug.LogWarning("[KAVS Water] Не найден материал или шейдер подводных каустик.");
+                return;
+            }
+
+            causticsMaterial = new Material(source)
+            {
+                name = "KAVS Underwater Caustics (Runtime)",
+                hideFlags = HideFlags.HideAndDontSave,
+                renderQueue = 3100
+            };
+
+            causticsOverlay = new GameObject("KAVS Underwater Caustics Overlay")
+            {
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            causticsOverlay.transform.SetParent(targetCamera != null ? targetCamera.transform : transform, false);
+            causticsOverlay.layer = targetCamera != null ? targetCamera.gameObject.layer : gameObject.layer;
+
+            var filter = causticsOverlay.AddComponent<MeshFilter>();
+            causticsOverlayMesh = new Mesh { name = "KAVS Underwater Fullscreen Quad" };
+            causticsOverlayMesh.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3( 0.5f, -0.5f, 0f),
+                new Vector3( 0.5f,  0.5f, 0f),
+                new Vector3(-0.5f,  0.5f, 0f)
+            };
+            causticsOverlayMesh.uv = new[]
+            {
+                new Vector2(0f, 0f), new Vector2(1f, 0f),
+                new Vector2(1f, 1f), new Vector2(0f, 1f)
+            };
+            causticsOverlayMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            causticsOverlayMesh.RecalculateBounds();
+            filter.sharedMesh = causticsOverlayMesh;
+
+            var renderer = causticsOverlay.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = causticsMaterial;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.allowOcclusionWhenDynamic = false;
+            renderer.sortingOrder = 30000;
+
+            UpdateCausticsOverlayGeometry();
+        }
+
+        void CreateSuspendedParticles()
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null)
+                shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+                return;
+
+            particlesMaterial = new Material(shader)
+            {
+                name = "KAVS Underwater Particles (Runtime)",
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            if (particlesMaterial.HasProperty("_BaseColor"))
+                particlesMaterial.SetColor("_BaseColor", Color.white);
+            if (particlesMaterial.HasProperty("_Color"))
+                particlesMaterial.SetColor("_Color", Color.white);
+
+            particlesObject = new GameObject("KAVS Suspended Water Particles")
+            {
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            particlesObject.transform.SetParent(targetCamera != null ? targetCamera.transform : transform, false);
+            particlesObject.layer = targetCamera != null ? targetCamera.gameObject.layer : gameObject.layer;
+
+            suspendedParticles = particlesObject.AddComponent<ParticleSystem>();
+            var main = suspendedParticles.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.duration = 8f;
+            main.maxParticles = 120;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(7f, 14f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.015f, 0.075f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.032f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.48f, 0.86f, 0.97f, 0.12f),
+                new Color(0.82f, 0.96f, 1f, 0.32f));
+            main.gravityModifier = -0.012f;
+
+            var emission = suspendedParticles.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = suspendedParticles.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = particleRadius;
+            shape.radiusThickness = 0.8f;
+
+            var velocity = suspendedParticles.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.Local;
+            velocity.x = new ParticleSystem.MinMaxCurve(-0.025f, 0.025f);
+            velocity.y = new ParticleSystem.MinMaxCurve(0.018f, 0.09f);
+            velocity.z = new ParticleSystem.MinMaxCurve(-0.025f, 0.025f);
+
+            var particleRenderer = suspendedParticles.GetComponent<ParticleSystemRenderer>();
+            particleRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+            particleRenderer.material = particlesMaterial;
+            particleRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            particleRenderer.receiveShadows = false;
+
+            suspendedParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        void ReparentCameraEffects()
+        {
+            if (targetCamera == null) return;
+            if (causticsOverlay != null)
+            {
+                causticsOverlay.transform.SetParent(targetCamera.transform, false);
+                causticsOverlay.layer = targetCamera.gameObject.layer;
+            }
+            if (particlesObject != null)
+            {
+                particlesObject.transform.SetParent(targetCamera.transform, false);
+                particlesObject.layer = targetCamera.gameObject.layer;
+            }
+            UpdateCausticsOverlayGeometry();
+        }
+
+        void UpdateUnderwaterVisuals(WaterSurface water)
+        {
+            if (causticsMaterial != null)
+            {
+                causticsMaterial.SetFloat(UnderwaterBlendId, blend);
+                causticsMaterial.SetFloat(WaterHeightId, water != null ? water.transform.position.y : 0f);
+                causticsMaterial.SetFloat(MaxDepthId, causticsMaxDepth);
+                causticsMaterial.SetFloat(CausticsIntensityId, causticsIntensity);
+                causticsMaterial.SetFloat(CausticsTilingId, causticsTiling);
+                causticsMaterial.SetFloat(CausticsSpeedId, causticsSpeed);
+                causticsMaterial.SetColor(CausticsTintId, causticsTint);
+            }
+
+            if (suspendedParticles != null)
+            {
+                var emission = suspendedParticles.emission;
+                emission.rateOverTime = Mathf.Lerp(0f, suspendedParticleRate, blend);
+                if (blend > 0.035f && !suspendedParticles.isPlaying)
+                    suspendedParticles.Play(true);
+                else if (blend <= 0.01f && suspendedParticles.isPlaying)
+                    suspendedParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+
+            if (causticsOverlay != null && targetCamera != null)
+                UpdateCausticsOverlayGeometry();
+        }
+
+        void UpdateCausticsOverlayGeometry()
+        {
+            if (causticsOverlay == null || targetCamera == null)
+                return;
+
+            float distance = Mathf.Max(targetCamera.nearClipPlane + 0.025f, 0.12f);
+            float height = targetCamera.orthographic
+                ? targetCamera.orthographicSize * 2f
+                : distance * 2f * Mathf.Tan(targetCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float width = height * targetCamera.aspect;
+
+            causticsOverlay.transform.localPosition = new Vector3(0f, 0f, distance);
+            causticsOverlay.transform.localRotation = Quaternion.identity;
+            causticsOverlay.transform.localScale = new Vector3(width, height, 1f);
         }
 
         void ApplyUnderwaterEnvironment(float depth)
@@ -190,6 +407,11 @@ namespace KAVS.Water
             {
                 targetCamera.clearFlags = originalClearFlags;
                 targetCamera.backgroundColor = originalBackground;
+
+                if ((originalDepthTextureMode & DepthTextureMode.Depth) == 0)
+                    targetCamera.depthTextureMode &= ~DepthTextureMode.Depth;
+                else
+                    targetCamera.depthTextureMode |= DepthTextureMode.Depth;
             }
         }
 
@@ -198,15 +420,26 @@ namespace KAVS.Water
             RestoreEnvironment();
 
             if (underwaterVolume != null)
-            {
-                if (Application.isPlaying) Destroy(underwaterVolume.gameObject);
-                else DestroyImmediate(underwaterVolume.gameObject);
-            }
+                DestroyRuntimeObject(underwaterVolume.gameObject);
             if (runtimeProfile != null)
-            {
-                if (Application.isPlaying) Destroy(runtimeProfile);
-                else DestroyImmediate(runtimeProfile);
-            }
+                DestroyRuntimeObject(runtimeProfile);
+            if (causticsOverlay != null)
+                DestroyRuntimeObject(causticsOverlay);
+            if (causticsOverlayMesh != null)
+                DestroyRuntimeObject(causticsOverlayMesh);
+            if (causticsMaterial != null)
+                DestroyRuntimeObject(causticsMaterial);
+            if (particlesObject != null)
+                DestroyRuntimeObject(particlesObject);
+            if (particlesMaterial != null)
+                DestroyRuntimeObject(particlesMaterial);
+        }
+
+        static void DestroyRuntimeObject(Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
         }
 
         void OnValidate()
@@ -217,6 +450,12 @@ namespace KAVS.Water
             shallowFogDensity = Mathf.Max(0f, shallowFogDensity);
             deepFogDensity = Mathf.Max(0f, deepFogDensity);
             fullFogDepth = Mathf.Max(1f, fullFogDepth);
+            causticsIntensity = Mathf.Clamp01(causticsIntensity);
+            causticsTiling = Mathf.Max(0.01f, causticsTiling);
+            causticsSpeed = Mathf.Max(0f, causticsSpeed);
+            causticsMaxDepth = Mathf.Max(0.1f, causticsMaxDepth);
+            suspendedParticleRate = Mathf.Clamp(suspendedParticleRate, 0f, 40f);
+            particleRadius = Mathf.Max(1f, particleRadius);
         }
     }
 }

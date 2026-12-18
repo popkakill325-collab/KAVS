@@ -6,7 +6,7 @@
 The ocean is one continuous ShoreLine Generated + Ocean Mode surface whose mean height is `TerrainPalette.waterLevel`.
 Its clipmap follows the camera and reaches the horizon. ShoreLine samples the camera depth texture per pixel: when terrain is above the sea surface, the water is depth-faded/occluded; the global ocean mesh is not a water-volume mesh pushed through the island.
 
-Wave directions and phases are derived deterministically from the world seed. Each seed gets four irregularly spaced Gerstner components (48 / 26 / 13 / 6 m), with lower steepness at shorter wavelengths. GPU rendering and CPU buoyancy still read the same material parameters through ShoreLine.
+Wave directions, wavelengths and phases are derived deterministically from the world seed. Each seed gets four independent, angularly separated Gerstner components with long swell (about 64 / 36 / 19 / 10 m), lower steepness at shorter wavelengths and small wavelength variation. GPU rendering and CPU buoyancy still read the same material parameters through ShoreLine.
 
 ### Calm inland water
 `KAVSCalmWaterBody` is separate from the ocean. Add it to a GameObject with a shoreline-shaped MeshFilter mesh and MeshRenderer, assign/keep the still-water material, and set the GameObject Y to that lake/pond's surface height. Its mesh bounds define the water body's footprint. It does not use Ocean Mode, does not follow the camera, and has no Gerstner waves.
@@ -17,10 +17,11 @@ The world generator currently generates the open sea only; it does not invent la
 
 One `KAVSUnderwaterController` is installed on the player camera. It resolves the nearest active `WaterSurface` every frame, uses that surface's CPU wave query, and blends:
 - exponential-squared underwater fog with depth-dependent density;
-- deep-water camera background;
-- an underwater color grade and vignette through a runtime Volume.
+- deep-water camera background and underwater color grading;
+- world-projected caustic light on visible opaque geometry below the selected water level, reconstructed from camera depth;
+- a restrained field of suspended particles around the player.
 
-The ShoreLine shader is two-sided and flips its lighting normal on the underside, so the water surface remains visible when the camera is submerged.
+The caustics overlay reuses ShoreLine's caustics texture and is only active while the camera is submerged. The ShoreLine water shader is two-sided and flips its lighting normal on the underside, so the water surface remains visible when the camera is submerged.
 
 ## Floating objects
 
@@ -31,7 +32,8 @@ Attach a non-kinematic Rigidbody, a solid Collider and `KAVS/Water/Плавуч�
 ## Current boundaries
 
 - Water rendering and buoyancy share the same Gerstner spectrum and time source.
-- Splash particles, boat wakes and player swimming are not implemented yet.
-- Underwater terrain caustics projected onto the seabed and underwater vegetation/fish are not implemented yet. ShoreLine's existing caustics are a surface-view effect, not a complete underwater ecosystem.
+- The underwater effect is a lightweight depth-based rendering layer, not a ray-marched volumetric fluid simulation.
+- Splash particles on impact, boat wakes and player swimming are not implemented yet.
+- Underwater plants, fish and an authored network of generated lakes/ponds are not implemented yet.
 - The legacy `LowPoly/Water` shader and its SeaQuad are removed.
 - Unity compilation, scene rendering and in-game physics still require verification in the Unity Editor.
