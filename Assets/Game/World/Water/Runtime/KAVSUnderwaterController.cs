@@ -264,10 +264,12 @@ namespace KAVS.Water
             {
                 hideFlags = HideFlags.HideAndDontSave
             };
+            particlesObject.SetActive(false);
             particlesObject.transform.SetParent(targetCamera != null ? targetCamera.transform : transform, false);
             particlesObject.layer = ResolveEffectsLayer(targetCamera);
 
             suspendedParticles = particlesObject.AddComponent<ParticleSystem>();
+            suspendedParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = suspendedParticles.main;
             main.loop = true;
             main.playOnAwake = false;
@@ -315,6 +317,7 @@ namespace KAVS.Water
             particleRenderer.receiveShadows = false;
 
             suspendedParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            particlesObject.SetActive(true);
         }
 
         void ReparentCameraEffects()

@@ -163,6 +163,17 @@ namespace LowPolyLand
             return transform.TransformPoint(new Vector3(local.x, localHeight, local.z)).y;
         }
 
+        /// <summary>True when the streamed Terrain chunk under this point has finished building its physics collider.</summary>
+        public bool IsColliderReadyAt(float worldX, float worldZ)
+        {
+            Vector3 local = transform.InverseTransformPoint(new Vector3(worldX, transform.position.y, worldZ));
+            int2 coord = new int2(Mathf.FloorToInt(local.x / chunkSize), Mathf.FloorToInt(local.z / chunkSize));
+            return active.TryGetValue(coord, out Chunk chunk) &&
+                   chunk.terrainCollider != null &&
+                   chunk.terrainCollider.enabled &&
+                   chunk.terrainData != null;
+        }
+
         [ContextMenu("Rebuild")]
         public void Rebuild() { requestRebuild = true; }
 
@@ -981,7 +992,10 @@ namespace LowPolyLand
             shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
             shorelineWaterSurface.RefreshWaveCache();
 
-            if (followCamera != null)
+            // The menu preview target is the preview camera itself. It only needs the ocean
+            // renderer; do not install gameplay-only underwater volumes and particles on that camera.
+            bool targetIsCamera = target != null && target.GetComponent<Camera>() != null;
+            if (followCamera != null && !targetIsCamera)
             {
                 var underwater = followCamera.GetComponent<KAVS.Water.KAVSUnderwaterController>();
                 if (underwater == null)

@@ -18,6 +18,11 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
     private Vector3 lastSafePosition;
     private Quaternion lastSafeRotation = Quaternion.identity;
     private bool hasSafePosition;
+    private bool spawnTerrainReady;
+    private bool characterControllerWasEnabled;
+    private bool movementControllerWasEnabled;
+    private Vector3 requestedSpawnPosition;
+    private Quaternion requestedSpawnRotation = Quaternion.identity;
     private float recoveryCooldownUntil;
 
     private void Start()
@@ -52,19 +57,24 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         terrain.liftTargetAboveGround = false;
         terrain.target = playerRoot;
 
-        Vector3 spawn = settings.hasSpawnPoint
-            ? new Vector3(settings.spawnX, settings.spawnY + 0.15f, settings.spawnZ)
-            : new Vector3(0f, 12f, 0f);
-
-        playerRoot.SetPositionAndRotation(
-            spawn,
-            Quaternion.Euler(0f, settings.spawnYaw, 0f));
-
         characterController = playerRoot.GetComponent<CharacterController>();
         movementController = playerRoot.GetComponent<ThirdPersonController>();
-        lastSafePosition = playerRoot.position;
-        lastSafeRotation = playerRoot.rotation;
-        hasSafePosition = true;
+        characterControllerWasEnabled = characterController != null && characterController.enabled;
+        movementControllerWasEnabled = movementController != null && movementController.enabled;
+
+        // Freeze player physics/input while the first streamed Terrain collider is being created.
+        if (movementController != null)
+            movementController.enabled = false;
+        if (characterController != null)
+            characterController.enabled = false;
+
+        requestedSpawnPosition = settings.hasSpawnPoint
+            ? new Vector3(settings.spawnX, settings.spawnY, settings.spawnZ)
+            : new Vector3(0f, 12f, 0f);
+        requestedSpawnRotation = Quaternion.Euler(0f, settings.spawnYaw, 0f);
+        playerRoot.SetPositionAndRotation(requestedSpawnPosition, requestedSpawnRotation);
+        spawnTerrainReady = false;
+        hasSafePosition = false;
 
         Transform cameraTarget = FindChild(playerRoot, "CinemachineCameraTarget");
         if (cameraTarget != null)
@@ -75,7 +85,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         terrain.enabled = true;
         terrain.Rebuild();
 
-        Debug.Log($"[KAVS World Bootstrap] Loaded seed {terrain.seed} at {spawn}.");
+        Debug.Log($"[KAVS World Bootstrap] Loaded seed {terrain.seed} at {requestedSpawnPosition}.");
     }
 
     private void Update()
@@ -83,6 +93,35 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         if (terrain == null || playerRoot == null || !terrain.enabled ||
             Time.unscaledTime < recoveryCooldownUntil)
             return;
+
+        if (!spawnTerrainReady)
+        {
+            if (!terrain.IsColliderReadyAt(requestedSpawnPosition.x, requestedSpawnPosition.z))
+                return;
+
+            float groundHeight = terrain.SampleHeight(requestedSpawnPosition.x, requestedSpawnPosition.z);
+            Vector3 stableSpawn = new Vector3(
+                requestedSpawnPosition.x,
+                groundHeight + 0.35f,
+                requestedSpawnPosition.z);
+
+            playerRoot.SetPositionAndRotation(stableSpawn, requestedSpawnRotation);
+            Physics.SyncTransforms();
+
+            if (characterController != null)
+                characterController.enabled = characterControllerWasEnabled;
+            if (movementController != null)
+                movementController.enabled = movementControllerWasEnabled;
+            if (movementControllerWasEnabled)
+                movementController.ResetAfterTeleport();
+
+            spawnTerrainReady = true;
+            lastSafePosition = playerRoot.position;
+            lastSafeRotation = playerRoot.rotation;
+            hasSafePosition = true;
+            recoveryCooldownUntil = Time.unscaledTime + 1f;
+            return;
+        }
 
         Vector3 position = playerRoot.position;
         float surfaceHeight = terrain.SampleHeight(position.x, position.z);
