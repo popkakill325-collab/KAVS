@@ -8,7 +8,7 @@
 
 ## Проектный код KAVS
 
-- `Assets/Game/World/LowPolyLand/Runtime/` — генератор поверхности, поле высот, шумы, чанки, LOD, потоковая загрузка и детали окружения.
+- `Assets/Game/World/LowPolyLand/Runtime/` — Unity Terrain, поле высот, шумы, потоковая загрузка, коллайдеры и генерация деталей окружения.
 - `Assets/Game/World/LowPolyLand/Editor/` — инструменты настройки генератора.
 - `Assets/Game/World/LowPolyLand/Materials/` и `Shaders/` — материалы и шейдеры поверхности/воды.
 - `Assets/Game/World/KavsGameWorldBootstrap.cs` — подготовка игрового мира по параметрам, выбранным в меню.

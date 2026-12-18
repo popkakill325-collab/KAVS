@@ -4,7 +4,7 @@ KAVS is a Unity 6 project for a calm, hands-on tropical-island sandbox. The inte
 
 ## Current project status
 
-The current repository is a technical foundation, not a finished game. It already contains a main menu, a playable third-person character foundation, first-/third-person camera switching, a world-preview tool and a procedural surface-world renderer. The default runtime surface backend streams Unity Terrain tiles generated from the existing `WorldField`. Terrain tiles use a shared height range, an eight-layer alphamap and Unity's internal screen-space tessellation LOD; the active radius is capped by `terrainViewRadiusLimit`. The old mesh/hand-authored LOD path remains hidden as temporary fallback code, not as the active renderer.
+The current repository is a technical foundation, not a finished game. It already contains a main menu, a playable third-person character foundation, first-/third-person camera switching, a world-preview tool and a procedural surface-world renderer. The runtime streams Unity Terrain tiles generated from the existing `WorldField`. Terrain tiles use a shared height range, an eight-layer alphamap and Unity's internal screen-space tessellation LOD; the active radius is capped by `terrainViewRadiusLimit`. The former project-owned mesh surface renderer, manual LOD rings and stitching path have been removed. Mesh geometry remains only for separate environment props and the sea surface.
 
 The current world renderer streams an **infinite procedural landscape**. The intended final experience is a **finite, composed island surrounded by ocean**. The finite-island boundary and the core gathering, carrying, building, farming and animal gameplay are still future work. The current generator is the base to adapt; it should not be replaced by an unrelated second height formula.
 
@@ -29,7 +29,7 @@ The menu stores the selected world configuration locally and launches the gamepl
 
 ## Repository layout
 
-- `Assets/Game/World/LowPolyLand/` — project-owned procedural terrain, Unity Terrain and fallback mesh chunk streaming, environment details, materials and shaders.
+- `Assets/Game/World/LowPolyLand/` — project-owned procedural Unity Terrain streaming, environment details, materials and shaders.
 - `Assets/Game/Characters/KayKit/` — KayKit character assets, animation data and project-side animation/equipment helpers.
 - `Assets/Game/Input/` — the game Input System actions and camera-mode controller.
 - `Assets/Game/UI/` — main menu, world preview and UI Toolkit styling.
@@ -56,6 +56,6 @@ The KayKit Adventurers Character Pack 2.0 and KayKit Character Animations 1.1 as
 
 ## Validation
 
-The Harness exercises selected world and LOD logic with stubs. It does **not** validate Unity Terrain creation, TerrainData heightmaps, SetNeighbors behavior, Unity scene deserialization, real Editor compilation, Burst, URP rendering, physics, or device performance. A final verification still requires opening the project in Unity 6000.7.0f1 and entering Play Mode.
+The Harness exercises selected Terrain heightmap, palette, preset and streaming logic with stubs. It does **not** validate real Unity Terrain creation, TerrainData behavior, SetNeighbors, Unity scene deserialization, Editor compilation, Burst, URP rendering, physics, or device performance. A final verification still requires opening the project in Unity 6000.7.0f1 and entering Play Mode.
 
 Preserve every Unity `.meta` file and its GUID when moving or renaming assets. Scene and prefab references depend on those GUIDs.
