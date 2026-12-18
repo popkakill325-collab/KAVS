@@ -51,10 +51,6 @@ namespace KAVS.World
         {
             if (previewCamera == null) return;
 
-            Quaternion facing = Quaternion.LookRotation(
-                previewCamera.transform.position - transform.position,
-                previewCamera.transform.up);
-
             for (int i = 0; i < billboards.Count; i++)
             {
                 Transform label = billboards[i];
@@ -146,7 +142,7 @@ namespace KAVS.World
         {
             Texture albedo = ReadTexture(source, "_MainTex", "_BaseMap");
             Texture normal = ReadTexture(source, "_BumpMap", "_NormalMap");
-            Texture specular = ReadTexture(source, "_SpecGlossMap", "_SpecularHighlights");
+            Texture specular = ReadTexture(source, "_SpecGlossMap");
 
             mapInfo = "A:" + (albedo != null ? "OK" : "--") +
                       "  N:" + (normal != null ? "OK" : "--") +
@@ -303,7 +299,7 @@ namespace KAVS.World
             title.style.color = new Color(0.96f, 0.94f, 0.86f, 1f);
             titles.Add(title);
 
-            Label subtitle = new Label(materials != null ? materials.Length + " образца · каждый 2 × 2 м · A — Albedo / N — Normal / S — Specular" : "Нет назначенных материалов");
+            Label subtitle = new Label(materials != null ? materials.Length + " образцов · каждый 2 × 2 м · A — Albedo / N — Normal / S — Specular" : "Нет назначенных материалов");
             subtitle.style.fontSize = 15f;
             subtitle.style.color = new Color(0.67f, 0.75f, 0.72f, 1f);
             subtitle.style.marginTop = 5f;
