@@ -54,7 +54,7 @@ namespace Kavs.World.EditorTools
 
             EditorGUILayout.LabelField("Finite island terrain", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(
-                "Builds a baked Unity Terrain asset from KAVS noise. The legacy infinite generator and both existing scenes remain untouched.",
+                "Builds a baked Unity Terrain and opens a separate preview scene. The existing MainMenu, GameWorld and legacy generator remain untouched.",
                 MessageType.Info);
 
             EditorGUILayout.Space(4f);
@@ -104,7 +104,7 @@ namespace Kavs.World.EditorTools
             EditorGUILayout.Space(10f);
             EditorGUILayout.HelpBox(
                 "Default: 512 m terrain, 513 × 513 height samples (about 1 m between samples). " +
-                "This is an editor-time bake, not a runtime generator. The resulting Terrain includes its Unity TerrainCollider.",
+                "The builder creates a separate saved preview scene, four terrain layers, an ocean surface and a Unity TerrainCollider.",
                 MessageType.None);
 
             using (new EditorGUI.DisabledScope(!ValidateSettings(false)))
@@ -140,32 +140,21 @@ namespace Kavs.World.EditorTools
             if (!ValidateSettings(true))
                 return;
 
-            Scene activeScene = SceneManager.GetActiveScene();
-            if (!activeScene.IsValid() || !activeScene.isLoaded)
-            {
-                EditorUtility.DisplayDialog("No active scene", "Open a scene before generating the island.", "OK");
-                return;
-            }
-
-            Terrain[] existingTerrains = FindObjectsByType<Terrain>(FindObjectsSortMode.None);
-            if (existingTerrains.Length > 0 &&
-                !EditorUtility.DisplayDialog(
-                    "Terrain already exists",
-                    "The active scene already contains " + existingTerrains.Length +
-                    " Terrain object(s). Generate another Terrain anyway? The existing objects will not be changed.",
-                    "Generate another",
-                    "Cancel"))
-            {
-                return;
-            }
-
             string outputFolder = CreateUniqueOutputFolder(seed);
             GameObject terrainObject = null;
             GameObject waterObject = null;
+            GameObject sunObject = null;
             TerrainData data = null;
+            Scene previewScene = default;
 
             try
             {
+                EditorUtility.DisplayProgressBar("KAVS Island Builder", "Creating isolated preview scene…", 0.03f);
+                previewScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                if (!previewScene.IsValid() || !previewScene.isLoaded)
+                    throw new InvalidOperationException("Unity could not create the island preview scene.");
+
+                SceneManager.SetActiveScene(previewScene);
                 EditorUtility.DisplayProgressBar("KAVS Island Builder", "Preparing terrain data…", 0.05f);
 
                 TerrainNoise noiseSettings = new TerrainNoise
@@ -234,9 +223,14 @@ namespace Kavs.World.EditorTools
                 Undo.RegisterCreatedObjectUndo(terrainObject, "Create KAVS Island Terrain");
 
                 if (createOceanSurface)
-                    waterObject = CreateOcean(outputFolder);
+                    waterObject = CreateOcean();
 
-                EditorSceneManager.MarkSceneDirty(activeScene);
+                sunObject = CreateSun();
+
+                string previewScenePath = outputFolder + "/KAVS_Island_Preview.unity";
+                if (!EditorSceneManager.SaveScene(previewScene, previewScenePath))
+                    throw new InvalidOperationException("Unity could not save the island preview scene.");
+
                 Selection.activeGameObject = terrainObject;
                 EditorGUIUtility.PingObject(data);
 
@@ -248,23 +242,30 @@ namespace Kavs.World.EditorTools
                 }
 
                 Debug.Log(
-                    "[KAVS Island Builder] Created " + dataPath +
+                    "[KAVS Island Builder] Created " + previewScenePath +
+                    " | TerrainData " + dataPath +
                     " | size " + terrainSize + " m | heightmap " + resolution + " × " + resolution +
-                    " | seed " + seed + ". Save the active scene to keep the generated Terrain objects.");
+                    " | seed " + seed + ".");
+
                 EditorUtility.DisplayDialog(
-                    "Island terrain generated",
-                    "The baked Unity Terrain was created in the active scene.\n\n" +
-                    "TerrainData: " + dataPath + "\n" +
-                    "Heightmap: " + resolution + " × " + resolution + "\n" +
-                    "The legacy generator was not modified. Save the active scene to keep the new objects.",
+                    "Island preview generated",
+                    "A separate preview scene was created and saved:\n" + previewScenePath +
+                    "\n\nTerrainData: " + dataPath +
+                    "\nHeightmap: " + resolution + " × " + resolution +
+                    "\nThe existing game scenes and legacy generator were not changed.",
                     "OK");
             }
             catch (Exception exception)
             {
+                if (previewScene.IsValid() && previewScene.isLoaded)
+                    EditorSceneManager.CloseScene(previewScene, true);
+
                 if (waterObject != null)
-                    Undo.DestroyObjectImmediate(waterObject);
+                    DestroyImmediate(waterObject);
                 if (terrainObject != null)
-                    Undo.DestroyObjectImmediate(terrainObject);
+                    DestroyImmediate(terrainObject);
+                if (sunObject != null)
+                    DestroyImmediate(sunObject);
                 if (data != null && !AssetDatabase.Contains(data))
                     DestroyImmediate(data);
 
@@ -272,7 +273,7 @@ namespace Kavs.World.EditorTools
                 Debug.LogException(exception);
                 EditorUtility.DisplayDialog(
                     "Island generation failed",
-                    "The island could not be generated. The partial output folder was removed.\n\n" + exception.Message,
+                    "The island preview could not be generated. The partial output folder was removed.\n\n" + exception.Message,
                     "OK");
             }
             finally
@@ -296,7 +297,7 @@ namespace Kavs.World.EditorTools
                 for (int x = 0; x < resolution; x++)
                 {
                     float worldX = origin + x * spacing;
-                    float worldY = EvaluateIslandHeight(worldX, worldZ, hillX, hillZ, radiusZ, noise);
+                    float worldY = EvaluateIslandHeight(worldX, worldZ, hillX, hillZ, noise);
                     heights[z, x] = Mathf.Clamp01((worldY + seabedDepth) / terrainHeight);
                 }
 
@@ -315,7 +316,6 @@ namespace Kavs.World.EditorTools
             float z,
             float hillX,
             float hillZ,
-            float radiusZ,
             in NoiseParams noise)
         {
             float distance = Mathf.Sqrt(x * x + (z / islandAspect) * (z / islandAspect));
@@ -485,7 +485,7 @@ namespace Kavs.World.EditorTools
             return texture;
         }
 
-        private GameObject CreateOcean(string folder)
+        private GameObject CreateOcean()
         {
             Material seaMaterial = AssetDatabase.LoadAssetAtPath<Material>(SeaMaterialPath);
             if (seaMaterial == null)
@@ -500,15 +500,28 @@ namespace Kavs.World.EditorTools
             float oceanSize = terrainSize * 1.7f;
             ocean.transform.localScale = new Vector3(oceanSize / 10f, 1f, oceanSize / 10f);
 
+            MeshRenderer renderer = ocean.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = seaMaterial;
+            Undo.RegisterCreatedObjectUndo(ocean, "Create KAVS Ocean Surface");
+
             Collider oceanCollider = ocean.GetComponent<Collider>();
             if (oceanCollider != null)
                 Undo.DestroyObjectImmediate(oceanCollider);
 
-            MeshRenderer renderer = ocean.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = seaMaterial;
-
-            Undo.RegisterCreatedObjectUndo(ocean, "Create KAVS Ocean Surface");
             return ocean;
+        }
+
+        private static GameObject CreateSun()
+        {
+            GameObject sun = new GameObject("KAVS Island Sun");
+            Light light = sun.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = new Color(1f, 0.94f, 0.82f);
+            light.intensity = 1.15f;
+            light.shadows = LightShadows.Soft;
+            sun.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
+            Undo.RegisterCreatedObjectUndo(sun, "Create KAVS Island Sun");
+            return sun;
         }
 
         private static string CreateUniqueOutputFolder(int worldSeed)
