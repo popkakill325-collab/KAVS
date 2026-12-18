@@ -69,17 +69,11 @@ namespace LowPolyLand
         [Header("Внешний вид")]
         public TerrainPalette palette = new TerrainPalette();
         [FormerlySerializedAs("shader")] public Shader propsShader;
-        public Shader waterShader;
         [Tooltip("Материал деревьев, кустов и камней. Создаётся через KAVS → Мир → Создать материалы.")]
         [FormerlySerializedAs("terrainMaterial")] public Material propsMaterial;
-        public Material waterMaterial;
         [Tooltip("Необязательно: своя текстура деталей вместо процедурной")]
         public Texture2D detailTexture;
         public bool castShadows = true;
-
-        [Header("Море")]
-        public bool water = true;
-        public Color waterColor = new Color(0.16f, 0.50f, 0.72f, 0.74f);
 
         [Header("Туман")]
         public bool setupFog = true;
@@ -134,14 +128,13 @@ namespace LowPolyLand
         PaletteParams paletteParams;
         int chunkSizeUnits;
         float terrainMinHeight, terrainHeightRange;
-        Material runtimePropsMat, runtimeWaterMat;
+        Material runtimePropsMat;
         Material runtimeUnityTerrainMaterial;
-        Material activePropsMat, activeWaterMat;
+        Material activePropsMat;
         Texture2D runtimeDetail;
         Texture2D[] runtimeTerrainLayerTextures;
         TerrainLayer[] runtimeTerrainLayers;
         float[,,] alphamapScratch;
-        GameObject waterGO;
         int2 lastCenter;
         bool requestRebuild = true, first = true;
 
@@ -173,9 +166,7 @@ namespace LowPolyLand
         void OnDisable()
         {
             ClearAll();
-            DestroyWater();
             if (runtimePropsMat) Destroy(runtimePropsMat);
-            if (runtimeWaterMat) Destroy(runtimeWaterMat);
             if (runtimeDetail) Destroy(runtimeDetail);
             if (runtimeUnityTerrainMaterial) Destroy(runtimeUnityTerrainMaterial);
             DestroyTerrainLayers();
@@ -230,7 +221,6 @@ namespace LowPolyLand
             }
             pumpRotation = (pumpRotation + 1) % 2;
             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
-            UpdateWater();
         }
 
         // ---------- setup ----------
@@ -250,7 +240,6 @@ namespace LowPolyLand
                     if (dx * dx + dz * dz <= r * r) ringOffsets.Add(new int2(dx, dz));
             ringOffsets.Sort((a, b) => (a.x * a.x + a.y * a.y).CompareTo(b.x * b.x + b.y * b.y));
             if (propsShader == null) propsShader = Shader.Find("KAVS/Props");
-            if (waterShader == null) waterShader = Shader.Find("LowPoly/Water");
             if (runtimeDetail == null && detailTexture == null) runtimeDetail = ProceduralDetail.Create();
             Texture2D detail = detailTexture != null ? detailTexture : runtimeDetail;
             if (propsMaterial != null) activePropsMat = propsMaterial;
@@ -262,17 +251,6 @@ namespace LowPolyLand
             }
             if (activePropsMat.HasProperty("_DetailTex") && activePropsMat.GetTexture("_DetailTex") == null)
                 activePropsMat.SetTexture("_DetailTex", detail);
-            if (waterMaterial != null) activeWaterMat = waterMaterial;
-            else
-            {
-                if (runtimeWaterMat == null) runtimeWaterMat = MakeMaterial("LowPoly Water", waterShader);
-                runtimeWaterMat.SetColor("_BaseColor", waterColor);
-                runtimeWaterMat.SetColor("_FresnelColor", fogColor);
-                activeWaterMat = runtimeWaterMat;
-            }
-            ConfigureWaterFeatures();
-            DestroyWater();
-            if (water) CreateWater();
             ConfigureFog();
         }
 
@@ -353,51 +331,6 @@ namespace LowPolyLand
         Terrain GetTerrainAt(int2 c)
         {
             return active.TryGetValue(c, out var ch) ? ch.terrain : null;
-        }
-
-        /// <summary>Вода берёт глубину и цвет дна из текстур URP — включаем их (в URP Asset: Depth Texture, Opaque Texture).</summary>
-        void ConfigureWaterFeatures()
-        {
-            bool depthOk = SetUrpTextureSupport("supportsCameraDepthTexture", true);
-            // Opaque color requires a full-screen scene copy. Keep it for PC refraction,
-            // but use depth-only water on mobile to preserve shoreline foam without the copy.
-            bool wantsOpaque = !Application.isMobilePlatform;
-            bool opaqueOk = SetUrpTextureSupport("supportsCameraOpaqueTexture", wantsOpaque);
-
-            if (activeWaterMat == null) return;
-            if (activeWaterMat.HasProperty("_UseDepth")) activeWaterMat.SetFloat("_UseDepth", depthOk ? 1f : 0f);
-            if (activeWaterMat.HasProperty("_UseOpaque")) activeWaterMat.SetFloat("_UseOpaque", depthOk && wantsOpaque && opaqueOk ? 1f : 0f);
-        }
-
-        static bool SetUrpTextureSupport(string propertyName, bool enabled)
-        {
-            var rp = GraphicsSettings.currentRenderPipeline;
-            if (rp == null) return false;
-
-            var pi = rp.GetType().GetProperty(propertyName);
-            if (pi == null || pi.PropertyType != typeof(bool)) return false;
-
-            try
-            {
-                bool current = (bool)pi.GetValue(rp);
-                if (current != enabled)
-                {
-                    if (!pi.CanWrite) return false;
-                    pi.SetValue(rp, enabled);
-                }
-                return (bool)pi.GetValue(rp) == enabled;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        public static bool EnableUrpTextures()
-        {
-            bool depth = SetUrpTextureSupport("supportsCameraDepthTexture", true);
-            bool opaque = SetUrpTextureSupport("supportsCameraOpaqueTexture", true);
-            return depth && opaque;
         }
 
         Material MakeMaterial(string name, Shader sh)
@@ -972,46 +905,5 @@ namespace LowPolyLand
             if (c.go) Destroy(c.go);
         }
 
-        // ---------- море ----------
-
-        void CreateWater()
-        {
-            waterGO = new GameObject("Sea");
-            waterGO.transform.SetParent(transform, false);
-            if (hideChunksInHierarchy) waterGO.hideFlags = HideFlags.HideInHierarchy;
-
-            var mesh = new Mesh { name = "SeaQuad" };
-            mesh.vertices = new[]
-            {
-                new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 0f, 0.5f),
-                new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f)
-            };
-            mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
-            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            mesh.bounds = new Bounds(Vector3.zero, new Vector3(1f, 0.1f, 1f));
-
-            waterGO.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = waterGO.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = activeWaterMat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-        }
-
-        void UpdateWater()
-        {
-            if (waterGO == null || target == null) return;
-            float size = 2f * (EffectiveViewRadius + unloadMargin) * chunkSize;
-            Vector3 t = target.position;
-            waterGO.transform.position = new Vector3(t.x, palette.waterLevel, t.z);
-            waterGO.transform.localScale = new Vector3(size, 1f, size);
-        }
-
-        void DestroyWater()
-        {
-            if (waterGO == null) return;
-            var mf = waterGO.GetComponent<MeshFilter>();
-            if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
-            Destroy(waterGO);
-            waterGO = null;
-        }
     }
 }

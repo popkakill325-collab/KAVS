@@ -179,8 +179,6 @@ namespace LowPolyLand.EditorTools
                 }
 
             bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
-            Color wc = gen.waterColor;
-            float3 water = new float3(wc.r, wc.g, wc.b);
             float3 L = math.normalize(new float3(-0.6f, 0.7f, -0.4f));
 
             var pix = new Color32[n * n];
@@ -205,12 +203,7 @@ namespace LowPolyLand.EditorTools
                     if (linear)
                         c = new float3(Mathf.LinearToGammaSpace(c.x), Mathf.LinearToGammaSpace(c.y), Mathf.LinearToGammaSpace(c.z));
 
-                    if (gen.water && hh < pp.waterLevel)
-                    {
-                        float depth = math.saturate((pp.waterLevel - hh) / 12f);
-                        c = math.lerp(c, water, wc.a) * (1f - 0.35f * depth);
-                    }
-                    else
+                    if (hh >= pp.waterLevel)
                     {
                         land++;
                         float shade = math.clamp(1f + 1.6f * (math.dot(nrm, L) - L.y), 0.4f, 1.4f);

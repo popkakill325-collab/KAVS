@@ -45,12 +45,9 @@ namespace LowPolyLand.EditorTools
         static void AssignShadersAndMaterials(InfiniteLowPolyTerrain gen)
         {
             gen.propsShader = Shader.Find("KAVS/Props");
-            gen.waterShader = Shader.Find("LowPoly/Water");
 
             if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/Game/World/LowPolyLand", "Materials");
             gen.propsMaterial = GetOrCreate("KAVS_Props.mat", gen.propsShader);
-            gen.waterMaterial = GetOrCreate("LowPoly_Sea.mat", gen.waterShader);
-            InfiniteLowPolyTerrain.EnableUrpTextures();
             AssetDatabase.SaveAssets();
         }
 

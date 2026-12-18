@@ -319,8 +319,6 @@ namespace LowPolyLand
                 if (trees != gen.trees) { gen.trees = trees; changed = true; }
                 bool rocks = GUILayout.Toggle(gen.rocks, "Камни и валуны");
                 if (rocks != gen.rocks) { gen.rocks = rocks; changed = true; }
-                bool water = GUILayout.Toggle(gen.water, "Вода");
-                if (water != gen.water) { gen.water = water; changed = true; }
 
                 if (changed) rebuildAt = Time.unscaledTime + 0.3f;
 
