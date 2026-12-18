@@ -112,7 +112,7 @@ public static class Program
                         w0.z * TerrainColor.LayerColor(2, pal) + w0.w * TerrainColor.LayerColor(3, pal) +
                         w1.x * TerrainColor.LayerColor(4, pal) + w1.y * TerrainColor.LayerColor(5, pal) +
                         w1.z * TerrainColor.LayerColor(6, pal) + w1.w * TerrainColor.LayerColor(7, pal);
-                    float3 expected = TerrainColor.Evaluate(h, ny, float2.zero, m, pal, out _);
+                    float3 expected = TerrainColor.Evaluate(h, ny, float2.zero, m, pal);
                     worstColor = math.max(worstColor, math.cmax(math.abs(rebuilt - expected)));
                     cases++;
                 }
@@ -149,7 +149,7 @@ public static class Program
             float gx = (WorldField.Height(wx + 1f, wz, np) - WorldField.Height(wx - 1f, wz, np)) * 0.5f;
             float gz = (WorldField.Height(wx, wz + 1f, np) - WorldField.Height(wx, wz - 1f, np)) * 0.5f;
             float ny = 1f / math.sqrt(1f + gx * gx + gz * gz);
-            float3 expected = TerrainColor.Evaluate(h, ny, float2.zero, LowPolyNoise.Moisture(wx, wz, np), pal, out _);
+            float3 expected = TerrainColor.Evaluate(h, ny, float2.zero, LowPolyNoise.Moisture(wx, wz, np), pal);
 
             int k = tz * Res + tx;
             float4 w0 = a0[k], w1 = a1[k];
