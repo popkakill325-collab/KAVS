@@ -25,9 +25,8 @@ KAVS/
 │       ├── Runtime/                 # Основа контроллера, камеры и мобильного ввода
 │       ├── Editor/                  # Инструменты Starter Assets
 │       └── Sample/                  # Примеры поставщика
-├── ASSETS FROM ITCH IO/             # Архивы исходных пакетов, не runtime Assets
 ├── Design/Stitch/                   # UI-макеты и Design System
-├── Documentation/                   # Видение и техническая документация
+├── Documentation/                   # Видение, техдокументация и лицензии ассетов
 ├── Harness/                         # Внешний .NET harness для выборочных тестов
 ├── Packages/                        # manifest.json и packages-lock.json
 ├── ProjectSettings/                 # Настройки Unity
@@ -39,12 +38,15 @@ KAVS/
 - `Assets/Game/**` — код и ресурсы, специфичные для KAVS.
 - `Assets/Starter Assets/**` — исходный vendor-контент Starter Assets. Runtime и editor utilities остаются на исходном месте; не смешивайте их с кодом KAVS.
 - `Assets/Settings/**` — Unity assets, используемые для рендеринга. Это не то же самое, что `ProjectSettings/**`.
-- `ASSETS FROM ITCH IO/**` — исходные архивы сторонних наборов. Они находятся вне Unity-папки `Assets/` и не импортируются как игровые ресурсы.
 - `Design/Stitch/**` — визуальные референсы и UI-макеты, а не runtime UI.
 - `Harness/**` — отдельный .NET проект проверки некоторых алгоритмов мира. Unity его не импортирует.
-- `Documentation/**` — сопровождаемая документация.
+- `Documentation/**` — сопровождаемая документация и уведомления о лицензиях сторонних ассетов.
 
 В текущем репозитории нет папки `Assets/ThirdParty/`. Не создавайте ссылки на неё в документации или коде, пока vendor-пакеты фактически не будут перемещены туда.
+
+## Лицензии сторонних ассетов
+
+Используемые пакеты KayKit Adventurers Character Pack 2.0 и KayKit Character Animations 1.1 распространяются по CC0 1.0. Оригинальные уведомления сохранены в `Documentation/ThirdPartyLicenses/`. Исходные ZIP/FBX/GLB-архивы не хранятся в корне репозитория.
 
 ## Unity metadata и GUID
 

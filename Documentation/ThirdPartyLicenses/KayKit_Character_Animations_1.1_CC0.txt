@@ -1,0 +1,10 @@
+KayKit — Character Animations (1.1)
+Creator: Kay Lousberg — https://www.kaylousberg.com
+Creation date stated in the source notice: 10 December 2025
+
+License: Creative Commons Zero 1.0 (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The source notice states that the content is free to use in personal, educational and commercial projects. Crediting “Kay Lousberg, www.kaylousberg.com” is optional.
+
+This file preserves the relevant license and attribution notice from the source package. The original package archive is not stored in this repository.
