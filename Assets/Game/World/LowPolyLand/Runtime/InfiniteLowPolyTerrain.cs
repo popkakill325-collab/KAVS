@@ -134,6 +134,7 @@ namespace LowPolyLand
         int chunkSizeUnits;
         float terrainMinHeight, terrainHeightRange;
         Material runtimePropsMat;
+        Material runtimeWaterMat;
         Material runtimeUnityTerrainMaterial;
         GameObject shorelineWaterGO;
         WaterSurface shorelineWaterSurface;
@@ -175,6 +176,7 @@ namespace LowPolyLand
             ClearAll();
             DestroyShorelineWater();
             if (runtimePropsMat) Destroy(runtimePropsMat);
+            if (runtimeWaterMat) Destroy(runtimeWaterMat);
             if (runtimeDetail) Destroy(runtimeDetail);
             if (runtimeUnityTerrainMaterial) Destroy(runtimeUnityTerrainMaterial);
             DestroyTerrainLayers();
@@ -259,8 +261,8 @@ namespace LowPolyLand
             }
             if (activePropsMat.HasProperty("_DetailTex") && activePropsMat.GetTexture("_DetailTex") == null)
                 activePropsMat.SetTexture("_DetailTex", detail);
-            SetupShorelineWater();
             ConfigureFog();
+            SetupShorelineWater();
         }
 
         void SetupUnityTerrain()
@@ -919,15 +921,25 @@ namespace LowPolyLand
 
         void SetupShorelineWater()
         {
-            Material waterMaterial = Application.isMobilePlatform
+            Material sourceMaterial = Application.isMobilePlatform
                 ? (mobileWaterMaterial != null ? mobileWaterMaterial : Resources.Load<Material>("KAVS_Water_Mobile"))
                 : (desktopWaterMaterial != null ? desktopWaterMaterial : Resources.Load<Material>("KAVS_Water_Desktop"));
 
-            if (waterMaterial == null)
+            if (sourceMaterial == null)
             {
                 Debug.LogError("[KAVS Water] Не найден материал воды. Проверь Assets/Game/World/Water/Resources.");
                 return;
             }
+
+            if (runtimeWaterMat != null)
+            {
+                if (Application.isPlaying) Destroy(runtimeWaterMat);
+                else DestroyImmediate(runtimeWaterMat);
+            }
+
+            // Never mutate the shared preset: each world gets a deterministic wave spectrum from its own seed.
+            runtimeWaterMat = new Material(sourceMaterial) { name = "KAVS Ocean (" + seed + ")" };
+            ConfigureOceanWaveProfile(runtimeWaterMat, seed);
 
             if (shorelineWaterGO == null)
             {
@@ -939,18 +951,18 @@ namespace LowPolyLand
                 var renderer = shorelineWaterGO.AddComponent<MeshRenderer>();
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
                 renderer.receiveShadows = !Application.isMobilePlatform;
-                renderer.sharedMaterial = waterMaterial;
+                renderer.sharedMaterial = runtimeWaterMat;
 
                 shorelineWaterSurface = shorelineWaterGO.AddComponent<WaterSurface>();
             }
             else
             {
                 var renderer = shorelineWaterGO.GetComponent<MeshRenderer>();
-                if (renderer != null && renderer.sharedMaterial != waterMaterial)
-                    renderer.sharedMaterial = waterMaterial;
+                if (renderer != null)
+                    renderer.sharedMaterial = runtimeWaterMat;
             }
 
-            // Keep the sea plane aligned with the same level used by the world generator's coast and seabed.
+            // Mean sea level is shared with terrain coast generation; the wave profile is evaluated around this datum.
             Vector3 seaOrigin = transform.TransformPoint(new Vector3(0f, palette.waterLevel, 0f));
             shorelineWaterGO.transform.position = seaOrigin;
             shorelineWaterGO.transform.rotation = Quaternion.identity;
@@ -968,6 +980,50 @@ namespace LowPolyLand
             shorelineWaterSurface.WaveDistance = HardArtcore.ShoreLine.WaveDistance.Auto;
             shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
             shorelineWaterSurface.RefreshWaveCache();
+
+            var underwater = shorelineWaterGO.GetComponent<KAVS.Water.KAVSUnderwaterController>();
+            if (underwater == null)
+                underwater = shorelineWaterGO.AddComponent<KAVS.Water.KAVSUnderwaterController>();
+            underwater.Configure(shorelineWaterSurface, followCamera);
+        }
+
+        static void ConfigureOceanWaveProfile(Material material, int worldSeed)
+        {
+            if (material == null || !material.HasProperty("_WaveA"))
+                return;
+
+            uint randomSeed = unchecked((uint)worldSeed * 747796405u + 2891336453u);
+            if (randomSeed == 0u) randomSeed = 1u;
+            var random = new Unity.Mathematics.Random(randomSeed);
+
+            // Four irregularly spaced directions prevent all crests from travelling as one visible sheet.
+            float baseAngle = random.NextFloat(0f, math.PI * 2f);
+            float[] angleOffsets = { 0f, 1.53f, 3.24f, 4.79f };
+            float[] steepness = { 0.11f, 0.085f, 0.055f, 0.025f };
+            float[] wavelength = { 48f, 26f, 13f, 6f };
+
+            Vector4[] waves = new Vector4[4];
+            for (int i = 0; i < waves.Length; i++)
+            {
+                float angle = baseAngle + angleOffsets[i] + random.NextFloat(-0.22f, 0.22f);
+                waves[i] = new Vector4(
+                    math.cos(angle),
+                    math.sin(angle),
+                    steepness[i],
+                    wavelength[i]);
+            }
+
+            material.SetVector("_WaveA", waves[0]);
+            material.SetVector("_WaveB", waves[1]);
+            material.SetVector("_WaveC", waves[2]);
+            material.SetVector("_WaveD", waves[3]);
+            material.SetFloat("_WaveCount", Application.isMobilePlatform ? 2f : 4f);
+            material.SetFloat("_WaveSpeed", 0.78f);
+            material.SetVector("_WavePhase", new Vector4(
+                random.NextFloat(0f, math.PI * 2f),
+                random.NextFloat(0f, math.PI * 2f),
+                random.NextFloat(0f, math.PI * 2f),
+                random.NextFloat(0f, math.PI * 2f)));
         }
 
         void DestroyShorelineWater()
