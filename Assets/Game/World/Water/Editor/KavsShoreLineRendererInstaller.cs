@@ -46,11 +46,18 @@ namespace KAVS.Water.Editor
                         continue;
 
                     bool mobile = renderer.name.IndexOf("Mobile", System.StringComparison.OrdinalIgnoreCase) >= 0;
-                    feature.settings.bufferResolution = mobile ? 256 : 512;
-                    feature.settings.bufferWorldSize = mobile ? 96f : 128f;
-                    feature.settings.requestOpaqueTexture = true;
-                    EditorUtility.SetDirty(feature);
-                    renderer.SetDirty();
+                    int resolution = mobile ? 256 : 512;
+                    float worldSize = mobile ? 96f : 128f;
+                    if (feature.settings.bufferResolution != resolution ||
+                        !Mathf.Approximately(feature.settings.bufferWorldSize, worldSize) ||
+                        !feature.settings.requestOpaqueTexture)
+                    {
+                        feature.settings.bufferResolution = resolution;
+                        feature.settings.bufferWorldSize = worldSize;
+                        feature.settings.requestOpaqueTexture = true;
+                        EditorUtility.SetDirty(feature);
+                        renderer.SetDirty();
+                    }
                     installed++;
                 }
             }
