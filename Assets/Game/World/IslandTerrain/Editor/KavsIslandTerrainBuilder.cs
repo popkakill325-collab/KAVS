@@ -12,7 +12,7 @@ using UnityEngine.Rendering.Universal;
 namespace Kavs.World.EditorTools
 {
     /// <summary>
-    /// Creates a finite, smooth Unity Terrain island from KAVS procedural noise.
+    /// Creates a finite, smooth Unity Terrain island from Остров procedural noise.
     /// This is a non-destructive editor tool: it does not remove or modify the legacy generator.
     /// </summary>
     public sealed class KavsIslandTerrainBuilder : EditorWindow
@@ -43,11 +43,12 @@ namespace Kavs.World.EditorTools
 
         private Vector2 scroll;
 
-        [MenuItem("Tools/KAVS/Island Terrain Builder", priority = 20)]
+        [MenuItem("Tools/Островной мир/Редактор острова", priority = 20)]
         private static void Open()
         {
-            KavsIslandTerrainBuilder window = GetWindow<KavsIslandTerrainBuilder>("KAVS Island");
-            window.minSize = new Vector2(360f, 520f);
+            KavsIslandTerrainBuilder window = GetWindow<KavsIslandTerrainBuilder>();
+            window.titleContent = new GUIContent("Редактор острова");
+            window.minSize = new Vector2(390f, 580f);
             window.Show();
         }
 
@@ -55,69 +56,107 @@ namespace Kavs.World.EditorTools
         {
             scroll = EditorGUILayout.BeginScrollView(scroll);
 
-            EditorGUILayout.LabelField("Finite island terrain", EditorStyles.boldLabel);
+            EditorGUILayout.Space(8f);
+            EditorGUILayout.LabelField("РЕДАКТОР ОСТРОВА", EditorStyles.largeLabel);
             EditorGUILayout.HelpBox(
-                "Builds a baked Unity Terrain and opens a separate preview scene. The existing MainMenu, GameWorld and legacy generator remain untouched.",
+                "Самостоятельный инструмент для создания конечного острова на Unity Terrain. " +
+                "Он не запускает игру и не меняет игровые сцены.",
                 MessageType.Info);
 
-            EditorGUILayout.Space(4f);
-            EditorGUILayout.LabelField("Terrain resolution", EditorStyles.boldLabel);
-            seed = EditorGUILayout.IntField("Seed", seed);
+            EditorGUILayout.Space(6f);
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            EditorGUILayout.LabelField("Размер и детализация", EditorStyles.boldLabel);
+            seed = EditorGUILayout.IntField("Сид генерации", seed);
             terrainSize = EditorGUILayout.IntPopup(
-                "Terrain size (m)",
+                "Размер участка (м)",
                 terrainSize,
                 new[] { "384", "512", "640", "768" },
                 TerrainSizes);
             heightmapResolution = EditorGUILayout.IntPopup(
-                "Heightmap points",
+                "Точек карты высот",
                 heightmapResolution,
                 new[] { "257 × 257", "513 × 513", "1025 × 1025" },
                 HeightmapResolutions);
             alphamapResolution = EditorGUILayout.IntPopup(
-                "Material map",
+                "Разрешение материалов",
                 alphamapResolution,
                 new[] { "256 × 256", "512 × 512" },
                 AlphamapResolutions);
 
             float sampleSpacing = terrainSize / (float)(heightmapResolution - 1);
-            EditorGUILayout.LabelField("Height sample spacing", sampleSpacing.ToString("0.##") + " m");
-            EditorGUILayout.LabelField("Height samples", (heightmapResolution * heightmapResolution).ToString("N0"));
+            EditorGUILayout.LabelField("Шаг между точками", sampleSpacing.ToString("0.##") + " м");
+            EditorGUILayout.LabelField("Всего точек высоты", (heightmapResolution * heightmapResolution).ToString("N0"));
+            EditorGUILayout.EndVertical();
 
-            EditorGUILayout.Space(8f);
-            EditorGUILayout.LabelField("Island shape", EditorStyles.boldLabel);
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            EditorGUILayout.LabelField("Форма острова и берег", EditorStyles.boldLabel);
             float maxIslandRadius = Mathf.Max(110f, terrainSize * 0.5f - 8.5f - shorelineWidth);
-            islandRadius = EditorGUILayout.Slider("Main radius (m)", islandRadius, 110f, maxIslandRadius);
-            islandAspect = EditorGUILayout.Slider("Shape aspect", islandAspect, 0.72f, 1f);
-            shorelineWidth = EditorGUILayout.Slider("Shore transition (m)", shorelineWidth, 8f, 40f);
-            seabedDepth = EditorGUILayout.Slider("Ocean floor depth (m)", seabedDepth, 12f, 36f);
+            islandRadius = EditorGUILayout.Slider("Радиус суши (м)", islandRadius, 110f, maxIslandRadius);
+            islandAspect = EditorGUILayout.Slider("Форма острова", islandAspect, 0.72f, 1f);
+            shorelineWidth = EditorGUILayout.Slider("Ширина берега (м)", shorelineWidth, 8f, 40f);
+            seabedDepth = EditorGUILayout.Slider("Глубина дна (м)", seabedDepth, 12f, 36f);
+            EditorGUILayout.EndVertical();
+
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            EditorGUILayout.LabelField("Рельеф", EditorStyles.boldLabel);
+            terrainHeight = EditorGUILayout.Slider("Диапазон высот (м)", terrainHeight, 80f, 140f);
+            baseLandHeight = EditorGUILayout.Slider("Высота побережья (м)", baseLandHeight, 3f, 12f);
+            broadRelief = EditorGUILayout.Slider("Плавные холмы", broadRelief, 1f, 10f);
+            smallRelief = EditorGUILayout.Slider("Мелкие неровности", smallRelief, 0.25f, 3f);
+            mainHillHeight = EditorGUILayout.Slider("Высота главного холма", mainHillHeight, 18f, 48f);
+            mainHillRadius = EditorGUILayout.Slider("Размер главного холма", mainHillRadius, 42f, 90f);
+            EditorGUILayout.EndVertical();
+
+            EditorGUILayout.Space(4f);
+            EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+            EditorGUILayout.LabelField("Вода и предпросмотр", EditorStyles.boldLabel);
+            createOceanSurface = EditorGUILayout.ToggleLeft("Создать поверхность океана", createOceanSurface);
+            frameGeneratedTerrain = EditorGUILayout.ToggleLeft("Навести вид на созданный остров", frameGeneratedTerrain);
+            EditorGUILayout.EndVertical();
 
             EditorGUILayout.Space(8f);
-            EditorGUILayout.LabelField("Relief", EditorStyles.boldLabel);
-            terrainHeight = EditorGUILayout.Slider("Terrain vertical range (m)", terrainHeight, 80f, 140f);
-            baseLandHeight = EditorGUILayout.Slider("Coastal land height (m)", baseLandHeight, 3f, 12f);
-            broadRelief = EditorGUILayout.Slider("Broad hills", broadRelief, 1f, 10f);
-            smallRelief = EditorGUILayout.Slider("Small variation", smallRelief, 0.25f, 3f);
-            mainHillHeight = EditorGUILayout.Slider("Main hill height", mainHillHeight, 18f, 48f);
-            mainHillRadius = EditorGUILayout.Slider("Main hill radius", mainHillRadius, 42f, 90f);
-
-            EditorGUILayout.Space(8f);
-            EditorGUILayout.LabelField("Output", EditorStyles.boldLabel);
-            createOceanSurface = EditorGUILayout.ToggleLeft("Create ocean using existing KAVS water material", createOceanSurface);
-            frameGeneratedTerrain = EditorGUILayout.ToggleLeft("Frame generated terrain in Scene view", frameGeneratedTerrain);
-
-            EditorGUILayout.Space(10f);
             EditorGUILayout.HelpBox(
-                "Default: 512 m terrain, 513 × 513 height samples (about 1 m between samples). " +
-                "The builder creates a separate saved preview scene, four terrain layers, an ocean surface and a Unity TerrainCollider.",
+                "Стартовые параметры: участок 512 м и карта высот 513 × 513 (примерно 1 м между точками). " +
+                "Создаётся отдельная сцена предпросмотра, четыре слоя рельефа, океан и TerrainCollider.",
                 MessageType.None);
 
             using (new EditorGUI.DisabledScope(!ValidateSettings(false)))
             {
-                if (GUILayout.Button("Generate island terrain asset", GUILayout.Height(34f)))
+                if (GUILayout.Button("СОЗДАТЬ ОСТРОВ", GUILayout.Height(38f)))
                     GenerateIsland();
             }
 
             EditorGUILayout.EndScrollView();
+        }
+
+        private bool EnsureCurrentScenesSaved()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWants())
+                return false;
+
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+            {
+                Scene scene = SceneManager.GetSceneAt(i);
+                if (!scene.IsValid() || !scene.isLoaded || !string.IsNullOrEmpty(scene.path))
+                    continue;
+
+                string scenePath = EditorUtility.SaveFilePanelInProject(
+                    "Сохранить текущую сцену",
+                    "Рабочая_сцена",
+                    "unity",
+                    "Перед созданием отдельного предпросмотра Unity должна сохранить текущую сцену.",
+                    "Assets/Game/Scenes");
+
+                if (string.IsNullOrEmpty(scenePath))
+                    return false;
+
+                if (!EditorSceneManager.SaveScene(scene, scenePath))
+                    return false;
+            }
+
+            return true;
         }
 
         private bool ValidateSettings(bool showDialog)
@@ -131,8 +170,8 @@ namespace Kavs.World.EditorTools
             if (!valid && showDialog)
             {
                 EditorUtility.DisplayDialog(
-                    "Invalid island settings",
-                    "The island and shoreline must fit inside the terrain, and the vertical range must contain the seabed and highest hill.",
+                    "Некорректные параметры острова",
+                    "Остров и береговая зона должны помещаться в выбранный размер Terrain. Диапазона высот должно хватать для дна океана и самой высокой точки.",
                     "OK");
             }
 
@@ -143,6 +182,16 @@ namespace Kavs.World.EditorTools
         {
             if (!ValidateSettings(true))
                 return;
+
+            if (!EnsureCurrentScenesSaved())
+            {
+                EditorUtility.DisplayDialog(
+                    "Создание отменено",
+                    "Текущая сцена должна быть сохранена перед открытием отдельного предпросмотра. " +
+                    "Сцена не изменена, генерация не запускалась.",
+                    "Понятно");
+                return;
+            }
 
             string outputFolder = null;
             GameObject terrainObject = null;
@@ -155,14 +204,14 @@ namespace Kavs.World.EditorTools
             try
             {
                 outputFolder = CreateUniqueOutputFolder(seed);
-                EditorUtility.DisplayProgressBar("KAVS Island Builder", "Creating isolated preview scene…", 0.03f);
+                EditorUtility.DisplayProgressBar("Редактор острова", "Подготовка отдельной сцены предпросмотра…", 0.03f);
                 previewScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
                 if (!previewScene.IsValid() || !previewScene.isLoaded)
-                    throw new InvalidOperationException("Unity could not create the island preview scene.");
+                    throw new InvalidOperationException("Unity не смогла создать отдельную сцену предпросмотра.");
 
                 if (!SceneManager.SetActiveScene(previewScene))
-                    throw new InvalidOperationException("Unity could not activate the island preview scene.");
-                EditorUtility.DisplayProgressBar("KAVS Island Builder", "Preparing terrain data…", 0.05f);
+                    throw new InvalidOperationException("Unity не смогла активировать сцену предпросмотра.");
+                EditorUtility.DisplayProgressBar("Редактор острова", "Подготовка данных рельефа…", 0.05f);
 
                 NoiseParams noise = new TerrainNoise().ToParams(seed);
 
@@ -176,7 +225,7 @@ namespace Kavs.World.EditorTools
 
                 int resolution = data.heightmapResolution;
                 float[,] heights = BuildHeightmap(resolution, noise);
-                EditorUtility.DisplayProgressBar("KAVS Island Builder", "Building terrain materials…", 0.58f);
+                EditorUtility.DisplayProgressBar("Редактор острова", "Создание материалов рельефа…", 0.58f);
 
                 TerrainLayer[] layers = CreateTerrainLayers(outputFolder);
                 data.terrainLayers = layers;
@@ -184,14 +233,14 @@ namespace Kavs.World.EditorTools
                 data.SetHeights(0, 0, heights);
                 data.SetAlphamaps(0, 0, alpha);
 
-                string dataPath = outputFolder + "/KAVS_Island_TerrainData.asset";
+                string dataPath = outputFolder + "/Island_TerrainData.asset";
                 AssetDatabase.CreateAsset(data, dataPath);
                 EditorUtility.SetDirty(data);
                 AssetDatabase.SaveAssets();
 
-                EditorUtility.DisplayProgressBar("KAVS Island Builder", "Creating Terrain and ocean…", 0.86f);
+                EditorUtility.DisplayProgressBar("Редактор острова", "Создание поверхности и океана…", 0.86f);
                 terrainObject = Terrain.CreateTerrainGameObject(data);
-                terrainObject.name = "KAVS Island Terrain (Seed " + seed + ")";
+                terrainObject.name = "Островной рельеф (сид " + seed + ")";
                 terrainObject.transform.position = new Vector3(-terrainSize * 0.5f, -seabedDepth, -terrainSize * 0.5f);
 
                 Terrain terrain = terrainObject.GetComponent<Terrain>();
@@ -209,7 +258,7 @@ namespace Kavs.World.EditorTools
                 if (terrainCollider != null)
                     terrainCollider.terrainData = data;
 
-                Undo.RegisterCreatedObjectUndo(terrainObject, "Create KAVS Island Terrain");
+                Undo.RegisterCreatedObjectUndo(terrainObject, "Create Остров Island Terrain");
 
                 if (createOceanSurface)
                     waterObject = CreateOcean(outputFolder);
@@ -218,9 +267,9 @@ namespace Kavs.World.EditorTools
                 cameraObject = CreatePreviewCamera();
                 AssetDatabase.SaveAssets();
 
-                string previewScenePath = outputFolder + "/KAVS_Island_Preview.unity";
+                string previewScenePath = outputFolder + "/Island_Island_Preview.unity";
                 if (!EditorSceneManager.SaveScene(previewScene, previewScenePath))
-                    throw new InvalidOperationException("Unity could not save the island preview scene.");
+                    throw new InvalidOperationException("Unity не смогла сохранить сцену предпросмотра.");
 
                 Selection.activeGameObject = terrainObject;
                 EditorGUIUtility.PingObject(data);
@@ -233,14 +282,14 @@ namespace Kavs.World.EditorTools
                 }
 
                 Debug.Log(
-                    "[KAVS Island Builder] Created " + previewScenePath +
+                    "[Редактор острова] Created " + previewScenePath +
                     " | TerrainData " + dataPath +
                     " | size " + terrainSize + " m | heightmap " + resolution + " × " + resolution +
                     " | seed " + seed + ".");
 
                 EditorUtility.DisplayDialog(
-                    "Island preview generated",
-                    "A separate preview scene was created and saved:\n" + previewScenePath +
+                    "Остров создан",
+                    "Создана и сохранена отдельная сцена предпросмотра:\n" + previewScenePath +
                     "\n\nTerrainData: " + dataPath +
                     "\nHeightmap: " + resolution + " × " + resolution +
                     "\nThe existing game scenes and legacy generator were not changed.",
@@ -266,8 +315,8 @@ namespace Kavs.World.EditorTools
                     AssetDatabase.DeleteAsset(outputFolder);
                 Debug.LogException(exception);
                 EditorUtility.DisplayDialog(
-                    "Island generation failed",
-                    "The island preview could not be generated. The partial output folder was removed.\n\n" + exception.Message,
+                    "Ошибка создания острова",
+                    "Не удалось создать остров. Незавершённые файлы удалены.\n\n" + exception.Message,
                     "OK");
             }
             finally
@@ -298,7 +347,7 @@ namespace Kavs.World.EditorTools
                 if ((z & 31) == 0)
                 {
                     float progress = 0.08f + 0.43f * z / (resolution - 1f);
-                    EditorUtility.DisplayProgressBar("KAVS Island Builder", "Sampling heightmap…", progress);
+                    EditorUtility.DisplayProgressBar("Редактор острова", "Расчёт карты высот…", progress);
                 }
             }
 
@@ -387,7 +436,7 @@ namespace Kavs.World.EditorTools
                 if ((z & 31) == 0)
                 {
                     float progress = 0.60f + 0.19f * z / (alphaResolution - 1f);
-                    EditorUtility.DisplayProgressBar("KAVS Island Builder", "Painting terrain layers…", progress);
+                    EditorUtility.DisplayProgressBar("Редактор острова", "Распределение материалов по рельефу…", progress);
                 }
             }
 
@@ -399,10 +448,10 @@ namespace Kavs.World.EditorTools
             TerrainPalette palette = new TerrainPalette();
             return new[]
             {
-                CreateLayer(folder, "Grass", palette.grass, new Vector2(14f, 14f), 1),
-                CreateLayer(folder, "Sand", palette.sand, new Vector2(9f, 9f), 2),
-                CreateLayer(folder, "Dirt", palette.dirt, new Vector2(11f, 11f), 3),
-                CreateLayer(folder, "Rock", palette.rock, new Vector2(13f, 13f), 4)
+                CreateLayer(folder, "Трава", palette.grass, new Vector2(14f, 14f), 1),
+                CreateLayer(folder, "Песок", palette.sand, new Vector2(9f, 9f), 2),
+                CreateLayer(folder, "Грунт", palette.dirt, new Vector2(11f, 11f), 3),
+                CreateLayer(folder, "Камень", palette.rock, new Vector2(13f, 13f), 4)
             };
         }
 
@@ -414,12 +463,12 @@ namespace Kavs.World.EditorTools
             int textureStyle)
         {
             Texture2D texture = CreateTileTexture(name, tint, textureStyle);
-            string texturePath = folder + "/KAVS_" + name + "_Tile.asset";
+            string texturePath = folder + "/Island_" + name + "_Tile.asset";
             AssetDatabase.CreateAsset(texture, texturePath);
 
             TerrainLayer layer = new TerrainLayer
             {
-                name = "KAVS " + name,
+                name = "Остров " + name,
                 diffuseTexture = texture,
                 tileSize = tileSize,
                 tileOffset = Vector2.zero,
@@ -427,7 +476,7 @@ namespace Kavs.World.EditorTools
                 smoothness = textureStyle == 4 ? 0.12f : 0.04f
             };
 
-            AssetDatabase.CreateAsset(layer, folder + "/KAVS_" + name + ".terrainlayer");
+            AssetDatabase.CreateAsset(layer, folder + "/Island_" + name + ".terrainlayer");
             return layer;
         }
 
@@ -436,7 +485,7 @@ namespace Kavs.World.EditorTools
             const int size = 128;
             Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, true, false)
             {
-                name = "KAVS " + name + " Tile",
+                name = "Остров " + name + " Tile",
                 wrapMode = TextureWrapMode.Repeat,
                 filterMode = FilterMode.Bilinear,
                 anisoLevel = 4
@@ -494,26 +543,26 @@ namespace Kavs.World.EditorTools
             Material sourceMaterial = AssetDatabase.LoadAssetAtPath<Material>(SeaMaterialPath);
             if (sourceMaterial == null)
             {
-                Debug.LogWarning("[KAVS Island Builder] Existing LowPoly_Sea material was not found. Terrain was generated without an ocean plane.");
+                Debug.LogWarning("[Редактор острова] Материал существующей воды не найден. Остров создан без поверхности океана.");
                 return null;
             }
 
             UniversalRenderPipelineAsset activeUrp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             Material seaMaterial = new Material(sourceMaterial)
             {
-                name = "KAVS Island Sea"
+                name = "Океан острова"
             };
             seaMaterial.SetFloat("_UseDepth", activeUrp != null && activeUrp.supportsCameraDepthTexture ? 1f : 0f);
             seaMaterial.SetFloat("_UseOpaque", activeUrp != null && activeUrp.supportsCameraOpaqueTexture ? 1f : 0f);
             seaMaterial.SetFloat("_Facet", 1.8f);
             seaMaterial.SetFloat("_Wave", 0.9f);
-            AssetDatabase.CreateAsset(seaMaterial, outputFolder + "/KAVS_Island_Sea.mat");
+            AssetDatabase.CreateAsset(seaMaterial, outputFolder + "/Island_Sea.mat");
 
             float oceanSize = terrainSize * 4f;
             float half = oceanSize * 0.5f;
             Mesh oceanMesh = new Mesh
             {
-                name = "KAVS Ocean Surface Mesh"
+                name = "Сетка поверхности океана"
             };
             oceanMesh.vertices = new[]
             {
@@ -532,22 +581,22 @@ namespace Kavs.World.EditorTools
             oceanMesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
             oceanMesh.RecalculateNormals();
             oceanMesh.RecalculateBounds();
-            AssetDatabase.CreateAsset(oceanMesh, outputFolder + "/KAVS_Ocean_Surface_Mesh.asset");
+            AssetDatabase.CreateAsset(oceanMesh, outputFolder + "/Island_Ocean_Surface_Mesh.asset");
 
-            GameObject ocean = new GameObject("KAVS Ocean Surface");
+            GameObject ocean = new GameObject("Поверхность океана");
             MeshFilter filter = ocean.AddComponent<MeshFilter>();
             filter.sharedMesh = oceanMesh;
             MeshRenderer renderer = ocean.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = seaMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            Undo.RegisterCreatedObjectUndo(ocean, "Create KAVS Ocean Surface");
+            Undo.RegisterCreatedObjectUndo(ocean, "Create Поверхность океана");
             return ocean;
         }
 
         private static GameObject CreateSun()
         {
-            GameObject sun = new GameObject("KAVS Island Sun");
+            GameObject sun = new GameObject("Солнце острова");
             Light light = sun.AddComponent<Light>();
             light.type = LightType.Directional;
             light.color = new Color(1f, 0.94f, 0.82f);
@@ -555,13 +604,13 @@ namespace Kavs.World.EditorTools
             light.shadows = LightShadows.Soft;
             sun.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
             RenderSettings.sun = light;
-            Undo.RegisterCreatedObjectUndo(sun, "Create KAVS Island Sun");
+            Undo.RegisterCreatedObjectUndo(sun, "Create Солнце острова");
             return sun;
         }
 
         private GameObject CreatePreviewCamera()
         {
-            GameObject cameraObject = new GameObject("KAVS Island Preview Camera");
+            GameObject cameraObject = new GameObject("Камера предпросмотра острова");
             cameraObject.tag = "MainCamera";
             Camera camera = cameraObject.AddComponent<Camera>();
             camera.fieldOfView = 52f;
@@ -572,7 +621,7 @@ namespace Kavs.World.EditorTools
             cameraObject.transform.rotation = Quaternion.LookRotation(
                 new Vector3(0f, 10f, 0f) - cameraObject.transform.position,
                 Vector3.up);
-            Undo.RegisterCreatedObjectUndo(cameraObject, "Create KAVS Island Preview Camera");
+            Undo.RegisterCreatedObjectUndo(cameraObject, "Create Камера предпросмотра острова");
             return cameraObject;
         }
 
