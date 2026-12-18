@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 [Serializable]
@@ -76,7 +75,6 @@ public class KavsMenu : MonoBehaviour
         if (PlayerPrefs.HasKey(SaveKey))
             Btn(main, "Продолжить", () => Load(JsonUtility.FromJson<WorldSettings>(PlayerPrefs.GetString(SaveKey)), false));
         Btn(main, "Новая игра", () => Show(world));
-        Btn(main, "Библиотека материалов", () => SceneManager.LoadScene("MaterialGallery"));
         Btn(main, "Настройки", () => Show(settings));
         Btn(main, "Авторы", () => Show(credits));
 
