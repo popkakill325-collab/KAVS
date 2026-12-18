@@ -1,6 +1,6 @@
 # Harness
 
-The Harness is a standalone .NET test harness for selected parts of the LowPolyLand runtime. It is outside `Assets` and is not imported by Unity.
+The Harness is a standalone .NET test harness for selected parts of the Terrain runtime. It is outside `Assets` and is not imported by Unity.
 
 ## Requirements
 
@@ -24,9 +24,9 @@ Run commands from any working directory; the script resolves paths relative to i
 
 ```bash
 cd Harness
-./build.sh ../Assets/Game/World/LowPolyLand/Runtime Tests/CoreTest.cs out/core.dll
+./build.sh ../Assets/Game/World/Terrain/Runtime Tests/CoreTest.cs out/core.dll
 dotnet out/core.dll
-./build.sh ../Assets/Game/World/LowPolyLand/Runtime Tests/IntegrationTest.cs out/integration.dll
+./build.sh ../Assets/Game/World/Terrain/Runtime Tests/IntegrationTest.cs out/integration.dll
 dotnet out/integration.dll
 ```
 

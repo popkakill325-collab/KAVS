@@ -2,7 +2,7 @@ using System;
 using Unity.Mathematics;
 using UnityEngine;
 
-namespace LowPolyLand
+namespace KAVS.World
 {
     /// <summary>Идентификаторы материалов в UV0.x вершин процедурных объектов окружения.</summary>
     public static class MatId

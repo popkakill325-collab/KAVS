@@ -29,7 +29,7 @@ Shader "KAVS/Props"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "LowPolyCommon.hlsl"
+            #include "KAVSPropsCommon.hlsl"
 
             struct Varyings
             {
@@ -90,7 +90,7 @@ Shader "KAVS/Props"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-            #include "LowPolyCommon.hlsl"
+            #include "KAVSPropsCommon.hlsl"
 
             float3 _LightDirection;
             float3 _LightPosition;
@@ -135,7 +135,7 @@ Shader "KAVS/Props"
             #pragma fragment DepthFrag
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "LowPolyCommon.hlsl"
+            #include "KAVSPropsCommon.hlsl"
 
             struct DepthVaryings { float4 positionCS : SV_POSITION; };
 
@@ -164,7 +164,7 @@ Shader "KAVS/Props"
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "LowPolyCommon.hlsl"
+            #include "KAVSPropsCommon.hlsl"
 
             struct NormVaryings
             {

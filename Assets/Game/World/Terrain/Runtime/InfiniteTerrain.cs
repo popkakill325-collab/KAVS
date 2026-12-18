@@ -8,14 +8,14 @@ using UnityEngine.Rendering;
 using UnityEngine.Serialization;
 using HardArtcore.ShoreLine;
 
-namespace LowPolyLand
+namespace KAVS.World
 {
     /// <summary>
     /// Потоковая поверхность мира на Unity Terrain, окружение и независимая поверхность моря.
     /// Все высоты берутся из единого WorldField.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class InfiniteLowPolyTerrain : MonoBehaviour
+    public sealed class InfiniteTerrain : MonoBehaviour
     {
         [Header("Следить за")]
         public Transform target;
@@ -772,7 +772,7 @@ namespace LowPolyLand
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = activePropsMat;
             mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            var mesh = new Mesh { name = "LowPolyProps", indexFormat = IndexFormat.UInt16 };
+            var mesh = new Mesh { name = "KAVS Props", indexFormat = IndexFormat.UInt16 };
             mesh.MarkDynamic();
             mf.sharedMesh = mesh;
             ch.propGO = go;

@@ -1,5 +1,5 @@
 using HardArtcore.ShoreLine;
-using LowPolyLand;
+using KAVS.World;
 using UnityEngine;
 
 namespace KAVS.Water
@@ -33,7 +33,7 @@ namespace KAVS.Water
 
         Rigidbody body;
         WaterSurface water;
-        InfiniteLowPolyTerrain terrain;
+        InfiniteTerrain terrain;
         Vector3[] worldProbePoints;
         WaterSample[] waterSamples;
         float[] waterDepths;
@@ -45,7 +45,7 @@ namespace KAVS.Water
         void Awake()
         {
             body = GetComponent<Rigidbody>();
-            terrain = FindFirstObjectByType<InfiniteLowPolyTerrain>();
+            terrain = FindFirstObjectByType<InfiniteTerrain>();
             BuildProbePoints();
         }
 

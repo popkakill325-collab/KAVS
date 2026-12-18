@@ -1,7 +1,7 @@
 using Unity.Mathematics;
 using UnityEngine;
 
-namespace LowPolyLand
+namespace KAVS.World
 {
     /// <summary>
     /// Бесшовная процедурная текстура (RGB = мелкий шум, средний шум, трещины). Шейдер строит из неё
@@ -16,7 +16,7 @@ namespace LowPolyLand
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
             {
-                name = "LowPoly Detail",
+                name = "KAVS Terrain Detail",
                 wrapMode = TextureWrapMode.Repeat,
                 filterMode = FilterMode.Trilinear,
                 anisoLevel = 4,

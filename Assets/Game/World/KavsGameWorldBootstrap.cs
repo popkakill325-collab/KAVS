@@ -1,5 +1,5 @@
 using UnityEngine;
-using LowPolyLand;
+using KAVS.World;
 using StarterAssets;
 
 /// <summary>
@@ -9,7 +9,7 @@ using StarterAssets;
 [DisallowMultipleComponent]
 public sealed class KavsGameWorldBootstrap : MonoBehaviour
 {
-    [SerializeField] private InfiniteLowPolyTerrain terrain;
+    [SerializeField] private InfiniteTerrain terrain;
     [SerializeField] private Transform playerRoot;
     [SerializeField, Min(10f)] private float fallRecoveryDepth = 30f;
 
@@ -28,7 +28,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
     private void Start()
     {
         if (terrain == null)
-            terrain = FindFirstObjectByType<InfiniteLowPolyTerrain>();
+            terrain = FindFirstObjectByType<InfiniteTerrain>();
 
         if (terrain == null || playerRoot == null)
         {
@@ -177,7 +177,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         Debug.LogWarning("[KAVS World Bootstrap] Player fell below the terrain and was returned to the last safe position.");
     }
 
-    private static void ApplyGraphicsSettings(InfiniteLowPolyTerrain terrain)
+    private static void ApplyGraphicsSettings(InfiniteTerrain terrain)
     {
         int distancePreset = Mathf.Clamp(PlayerPrefs.GetInt("kavs.viewDistance", 1), 0, 4);
         int[] viewDistances = { 2, 4, 6, 8, 10 };

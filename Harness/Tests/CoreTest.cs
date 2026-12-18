@@ -1,7 +1,7 @@
 using System;
 using Unity.Collections;
 using Unity.Mathematics;
-using LowPolyLand;
+using KAVS.World;
 
 public static class Program
 {
@@ -149,7 +149,7 @@ public static class Program
             float gx = (WorldField.Height(wx + 1f, wz, np) - WorldField.Height(wx - 1f, wz, np)) * 0.5f;
             float gz = (WorldField.Height(wx, wz + 1f, np) - WorldField.Height(wx, wz - 1f, np)) * 0.5f;
             float ny = 1f / math.sqrt(1f + gx * gx + gz * gz);
-            float3 expected = TerrainColor.Evaluate(h, ny, LowPolyNoise.Moisture(wx, wz, np), pal);
+            float3 expected = TerrainColor.Evaluate(h, ny, WorldNoise.Moisture(wx, wz, np), pal);
 
             int k = tz * Res + tx;
             float4 w0 = a0[k], w1 = a1[k];
@@ -178,7 +178,7 @@ public static class Program
         for (int i = 0; namesMatch && i < expected.Length; i++)
             namesMatch &= TerrainPresets.Names[i] == expected[i];
 
-        var world = new UnityEngine.GameObject("Preset test").AddComponent<InfiniteLowPolyTerrain>();
+        var world = new UnityEngine.GameObject("Preset test").AddComponent<InfiniteTerrain>();
         world.seed = 24680;
         bool applyKeepsSeed = true;
         for (int i = 0; i < expected.Length; i++)

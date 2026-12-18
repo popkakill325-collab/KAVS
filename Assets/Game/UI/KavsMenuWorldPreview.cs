@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
-using LowPolyLand;
+using KAVS.World;
 
 /// <summary>
 /// Selects a random, camera-friendly coastal location for the main-menu world.
@@ -13,7 +13,7 @@ using LowPolyLand;
 /// </summary>
 [DefaultExecutionOrder(-200)]
 [DisallowMultipleComponent]
-[RequireComponent(typeof(InfiniteLowPolyTerrain))]
+[RequireComponent(typeof(InfiniteTerrain))]
 public sealed class KavsMenuWorldPreview : MonoBehaviour
 {
     private const string GameplayScenePath = "Assets/Game/Scenes/GameWorld.unity";
@@ -84,7 +84,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
     private readonly List<Candidate> candidates = new List<Candidate>();
 
-    private InfiniteLowPolyTerrain terrain;
+    private InfiniteTerrain terrain;
     private Camera previewCamera;
     private Behaviour cameraBrain;
     private bool cameraBrainWasEnabled;
@@ -135,7 +135,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
     private void Awake()
     {
-        terrain = GetComponent<InfiniteLowPolyTerrain>();
+        terrain = GetComponent<InfiniteTerrain>();
         previewCamera = Camera.main;
 
         if (terrain == null || previewCamera == null)
@@ -420,17 +420,17 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
             float x = Mathf.Lerp(-searchRadius, searchRadius, (float)random.NextDouble());
             float z = Mathf.Lerp(-searchRadius, searchRadius, (float)random.NextDouble());
-            float height = LowPolyNoise.Height(x, z, noise);
+            float height = WorldNoise.Height(x, z, noise);
             float aboveSea = height - waterLevel;
 
             if (aboveSea < 0.5f || aboveSea > 42f)
                 continue;
 
             const float gradientSample = 12f;
-            float dx = (LowPolyNoise.Height(x + gradientSample, z, noise) -
-                        LowPolyNoise.Height(x - gradientSample, z, noise)) / (gradientSample * 2f);
-            float dz = (LowPolyNoise.Height(x, z + gradientSample, noise) -
-                        LowPolyNoise.Height(x, z - gradientSample, noise)) / (gradientSample * 2f);
+            float dx = (WorldNoise.Height(x + gradientSample, z, noise) -
+                        WorldNoise.Height(x - gradientSample, z, noise)) / (gradientSample * 2f);
+            float dz = (WorldNoise.Height(x, z + gradientSample, noise) -
+                        WorldNoise.Height(x, z - gradientSample, noise)) / (gradientSample * 2f);
             float slope = Mathf.Sqrt(dx * dx + dz * dz);
             if (slope > 0.45f)
                 continue;
@@ -461,7 +461,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             }
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            float cameraGround = LowPolyNoise.Height(
+            float cameraGround = WorldNoise.Height(
                 x - forward.x * 22f,
                 z - forward.z * 22f,
                 noise);
@@ -488,17 +488,17 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     private void EvaluateSample(float x, float z, int seed, in NoiseParams noise)
     {
         float waterLevel = terrain.palette != null ? terrain.palette.waterLevel : 0f;
-        float height = LowPolyNoise.Height(x, z, noise);
+        float height = WorldNoise.Height(x, z, noise);
         float aboveSea = height - waterLevel;
 
         if (aboveSea < MinLandHeight || aboveSea > MaxLandHeight)
             return;
 
         const float gradientSample = 12f;
-        float dx = (LowPolyNoise.Height(x + gradientSample, z, noise) -
-                    LowPolyNoise.Height(x - gradientSample, z, noise)) / (gradientSample * 2f);
-        float dz = (LowPolyNoise.Height(x, z + gradientSample, noise) -
-                    LowPolyNoise.Height(x, z - gradientSample, noise)) / (gradientSample * 2f);
+        float dx = (WorldNoise.Height(x + gradientSample, z, noise) -
+                    WorldNoise.Height(x - gradientSample, z, noise)) / (gradientSample * 2f);
+        float dz = (WorldNoise.Height(x, z + gradientSample, noise) -
+                    WorldNoise.Height(x, z - gradientSample, noise)) / (gradientSample * 2f);
         float slope = Mathf.Sqrt(dx * dx + dz * dz);
         if (slope > MaxSlope)
             return;
@@ -520,7 +520,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             float coverage = EstimateOceanCoverage(x, z, direction, coastDistance, noise, waterLevel);
             float coastScore = 25f * (1f - Mathf.Clamp01(Mathf.Abs(coastDistance - 72f) / 144f));
             float coverageScore = 25f * (1f - Mathf.Clamp01(Mathf.Abs(coverage - 0.58f) / 0.58f));
-            float moisture = LowPolyNoise.Moisture(x, z, noise);
+            float moisture = WorldNoise.Moisture(x, z, noise);
             float vegetationScore = 5f * Mathf.Clamp01((moisture + 0.2f) / 1.1f);
 
             float total = flatScore + heightScore + coastScore + coverageScore + vegetationScore;
@@ -537,7 +537,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             return;
 
         Vector3 forwardDirection = Quaternion.Euler(0f, bestYaw, 0f) * Vector3.forward;
-        float cameraGroundHeight = LowPolyNoise.Height(
+        float cameraGroundHeight = WorldNoise.Height(
             x - forwardDirection.x * 22f,
             z - forwardDirection.z * 22f,
             noise);
@@ -596,7 +596,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         for (int i = 0; i < CoastProbeDistances.Length; i++)
         {
             float distance = CoastProbeDistances[i];
-            float height = LowPolyNoise.Height(
+            float height = WorldNoise.Height(
                 x + direction.x * distance,
                 z + direction.y * distance,
                 noise);
@@ -627,7 +627,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             for (int i = 0; i < ViewProbeOffsets.Length; i++)
             {
                 float distance = coastDistance + ViewProbeOffsets[i];
-                float height = LowPolyNoise.Height(
+                float height = WorldNoise.Height(
                     x + ray.x * distance,
                     z + ray.y * distance,
                     noise);

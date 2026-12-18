@@ -1,7 +1,7 @@
 using StarterAssets;
 using Unity.Cinemachine;
 using UnityEngine;
-using LowPolyLand;
+using KAVS.World;
 
 namespace Kavs.Player
 {
@@ -150,7 +150,7 @@ namespace Kavs.Player
 
         void Update()
         {
-            if (!initialized || LowPolyRuntimePanel.BlocksWorldInput)
+            if (!initialized || TerrainRuntimePanel.BlocksWorldInput)
                 return;
 
 #if ENABLE_INPUT_SYSTEM

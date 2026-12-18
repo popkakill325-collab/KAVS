@@ -1,13 +1,13 @@
 using UnityEngine;
 
-namespace LowPolyLand
+namespace KAVS.World
 {
     /// <summary>Готовые стили мира. Seed не трогают.</summary>
     public static class TerrainPresets
     {
         public static readonly string[] Names = { "Майнкрафт", "Равнины", "Горы", "Острова", "Каньоны", "Пустыня" };
 
-        public static void Apply(InfiniteLowPolyTerrain g, int index)
+        public static void Apply(InfiniteTerrain g, int index)
         {
             var s = new TerrainNoise();
             var p = new TerrainPalette();

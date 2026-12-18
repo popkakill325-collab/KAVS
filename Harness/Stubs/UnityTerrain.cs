@@ -1,4 +1,4 @@
-// Заглушки Unity Terrain: только API, который использует InfiniteLowPolyTerrain,
+// Заглушки Unity Terrain: только API, который использует InfiniteTerrain,
 // чтобы Terrain backend компилировался и проверялся в Harness вне Unity.
 using System;
 

@@ -2,7 +2,7 @@ using System;
 using Unity.Mathematics;
 using UnityEngine;
 
-namespace LowPolyLand
+namespace KAVS.World
 {
     /// <summary>
     /// Настройки процедурного рельефа: материки, равнины, холмы, горы и детали поверхности.
@@ -79,7 +79,7 @@ namespace LowPolyLand
         public float terraceStep, terraceStrength;
     }
 
-    public static class LowPolyNoise
+    public static class WorldNoise
     {
         const float Spread = 2.4f;
 

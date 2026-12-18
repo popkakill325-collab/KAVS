@@ -65,21 +65,21 @@ KAVS — спокойная островная песочница с иссле�
 
 ### Процедурный мир
 
-Ключевые файлы находятся в `Assets/Game/World/LowPolyLand/`:
+Ключевые файлы находятся в `Assets/Game/World/Terrain/`:
 
-- `InfiniteLowPolyTerrain.cs` — основной компонент поверхности, стриминга чанков и их жизненного цикла.
-- `WorldField.cs` и `LowPolyNoise.cs` — общее поле высот и шумовая модель.
+- `InfiniteTerrain.cs` — основной компонент поверхности, стриминга чанков и их жизненного цикла.
+- `WorldField.cs` и `WorldNoise.cs` — общее поле высот и шумовая модель.
 - `ChunkJobs.cs` — Jobs/Burst для heightmap, alphamap и геометрии объектов окружения.
 - `TerrainPalette.cs` — параметры окраски поверхности; `TerrainPresets.cs` — шесть пользовательских профилей генерации (Майнкрафт, Равнины, Горы, Острова, Каньоны, Пустыня). Они остаются доступны в F1 runtime-панели и окне `KAVS → Мир → Настройка Terrain`.
 - `ProceduralDetail.cs` — процедурные детали поверхности.
-- `LowPolyRuntimePanel.cs` — панель настройки генератора во время разработки.
+- `TerrainRuntimePanel.cs` — панель настройки генератора во время разработки.
 - `Materials/` и `Shaders/` — материалы и шейдеры поверхности и воды.
 
 Runtime использует Unity Terrain как единственный backend поверхности: потоковые тайлы 64 × 64 м с heightmap 65 × 65, общей вертикальной шкалой, восемью слоями alphamap и внутренней screen-space детализацией Unity Terrain. Соседние тайлы связываются через `SetNeighbors`. Коллайдеры ограничены ближней областью; деревья, кусты и камни создаются отдельной mesh-системой окружения, море остаётся независимой поверхностью. Старый mesh-рендерер поверхности, ручные LOD, stitching, их буферы и Jobs удалены.
 
 ### Инструменты и настройки
 
-- `Assets/Game/World/LowPolyLand/Editor/` содержит инструменты настройки мира.
+- `Assets/Game/World/Terrain/Editor/` содержит инструменты настройки мира.
 - `Assets/Editor/` содержит автоматическую установку MainMenu как стартовой сцены Play Mode.
 - `Assets/Settings/` хранит URP assets, renderer data и общий volume profile.
 - `Harness/` проверяет выбранные алгоритмы вне Unity Editor.

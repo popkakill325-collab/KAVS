@@ -1,4 +1,4 @@
-namespace LowPolyLand
+namespace KAVS.World
 {
     /// <summary>
     /// Canonical integer coordinate mapping shared by streamed Unity Terrain tiles.
@@ -25,7 +25,7 @@ namespace LowPolyLand
     {
         public static float Height(float x, float z, in NoiseParams noise)
         {
-            return LowPolyNoise.NaturalHeight(x, z, noise);
+            return WorldNoise.NaturalHeight(x, z, noise);
         }
     }
 }

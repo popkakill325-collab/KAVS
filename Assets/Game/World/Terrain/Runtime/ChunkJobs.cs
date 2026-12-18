@@ -4,7 +4,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 
-namespace LowPolyLand
+namespace KAVS.World
 {
     public static class LPRand
     {
@@ -106,7 +106,7 @@ namespace LowPolyLand
             float gx = (WorldField.Height(wx + 1f, wz, noiseP) - WorldField.Height(wx - 1f, wz, noiseP)) * 0.5f;
             float gz = (WorldField.Height(wx, wz + 1f, noiseP) - WorldField.Height(wx, wz - 1f, noiseP)) * 0.5f;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
-            float moisture = LowPolyNoise.Moisture(wx, wz, noiseP);
+            float moisture = WorldNoise.Moisture(wx, wz, noiseP);
 
             PaletteBlend blend = TerrainColor.Blend(h, ny, moisture, pal);
             TerrainColor.Weights(blend, out float4 w0, out float4 w1);
@@ -178,7 +178,7 @@ namespace LowPolyLand
                     float hx = WorldField.Height(wx + 1.5f, wz, noiseP);
                     float hz = WorldField.Height(wx, wz + 1.5f, noiseP);
                     float slope = math.max(math.abs(hx - h), math.abs(hz - h)) / 1.5f;
-                    float moist = LowPolyNoise.Moisture(wx, wz, noiseP);
+                    float moist = WorldNoise.Moisture(wx, wz, noiseP);
 
                     bool placedTree = false;
 

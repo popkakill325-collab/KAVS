@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
-namespace LowPolyLand
+namespace KAVS.World
 {
     /// <summary>Простая камера для теста: WASD + Q/E, Shift — быстрее, правая кнопка мыши — осматриваться.</summary>
     public sealed class FlyCamera : MonoBehaviour

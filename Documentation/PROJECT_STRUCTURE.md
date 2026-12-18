@@ -13,7 +13,7 @@ KAVS/
 │   │   ├── UI/                      # Главное меню, предпросмотр мира, стили
 │   │   └── World/
 │   │       ├── KavsGameWorldBootstrap.cs
-│   │       └── LowPolyLand/
+│   │       └── Terrain/
 │   │           ├── Runtime/         # Поле высот, Terrain/mesh chunks, LOD, детали
 │   │           ├── Editor/          # Утилиты настройки генератора
 │   │           ├── Materials/

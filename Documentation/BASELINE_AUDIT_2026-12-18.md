@@ -17,7 +17,7 @@
 
 ## Что сохранено намеренно
 
-- `Assets/Game/World/LowPolyLand/`, включая поле высот, mesh generation, Jobs/Burst, LOD, сшивку границ, воду и детали окружения.
+- `Assets/Game/World/Terrain/`, включая поле высот, mesh generation, Jobs/Burst, LOD, сшивку границ, воду и детали окружения.
 - Сцены MainMenu и GameWorld, player/camera foundation, KayKit assets, Input System actions и URP настройки.
 - `Assets/Starter Assets/Runtime/`, `Assets/Starter Assets/Editor/` и `Assets/Starter Assets/Sample/`. Sample content не удалялся без полного аудита GUID-ссылок и зависимостей.
 - `Design/Stitch/` и `Harness/`.
@@ -56,7 +56,7 @@
 После очистки базовой версии в `main` добавлен альтернативный backend поверхности:
 - `BuildTerrainHeightmapJob` заполняет 65 × 65 отсчётов через существующий `WorldField.Height`, не создавая вторую формулу рельефа.
 - Все Terrain-тайлы используют общий вертикальный диапазон высот; соседние тайлы связываются через `Terrain.SetNeighbors`.
-- В `InfiniteLowPolyTerrain` по умолчанию включён `useUnityTerrain`. Старый mesh backend с пятью LOD сохранён за переключателем `useUnityTerrain = false`.
+- В `InfiniteTerrain` по умолчанию включён `useUnityTerrain`. Старый mesh backend с пятью LOD сохранён за переключателем `useUnityTerrain = false`.
 - Вода и геометрия деревьев/камней остаются отдельными mesh-системами. Для Terrain пока подключён один базовый слой травы; перенос полной палитры через alphamap ещё не завершён.
 
 Это реализация первого технического прохода, а не подтверждённая готовность. Unity Editor, компиляция, Play Mode, стыки, TerrainCollider, память и FPS на целевых устройствах после добавления backend здесь не проверялись. При текущем `viewRadius = 22` круг стриминга содержит до 1517 координат чанков, поэтому нагрузку от большого количества Terrain-компонентов и TerrainData нужно отдельно измерить в Unity до принятия этого backend как окончательного.

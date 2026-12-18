@@ -115,7 +115,7 @@ Depth of Field, Motion Blur, Ambient Occlusion и SSR как конкретны�
 ### Подтверждено по текущим файлам проекта
 
 - KAVS использует Unity Terrain и существующую систему стриминга. Менять Terrain на воксели ради этого визуального стиля не требуется.
-- Есть собственный водный шейдер `Assets/Game/World/LowPolyLand/Shaders/LowPolyWater.shader`.
+- Есть собственный водный шейдер `Assets/Game/World/Terrain/Shaders/LowPolyWater.shader`.
 - В нём уже предусмотрены: цветовой переход мелководье/глубина на основе Scene Depth, экранное преломление через Opaque Texture, Fresnel, береговая пена, стилизованные фасеточные волны, солнечные блики и fog.
 - Это хорошая существующая база воды. Её не надо выбрасывать только из-за отличия картинки от референса.
 - В проекте есть `Assets/Settings/KAVS_GlobalVolumeProfile.asset`; в файле активны Tonemapping (ACES), Bloom и Vignette. Motion Blur-компонент присутствует, но выключен в этом профиле.

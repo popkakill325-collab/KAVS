@@ -1,5 +1,5 @@
-#ifndef LOWPOLY_COMMON_INCLUDED
-#define LOWPOLY_COMMON_INCLUDED
+#ifndef KAVS_PROPS_COMMON_INCLUDED
+#define KAVS_PROPS_COMMON_INCLUDED
 
 // Подключать после Core.hlsl. Один и тот же cbuffer во всех проходах = совместимость с SRP Batcher.
 

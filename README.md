@@ -29,7 +29,7 @@ The menu stores the selected world configuration locally and launches the gamepl
 
 ## Repository layout
 
-- `Assets/Game/World/LowPolyLand/` — project-owned procedural Unity Terrain streaming, environment details, materials and shaders.
+- `Assets/Game/World/Terrain/` — project-owned procedural Unity Terrain streaming, environment details, materials and shaders.
 - `Assets/Game/Input/` — the game Input System actions and camera-mode controller.
 - `Assets/Game/UI/` — main menu, world preview and UI Toolkit styling.
 - `Assets/Game/Scenes/` — the two game scenes.

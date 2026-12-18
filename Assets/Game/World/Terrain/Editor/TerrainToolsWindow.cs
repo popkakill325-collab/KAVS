@@ -3,12 +3,12 @@ using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
 
-namespace LowPolyLand.EditorTools
+namespace KAVS.World.EditorTools
 {
     /// <summary>Инструмент KAVS для настройки поля высот и предпросмотра Terrain.</summary>
-    public sealed class LowPolyTunerWindow : EditorWindow
+    public sealed class TerrainToolsWindow : EditorWindow
     {
-        InfiniteLowPolyTerrain gen;
+        InfiniteTerrain gen;
         Editor genEditor;
         Texture2D tex;
         Vector2 center;
@@ -20,7 +20,7 @@ namespace LowPolyLand.EditorTools
         Vector2 scroll;
 
         [MenuItem("KAVS/Мир/Настройка Terrain")]
-        static void Open() { GetWindow<LowPolyTunerWindow>("KAVS — Terrain").Show(); }
+        static void Open() { GetWindow<TerrainToolsWindow>("KAVS — Terrain").Show(); }
 
         void OnEnable()
         {
@@ -41,7 +41,7 @@ namespace LowPolyLand.EditorTools
 
         void FindGen()
         {
-            if (gen == null) gen = UnityEngine.Object.FindFirstObjectByType<InfiniteLowPolyTerrain>();
+            if (gen == null) gen = UnityEngine.Object.FindFirstObjectByType<InfiniteTerrain>();
             dirty = true;
         }
 
@@ -66,7 +66,7 @@ namespace LowPolyLand.EditorTools
 
         void OnGUI()
         {
-            var newGen = (InfiniteLowPolyTerrain)EditorGUILayout.ObjectField("Генератор", gen, typeof(InfiniteLowPolyTerrain), true);
+            var newGen = (InfiniteTerrain)EditorGUILayout.ObjectField("Генератор", gen, typeof(InfiniteTerrain), true);
             if (newGen != gen) { gen = newGen; dirty = true; }
 
             if (gen == null)
@@ -198,7 +198,7 @@ namespace LowPolyLand.EditorTools
 
                     float wx = center.x + (i - n * 0.5f + 0.5f) * cell;
                     float wz = center.y + (j - n * 0.5f + 0.5f) * cell;
-                    float moist = LowPolyNoise.Moisture(wx, wz, np);
+                    float moist = WorldNoise.Moisture(wx, wz, np);
                     float3 c = TerrainColor.Evaluate(hh, nrm.y, moist, pp);
                     if (linear)
                         c = new float3(Mathf.LinearToGammaSpace(c.x), Mathf.LinearToGammaSpace(c.y), Mathf.LinearToGammaSpace(c.z));

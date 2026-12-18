@@ -4,7 +4,7 @@ using StarterAssets;
 using UnityEngine.InputSystem;
 #endif
 
-namespace LowPolyLand
+namespace KAVS.World
 {
     /// <summary>
     /// Developer-only runtime controls for the active terrain generator.
@@ -12,11 +12,11 @@ namespace LowPolyLand
     /// </summary>
     [DefaultExecutionOrder(-100)]
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(InfiniteLowPolyTerrain))]
-    public sealed class LowPolyRuntimePanel : MonoBehaviour
+    [RequireComponent(typeof(InfiniteTerrain))]
+    public sealed class TerrainRuntimePanel : MonoBehaviour
     {
         public bool startOpen = false;
-        static LowPolyRuntimePanel activePanel;
+        static TerrainRuntimePanel activePanel;
 
         public static bool BlocksWorldInput
         {
@@ -30,7 +30,7 @@ namespace LowPolyLand
             }
         }
 
-        InfiniteLowPolyTerrain gen;
+        InfiniteTerrain gen;
         StarterAssetsInputs playerInputs;
         bool open, changed;
         bool previousCursorVisible;
@@ -53,7 +53,7 @@ namespace LowPolyLand
 
         void Awake()
         {
-            gen = GetComponent<InfiniteLowPolyTerrain>();
+            gen = GetComponent<InfiniteTerrain>();
             playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
             controlledPlayer = FindFirstObjectByType<ThirdPersonController>();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

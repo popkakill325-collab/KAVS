@@ -2,19 +2,19 @@
 using UnityEditor;
 using UnityEngine;
 
-namespace LowPolyLand.EditorTools
+namespace KAVS.World.EditorTools
 {
-    public static class LowPolySetup
+    public static class KAVSTerrainSetup
     {
-        const string MatDir = "Assets/Game/World/LowPolyLand/Materials";
+        const string MatDir = "Assets/Game/World/Terrain/Materials";
 
         [MenuItem("GameObject/KAVS/Мир/Генератор Terrain", false, 10)]
         static void Create()
         {
             var go = new GameObject("KAVS Terrain Streamer");
             Undo.RegisterCreatedObjectUndo(go, "Create KAVS Terrain");
-            var gen = go.AddComponent<InfiniteLowPolyTerrain>();
-            go.AddComponent<LowPolyRuntimePanel>();
+            var gen = go.AddComponent<InfiniteTerrain>();
+            go.AddComponent<TerrainRuntimePanel>();
             AssignShadersAndMaterials(gen);
 
             var cam = Camera.main;
@@ -36,17 +36,17 @@ namespace LowPolyLand.EditorTools
         [MenuItem("KAVS/Мир/Создать материалы")]
         static void CreateMaterialsMenu()
         {
-            var gen = Object.FindFirstObjectByType<InfiniteLowPolyTerrain>();
+            var gen = Object.FindFirstObjectByType<InfiniteTerrain>();
             if (gen == null) { Debug.LogWarning("[KAVS] На сцене нет генератора мира."); return; }
             AssignShadersAndMaterials(gen);
             EditorUtility.SetDirty(gen);
         }
 
-        static void AssignShadersAndMaterials(InfiniteLowPolyTerrain gen)
+        static void AssignShadersAndMaterials(InfiniteTerrain gen)
         {
             gen.propsShader = Shader.Find("KAVS/Props");
 
-            if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/Game/World/LowPolyLand", "Materials");
+            if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/Game/World/Terrain", "Materials");
             gen.propsMaterial = GetOrCreate("KAVS_Props.mat", gen.propsShader);
             AssetDatabase.SaveAssets();
         }

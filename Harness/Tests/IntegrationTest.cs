@@ -2,11 +2,11 @@ using System;
 using System.Collections;
 using System.Reflection;
 using UnityEngine;
-using LowPolyLand;
+using KAVS.World;
 
 public static class Program
 {
-    static InfiniteLowPolyTerrain terrain;
+    static InfiniteTerrain terrain;
     static int fails;
     const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
@@ -25,7 +25,7 @@ public static class Program
 
     static object Call(string method)
     {
-        var info = typeof(InfiniteLowPolyTerrain).GetMethod(method, Flags);
+        var info = typeof(InfiniteTerrain).GetMethod(method, Flags);
         if (info == null) throw new Exception("Missing method: " + method);
         return info.Invoke(terrain, null);
     }
@@ -68,7 +68,7 @@ public static class Program
     static void TerrainStreamingTest()
     {
         var worldObject = new GameObject("TerrainWorld");
-        terrain = worldObject.AddComponent<InfiniteLowPolyTerrain>();
+        terrain = worldObject.AddComponent<InfiniteTerrain>();
         var target = new GameObject("TerrainPlayer");
         target.transform.position = new Vector3(40f, 60f, 40f);
         terrain.target = target.transform;
