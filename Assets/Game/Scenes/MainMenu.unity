@@ -671,7 +671,6 @@ MonoBehaviour:
     forest: {r: 0.2, g: 0.5, b: 0.25, a: 1}
     rock: {r: 0.5, g: 0.48, b: 0.46, a: 1}
     snow: {r: 0.96, g: 0.98, b: 1, a: 1}
-    stone: {r: 0.43, g: 0.42, b: 0.43, a: 1}
     trunk: {r: 0.4, g: 0.27, b: 0.16, a: 1}
     birch: {r: 0.9, g: 0.89, b: 0.84, a: 1}
     leaves: {r: 0.36, g: 0.64, b: 0.2, a: 1}
