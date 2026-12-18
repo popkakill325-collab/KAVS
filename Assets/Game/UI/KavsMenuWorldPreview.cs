@@ -173,7 +173,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         if (!previewOnStart || !ready)
             yield break;
 
-        SetSeedLabel("SEARCHING FOR A WORLD");
+        SetSeedLabel("ПОИСК МИРА");
         yield return null;
 
         searchRoutine = StartCoroutine(ChooseRandomWorld());
@@ -204,7 +204,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             searchRoutine = null;
             selectedSeed = 0;
             beginGameplayWhenReady = true;
-            SetSeedLabel("SEARCHING FOR A WORLD");
+            SetSeedLabel("ПОИСК МИРА");
             searchRoutine = StartCoroutine(ChooseRandomWorld(requestedSeed));
             return;
         }
@@ -255,7 +255,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             mainMenu.gameObject.SetActive(true);
 
         inMenuPreview = true;
-        SetSeedLabel("SEARCHING FOR A WORLD");
+        SetSeedLabel("ПОИСК МИРА");
         searchRoutine = StartCoroutine(ChooseRandomWorld());
     }
 
@@ -356,7 +356,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
                     if (processedSamples % samplesPerFrame == 0 ||
                         Time.realtimeSinceStartup - frameStartedAt >= searchBudgetMilliseconds * 0.001f)
                     {
-                        SetSeedLabel("SEARCHING FOR A WORLD");
+                        SetSeedLabel("ПОИСК МИРА");
                         yield return null;
                         frameStartedAt = Time.realtimeSinceStartup;
                     }
@@ -384,7 +384,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         if (chosen == null)
         {
             Debug.LogError("[KAVS Menu Preview] No land location could be found. The menu world was not changed.");
-            SetSeedLabel("WORLD SEARCH FAILED");
+            SetSeedLabel("МИР НЕ НАЙДЕН");
             searchRoutine = null;
             beginGameplayWhenReady = false;
             yield break;
@@ -727,7 +727,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         plate.style.borderLeftWidth = 2f;
         plate.style.borderLeftColor = new Color(0.82f, 0.66f, 0.36f, 1f);
 
-        Label caption = new Label("WORLD SEED");
+        Label caption = new Label("СИД МИРА");
         caption.pickingMode = PickingMode.Ignore;
         caption.style.fontSize = 9f;
         caption.style.unityFontStyleAndWeight = FontStyle.Bold;
