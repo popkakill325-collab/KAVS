@@ -135,30 +135,26 @@ namespace Kavs.World.EditorTools
 
         private bool EnsureCurrentScenesSaved()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
-                return false;
+            bool hasUserChanges = false;
 
             for (int i = 0; i < SceneManager.sceneCount; i++)
             {
                 Scene scene = SceneManager.GetSceneAt(i);
-                if (!scene.IsValid() || !scene.isLoaded || !string.IsNullOrEmpty(scene.path))
+                if (!scene.IsValid() || !scene.isLoaded || !scene.isDirty)
                     continue;
 
-                string scenePath = EditorUtility.SaveFilePanelInProject(
-                    "Сохранить текущую сцену",
-                    "Рабочая_сцена",
-                    "unity",
-                    "Перед созданием отдельного предпросмотра Unity должна сохранить текущую сцену.",
-                    "Assets/Game/Scenes");
+                // A brand-new empty Untitled scene contains nothing to preserve.
+                // Do not force the user to name and save an otherwise empty scene.
+                if (string.IsNullOrEmpty(scene.path) && scene.rootCount == 0)
+                    continue;
 
-                if (string.IsNullOrEmpty(scenePath))
-                    return false;
-
-                if (!EditorSceneManager.SaveScene(scene, scenePath))
-                    return false;
+                hasUserChanges = true;
+                break;
             }
 
-            return true;
+            // Only show Unity's save prompt when a populated scene actually
+            // contains unsaved user changes.
+            return !hasUserChanges || EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo();
         }
 
         private bool ValidateSettings(bool showDialog)
@@ -202,15 +198,12 @@ namespace Kavs.World.EditorTools
             GameObject cameraObject = null;
             TerrainData data = null;
             Scene previewScene = default;
-            Scene[] previousScenes = new Scene[SceneManager.sceneCount];
-            for (int i = 0; i < previousScenes.Length; i++)
-                previousScenes[i] = SceneManager.GetSceneAt(i);
 
             try
             {
                 outputFolder = CreateUniqueOutputFolder(seed);
                 EditorUtility.DisplayProgressBar("Редактор острова", "Подготовка отдельной сцены предпросмотра…", 0.03f);
-                previewScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+                previewScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
                 if (!previewScene.IsValid() || !previewScene.isLoaded)
                     throw new InvalidOperationException("Unity не смогла создать отдельную сцену предпросмотра.");
 
@@ -276,13 +269,6 @@ namespace Kavs.World.EditorTools
                 if (!EditorSceneManager.SaveScene(previewScene, previewScenePath))
                     throw new InvalidOperationException("Unity не смогла сохранить сцену предпросмотра.");
 
-                // Keep the preview isolated from the game menu and gameplay bootstrap scenes.
-                for (int i = previousScenes.Length - 1; i >= 0; i--)
-                {
-                    Scene previousScene = previousScenes[i];
-                    if (previousScene.IsValid() && previousScene.isLoaded)
-                        EditorSceneManager.CloseScene(previousScene, true);
-                }
                 SceneManager.SetActiveScene(previewScene);
 
                 Selection.activeGameObject = terrainObject;
