@@ -49,7 +49,7 @@ Material:
     - _CausticsTiling: 0.5
     - _DepthDistance: 5
     - _EdgeFade: 0.1
-    - _FoamSpeed: 0.014
+    - _FoamSpeed: 0.022
     - _FoamTiling: 0.4
     - _HorizonPower: 4
     - _IntersectionFoamEnabled: 1
@@ -66,7 +66,7 @@ Material:
     - _RefractionStrength: 0.04
     - _ShoreWaveCount: 3
     - _ShoreWaveRange: 1
-    - _ShoreWaveSpeed: 0.13
+    - _ShoreWaveSpeed: 0.20
     - _ShoreWaveWidth: 0.25
     - _ShoreWavesEnabled: 1
     - _Smoothness: 0.85

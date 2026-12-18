@@ -37,22 +37,26 @@ namespace KAVS.Water
         [Range(-100f, 0f)] public float saturation = -22f;
         [Range(-2f, 0f)] public float exposure = -0.32f;
         [Range(0f, 1f)] public float vignette = 0.18f;
+        [Range(0f, 0.2f)] public float underwaterChromaticAberration = 0.045f;
+        [Range(-0.1f, 0.1f)] public float underwaterLensDistortion = -0.025f;
 
         [Header("Каустики под водой")]
-        [Range(0f, 1f)] public float causticsIntensity = 0.82f;
-        [Min(0.01f)] public float causticsTiling = 0.42f;
-        [Min(0f)] public float causticsSpeed = 0.12f;
-        [Min(0.1f)] public float causticsMaxDepth = 28f;
+        [Range(0f, 1f)] public float causticsIntensity = 0.30f;
+        [Min(0.01f)] public float causticsTiling = 0.28f;
+        [Min(0f)] public float causticsSpeed = 0.055f;
+        [Min(0.1f)] public float causticsMaxDepth = 22f;
         public Color causticsTint = new Color(0.28f, 0.85f, 0.86f, 1f);
 
         [Header("Частицы в толще воды")]
-        [Range(0f, 40f)] public float suspendedParticleRate = 13f;
-        [Min(1f)] public float particleRadius = 7f;
+        [Range(0f, 60f)] public float suspendedParticleRate = 30f;
+        [Min(1f)] public float particleRadius = 9.5f;
 
         Volume underwaterVolume;
         VolumeProfile runtimeProfile;
         ColorAdjustments colorAdjustments;
         Vignette vignetteEffect;
+        ChromaticAberration chromaticAberration;
+        LensDistortion lensDistortion;
 
         GameObject causticsOverlay;
         Mesh causticsOverlayMesh;
@@ -177,6 +181,12 @@ namespace KAVS.Water
             vignetteEffect.smoothness.overrideState = true;
             vignetteEffect.smoothness.value = 0.72f;
             vignetteEffect.color.value = new Color(0.01f, 0.12f, 0.18f, 1f);
+
+            chromaticAberration = runtimeProfile.Add<ChromaticAberration>(true);
+            chromaticAberration.intensity.overrideState = true;
+
+            lensDistortion = runtimeProfile.Add<LensDistortion>(true);
+            lensDistortion.intensity.overrideState = true;
         }
 
         void CreateCausticsOverlay()
@@ -262,16 +272,16 @@ namespace KAVS.Water
             main.loop = true;
             main.playOnAwake = false;
             main.duration = 8f;
-            main.maxParticles = 120;
+            main.maxParticles = 320;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(7f, 14f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.015f, 0.075f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.032f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(8f, 15f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.008f, 0.045f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.01f, 0.034f);
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.48f, 0.86f, 0.97f, 0.12f),
-                new Color(0.82f, 0.96f, 1f, 0.32f));
-            main.gravityModifier = -0.012f;
+                new Color(0.42f, 0.78f, 0.90f, 0.10f),
+                new Color(0.74f, 0.91f, 0.96f, 0.26f));
+            main.gravityModifier = -0.004f;
 
             var emission = suspendedParticles.emission;
             emission.rateOverTime = 0f;
@@ -285,9 +295,18 @@ namespace KAVS.Water
             var velocity = suspendedParticles.velocityOverLifetime;
             velocity.enabled = true;
             velocity.space = ParticleSystemSimulationSpace.World;
-            velocity.x = new ParticleSystem.MinMaxCurve(-0.025f, 0.025f);
-            velocity.y = new ParticleSystem.MinMaxCurve(0.018f, 0.09f);
-            velocity.z = new ParticleSystem.MinMaxCurve(-0.025f, 0.025f);
+            velocity.x = new ParticleSystem.MinMaxCurve(-0.018f, 0.018f);
+            velocity.y = new ParticleSystem.MinMaxCurve(0.006f, 0.045f);
+            velocity.z = new ParticleSystem.MinMaxCurve(-0.018f, 0.018f);
+
+            var turbulence = suspendedParticles.noise;
+            turbulence.enabled = true;
+            turbulence.strength = 0.075f;
+            turbulence.frequency = 0.14f;
+            turbulence.scrollSpeed = 0.08f;
+            turbulence.octaveCount = 2;
+            turbulence.damping = true;
+            turbulence.quality = ParticleSystemNoiseQuality.Medium;
 
             var particleRenderer = suspendedParticles.GetComponent<ParticleSystemRenderer>();
             particleRenderer.renderMode = ParticleSystemRenderMode.Billboard;
@@ -409,6 +428,10 @@ namespace KAVS.Water
 
             if (vignetteEffect != null)
                 vignetteEffect.intensity.value = vignette * blend;
+            if (chromaticAberration != null)
+                chromaticAberration.intensity.value = underwaterChromaticAberration * blend;
+            if (lensDistortion != null)
+                lensDistortion.intensity.value = underwaterLensDistortion * blend;
         }
 
         void RestoreEnvironment()
@@ -474,7 +497,9 @@ namespace KAVS.Water
             causticsTiling = Mathf.Max(0.01f, causticsTiling);
             causticsSpeed = Mathf.Max(0f, causticsSpeed);
             causticsMaxDepth = Mathf.Max(0.1f, causticsMaxDepth);
-            suspendedParticleRate = Mathf.Clamp(suspendedParticleRate, 0f, 40f);
+            underwaterChromaticAberration = Mathf.Clamp(underwaterChromaticAberration, 0f, 0.2f);
+            underwaterLensDistortion = Mathf.Clamp(underwaterLensDistortion, -0.1f, 0.1f);
+            suspendedParticleRate = Mathf.Clamp(suspendedParticleRate, 0f, 60f);
             particleRadius = Mathf.Max(1f, particleRadius);
         }
     }

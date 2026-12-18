@@ -19,11 +19,15 @@ The world generator currently generates the open sea only; it does not invent la
 
 One `KAVSUnderwaterController` is installed on the player camera. It resolves the nearest active `WaterSurface` every frame, uses that surface's CPU wave query, and blends:
 - exponential-squared underwater fog with depth-dependent density;
-- deep-water camera background and underwater color grading;
-- world-projected caustic light on visible opaque geometry below the selected water level, reconstructed from camera depth;
-- a restrained field of suspended particles around the player.
+- deep-water camera background, color grading, subtle chromatic aberration and lens distortion;
+- one world-projected caustic pattern on visible opaque geometry below the selected water level;
+- a drifting field of suspended particles with a low-frequency Particle System Noise module.
 
-The caustics overlay reuses ShoreLine's caustics texture, projects it onto opaque geometry from the camera depth texture, and is only active while the camera is submerged. Its camera layer is selected from the camera's visible layers so it is not silently culled with a hidden player layer. The ShoreLine water shader is two-sided and flips its lighting normal on the underside, so the water surface remains visible when the camera is submerged. This still needs visual verification in the actual game camera.
+The underwater caustic pass uses one caustic image warped by a separate low-frequency flow-noise texture. It reconstructs the visible world position from camera depth, estimates a screen-space surface normal from depth derivatives, and attenuates light on vertical surfaces. The water material skips its own caustic contribution when viewed from below, avoiding a second overlapping grid. The overlay is active only while submerged and uses a camera-visible layer.
+
+## Foam motion
+
+Shore/intersection and open-water foam share one animated noise field. Two low-frequency samples warp its UV domain before the final foam lookup. The same field breaks the phase and continuity of the shore bands, so those bands are not fixed texture marks or perfect concentric rings. Open-ocean foam density is deliberately kept sparse.
 
 ## Floating objects
 

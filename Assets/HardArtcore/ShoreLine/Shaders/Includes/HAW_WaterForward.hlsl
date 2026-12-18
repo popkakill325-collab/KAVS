@@ -139,7 +139,8 @@ half4 WaterFrag(Varyings input) : SV_Target
     // The ocean is visible from both sides. Flip its geometric normal for the underside so Fresnel,
     // detail normals and lighting remain camera-facing while the player is submerged.
     half3 geometricNormalWS = normalize(input.normalWS);
-    if (dot(geometricNormalWS, viewDirWS) < 0.0)
+    bool viewingUnderside = dot(geometricNormalWS, viewDirWS) < 0.0;
+    if (viewingUnderside)
         geometricNormalWS = -geometricNormalWS;
     half3 normalWS = HAW_DetailNormal(input.positionWS, geometricNormalWS);
 
@@ -192,18 +193,20 @@ half4 WaterFrag(Varyings input) : SV_Target
 #if defined(_HAW_INTERSECTION_FOAM) || defined(_HAW_SURFACE_FOAM) || defined(_HAW_SHORE_WAVES)
     float2 uvWS = input.positionWS.xz;
     float2 foamScroll = (_Time.y * _FoamSpeed + _ScrollPhase.y) * float2(1.0, 0.6);
+    half foamNoise = HAW_AnimatedFoamNoise(uvWS, _FoamTiling, foamScroll,
+        TEXTURE2D_ARGS(_FoamTexture, sampler_FoamTexture));
 #endif
 #if defined(_HAW_INTERSECTION_FOAM)
-    foam = max(foam, HAW_IntersectionFoam(waterDepth, uvWS, TEXTURE2D_ARGS(_FoamTexture, sampler_FoamTexture),
-        _IntersectionFoamWidth, _IntersectionFoamSoftness, _FoamTiling, foamScroll));
+    foam = max(foam, HAW_IntersectionFoam(waterDepth, foamNoise,
+        _IntersectionFoamWidth, _IntersectionFoamSoftness));
 #endif
 #if defined(_HAW_SURFACE_FOAM)
-    foam = max(foam, HAW_SurfaceFoam(uvWS, input.crest, TEXTURE2D_ARGS(_FoamTexture, sampler_FoamTexture),
-        _SurfaceFoamAmount, _SurfaceFoamCrest, _FoamTiling, foamScroll));
+    foam = max(foam, HAW_SurfaceFoam(foamNoise, input.crest,
+        _SurfaceFoamAmount, _SurfaceFoamCrest));
 #endif
 #if defined(_HAW_SHORE_WAVES)
-    half shoreNoise = SAMPLE_TEXTURE2D(_FoamTexture, sampler_FoamTexture, uvWS * (_FoamTiling * 0.3)).r;
-    foam = max(foam, HAW_ShoreWaves(waterDepth, uvWS, shoreNoise, _ShoreWaveCount, 1.0,
+    half shoreNoise = foamNoise;
+    foam = max(foam, HAW_ShoreWaves(waterDepth, shoreNoise, _ShoreWaveCount, 1.0,
         _ShoreWaveWidth, _ShoreWaveRange, _Time.y * _ShoreWaveSpeed + _ScrollPhase.z));
 #endif
     foam = max(foam, HAW_EffectsFoam((half)saturate(effects.a), effectsNoise));
@@ -214,8 +217,11 @@ half4 WaterFrag(Varyings input) : SV_Target
     // What is seen through the water: caustic light on the scene below, optionally refracted.
     half3 caustics = 0.0;
 #if defined(_HAW_CAUSTICS)
-    caustics = HAW_Caustics(sceneWS, waterDepth, TEXTURE2D_ARGS(_CausticsTexture, sampler_CausticsTexture),
-        _CausticsTiling, 1.0, _CausticsStrength, _CausticsDepth, _Time.y * _CausticsSpeed + _ScrollPhase.w) * mainLight.color;
+    // The full-screen underwater pass owns caustics while the camera is submerged.
+    // Avoid drawing a second caustic layer on the back of the water surface.
+    if (!viewingUnderside)
+        caustics = HAW_Caustics(sceneWS, waterDepth, TEXTURE2D_ARGS(_CausticsTexture, sampler_CausticsTexture),
+            _CausticsTiling, 1.0, _CausticsStrength, _CausticsDepth, _Time.y * _CausticsSpeed + _ScrollPhase.w) * mainLight.color;
 #endif
     // Fog per fragment: linear fog saturates per vertex, which is wrong across kilometer-long ring triangles.
     float viewZ = -TransformWorldToView(input.positionWS).z;

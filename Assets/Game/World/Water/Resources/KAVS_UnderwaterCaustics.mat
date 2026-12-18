@@ -27,14 +27,18 @@ Material:
         m_Texture: {fileID: 2800000, guid: 3866788d3b27d334391e865839c2c86b, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _WarpTexture:
+        m_Texture: {fileID: 2800000, guid: febf1abfec485294b94a738c95d73886, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _UnderwaterBlend: 0
     - _WaterHeight: 0
-    - _MaxDepth: 18
-    - _CausticsIntensity: 0.22
-    - _CausticsTiling: 0.24
-    - _CausticsSpeed: 0.045
+    - _MaxDepth: 22
+    - _CausticsIntensity: 0.30
+    - _CausticsTiling: 0.28
+    - _CausticsSpeed: 0.055
     m_Colors:
     - _CausticsTint: {r: 0.28, g: 0.85, b: 0.86, a: 1}
   m_BuildTextureStacks: []

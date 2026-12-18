@@ -3,12 +3,13 @@ Shader "KAVS/UnderwaterCaustics"
     Properties
     {
         [NoScaleOffset] _CausticsTexture ("Caustics", 2D) = "white" {}
+        [NoScaleOffset] _WarpTexture ("Flow Noise", 2D) = "gray" {}
         _UnderwaterBlend ("Underwater Blend", Range(0,1)) = 0
         _WaterHeight ("Water Mean Height", Float) = 0
-        _MaxDepth ("Maximum Projection Depth", Float) = 18
-        _CausticsIntensity ("Intensity", Range(0,1)) = 0.22
-        _CausticsTiling ("Tiling (per metre)", Float) = 0.24
-        _CausticsSpeed ("Animation Speed", Float) = 0.045
+        _MaxDepth ("Maximum Projection Depth", Float) = 22
+        _CausticsIntensity ("Intensity", Range(0,1)) = 0.30
+        _CausticsTiling ("Tiling (per metre)", Float) = 0.28
+        _CausticsSpeed ("Animation Speed", Float) = 0.055
         _CausticsTint ("Tint", Color) = (0.28, 0.85, 0.86, 1)
     }
 
@@ -38,9 +39,12 @@ Shader "KAVS/UnderwaterCaustics"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_CausticsTexture);
             SAMPLER(sampler_CausticsTexture);
+            TEXTURE2D(_WarpTexture);
+            SAMPLER(sampler_WarpTexture);
 
             CBUFFER_START(UnityPerMaterial)
                 float _UnderwaterBlend;
@@ -113,29 +117,42 @@ Shader "KAVS/UnderwaterCaustics"
 
                 float2 worldUV = sceneWS.xz * _CausticsTiling;
                 float time = _Time.y * _CausticsSpeed;
-                float2 rotatedUV = float2(
-                    worldUV.x * 0.8 - worldUV.y * 0.6,
-                    worldUV.x * 0.6 + worldUV.y * 0.8) * 1.17;
-                float2 warpedUV = worldUV + 0.18 * float2(
-                    sin(dot(worldUV, float2(0.31, 0.57)) + time * 0.23),
-                    sin(dot(worldUV, float2(-0.49, 0.28)) - time * 0.19));
 
-                float a = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
-                    warpedUV + time * float2(0.19, 0.11)).r;
-                float b = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
-                    rotatedUV - time * float2(0.13, 0.21) + 0.37).r;
-                float c = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
-                    warpedUV * 1.73 + time * float2(-0.08, 0.17) + 0.61).r;
-
-                // min(a,b) hid most of the filaments. Keep the brighter strands from crossing layers.
-                float pattern = max(a, max(b * 0.82, c * 0.62));
-                pattern = smoothstep(0.18, 0.68, pattern);
+                // Warp one caustic image with a slow, crossed flow-noise field.
+                // There is one final caustic lookup: no stacked rotated grids or duplicated diamond cells.
+                float warpA = SAMPLE_TEXTURE2D(_WarpTexture, sampler_WarpTexture,
+                    worldUV * 0.19 + time * float2(0.13, -0.09) + float2(0.13, 0.71)).r;
+                float warpB = SAMPLE_TEXTURE2D(_WarpTexture, sampler_WarpTexture,
+                    float2(worldUV.y, -worldUV.x) * 0.23 + time * float2(-0.08, 0.12) + float2(0.63, 0.27)).r;
+                float2 domainWarp = (float2(warpA, warpB) * 2.0 - 1.0) * 0.16;
+                float caustic = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
+                    worldUV + domainWarp + time * float2(0.025, -0.018)).r;
+                float pattern = smoothstep(0.30, 0.76, caustic);
                 pattern = pow(pattern, 1.35);
+
+                // Reconstructed depth derivatives provide a screen-space surface normal.
+                // Caustics should light the seabed and upward-facing surfaces, not paint equally onto every vertical wall.
+                float3 sceneDx = ddx(sceneWS);
+                float3 sceneDy = ddy(sceneWS);
+                float3 normalUnnormalized = cross(sceneDx, sceneDy);
+                float normalLengthSquared = dot(normalUnnormalized, normalUnnormalized);
+                if (normalLengthSquared < 1e-8)
+                    return half4(0, 0, 0, 0);
+                float3 sceneNormal = normalUnnormalized * rsqrt(normalLengthSquared);
+                float3 viewDirection = normalize(_WorldSpaceCameraPos - sceneWS);
+                if (dot(sceneNormal, viewDirection) < 0.0)
+                    sceneNormal = -sceneNormal;
+
+                Light mainLight = GetMainLight();
+                float upwardFacing = smoothstep(-0.12, 0.62, sceneNormal.y);
+                float lightFacing = saturate(dot(sceneNormal, normalize(mainLight.direction)));
+                float surfaceLighting = lerp(0.07, 1.0, upwardFacing * lightFacing);
 
                 float depthFade = 1.0 - saturate(depthBelowSurface / _MaxDepth);
                 float viewDistance = distance(_WorldSpaceCameraPos, sceneWS);
-                float viewFade = exp(-viewDistance / max(_MaxDepth * 3.5, 1.0));
-                float amount = pattern * depthFade * viewFade * _UnderwaterBlend * _CausticsIntensity * 1.1;
+                float viewFade = exp(-viewDistance / max(_MaxDepth * 3.2, 1.0));
+                float amount = pattern * depthFade * viewFade * surfaceLighting *
+                    _UnderwaterBlend * _CausticsIntensity;
 
                 return half4(_CausticsTint.rgb * amount, 1);
             }

@@ -11,7 +11,8 @@
 #define HAW_MIN_DIRECTION 1e-4
 
 
- // KAVS ocean: time-evolving, domain-warped 3D value noise. No directional sine-wave trains.
+ #if defined(_KAVS_NOISE_WAVES)
+// KAVS ocean: time-evolving, domain-warped 3D value noise. No directional sine-wave trains.
  // Each layer is (seedOffsetX, seedOffsetZ, heightAmplitude, featureSizeInMetres).
 uint HAW_NoiseHash(int3 cell)
 {
@@ -95,6 +96,8 @@ float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount,
 // steepness normalisation still counts every wave at full strength, so weights never change the near shape.
 // phases[i] (radians) is added to wave i's phase: the material's _WavePhase, which WaterTuning re-bases whenever it
 // changes a wave at runtime, so the surface never jumps.
+#endif // _KAVS_NOISE_WAVES
+
 float3 HAW_GerstnerOffsetWeighted(float3 positionWS, float4 waves[4], int waveCount, float speed, float time, float4 phases,
                                   float4 weights, out float3 normalWS)
 {
