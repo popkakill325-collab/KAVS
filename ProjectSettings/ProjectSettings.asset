@@ -878,7 +878,12 @@ PlayerSettings:
   webGLCloseOnQuit: 0
   webWasm2023: 1
   webEnableSubmoduleStrippingCompatibility: 0
-  scriptingDefineSymbols: {}
+  scriptingDefineSymbols:
+    Android: HAW_SHORELINE;HAW_SHORELINE_1_0;HAW_SHORELINE_1_1
+    Server: HAW_SHORELINE;HAW_SHORELINE_1_0;HAW_SHORELINE_1_1
+    Standalone: HAW_SHORELINE;HAW_SHORELINE_1_0;HAW_SHORELINE_1_1
+    WebGL: HAW_SHORELINE;HAW_SHORELINE_1_0;HAW_SHORELINE_1_1
+    iPhone: HAW_SHORELINE;HAW_SHORELINE_1_0;HAW_SHORELINE_1_1
   additionalCompilerArguments: {}
   platformArchitecture: {}
   scriptingBackend:
