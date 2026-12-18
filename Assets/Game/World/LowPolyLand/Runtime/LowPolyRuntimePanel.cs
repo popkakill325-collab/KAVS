@@ -16,7 +16,19 @@ namespace LowPolyLand
     public sealed class LowPolyRuntimePanel : MonoBehaviour
     {
         public bool startOpen = false;
-        public static bool BlocksWorldInput { get; private set; }
+        static LowPolyRuntimePanel activePanel;
+
+        public static bool BlocksWorldInput
+        {
+            get
+            {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                return activePanel != null && activePanel.open;
+#else
+                return false;
+#endif
+            }
+        }
 
         InfiniteLowPolyTerrain gen;
         StarterAssetsInputs playerInputs;
@@ -34,9 +46,17 @@ namespace LowPolyLand
             if (startOpen) SetOpen(true);
         }
 
+        void OnEnable()
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            activePanel = this;
+#endif
+        }
+
         void OnDisable()
         {
             if (open) SetOpen(false);
+            if (activePanel == this) activePanel = null;
         }
 
         void SetOpen(bool value)
@@ -44,7 +64,6 @@ namespace LowPolyLand
             if (open == value) return;
 
             open = value;
-            BlocksWorldInput = value;
             if (playerInputs == null)
                 playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
 
