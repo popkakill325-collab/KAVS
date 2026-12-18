@@ -343,8 +343,11 @@ namespace LowPolyLand
                     filterMode = FilterMode.Bilinear
                 };
             }
-            runtimeTerrainBaseTexture.SetPixel(0, 0, palette.grass);
-            runtimeTerrainBaseTexture.Apply(false, true);
+            Color baseColor = palette.grass;
+            if (QualitySettings.activeColorSpace == ColorSpace.Linear)
+                baseColor = baseColor.linear;
+            runtimeTerrainBaseTexture.SetPixel(0, 0, baseColor);
+            runtimeTerrainBaseTexture.Apply(false, false);
 
             if (runtimeTerrainLayer == null)
                 runtimeTerrainLayer = new TerrainLayer { name = "KAVS Terrain Base Layer" };
