@@ -31,7 +31,7 @@ internal static class KavsShoreLinePackageInstaller
     [MenuItem("KAVS/Water/Import ShoreLine Package")]
     private static void ImportPackageManually()
     {
-        ImportPackage(force: true);
+        ImportPackage();
     }
 
     private static void TryAutomaticImport()
@@ -71,10 +71,10 @@ internal static class KavsShoreLinePackageInstaller
                 return;
         }
 
-        ImportPackage(force: false, packageHash: packageHash);
+        ImportPackage(packageHash);
     }
 
-    private static void ImportPackage(bool force, string packageHash = null)
+    private static void ImportPackage(string packageHash = null)
     {
         if (Application.isBatchMode)
             return;
