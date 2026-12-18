@@ -5,6 +5,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Kavs.World.EditorTools
 {
@@ -154,7 +156,8 @@ namespace Kavs.World.EditorTools
                 if (!previewScene.IsValid() || !previewScene.isLoaded)
                     throw new InvalidOperationException("Unity could not create the island preview scene.");
 
-                SceneManager.SetActiveScene(previewScene);
+                if (!SceneManager.SetActiveScene(previewScene))
+                    throw new InvalidOperationException("Unity could not activate the island preview scene.");
                 EditorUtility.DisplayProgressBar("KAVS Island Builder", "Preparing terrain data…", 0.05f);
 
                 TerrainNoise noiseSettings = new TerrainNoise
@@ -209,6 +212,9 @@ namespace Kavs.World.EditorTools
                 terrainObject.transform.position = new Vector3(-terrainSize * 0.5f, -seabedDepth, -terrainSize * 0.5f);
 
                 Terrain terrain = terrainObject.GetComponent<Terrain>();
+                UniversalRenderPipelineAsset activeUrp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                if (activeUrp != null && activeUrp.defaultTerrainMaterial != null)
+                    terrain.materialTemplate = activeUrp.defaultTerrainMaterial;
                 terrain.drawInstanced = true;
                 terrain.heightmapPixelError = 5f;
                 terrain.basemapDistance = Mathf.Min(terrainSize, 512f);
@@ -223,9 +229,10 @@ namespace Kavs.World.EditorTools
                 Undo.RegisterCreatedObjectUndo(terrainObject, "Create KAVS Island Terrain");
 
                 if (createOceanSurface)
-                    waterObject = CreateOcean();
+                    waterObject = CreateOcean(outputFolder);
 
                 sunObject = CreateSun();
+                AssetDatabase.SaveAssets();
 
                 string previewScenePath = outputFolder + "/KAVS_Island_Preview.unity";
                 if (!EditorSceneManager.SaveScene(previewScene, previewScenePath))
@@ -495,14 +502,23 @@ namespace Kavs.World.EditorTools
             return Mathf.Lerp(top, bottom, v);
         }
 
-        private GameObject CreateOcean()
+        private GameObject CreateOcean(string outputFolder)
         {
-            Material seaMaterial = AssetDatabase.LoadAssetAtPath<Material>(SeaMaterialPath);
-            if (seaMaterial == null)
+            Material sourceMaterial = AssetDatabase.LoadAssetAtPath<Material>(SeaMaterialPath);
+            if (sourceMaterial == null)
             {
                 Debug.LogWarning("[KAVS Island Builder] Existing LowPoly_Sea material was not found. Terrain was generated without an ocean plane.");
                 return null;
             }
+
+            UniversalRenderPipelineAsset activeUrp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            Material seaMaterial = new Material(sourceMaterial)
+            {
+                name = "KAVS Island Sea"
+            };
+            seaMaterial.SetFloat("_UseDepth", activeUrp != null && activeUrp.supportsCameraDepthTexture ? 1f : 0f);
+            seaMaterial.SetFloat("_UseOpaque", activeUrp != null && activeUrp.supportsCameraOpaqueTexture ? 1f : 0f);
+            AssetDatabase.CreateAsset(seaMaterial, outputFolder + "/KAVS_Island_Sea.mat");
 
             GameObject ocean = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ocean.name = "KAVS Ocean Surface";
@@ -530,6 +546,7 @@ namespace Kavs.World.EditorTools
             light.intensity = 1.15f;
             light.shadows = LightShadows.Soft;
             sun.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
+            RenderSettings.sun = light;
             Undo.RegisterCreatedObjectUndo(sun, "Create KAVS Island Sun");
             return sun;
         }
