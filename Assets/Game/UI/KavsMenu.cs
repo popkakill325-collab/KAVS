@@ -7,7 +7,7 @@ using UnityEngine.UIElements;
 [Serializable]
 public class WorldSettings
 {
-    public string name = "Driftwood Cove";
+    public string name = "Затерянная бухта";
     public int seed;
     public bool hasSpawnPoint;
     public float spawnX, spawnY, spawnZ, spawnYaw;
@@ -57,17 +57,17 @@ public class KavsMenu : MonoBehaviour
 
         Text(main, "KAVS", "title");
         if (PlayerPrefs.HasKey(SaveKey))
-            Btn(main, "Continue", () => Load(JsonUtility.FromJson<WorldSettings>(PlayerPrefs.GetString(SaveKey)), false));
-        Btn(main, "New Game", () => Show(world));
-        Btn(main, "Settings", () => Show(settings));
-        Btn(main, "Credits", () => Show(credits));
+            Btn(main, "Продолжить", () => Load(JsonUtility.FromJson<WorldSettings>(PlayerPrefs.GetString(SaveKey)), false));
+        Btn(main, "Новая игра", () => Show(world));
+        Btn(main, "Настройки", () => Show(settings));
+        Btn(main, "Авторы", () => Show(credits));
 
         BuildWorld(world, main);
         BuildSettings(settings, main);
 
-        Text(credits, "Credits", "head");
+        Text(credits, "Авторы", "head");
         Text(credits, "KAVS", "label");
-        Btn(credits, "Back", () => Show(main));
+        Btn(credits, "Назад", () => Show(main));
 
         foreach (var page in new[] { main, world, settings, credits })
             first[page] = page.Q<Button>();
@@ -75,7 +75,7 @@ public class KavsMenu : MonoBehaviour
         fade = new VisualElement();
         fade.AddToClassList("fade");
         fade.style.visibility = Visibility.Hidden;
-        Text(fade, "Generating world...", "label");
+        Text(fade, "Создание мира...", "label");
         root.Add(fade);
 
         root.RegisterCallback<NavigationCancelEvent>(_ => { if (!busy) Show(main); }, TrickleDown.TrickleDown);
@@ -85,16 +85,16 @@ public class KavsMenu : MonoBehaviour
     void BuildWorld(VisualElement page, VisualElement main)
     {
         var w = new WorldSettings();
-        Text(page, "New World", "head");
-        var title = Field(page, new TextField("World name") { value = w.name });
-        var seed = Field(page, new TextField("Seed (empty = preview world)"));
-        Btn(page, "Random seed", () => seed.value = UnityEngine.Random.Range(1, int.MaxValue).ToString());
-        Choice(page, "World size", new[] { "Small", "Medium", "Infinite" }, w.size, i => w.size = i);
-        Choice(page, "Terrain", new[] { "Flat", "Hilly", "Mountains" }, w.terrain, i => w.terrain = i);
-        var water = Field(page, new SliderInt("Water level", 0, 100) { value = w.water, showInputField = true });
-        var trees = Field(page, new SliderInt("Trees", 0, 100) { value = w.trees, showInputField = true });
-        var res = Field(page, new SliderInt("Resources", 0, 100) { value = w.resources, showInputField = true });
-        Btn(page, "Create World", () =>
+        Text(page, "Новый мир", "head");
+        var title = Field(page, new TextField("Название мира") { value = w.name });
+        var seed = Field(page, new TextField("Сид (пусто — сид предпросмотра)"));
+        Btn(page, "Случайный сид", () => seed.value = UnityEngine.Random.Range(1, int.MaxValue).ToString());
+        Choice(page, "Размер мира", new[] { "Маленький", "Средний", "Бесконечный" }, w.size, i => w.size = i);
+        Choice(page, "Рельеф", new[] { "Ровный", "Холмистый", "Горы" }, w.terrain, i => w.terrain = i);
+        var water = Field(page, new SliderInt("Уровень воды", 0, 100) { value = w.water, showInputField = true });
+        var trees = Field(page, new SliderInt("Деревья", 0, 100) { value = w.trees, showInputField = true });
+        var res = Field(page, new SliderInt("Ресурсы", 0, 100) { value = w.resources, showInputField = true });
+        Btn(page, "Создать мир", () =>
         {
             w.name = title.value;
             w.seed = string.IsNullOrWhiteSpace(seed.value) ? 0 : ParseSeed(seed.value);
@@ -103,12 +103,12 @@ public class KavsMenu : MonoBehaviour
             w.resources = res.value;
             Load(w, true);
         });
-        Btn(page, "Back", () => Show(main));
+        Btn(page, "Назад", () => Show(main));
     }
 
     void BuildSettings(VisualElement page, VisualElement main)
     {
-        Text(page, "Settings", "head");
+        Text(page, "Настройки", "head");
         var bar = Box(page, "bar");
         var graphics = Box(page, null);
         var audio = Box(page, null);
@@ -118,48 +118,62 @@ public class KavsMenu : MonoBehaviour
         {
             foreach (var t in tabs) t.style.display = t == tab ? DisplayStyle.Flex : DisplayStyle.None;
         }
-        Btn(bar, "Graphics", () => Open(graphics));
-        Btn(bar, "Audio", () => Open(audio));
-        Btn(bar, "Controls", () => Open(controls));
+        Btn(bar, "Графика", () => Open(graphics));
+        Btn(bar, "Звук", () => Open(audio));
+        Btn(bar, "Управление", () => Open(controls));
         Open(graphics);
 
         var sizes = Screen.resolutions.Select(r => new Vector2Int(r.width, r.height)).Distinct().ToList();
         if (sizes.Count == 0) sizes.Add(new Vector2Int(Screen.width, Screen.height));
         int now = sizes.IndexOf(new Vector2Int(Screen.width, Screen.height));
-        Choice(graphics, "Resolution", sizes.Select(s => $"{s.x} × {s.y}").ToArray(), now < 0 ? sizes.Count - 1 : now,
+        Choice(graphics, "Разрешение", sizes.Select(s => $"{s.x} × {s.y}").ToArray(), now < 0 ? sizes.Count - 1 : now,
             i => Screen.SetResolution(sizes[i].x, sizes[i].y, Screen.fullScreenMode));
 
         var modes = new[] { FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
-        Choice(graphics, "Window mode", new[] { "Borderless", "Windowed" }, Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0,
+        Choice(graphics, "Режим окна", new[] { "Без рамки", "В окне" }, Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0,
             i => Screen.fullScreenMode = modes[i]);
 
-        Saved(graphics, "Quality", "kavs.quality", QualitySettings.names, QualitySettings.GetQualityLevel(), i =>
+        Saved(graphics, "Качество", "kavs.quality", QualitySettings.names.Select(LocalizeQualityName).ToArray(), QualitySettings.GetQualityLevel(), i =>
         {
             QualitySettings.SetQualityLevel(i, true);
             QualitySettings.vSyncCount = PlayerPrefs.GetInt("kavs.vsync", 0);
         });
-        Saved(graphics, "VSync", "kavs.vsync", new[] { "Off", "On" }, 0, i => QualitySettings.vSyncCount = i);
-        Saved(graphics, "View distance", "kavs.viewDistance", new[]
+        Saved(graphics, "Вертикальная синхронизация", "kavs.vsync", new[] { "Выкл.", "Вкл." }, 0, i => QualitySettings.vSyncCount = i);
+        Saved(graphics, "Дальность прорисовки", "kavs.viewDistance", new[]
         {
-            "2 chunks (128 m)", "4 chunks (256 m)", "6 chunks (384 m)",
-            "8 chunks (512 m)", "12 chunks (768 m)", "16 chunks (1024 m)"
+            "2 чанка (128 м)", "4 чанка (256 м)", "6 чанков (384 м)",
+            "8 чанков (512 м)", "12 чанков (768 м)", "16 чанков (1024 м)"
         }, 1, _ => { });
-        Saved(graphics, "Terrain detail", "kavs.terrainDetail", new[]
+        Saved(graphics, "Детализация рельефа", "kavs.terrainDetail", new[]
         {
-            "Low", "Medium", "High", "Ultra"
+            "Низкая", "Средний", "Высокая", "Ультра"
         }, 2, _ => { });
 
         var percent = Enumerable.Range(0, 11).Select(i => $"{i * 10}%").ToArray();
-        Saved(audio, "Master volume", "kavs.master", percent, 8, i => AudioListener.volume = i / 10f);
-        Saved(audio, "Music", "kavs.music", percent, 7, _ => { });
-        Saved(audio, "Ambience", "kavs.ambience", percent, 9, _ => { });
+        Saved(audio, "Общая громкость", "kavs.master", percent, 8, i => AudioListener.volume = i / 10f);
+        Saved(audio, "Музыка", "kavs.music", percent, 7, _ => { });
+        Saved(audio, "Окружение", "kavs.ambience", percent, 9, _ => { });
 
         var sens = new[] { "0.4", "0.8", "1.2", "1.6", "2.0" };
-        Saved(controls, "Mouse sensitivity", "kavs.sens", sens, 2, _ => { });
-        Saved(controls, "Invert Y", "kavs.invertY", new[] { "Off", "On" }, 0, _ => { });
-        Saved(controls, "Sprint mode", "kavs.sprint", new[] { "Hold", "Toggle" }, 0, _ => { });
+        Saved(controls, "Чувствительность мыши", "kavs.sens", sens, 2, _ => { });
+        Saved(controls, "Инверсия по вертикали", "kavs.invertY", new[] { "Выкл.", "Вкл." }, 0, _ => { });
+        Saved(controls, "Режим бега", "kavs.sprint", new[] { "Удерживать", "Переключение" }, 0, _ => { });
 
-        Btn(page, "Back", () => { PlayerPrefs.Save(); Show(main); });
+        Btn(page, "Назад", () => { PlayerPrefs.Save(); Show(main); });
+    }
+
+    static string LocalizeQualityName(string name)
+    {
+        switch (name)
+        {
+            case "Mobile": return "Мобильная";
+            case "PC": return "ПК";
+            case "Low": return "Низкая";
+            case "Medium": return "Средняя";
+            case "High": return "Высокая";
+            case "Ultra": return "Ультра";
+            default: return name;
+        }
     }
 
     void Saved(VisualElement parent, string label, string key, string[] options, int fallback, Action<int> apply)

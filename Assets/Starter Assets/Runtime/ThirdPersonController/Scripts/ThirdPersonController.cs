@@ -187,6 +187,26 @@ namespace StarterAssets
             CameraRotation();
         }
 
+        /// <summary>Clears residual movement after a recovery or scripted teleport.</summary>
+        public void ResetAfterTeleport()
+        {
+            _verticalVelocity = 0f;
+            _speed = 0f;
+            _animationBlend = 0f;
+            _rotationVelocity = 0f;
+            _jumpTimeoutDelta = JumpTimeout;
+            _fallTimeoutDelta = FallTimeout;
+
+            if (_input != null)
+            {
+                _input.move = Vector2.zero;
+                _input.look = Vector2.zero;
+                _input.jump = false;
+                _input.sprint = false;
+                _input.crouch = false;
+            }
+        }
+
         private void AssignAnimationIDs()
         {
             _animIDSpeed = Animator.StringToHash("Speed");

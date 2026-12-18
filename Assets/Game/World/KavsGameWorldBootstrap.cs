@@ -1,5 +1,6 @@
 using UnityEngine;
 using LowPolyLand;
+using StarterAssets;
 
 /// <summary>
 /// Applies the selected menu world to the dedicated gameplay scene before terrain streaming starts.
@@ -10,6 +11,14 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
 {
     [SerializeField] private InfiniteLowPolyTerrain terrain;
     [SerializeField] private Transform playerRoot;
+    [SerializeField, Min(10f)] private float fallRecoveryDepth = 30f;
+
+    private CharacterController characterController;
+    private ThirdPersonController movementController;
+    private Vector3 lastSafePosition;
+    private Quaternion lastSafeRotation = Quaternion.identity;
+    private bool hasSafePosition;
+    private float recoveryCooldownUntil;
 
     private void Start()
     {
@@ -51,6 +60,12 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
             spawn,
             Quaternion.Euler(0f, settings.spawnYaw, 0f));
 
+        characterController = playerRoot.GetComponent<CharacterController>();
+        movementController = playerRoot.GetComponent<ThirdPersonController>();
+        lastSafePosition = playerRoot.position;
+        lastSafeRotation = playerRoot.rotation;
+        hasSafePosition = true;
+
         Transform cameraTarget = FindChild(playerRoot, "CinemachineCameraTarget");
         if (cameraTarget != null)
             cameraTarget.rotation = Quaternion.Euler(8f, settings.spawnYaw, 0f);
@@ -61,6 +76,54 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         terrain.Rebuild();
 
         Debug.Log($"[KAVS World Bootstrap] Loaded seed {terrain.seed} at {spawn}.");
+    }
+
+    private void Update()
+    {
+        if (terrain == null || playerRoot == null || !terrain.enabled ||
+            Time.unscaledTime < recoveryCooldownUntil)
+            return;
+
+        Vector3 position = playerRoot.position;
+        float surfaceHeight = terrain.SampleHeight(position.x, position.z);
+        if (!float.IsNaN(surfaceHeight) && !float.IsInfinity(surfaceHeight) &&
+            position.y < surfaceHeight - fallRecoveryDepth)
+        {
+            RecoverPlayer();
+            return;
+        }
+
+        if (characterController != null && characterController.enabled &&
+            characterController.isGrounded &&
+            (float.IsNaN(surfaceHeight) || position.y >= surfaceHeight - 2f))
+        {
+            lastSafePosition = position;
+            lastSafeRotation = playerRoot.rotation;
+            hasSafePosition = true;
+        }
+    }
+
+    private void RecoverPlayer()
+    {
+        Vector3 destination = hasSafePosition ? lastSafePosition : playerRoot.position;
+        if (!hasSafePosition)
+            destination.y = terrain.SampleHeight(destination.x, destination.z) + 2f;
+
+        Quaternion rotation = hasSafePosition ? lastSafeRotation : playerRoot.rotation;
+        bool controllerWasEnabled = characterController != null && characterController.enabled;
+        if (controllerWasEnabled) characterController.enabled = false;
+
+        playerRoot.SetPositionAndRotation(destination + Vector3.up * 0.25f, rotation);
+
+        if (controllerWasEnabled) characterController.enabled = true;
+        if (movementController != null) movementController.ResetAfterTeleport();
+
+        lastSafePosition = playerRoot.position;
+        lastSafeRotation = playerRoot.rotation;
+        hasSafePosition = true;
+        recoveryCooldownUntil = Time.unscaledTime + 1.5f;
+
+        Debug.LogWarning("[KAVS World Bootstrap] Player fell below the terrain and was returned to the last safe position.");
     }
 
     private static void ApplyGraphicsSettings(InfiniteLowPolyTerrain terrain)

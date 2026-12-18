@@ -265,8 +265,8 @@ namespace LowPolyLand
                 scroll = GUILayout.BeginScrollView(scroll);
                 changed = false;
 
-                GUILayout.Label("FPS " + fps.ToString("0") + "   чанков " + gen.ActiveChunks);
-                GUILayout.Label("Чанк 64 м = 4×4 чанка Minecraft");
+                GUILayout.Label("Кадров/с " + fps.ToString("0") + "   чанков " + gen.ActiveChunks);
+                GUILayout.Label("Размер участка: 64 м (4×4 блока Minecraft)");
 
                 if (GUILayout.Button(freeFlight ? "Завершить полёт (F2)" : "Свободная камера (F2)"))
                     SetFreeFlight(!freeFlight);
@@ -274,7 +274,7 @@ namespace LowPolyLand
                 if (freeFlight && flyCamera != null)
                 {
                     flyCamera.speed = SliderWithoutRebuild("Скорость полёта", flyCamera.speed, 3f, 60f);
-                    GUILayout.Label("WASD — движение · Q/E — высота · Shift — ускорение · ПКМ — обзор");
+                    GUILayout.Label("WASD — движение · Q/E — вверх-вниз · Shift — ускорение · ПКМ — обзор");
                 }
 
                 if (controlledPlayer != null)

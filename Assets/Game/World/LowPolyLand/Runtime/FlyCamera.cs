@@ -29,14 +29,14 @@ namespace LowPolyLand
 #if ENABLE_INPUT_SYSTEM
             var kb = Keyboard.current;
             var ms = Mouse.current;
-            if (kb == null || ms == null) return;
+            if (kb == null) return;
             move = new Vector3(
                 (kb.dKey.isPressed ? 1 : 0) - (kb.aKey.isPressed ? 1 : 0),
                 (kb.eKey.isPressed ? 1 : 0) - (kb.qKey.isPressed ? 1 : 0),
                 (kb.wKey.isPressed ? 1 : 0) - (kb.sKey.isPressed ? 1 : 0));
             fast = kb.leftShiftKey.isPressed;
-            look = ms.rightButton.isPressed;
-            delta = ms.delta.ReadValue();
+            look = ms != null && ms.rightButton.isPressed;
+            delta = ms != null ? ms.delta.ReadValue() : Vector2.zero;
 #else
             move = new Vector3(
                 Input.GetAxisRaw("Horizontal"),
@@ -52,8 +52,17 @@ namespace LowPolyLand
                 pitch = Mathf.Clamp(pitch - delta.y * lookSensitivity, -89f, 89f);
                 transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
             }
+            // Horizontal travel follows camera yaw, while Q/E always move along world Y.
+            // Pitch therefore cannot turn vertical movement into a weak forward/backward vector.
+            Quaternion yawRotation = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 direction =
+                yawRotation * Vector3.right * move.x +
+                Vector3.up * move.y +
+                yawRotation * Vector3.forward * move.z;
+            if (direction.sqrMagnitude > 1f) direction.Normalize();
+
             float s = speed * (fast ? fastMultiplier : 1f) * Time.deltaTime;
-            transform.position += transform.rotation * move.normalized * s;
+            transform.position += direction * s;
         }
     }
 }
