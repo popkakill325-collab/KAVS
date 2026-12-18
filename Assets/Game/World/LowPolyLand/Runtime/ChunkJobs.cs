@@ -351,7 +351,7 @@ namespace LowPolyLand
                             float ox = (r4 - 0.5f) * 3f, oz = (r5 - 0.5f) * 3f;
                             float3 rp = new float3(math.clamp(lx + ox, 0.2f, chunkSize - 0.2f), 0f, math.clamp(lz + oz, 0.2f, chunkSize - 0.2f));
                             rp.y = WorldField.Height(origin.x + rp.x, origin.y + rp.z, noiseP);
-                            if (!Dug(rp.x, rp.z)) Boulder(rp, rs, seedA, rockRgb);
+                            Boulder(rp, rs, seedA, rockRgb);
 
                             int extra = r3 < 0.35f ? 0 : (r3 < 0.75f ? 1 : 2);
                             for (int e = 0; e < extra; e++)
@@ -361,7 +361,7 @@ namespace LowPolyLand
                                 float3 sp = new float3(math.clamp(rp.x + math.cos(ang) * dist, 0.2f, chunkSize - 0.2f), 0f,
                                                        math.clamp(rp.z + math.sin(ang) * dist, 0.2f, chunkSize - 0.2f));
                                 sp.y = WorldField.Height(origin.x + sp.x, origin.y + sp.z, noiseP);
-                                if (!Dug(sp.x, sp.z)) Boulder(sp, rs * (0.3f + 0.25f * r6), seedA + (uint)(e + 1) * 7919u, rockRgb * 0.95f);
+                                Boulder(sp, rs * (0.3f + 0.25f * r6), seedA + (uint)(e + 1) * 7919u, rockRgb * 0.95f);
                             }
                             curMoss = 0f;
                         }
