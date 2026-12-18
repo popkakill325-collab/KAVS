@@ -135,7 +135,7 @@ namespace Kavs.World.EditorTools
 
         private bool EnsureCurrentScenesSaved()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWants())
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
                 return false;
 
             for (int i = 0; i < SceneManager.sceneCount; i++)
