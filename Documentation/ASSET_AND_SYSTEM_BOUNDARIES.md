@@ -9,7 +9,7 @@ This document describes the actual repository layout and ownership rules for fut
 ## Current asset layout
 
 - `Assets/Game/World/LowPolyLand/` — project-owned procedural world system:
-  - `Runtime/` — world generation, terrain, volume, geology, streaming, digging, and runtime detail.
+  - `Runtime/` — world-surface generation, terrain LOD, streaming, and runtime detail.
   - `Editor/` — Unity Editor setup and tuning tools.
   - `Materials/` — world surface and water materials.
   - `Shaders/` — world shaders and shared HLSL.

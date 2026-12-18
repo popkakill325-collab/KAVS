@@ -702,8 +702,6 @@ MonoBehaviour:
   setupFog: 1
   fogColor: {r: 0.72, g: 0.84, b: 0.95, a: 1}
   tintCameraBackground: 1
-  underground: 1
-  volumeColliderDistance: 72
 --- !u!114 &900001004
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -750,26 +748,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &900001013
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 900001011}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bc209973ab3f3dc449a2dc3df4d896ae, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
-  terrain: {fileID: 900001003}
-  cam: {fileID: 330585545}
-  ignoreRoot: {fileID: 700051399}
-  reach: 12
-  radius: 1.7
-  interval: 0.12
-  showHud: 1
-
 --- !u!1 &910001020
 GameObject:
   m_ObjectHideFlags: 0

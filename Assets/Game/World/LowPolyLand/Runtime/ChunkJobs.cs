@@ -252,21 +252,10 @@ namespace LowPolyLand
         public NativeArray<float2> uvs;
         public NativeArray<ushort> indices;
         public NativeArray<float3> info;
-        /// <summary>Карта раскопок: байт на каждый метр чанка (maskStride x maskStride). Там, где копали, деревья и камни не ставим.</summary>
-        [ReadOnly, DeallocateOnJobCompletion] public NativeArray<byte> disturbed;
-        public int maskStride;
-
         int vi, cap;
         float minY, maxY;
         float curMat, curMoss, swayBase, swayInv;
         float3 mossRgb;
-
-        bool Dug(float lx, float lz)
-        {
-            if (maskStride <= 0) return false;
-            int ix = math.clamp((int)lx, 0, maskStride - 1), iz = math.clamp((int)lz, 0, maskStride - 1);
-            return disturbed[iz * maskStride + ix] != 0;
-        }
 
         public void Execute()
         {
@@ -297,7 +286,6 @@ namespace LowPolyLand
                     float lx = (cx + 0.15f + 0.7f * r0) * spacing;
                     float lz = (cz + 0.15f + 0.7f * r1) * spacing;
                     float wx = origin.x + lx, wz = origin.y + lz;
-                    if (Dug(lx, lz)) continue;
 
                     float h = WorldField.Height(wx, wz, noiseP);
                     float hx = WorldField.Height(wx + 1.5f, wz, noiseP);

@@ -28,7 +28,7 @@ EXCL='InfiniteLowPolyTerrain|TerrainPresets' ./build.sh ../Assets/Game/World/Low
 dotnet out/core.dll
 ```
 
-The focused world-geometry checks are in `CoreTest.cs`; the streaming, LOD and digging integration checks are in `IntegrationTest.cs`. Each test is passed explicitly as the second argument to `build.sh`.
+The focused world-geometry checks are in `CoreTest.cs`; the streaming, LOD and stale-job integration checks are in `IntegrationTest.cs`. Each test is passed explicitly as the second argument to `build.sh`.
 
 The script targets .NET 8 and expects a Linux environment with the .NET SDK and reference packs installed.
 

@@ -701,8 +701,6 @@ MonoBehaviour:
   setupFog: 1
   fogColor: {r: 0.72, g: 0.84, b: 0.95, a: 1}
   tintCameraBackground: 1
-  underground: 1
-  volumeColliderDistance: 72
 --- !u!114 &900001004
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -30,12 +30,6 @@ namespace LowPolyLand.EditorTools
             cam.transform.position = new Vector3(0f, 80f, 0f);
             cam.transform.rotation = Quaternion.Euler(18f, 30f, 0f);
             gen.target = cam.transform;
-            if (cam.GetComponent<PlayerDigger>() == null)
-            {
-                var dg = Undo.AddComponent<PlayerDigger>(cam.gameObject);
-                dg.terrain = gen;
-            }
-
             Selection.activeGameObject = go;
         }
 

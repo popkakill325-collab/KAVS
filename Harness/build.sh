@@ -51,7 +51,7 @@ mapfile -t SOURCES < <(find "$SCRIPT_DIR/UM" "$SCRIPT_DIR/Stubs" -type f -name '
 
 while IFS= read -r file; do
     case "$file" in
-        *LowPolyRuntimePanel.cs|*PlayerDigger.cs|*FlyCamera.cs) continue ;;
+        *LowPolyRuntimePanel.cs|*FlyCamera.cs) continue ;;
     esac
     if [[ -n "${EXCL:-}" && "$file" =~ ${EXCL} ]]; then continue; fi
     SOURCES+=("$file")

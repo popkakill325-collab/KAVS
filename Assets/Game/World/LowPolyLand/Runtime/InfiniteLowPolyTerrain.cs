@@ -10,11 +10,11 @@ namespace LowPolyLand
 {
     /// <summary>
     /// Бесконечный low-poly мир: рельеф вокруг игрока с уровнями детализации,
-    /// деревья, камни, подземелье и независимая поверхность моря. Повесь на пустой объект в начале координат (scale 1),
+    /// деревья, камни и независимая поверхность моря. Повесь на пустой объект в начале координат (scale 1),
     /// назначь Target (камера/игрок).
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed partial class InfiniteLowPolyTerrain : MonoBehaviour
+    public sealed class InfiniteLowPolyTerrain : MonoBehaviour
     {
         [Header("Следить за")]
         public Transform target;
@@ -22,7 +22,7 @@ namespace LowPolyLand
         public bool liftTargetAboveGround = true;
 
         [Header("Чанки и детализация")]
-        [Tooltip("Размер наземного чанка. 64×64 м совпадает с горизонтальным размером подземного сегмента.")]
+        [Tooltip("Размер родительского чанка рельефа.")]
         [Min(64f)] public float chunkSize = 64f;
         [Tooltip("Желаемый шаг сетки в метрах. Для чанка 64 м выбираются целочисленные шаги 1, 2 или 4 м; все пять LOD остаются вложенными.")]
         [Range(1f, 4f)] public float quadSize = 1f;
@@ -35,7 +35,7 @@ namespace LowPolyLand
         public float lodRadius2 = 11f;
         public float lodRadius3 = 16.5f;
         [Range(1, 16)] public int maxJobsInFlight = 8;
-        [Tooltip("Общий лимит Jobs для поверхности, подземелья и объектов.")]
+        [Tooltip("Общий лимит Jobs для поверхности и объектов.")]
         [Range(1, 24)] public int maxTotalJobsInFlight = 12;
         [Range(1, 8)] public int maxMeshesPerFrame = 3;
         [Tooltip("Общий лимит применений готовых мешей за кадр для всех подсистем.")]
@@ -91,8 +91,6 @@ namespace LowPolyLand
             public int version;
             public int lod;
             public int stitch;            // сшивка границ с более грубыми соседями (3 бита на сторону)
-            public int propVer;
-            public bool hfColReleased;    // наземный коллайдер отдан подземным блокам
             public GameObject go;
             public Mesh mesh;
             public MeshCollider collider;
@@ -101,16 +99,13 @@ namespace LowPolyLand
             public Mesh propMesh;
             public MeshRenderer renderer;
             public float minY, maxY;
-            public bool vol, volHidden;
-            public int volTotal, volReady;
-            public List<int3> volCoords;
         }
         sealed class PendingJob
         {
             public int2 coord; public int lod; public int stitch; public bool relod; public int version;
             public JobHandle handle; public ChunkBuffers buffers;
         }
-        sealed class PendingProps { public int2 coord; public int version; public int propVer; public JobHandle handle; public PropBuffers buffers; }
+        sealed class PendingProps { public int2 coord; public int version; public JobHandle handle; public PropBuffers buffers; }
 
         readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
         readonly List<PendingJob> pending = new List<PendingJob>();
@@ -166,7 +161,7 @@ namespace LowPolyLand
         public void Rebuild() { requestRebuild = true; }
 
         [ContextMenu("Random Seed")]
-        public void RandomSeed() { seed = UnityEngine.Random.Range(1, 1000000); ClearEdits(); Rebuild(); }
+        public void RandomSeed() { seed = UnityEngine.Random.Range(1, 1000000); Rebuild(); }
 
         void OnEnable() { requestRebuild = true; }
 
@@ -224,7 +219,6 @@ namespace LowPolyLand
                 lastCenter = c;
                 RefreshWanted(c);
                 if (first) { first = false; BuildImmediate(); }
-                RefreshVolume(c);
             }
 
             CheckStitch();
@@ -233,22 +227,15 @@ namespace LowPolyLand
             {
                 case 0:
                     PumpJobs();
-                    PumpVolume();
                     if (trees || rocks) PumpProps();
-                    break;
-                case 1:
-                    PumpVolume();
-                    if (trees || rocks) PumpProps();
-                    PumpJobs();
                     break;
                 default:
                     if (trees || rocks) PumpProps();
                     PumpJobs();
-                    PumpVolume();
                     break;
             }
-            pumpRotation = (pumpRotation + 1) % 3;
-            jobBudgetRotation = (jobBudgetRotation + 1) % 3;
+            pumpRotation = (pumpRotation + 1) % 2;
+            jobBudgetRotation = (jobBudgetRotation + 1) % 2;
             UpdateWater();
         }
 
@@ -410,7 +397,6 @@ namespace LowPolyLand
         /// <summary>Какой уровень детализации нужен чанку на этом расстоянии (с гистерезисом, чтобы не мигал).</summary>
         int DesiredLod(int2 c, int2 center, int current)
         {
-            if (underground && editedChunks.Count > 0 && editedChunks.Contains(c)) return 0;   // раскопки не пропадают с расстоянием
             int distanceSq = D2(c, center);
             float r0 = lod0Radius + (current == 0 ? 0.35f : 0f);
             float r1 = lod1Radius + (current >= 0 && current <= 1 ? 0.35f : 0f);
@@ -579,32 +565,25 @@ namespace LowPolyLand
             }
         }
 
-        int TotalPendingJobs => pending.Count + volPending.Count + propPending.Count;
+        int TotalPendingJobs => pending.Count + propPending.Count;
 
         bool HasSurfaceQueueWork()
         {
             return queueHead < queue.Count || relodHead < relodQueue.Count;
         }
 
-        bool HasVolumeQueueWork()
-        {
-            return volUrgent.Count > 0 || volQueueHead < volQueue.Count;
-        }
-
         bool HasPropsQueueWork()
         {
-            return propQueueHead < propQueue.Count ||
-                   (propsDirty.Count > 0 && Time.unscaledTime >= propsDirtyTime);
+            return propQueueHead < propQueue.Count;
         }
 
         int GetJobQuota(int system)
         {
             bool surfaceWork = HasSurfaceQueueWork();
-            bool volumeWork = HasVolumeQueueWork();
             bool propsWork = HasPropsQueueWork();
-            int activeSystems = (surfaceWork ? 1 : 0) + (volumeWork ? 1 : 0) + (propsWork ? 1 : 0);
+            int activeSystems = (surfaceWork ? 1 : 0) + (propsWork ? 1 : 0);
 
-            bool requestedWork = system == 0 ? surfaceWork : (system == 1 ? volumeWork : propsWork);
+            bool requestedWork = system == 0 ? surfaceWork : propsWork;
             if (!requestedWork || activeSystems == 0) return 0;
 
             int totalBudget = Mathf.Min(
@@ -612,18 +591,18 @@ namespace LowPolyLand
                 Mathf.Max(1, maxJobsInFlight) * activeSystems);
             int baseQuota = totalBudget / activeSystems;
             int extraQuota = totalBudget % activeSystems;
-            int rotation = jobBudgetRotation % 3;
+            int rotation = jobBudgetRotation % 2;
 
-            for (int offset = 0; offset < 3; offset++)
+            for (int offset = 0; offset < 2; offset++)
             {
-                int candidate = (rotation + offset) % 3;
-                bool candidateWork = candidate == 0 ? surfaceWork : (candidate == 1 ? volumeWork : propsWork);
+                int candidate = (rotation + offset) % 2;
+                bool candidateWork = candidate == 0 ? surfaceWork : propsWork;
                 if (!candidateWork) continue;
                 if (candidate == system)
                 {
                     int quota = baseQuota + (extraQuota > 0 ? 1 : 0);
                     // Keep the foliage/rock builder's original smaller per-system ceiling.
-                    return system == 2 ? Mathf.Min(quota, Mathf.Max(1, maxJobsInFlight / 2)) : quota;
+                    return system == 1 ? Mathf.Min(quota, Mathf.Max(1, maxJobsInFlight / 2)) : quota;
                 }
                 if (extraQuota > 0) extraQuota--;
             }
@@ -733,7 +712,6 @@ namespace LowPolyLand
                 ex.lod = j.lod;
                 ex.stitch = j.stitch;
                 if (colliders) UpdateCollider(ex, lastCenter);
-                SyncVolume(ex);
                 MarkStitch(j.coord);
                 return;
             }
@@ -763,33 +741,15 @@ namespace LowPolyLand
             ch.stitch = j.stitch;
             active[j.coord] = ch;
             if (colliders) UpdateCollider(ch, lastCenter);
-            SyncVolume(ch);
             MarkStitch(j.coord);
             if ((trees || rocks) && D2(j.coord, lastCenter) <= treeRadius * treeRadius) propQueue.Add(j.coord);
         }
 
         // ---------- деревья, кусты, камни ----------
 
-        /// <summary>
-        /// После раскопок деревья и камни в тронутых местах пересчитываются (с задержкой, чтобы не строить заново на каждый удар лопатой).
-        /// </summary>
-        void ProcessPropsDirty()
-        {
-            if (propsDirty.Count == 0 || Time.unscaledTime < propsDirtyTime) return;
-            foreach (var c in propsDirty)
-            {
-                if (!active.TryGetValue(c, out var ch)) continue;
-                ch.propVer++;
-                ch.hasProps = false;
-                if (D2(c, lastCenter) <= treeRadius * treeRadius && !propPendingSet.Contains(c)) propQueue.Add(c);
-            }
-            propsDirty.Clear();
-        }
-
         void PumpProps()
         {
-            ProcessPropsDirty();
-            int maxProps = GetJobQuota(2);
+            int maxProps = GetJobQuota(1);
             while (propPending.Count < maxProps &&
                    TotalPendingJobs < maxTotalJobsInFlight &&
                    propQueueHead < propQueue.Count)
@@ -824,15 +784,6 @@ namespace LowPolyLand
             int cells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / treeSpacing));
             int cap = Mathf.Min(cells * cells * BuildPropsJob.MaxPerCell, 64000);
             var buf = RentPropBuffers(cap);
-            NativeArray<byte> mask;
-            int maskStride = 0;
-            if (disturbed.TryGetValue(ch.coord, out byte[] dug))
-            {
-                mask = new NativeArray<byte>(dug.Length, Allocator.Persistent);
-                mask.CopyFrom(dug);
-                maskStride = Mathf.RoundToInt(chunkSize);
-            }
-            else mask = new NativeArray<byte>(1, Allocator.Persistent);
             var job = new BuildPropsJob
             {
                 coord = ch.coord,
@@ -849,11 +800,9 @@ namespace LowPolyLand
                 colors = buf.colors,
                 uvs = buf.uvs,
                 indices = buf.indices,
-                info = buf.info,
-                disturbed = mask,
-                maskStride = maskStride
+                info = buf.info
             };
-            return new PendingProps { coord = ch.coord, version = ch.version, propVer = ch.propVer, buffers = buf, handle = job.Schedule() };
+            return new PendingProps { coord = ch.coord, version = ch.version, buffers = buf, handle = job.Schedule() };
         }
 
         void FinishProps(PendingProps j)
@@ -864,14 +813,6 @@ namespace LowPolyLand
                 ReturnPropBuffers(j.buffers);
                 return;
             }
-            if (ch.propVer != j.propVer)
-            {
-                // за время расчёта чанк копали: результат устарел, считаем заново
-                ReturnPropBuffers(j.buffers);
-                propQueue.Add(j.coord);
-                return;
-            }
-
             float3 info = j.buffers.info[0];
             int count = (int)info.x;
             if (count > 0)
@@ -975,10 +916,6 @@ namespace LowPolyLand
             ch.coord = c;
             ch.version++;
             ch.hasProps = false;
-            ch.propVer++;
-            ch.vol = false;
-            ch.volHidden = false;
-            ch.hfColReleased = false;
             ch.stitch = 0;
             if (ch.renderer != null) ch.renderer.enabled = true;
             ch.go.name = "Chunk " + c.x + "," + c.y;
@@ -1009,7 +946,6 @@ namespace LowPolyLand
             if (!active.TryGetValue(c, out var ch)) return;
             active.Remove(c);
             ch.version++;
-            DisableVolume(ch);
             MarkStitch(c);
             ClearProps(ch);
             if (ch.collider != null) { ch.collider.sharedMesh = null; ch.collider.enabled = false; }
@@ -1020,7 +956,7 @@ namespace LowPolyLand
         void UpdateCollider(Chunk ch, int2 center)
         {
             int cr = EffectiveColliderRadius();
-            bool want = ch.lod == 0 && !ch.hfColReleased && D2(ch.coord, center) <= cr * cr;
+            bool want = ch.lod == 0 && D2(ch.coord, center) <= cr * cr;
             if (want)
             {
                 if (ch.collider == null) ch.collider = ch.go.AddComponent<MeshCollider>();
@@ -1036,7 +972,6 @@ namespace LowPolyLand
 
         void ClearAll()
         {
-            ClearVolume();
             for (int i = 0; i < pending.Count; i++)
             {
                 pending[i].handle.Complete();

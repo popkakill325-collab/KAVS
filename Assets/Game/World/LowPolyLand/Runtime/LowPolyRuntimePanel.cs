@@ -17,8 +17,6 @@ namespace LowPolyLand
     {
         public bool startOpen = false;
 
-        static LowPolyRuntimePanel activePanel;
-
         InfiniteLowPolyTerrain gen;
         StarterAssetsInputs playerInputs;
         bool open, changed;
@@ -28,18 +26,6 @@ namespace LowPolyLand
         float fps = 60f;
         Vector2 scroll;
 
-        public static bool BlocksWorldInput
-        {
-            get
-            {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-                return activePanel != null && activePanel.open;
-#else
-                return false;
-#endif
-            }
-        }
-
         void Awake()
         {
             gen = GetComponent<InfiniteLowPolyTerrain>();
@@ -47,17 +33,9 @@ namespace LowPolyLand
             if (startOpen) SetOpen(true);
         }
 
-        void OnEnable()
-        {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            activePanel = this;
-#endif
-        }
-
         void OnDisable()
         {
             if (open) SetOpen(false);
-            if (activePanel == this) activePanel = null;
         }
 
         void SetOpen(bool value)
@@ -179,8 +157,6 @@ namespace LowPolyLand
                 gen.rockDensity = Slider("Камни", gen.rockDensity, 0f, 1f);
                 gen.viewRadius = Mathf.RoundToInt(Slider("Дальность (чанки по 64 м)", gen.viewRadius, 2f, 24f));
 
-                bool underground = GUILayout.Toggle(gen.underground, "Подземелье (сплошной камень, копание)");
-                if (underground != gen.underground) { gen.underground = underground; changed = true; }
                 bool trees = GUILayout.Toggle(gen.trees, "Деревья");
                 if (trees != gen.trees) { gen.trees = trees; changed = true; }
                 bool rocks = GUILayout.Toggle(gen.rocks, "Камни и валуны");
