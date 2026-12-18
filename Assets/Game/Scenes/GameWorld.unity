@@ -686,7 +686,6 @@ MonoBehaviour:
     rockSlope: 0.26
   propsShader: {fileID: 0}
   propsMaterial: {fileID: 0}
-  detailTexture: {fileID: 0}
   castShadows: 1
   setupFog: 1
   fogColor: {r: 0.72, g: 0.84, b: 0.95, a: 1}

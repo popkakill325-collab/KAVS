@@ -76,8 +76,6 @@ namespace KAVS.World
         public Material desktopWaterMaterial;
         [Tooltip("Облегчённый материал океана для мобильных устройств. Если не назначен, загружается KAVS_Water_Mobile из Resources.")]
         public Material mobileWaterMaterial;
-        [Tooltip("Необязательно: своя текстура деталей вместо процедурной")]
-        public Texture2D detailTexture;
         public bool castShadows = true;
 
         [Header("Туман")]
@@ -139,7 +137,6 @@ namespace KAVS.World
         GameObject shorelineWaterGO;
         WaterSurface shorelineWaterSurface;
         Material activePropsMat;
-        Texture2D runtimeDetail;
         Texture2D[] runtimeTerrainLayerTextures;
         TerrainLayer[] runtimeTerrainLayers;
         float[,,] alphamapScratch;
@@ -188,7 +185,6 @@ namespace KAVS.World
             DestroyShorelineWater();
             if (runtimePropsMat) Destroy(runtimePropsMat);
             if (runtimeWaterMat) Destroy(runtimeWaterMat);
-            if (runtimeDetail) Destroy(runtimeDetail);
             if (runtimeUnityTerrainMaterial) Destroy(runtimeUnityTerrainMaterial);
             DestroyTerrainLayers();
         }
@@ -261,8 +257,6 @@ namespace KAVS.World
                     if (dx * dx + dz * dz <= r * r) ringOffsets.Add(new int2(dx, dz));
             ringOffsets.Sort((a, b) => (a.x * a.x + a.y * a.y).CompareTo(b.x * b.x + b.y * b.y));
             if (propsShader == null) propsShader = Shader.Find("KAVS/Props");
-            if (runtimeDetail == null && detailTexture == null) runtimeDetail = ProceduralDetail.Create();
-            Texture2D detail = detailTexture != null ? detailTexture : runtimeDetail;
             if (propsMaterial != null) activePropsMat = propsMaterial;
             else
             {
@@ -270,8 +264,6 @@ namespace KAVS.World
                 runtimePropsMat.SetFloat("_Sway", treeSway);
                 activePropsMat = runtimePropsMat;
             }
-            if (activePropsMat.HasProperty("_DetailTex") && activePropsMat.GetTexture("_DetailTex") == null)
-                activePropsMat.SetTexture("_DetailTex", detail);
             ConfigureFog();
             SetupShorelineWater();
         }

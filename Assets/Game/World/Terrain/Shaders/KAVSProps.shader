@@ -5,9 +5,6 @@ Shader "KAVS/Props"
         _BaseColor ("Tint", Color) = (1,1,1,1)
         _Ambient ("Extra ambient", Range(0,1)) = 0.12
         _Sway ("Tree sway (m)", Range(0,1.5)) = 0.35
-        _DetailTex ("Detail texture (RGB noise)", 2D) = "gray" {}
-        _DetailStrength ("Detail strength", Range(0,1)) = 1
-        _DetailScale ("Detail scale", Range(0.2,4)) = 1
     }
     SubShader
     {
@@ -57,9 +54,7 @@ Shader "KAVS/Props"
             half4 frag(Varyings IN) : SV_Target
             {
                 half3 n = normalize(IN.normalWS);
-                half mat = IN.uvm.x;
-                half d = lerp(1.0h, LP_Detail(mat, IN.positionWS, n), _DetailStrength);
-                half3 albedo = IN.color.rgb * _BaseColor.rgb * d;
+                half3 albedo = IN.color.rgb * _BaseColor.rgb;
 
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 Light l = GetMainLight(shadowCoord);
