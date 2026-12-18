@@ -24,6 +24,11 @@ namespace LowPolyLand
         [Header("Чанки и детализация")]
         [Tooltip("Размер родительского чанка рельефа.")]
         [Min(64f)] public float chunkSize = 64f;
+
+        [Header("Рендер поверхности")]
+        [Tooltip("Использовать Unity Terrain с общей картой высот 65×65. Отключение возвращает прежний mesh/LOD renderer.")]
+        public bool useUnityTerrain = true;
+        [Range(1f, 20f)] public float terrainHeightmapPixelError = 4f;
         [Tooltip("Желаемый шаг сетки в метрах. Для чанка 64 м выбираются целочисленные шаги 1, 2 или 4 м; все пять LOD остаются вложенными.")]
         [Range(1f, 4f)] public float quadSize = 1f;
         [Tooltip("Радиус прорисовки в чанках по 64 м; LOD 4 закрывает внешнее кольцо.")]
@@ -98,12 +103,19 @@ namespace LowPolyLand
             public GameObject propGO;
             public Mesh propMesh;
             public MeshRenderer renderer;
+            public GameObject terrainGO;
+            public Terrain terrain;
+            public TerrainCollider terrainCollider;
+            public TerrainData terrainData;
             public float minY, maxY;
         }
         sealed class PendingJob
         {
             public int2 coord; public int lod; public int stitch; public bool relod; public int version;
-            public JobHandle handle; public ChunkBuffers buffers;
+            public JobHandle handle;
+            public ChunkBuffers buffers;
+            public NativeArray<float> terrainHeights;
+            public bool isTerrain;
         }
         sealed class PendingProps { public int2 coord; public int version; public JobHandle handle; public PropBuffers buffers; }
 
@@ -136,12 +148,18 @@ namespace LowPolyLand
 
         float lod0Radius, lod1Radius, lod2Radius, lod3Radius;
 
+        const int UnityTerrainHeightmapResolution = 65;
+
         NoiseParams noiseParams;
         PaletteParams paletteParams;
         int lod0Res, lod0SampleStep, chunkSizeUnits, terrainCap;
+        float terrainMinHeight, terrainHeightRange;
         Material runtimeTerrainMat, runtimeWaterMat;
+        Material runtimeUnityTerrainMaterial;
         Material activeTerrainMat, activeWaterMat;
         Texture2D runtimeDetail;
+        Texture2D runtimeTerrainBaseTexture;
+        TerrainLayer runtimeTerrainLayer;
         GameObject waterGO;
         int2 lastCenter;
         bool requestRebuild = true, first = true;
@@ -172,6 +190,9 @@ namespace LowPolyLand
             if (runtimeTerrainMat) Destroy(runtimeTerrainMat);
             if (runtimeWaterMat) Destroy(runtimeWaterMat);
             if (runtimeDetail) Destroy(runtimeDetail);
+            if (runtimeUnityTerrainMaterial) Destroy(runtimeUnityTerrainMaterial);
+            if (runtimeTerrainLayer) Destroy(runtimeTerrainLayer);
+            if (runtimeTerrainBaseTexture) Destroy(runtimeTerrainBaseTexture);
         }
 
         void OnValidate()
@@ -221,7 +242,7 @@ namespace LowPolyLand
                 if (first) { first = false; BuildImmediate(); }
             }
 
-            CheckStitch();
+            if (!useUnityTerrain) CheckStitch();
             meshApplicationsThisFrame = 0;
             switch (pumpRotation)
             {
@@ -255,6 +276,7 @@ namespace LowPolyLand
             chunkSizeUnits = Mathf.RoundToInt(chunkSize);
             lod0Res = WorldGrid.ResolveSurfaceResolution(chunkSizeUnits, quadSize, out lod0SampleStep);
             terrainCap = 6 * lod0Res * lod0Res;
+            if (useUnityTerrain) SetupUnityTerrain();
 
             ringOffsets.Clear();
             int r = viewRadius;
@@ -292,6 +314,74 @@ namespace LowPolyLand
             DestroyWater();
             if (water) CreateWater();
             ConfigureFog();
+        }
+
+        void SetupUnityTerrain()
+        {
+            float oceanDepth = Mathf.Max(2f, shape.oceanDepth);
+            float landLow = Mathf.Min(shape.plainsHeight * 0.3f, shape.plainsHeight * 1.15f);
+            float landHigh = Mathf.Max(shape.plainsHeight * 0.3f, shape.plainsHeight * 1.15f);
+            float baseMin = Mathf.Min(-oceanDepth, landLow);
+            float baseMax = Mathf.Max(-1.2f, landHigh);
+            float roll = Mathf.Max(Mathf.Abs(shape.plainsRoll), Mathf.Abs(shape.hillHeight));
+            float mountainMin = Mathf.Min(0f, shape.mountainHeight);
+            float mountainMax = Mathf.Max(0f, shape.mountainHeight);
+            float bump = Mathf.Abs(shape.bumpHeight);
+            float terraceDrop = Mathf.Max(0f, shape.terraceStep) * Mathf.Clamp01(shape.terraceStrength);
+
+            // One shared vertical range is mandatory: per-chunk normalization would create edge cliffs.
+            terrainMinHeight = baseMin - roll + mountainMin - bump - terraceDrop - 1f;
+            float terrainMaxHeight = baseMax + roll + mountainMax + bump + 1f;
+            terrainHeightRange = Mathf.Max(1f, terrainMaxHeight - terrainMinHeight);
+
+            if (runtimeTerrainBaseTexture == null)
+            {
+                runtimeTerrainBaseTexture = new Texture2D(1, 1, TextureFormat.RGBA32, false, true)
+                {
+                    name = "KAVS Terrain Base",
+                    wrapMode = TextureWrapMode.Repeat,
+                    filterMode = FilterMode.Bilinear
+                };
+            }
+            runtimeTerrainBaseTexture.SetPixel(0, 0, palette.grass);
+            runtimeTerrainBaseTexture.Apply(false, true);
+
+            if (runtimeTerrainLayer == null)
+                runtimeTerrainLayer = new TerrainLayer { name = "KAVS Terrain Base Layer" };
+            runtimeTerrainLayer.diffuseTexture = runtimeTerrainBaseTexture;
+            runtimeTerrainLayer.tileSize = new Vector2(chunkSize, chunkSize);
+
+            if (runtimeUnityTerrainMaterial == null)
+            {
+                Shader terrainShader = Shader.Find("Universal Render Pipeline/Terrain/Lit");
+                if (terrainShader != null)
+                    runtimeUnityTerrainMaterial = new Material(terrainShader) { name = "KAVS Unity Terrain" };
+            }
+        }
+
+        /// <summary>Обновляет связи Terrain у чанка и четырёх соседей.</summary>
+        void RefreshTerrainNeighborsAround(int2 c)
+        {
+            RefreshTerrainNeighbors(c);
+            RefreshTerrainNeighbors(new int2(c.x - 1, c.y));
+            RefreshTerrainNeighbors(new int2(c.x + 1, c.y));
+            RefreshTerrainNeighbors(new int2(c.x, c.y - 1));
+            RefreshTerrainNeighbors(new int2(c.x, c.y + 1));
+        }
+
+        void RefreshTerrainNeighbors(int2 c)
+        {
+            if (!active.TryGetValue(c, out var ch) || ch.terrain == null) return;
+            ch.terrain.SetNeighbors(
+                GetTerrainAt(new int2(c.x - 1, c.y)),
+                GetTerrainAt(new int2(c.x, c.y + 1)),
+                GetTerrainAt(new int2(c.x + 1, c.y)),
+                GetTerrainAt(new int2(c.x, c.y - 1)));
+        }
+
+        Terrain GetTerrainAt(int2 c)
+        {
+            return active.TryGetValue(c, out var ch) ? ch.terrain : null;
         }
 
         /// <summary>Вода берёт глубину и цвет дна из текстур URP — включаем их (в URP Asset: Depth Texture, Opaque Texture).</summary>
@@ -511,12 +601,15 @@ namespace LowPolyLand
 
             relodQueue.Clear();
             relodHead = 0;
-            foreach (var kv in active)
+            if (!useUnityTerrain)
             {
-                if (relodSet.Contains(kv.Key)) continue;
-                if (NeedsRelod(kv.Value, center)) relodQueue.Add(kv.Key);
+                foreach (var kv in active)
+                {
+                    if (relodSet.Contains(kv.Key)) continue;
+                    if (NeedsRelod(kv.Value, center)) relodQueue.Add(kv.Key);
+                }
+                relodQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
             }
-            relodQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
             relodUnsorted = false;
 
             if (colliders)
@@ -558,8 +651,9 @@ namespace LowPolyLand
                 int dz = Mathf.Abs(c.y - lastCenter.y);
                 if (Mathf.Max(dx, dz) > radius) continue;
 
-                int lod = DesiredLod(c, lastCenter, -1);
-                var job = Schedule(c, lod, StitchFor(c, lod), false, 0);
+                int lod = useUnityTerrain ? 0 : DesiredLod(c, lastCenter, -1);
+                int stitch = useUnityTerrain ? 0 : StitchFor(c, lod);
+                var job = Schedule(c, lod, stitch, false, 0);
                 job.handle.Complete();
                 Finish(job);
             }
@@ -624,8 +718,8 @@ namespace LowPolyLand
                 {
                     int2 c = relodQueue[relodHead++];
                     if (!active.TryGetValue(c, out var ch) || relodSet.Contains(c)) continue;
-                    int want = DesiredLod(c, lastCenter, ch.lod);
-                    int stitch = StitchFor(c, want);
+                    int want = useUnityTerrain ? 0 : DesiredLod(c, lastCenter, ch.lod);
+                    int stitch = useUnityTerrain ? 0 : StitchFor(c, want);
                     if (want == ch.lod && stitch == ch.stitch) continue;
                     pending.Add(Schedule(c, want, stitch, true, ch.version));
                     relodSet.Add(c);
@@ -634,8 +728,9 @@ namespace LowPolyLand
                 {
                     int2 c = queue[queueHead++];
                     if (active.ContainsKey(c) || pendingSet.Contains(c)) continue;
-                    int lod = DesiredLod(c, lastCenter, -1);
-                    pending.Add(Schedule(c, lod, StitchFor(c, lod), false, 0));
+                    int lod = useUnityTerrain ? 0 : DesiredLod(c, lastCenter, -1);
+                    int stitch = useUnityTerrain ? 0 : StitchFor(c, lod);
+                    pending.Add(Schedule(c, lod, stitch, false, 0));
                     pendingSet.Add(c);
                 }
             }
@@ -662,6 +757,31 @@ namespace LowPolyLand
 
         PendingJob Schedule(int2 c, int lod, int stitch, bool relod, int version)
         {
+            if (useUnityTerrain)
+            {
+                int resolution = UnityTerrainHeightmapResolution;
+                int sampleStep = chunkSizeUnits / (resolution - 1);
+                var heights = new NativeArray<float>(resolution * resolution, Allocator.Persistent,
+                    NativeArrayOptions.UninitializedMemory);
+                var heightJob = new BuildTerrainHeightmapJob
+                {
+                    coord = c,
+                    chunkSize = chunkSizeUnits,
+                    sampleStep = sampleStep,
+                    resolution = resolution,
+                    minHeight = terrainMinHeight,
+                    heightRange = terrainHeightRange,
+                    noiseP = noiseParams,
+                    heights = heights
+                };
+                return new PendingJob
+                {
+                    coord = c, lod = 0, stitch = 0, relod = false, version = version,
+                    terrainHeights = heights, isTerrain = true,
+                    handle = heightJob.Schedule(heights.Length, 64)
+                };
+            }
+
             int res = ResForLod(lod);
             int sampleStep = lod0SampleStep << Mathf.Clamp(lod, 0, 4);
             var buf = RentBuffers();
@@ -687,6 +807,12 @@ namespace LowPolyLand
 
         void Finish(PendingJob j)
         {
+            if (j.isTerrain)
+            {
+                FinishTerrain(j);
+                return;
+            }
+
             if (j.relod)
             {
                 if (!active.TryGetValue(j.coord, out var ex) || ex.version != j.version)
@@ -743,6 +869,43 @@ namespace LowPolyLand
             if (colliders) UpdateCollider(ch, lastCenter);
             MarkStitch(j.coord);
             if ((trees || rocks) && D2(j.coord, lastCenter) <= treeRadius * treeRadius) propQueue.Add(j.coord);
+        }
+
+        void FinishTerrain(PendingJob j)
+        {
+            bool valid = !j.relod &&
+                         D2(j.coord, lastCenter) <= viewRadius * viewRadius &&
+                         !active.ContainsKey(j.coord);
+            if (!valid)
+            {
+                if (j.terrainHeights.IsCreated) j.terrainHeights.Dispose();
+                return;
+            }
+
+            Chunk ch = RentChunk(j.coord);
+            if (ch.terrainData == null || ch.terrain == null)
+            {
+                if (j.terrainHeights.IsCreated) j.terrainHeights.Dispose();
+                DestroyChunk(ch);
+                Debug.LogError("[LowPoly] Unity Terrain chunk was not initialized.");
+                return;
+            }
+
+            var heights = new float[UnityTerrainHeightmapResolution, UnityTerrainHeightmapResolution];
+            for (int z = 0; z < UnityTerrainHeightmapResolution; z++)
+                for (int x = 0; x < UnityTerrainHeightmapResolution; x++)
+                    heights[z, x] = j.terrainHeights[z * UnityTerrainHeightmapResolution + x];
+
+            ch.terrainData.SetHeights(0, 0, heights);
+            if (j.terrainHeights.IsCreated) j.terrainHeights.Dispose();
+
+            ch.lod = 0;
+            ch.stitch = 0;
+            active[j.coord] = ch;
+            UpdateCollider(ch, lastCenter);
+            RefreshTerrainNeighborsAround(j.coord);
+            if ((trees || rocks) && D2(j.coord, lastCenter) <= treeRadius * treeRadius)
+                propQueue.Add(j.coord);
         }
 
         // ---------- деревья, кусты, камни ----------
@@ -904,23 +1067,74 @@ namespace LowPolyLand
                 var go = new GameObject("Chunk");
                 go.transform.SetParent(transform, false);
                 if (hideChunksInHierarchy) go.hideFlags = HideFlags.HideInHierarchy;
-                var mf = go.AddComponent<MeshFilter>();
-                var mr = go.AddComponent<MeshRenderer>();
+                ch = new Chunk { go = go };
+            }
+
+            if (useUnityTerrain)
+            {
+                if (ch.terrain == null)
+                    CreateUnityTerrainSurface(ch);
+                else
+                {
+                    ch.terrainGO.SetActive(true);
+                    ch.terrainGO.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
+                    ch.terrain.heightmapPixelError = terrainHeightmapPixelError;
+                    ch.terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                }
+            }
+            else if (ch.mesh == null)
+            {
+                var mf = ch.go.AddComponent<MeshFilter>();
+                var mr = ch.go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = activeTerrainMat;
                 mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 var mesh = new Mesh { name = "LowPolyChunk", indexFormat = IndexFormat.UInt16 };
                 mesh.MarkDynamic();
                 mf.sharedMesh = mesh;
-                ch = new Chunk { go = go, mesh = mesh, renderer = mr };
+                ch.mesh = mesh;
+                ch.renderer = mr;
             }
+
             ch.coord = c;
             ch.version++;
             ch.hasProps = false;
             ch.stitch = 0;
-            if (ch.renderer != null) ch.renderer.enabled = true;
+            if (ch.renderer != null) ch.renderer.enabled = !useUnityTerrain;
             ch.go.name = "Chunk " + c.x + "," + c.y;
             ch.go.transform.localPosition = new Vector3(c.x * chunkSize, 0f, c.y * chunkSize);
             return ch;
+        }
+
+        void CreateUnityTerrainSurface(Chunk ch)
+        {
+            var data = new TerrainData();
+            data.heightmapResolution = UnityTerrainHeightmapResolution;
+            data.alphamapResolution = 16;
+            data.baseMapResolution = 16;
+            data.size = new Vector3(chunkSize, terrainHeightRange, chunkSize);
+            data.terrainLayers = new[] { runtimeTerrainLayer };
+
+            GameObject surface = Terrain.CreateTerrainGameObject(data);
+            surface.name = "Terrain";
+            surface.transform.SetParent(ch.go.transform, false);
+            surface.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
+
+            var terrain = surface.GetComponent<Terrain>();
+            terrain.heightmapPixelError = terrainHeightmapPixelError;
+            terrain.basemapDistance = chunkSize * 4f;
+            terrain.drawInstanced = true;
+            terrain.drawTreesAndFoliage = false;
+            terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            if (runtimeUnityTerrainMaterial != null)
+                terrain.materialTemplate = runtimeUnityTerrainMaterial;
+
+            var terrainCollider = surface.GetComponent<TerrainCollider>();
+            terrainCollider.terrainData = data;
+
+            ch.terrainGO = surface;
+            ch.terrain = terrain;
+            ch.terrainCollider = terrainCollider;
+            ch.terrainData = data;
         }
 
         void ApplyMesh(Chunk ch, ChunkBuffers b)
@@ -946,17 +1160,28 @@ namespace LowPolyLand
             if (!active.TryGetValue(c, out var ch)) return;
             active.Remove(c);
             ch.version++;
-            MarkStitch(c);
+            if (!useUnityTerrain) MarkStitch(c);
+            else if (ch.terrain != null) ch.terrain.SetNeighbors(null, null, null, null);
             ClearProps(ch);
             if (ch.collider != null) { ch.collider.sharedMesh = null; ch.collider.enabled = false; }
+            if (ch.terrainCollider != null) ch.terrainCollider.enabled = false;
             ch.go.SetActive(false);
             chunkPool.Push(ch);
+            if (useUnityTerrain) RefreshTerrainNeighborsAround(c);
         }
 
         void UpdateCollider(Chunk ch, int2 center)
         {
+            if (useUnityTerrain)
+            {
+                if (ch.terrainCollider == null) return;
+                bool terrainWanted = colliders && D2(ch.coord, center) <= colliderRadius * colliderRadius;
+                ch.terrainCollider.enabled = terrainWanted;
+                return;
+            }
+
             int cr = EffectiveColliderRadius();
-            bool want = ch.lod == 0 && D2(ch.coord, center) <= cr * cr;
+            bool want = colliders && ch.lod == 0 && D2(ch.coord, center) <= cr * cr;
             if (want)
             {
                 if (ch.collider == null) ch.collider = ch.go.AddComponent<MeshCollider>();
@@ -975,7 +1200,8 @@ namespace LowPolyLand
             for (int i = 0; i < pending.Count; i++)
             {
                 pending[i].handle.Complete();
-                pending[i].buffers.Dispose();
+                if (pending[i].terrainHeights.IsCreated) pending[i].terrainHeights.Dispose();
+                if (pending[i].buffers != null) pending[i].buffers.Dispose();
             }
             pending.Clear();
             pendingSet.Clear();
@@ -1005,6 +1231,7 @@ namespace LowPolyLand
         {
             if (c.propMesh) Destroy(c.propMesh);
             if (c.mesh) Destroy(c.mesh);
+            if (c.terrainData) Destroy(c.terrainData);
             if (c.go) Destroy(c.go);
         }
 

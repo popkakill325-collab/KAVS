@@ -84,6 +84,33 @@ namespace LowPolyLand
     }
 
     /// <summary>
+    /// Builds the normalized Unity Terrain heightmap from the same canonical world field.
+    /// Adjacent tiles sample identical world coordinates along shared edges.
+    /// </summary>
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
+    struct BuildTerrainHeightmapJob : IJobParallelFor
+    {
+        public int2 coord;
+        public int chunkSize;
+        public int sampleStep;
+        public int resolution;
+        public float minHeight;
+        public float heightRange;
+        public NoiseParams noiseP;
+        public NativeArray<float> heights;
+
+        public void Execute(int index)
+        {
+            int x = index % resolution;
+            int z = index / resolution;
+            float wx = (float)WorldGrid.SampleCoordinate(coord.x, chunkSize, x, sampleStep);
+            float wz = (float)WorldGrid.SampleCoordinate(coord.y, chunkSize, z, sampleStep);
+            float height = WorldField.Height(wx, wz, noiseP);
+            heights[index] = math.saturate((height - minHeight) / heightRange);
+        }
+    }
+
+    /// <summary>
     /// Один чанк рельефа: плоские треугольники (flat shading), без искусственных стенок по краям.
     /// Высота берётся из WorldField, поэтому любой LOD описывает ту же самую поверхность, что и подземные блоки.
     /// Швы между уровнями детализации закрывает сшивка: узлы на границе с более грубым соседом
