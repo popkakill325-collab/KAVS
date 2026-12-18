@@ -85,7 +85,8 @@ namespace Kavs.World.EditorTools
 
             EditorGUILayout.Space(8f);
             EditorGUILayout.LabelField("Island shape", EditorStyles.boldLabel);
-            islandRadius = EditorGUILayout.Slider("Main radius (m)", islandRadius, 110f, terrainSize * 0.43f);
+            float maxIslandRadius = Mathf.Max(110f, terrainSize * 0.5f - 8f - shorelineWidth);
+            islandRadius = EditorGUILayout.Slider("Main radius (m)", islandRadius, 110f, maxIslandRadius);
             islandAspect = EditorGUILayout.Slider("Shape aspect", islandAspect, 0.72f, 1f);
             shorelineWidth = EditorGUILayout.Slider("Shore transition (m)", shorelineWidth, 8f, 40f);
             seabedDepth = EditorGUILayout.Slider("Ocean floor depth (m)", seabedDepth, 12f, 36f);
@@ -143,7 +144,7 @@ namespace Kavs.World.EditorTools
             if (!ValidateSettings(true))
                 return;
 
-            string outputFolder = CreateUniqueOutputFolder(seed);
+            string outputFolder = null;
             GameObject terrainObject = null;
             GameObject waterObject = null;
             GameObject sunObject = null;
@@ -152,6 +153,7 @@ namespace Kavs.World.EditorTools
 
             try
             {
+                outputFolder = CreateUniqueOutputFolder(seed);
                 EditorUtility.DisplayProgressBar("KAVS Island Builder", "Creating isolated preview scene…", 0.03f);
                 previewScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
                 if (!previewScene.IsValid() || !previewScene.isLoaded)
@@ -256,7 +258,8 @@ namespace Kavs.World.EditorTools
                 if (data != null && !AssetDatabase.Contains(data))
                     DestroyImmediate(data);
 
-                AssetDatabase.DeleteAsset(outputFolder);
+                if (!string.IsNullOrEmpty(outputFolder))
+                    AssetDatabase.DeleteAsset(outputFolder);
                 Debug.LogException(exception);
                 EditorUtility.DisplayDialog(
                     "Island generation failed",
