@@ -59,6 +59,18 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
 
         characterController = playerRoot.GetComponent<CharacterController>();
         movementController = playerRoot.GetComponent<ThirdPersonController>();
+
+        Camera playerCamera = playerRoot.GetComponentInChildren<Camera>(true);
+        if (playerCamera == null)
+            playerCamera = Camera.main;
+        if (playerCamera != null)
+        {
+            var underwater = playerCamera.GetComponent<KAVS.Water.KAVSUnderwaterController>();
+            if (underwater == null)
+                underwater = playerCamera.gameObject.AddComponent<KAVS.Water.KAVSUnderwaterController>();
+            underwater.Configure(playerCamera);
+        }
+
         characterControllerWasEnabled = characterController != null && characterController.enabled;
         movementControllerWasEnabled = movementController != null && movementController.enabled;
 

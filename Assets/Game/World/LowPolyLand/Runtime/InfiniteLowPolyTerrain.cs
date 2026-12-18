@@ -992,17 +992,7 @@ namespace LowPolyLand
             shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
             shorelineWaterSurface.RefreshWaveCache();
 
-            // The menu preview target is the preview camera itself. It only needs the ocean
-            // renderer; do not install gameplay-only underwater volumes and particles on that camera.
-            bool targetIsCamera = target != null && target.GetComponent<Camera>() != null;
-            if (followCamera != null && !targetIsCamera)
-            {
-                var underwater = followCamera.GetComponent<KAVS.Water.KAVSUnderwaterController>();
-                if (underwater == null)
-                    underwater = followCamera.gameObject.AddComponent<KAVS.Water.KAVSUnderwaterController>();
-                underwater.Configure(followCamera);
-            }
-        }
+remove controller ownership from terrain        }
 
         static void ConfigureOceanWaveProfile(Material material, int worldSeed)
         {
