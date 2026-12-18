@@ -683,10 +683,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         mainMenuObject = new GameObject("KAVS Main Menu");
         UIDocument document = mainMenuObject.AddComponent<UIDocument>();
 
-        menuPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
-        menuPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-        menuPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
-        menuPanelSettings.sortingOrder = 800f;
+        menuPanelSettings = KavsMenu.CreateRuntimePanelSettings(800f);
 
         document.panelSettings = menuPanelSettings;
         document.sortingOrder = 800;
@@ -698,10 +695,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         seedOverlayObject = new GameObject("KAVS Menu Seed Overlay");
         seedOverlayObject.SetActive(false);
 
-        seedPanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
-        seedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-        seedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
-        seedPanelSettings.sortingOrder = 900f;
+        seedPanelSettings = KavsMenu.CreateRuntimePanelSettings(900f);
 
         seedDocument = seedOverlayObject.AddComponent<UIDocument>();
         seedDocument.panelSettings = seedPanelSettings;

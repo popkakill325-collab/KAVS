@@ -23,10 +23,31 @@ public class KavsMenu : MonoBehaviour
     public static event Action<WorldSettings, bool> StartWorld;
 
     public const string SaveKey = "kavs.world";
+    private const string RuntimeThemeResourceName = "KavsRuntimeTheme";
+
     PanelSettings runtimePanelSettings;
     VisualElement root, fade, current;
     readonly Dictionary<VisualElement, VisualElement> first = new();
     bool busy;
+
+    internal static PanelSettings CreateRuntimePanelSettings(float sortingOrder)
+    {
+        ThemeStyleSheet theme = Resources.Load<ThemeStyleSheet>(RuntimeThemeResourceName);
+        if (theme == null)
+        {
+            Debug.LogError(
+                $"[KAVS UI] Missing Resources/{RuntimeThemeResourceName}.tss. " +
+                "Runtime UI Toolkit panels require the KAVS default theme.");
+        }
+
+        PanelSettings settings = ScriptableObject.CreateInstance<PanelSettings>();
+        settings.name = "KAVS Runtime Panel Settings";
+        settings.themeStyleSheet = theme;
+        settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+        settings.referenceResolution = new Vector2Int(1920, 1080);
+        settings.sortingOrder = sortingOrder;
+        return settings;
+    }
 
     void OnEnable()
     {
@@ -35,10 +56,7 @@ public class KavsMenu : MonoBehaviour
         var document = GetComponent<UIDocument>();
         if (document.panelSettings == null)
         {
-            runtimePanelSettings = ScriptableObject.CreateInstance<PanelSettings>();
-            runtimePanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            runtimePanelSettings.referenceResolution = new Vector2Int(1920, 1080);
-            runtimePanelSettings.sortingOrder = 800f;
+            runtimePanelSettings = CreateRuntimePanelSettings(800f);
             document.panelSettings = runtimePanelSettings;
         }
 
