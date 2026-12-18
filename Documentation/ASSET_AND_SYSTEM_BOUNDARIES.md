@@ -1,54 +1,59 @@
-# Asset and System Boundaries
+# Границы ассетов и систем
 
-This document describes the actual repository layout and ownership rules for future work.
+Документ описывает фактическую структуру KAVS и правила владения содержимым.
 
-## Core rule
+## Основной принцип
 
-**One domain = one clearly bounded location.** World generation, character/controller code, gameplay, UI, audio, effects, and third-party packages must not be mixed. Create a domain folder only when it contains real content; do not add empty folders for appearance.
+**Одна область ответственности — одно понятное место в репозитории.** Проектный код, vendor-контент, дизайн-референсы, исходные архивы и настройки Unity не должны смешиваться.
 
-## Current asset layout
+## Проектный код KAVS
 
-- `Assets/Game/World/LowPolyLand/` — project-owned procedural world system:
-  - `Runtime/` — world-surface generation, terrain LOD, streaming, and runtime detail.
-  - `Editor/` — Unity Editor setup and tuning tools.
-  - `Materials/` — world surface and water materials.
-  - `Shaders/` — world shaders and shared HLSL.
-- `Assets/Game/Scenes/` — project scenes.
-- `Assets/Game/Input/` — project Input System action assets.
-- `Assets/Settings/` — URP Pipeline Assets, Renderer Data, and Volume Profiles.
-- `Assets/ThirdParty/KinematicCharacterController/` — vendor controller source, examples, and vendor documentation. Keep this isolated from project-owned code.
+- `Assets/Game/World/LowPolyLand/Runtime/` — генератор поверхности, поле высот, шумы, чанки, LOD, потоковая загрузка и детали окружения.
+- `Assets/Game/World/LowPolyLand/Editor/` — инструменты настройки генератора.
+- `Assets/Game/World/LowPolyLand/Materials/` и `Shaders/` — материалы и шейдеры поверхности/воды.
+- `Assets/Game/World/KavsGameWorldBootstrap.cs` — подготовка игрового мира по параметрам, выбранным в меню.
+- `Assets/Game/Characters/KayKit/` — интеграционные helpers и используемые игровые ресурсы KayKit.
+- `Assets/Game/Input/` — input actions и переключение режима камеры.
+- `Assets/Game/UI/` — меню, world preview и UI Toolkit style.
+- `Assets/Game/Scenes/` — игровые сцены.
+- `Assets/Settings/` — URP assets, renderer data и общий volume profile.
 
-Future content belongs in the appropriate domain when it exists:
+## Vendor-контент
 
-- `Assets/Game/Characters/` — character models, rigs, animations, and character-specific assets.
-- `Assets/Game/Gameplay/` — gameplay assets not owned by World, Characters, or UI.
-- `Assets/Game/UI/` — UI artwork, fonts, sprites, and UI-specific resources.
-- `Assets/Game/Audio/` — music and sound effects.
-- `Assets/Game/VFX/` — particles and visual effects.
+`Assets/Starter Assets/` содержит исходные Starter Assets:
 
-## Code boundaries
+- `Runtime/` — используемая основа контроллера, камер, input handling и мобильного управления.
+- `Editor/` — инструменты поставщика.
+- `Sample/` — примеры и демонстрационные сцены поставщика.
 
-- World generation, terrain, and environment logic belong to World.
-- Character/controller implementation and character assets belong to Characters.
-- UI presentation and UI logic stay outside world and character implementations.
-- Shared code is allowed only when it is genuinely shared; keep it small and explicit.
-- Vendor source stays inside ThirdParty. Project-specific adapters, configuration, and integration code belong in the relevant Game domain.
+Не удаляйте и не редактируйте Runtime/Editor Starter Assets как «мусор» без полной проверки ссылок. Если потребуется кастомизация, сначала создайте проектный адаптер в `Assets/Game/`.
+
+Папка `Assets/ThirdParty/` в текущем дереве отсутствует. Документация не должна утверждать обратное.
+
+## Исходные архивы
+
+`ASSETS FROM ITCH IO/` хранит исходные архивы наборов KayKit. Это не импортируемая папка Unity `Assets/`; её назначение — сохранить исходники и происхождение ресурсов. Не дублируйте содержимое архивов в Unity без конкретной необходимости.
+
+Бинарные модели, изображения и аудио могут храниться через Git LFS. Перед анализом таких файлов убедитесь, что локальная копия получила LFS-объекты, а не только pointer-файлы.
+
+## Дизайн, документация и тесты
+
+- `Design/Stitch/` — UI-макеты и дизайн-система.
+- `Documentation/` — описание концепции, текущей реализации и контрактов.
+- `Harness/` — внешний .NET harness для отдельных алгоритмов мира; он не является Unity Test Framework и не заменяет проверку в Editor.
 
 ## Unity project files
 
-- `Packages/manifest.json` declares direct package dependencies.
-- `Packages/packages-lock.json` records resolved versions, including transitive dependencies.
-- `ProjectSettings/` stores project-wide Unity settings.
-- `Assets/Settings/` stores Unity assets such as URP Pipeline Assets and Volume Profiles. These are different layers and both may be required.
+- `Packages/manifest.json` — прямые package dependencies.
+- `Packages/packages-lock.json` — зафиксированный граф зависимостей.
+- `ProjectSettings/` — настройки проекта и сборки.
+- `Assets/Settings/` — сериализованные Unity assets для рендеринга и постобработки.
 
-## Import and integration rules
+## Правила удаления и перемещения
 
-- Keep vendor examples and documentation isolated under ThirdParty; do not treat them as production game content.
-- Copying a package into Assets is not completed gameplay integration.
-- Do not modify vendor files for project-specific behavior unless there is a clear, documented reason.
-- Keep asset naming, folder ownership, and references predictable. Avoid duplicate copies of the same asset.
-- Preserve every Unity `.meta` file when moving assets. GUIDs are part of the serialized reference graph.
-
-## Change discipline
-
-Before adding or moving assets, identify their owner domain and destination. Before deleting a system, inspect code references, scene and prefab references, serialized assets, and tests. Do not reorganize unrelated content as part of a narrow feature change.
+1. Перед удалением компонента из сцены проверьте его script GUID и все сериализованные ссылки.
+2. Удаляя систему, проверяйте код, сцены, префабы, ScriptableObject, тесты и зависимости пакетов.
+3. Сохраняйте `.meta` рядом с Unity-ассетом. При переименовании сохраняйте GUID.
+4. Не удаляйте vendor-примеры, пока не проверены ссылки из используемых префабов и сцен.
+5. Не удаляйте встроенные Unity modules лишь потому, что они не используются в одном C#-файле.
+6. Делайте изменения узкими, проверяемыми и обратимыми.

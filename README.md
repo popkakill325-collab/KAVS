@@ -1,32 +1,58 @@
 # KAVS
 
-KAVS is a Unity 6 project centered on the LowPolyLand procedural world system.
+KAVS is a Unity 6 project for a calm, hands-on tropical-island sandbox. The intended experience combines exploration, gathering, physical object interaction, building, farming and animals. The project is being developed around a compact world and a small set of coherent systems rather than a large survival grind.
+
+## Current project status
+
+The current repository is a technical foundation, not a finished game. It already contains a main menu, a playable third-person character foundation, first-/third-person camera switching, a world-preview tool and a procedural low-poly surface-world renderer.
+
+The current world renderer streams an **infinite procedural landscape**. The intended final experience is a **finite, composed island surrounded by ocean**. The finite-island boundary and the core gathering, carrying, building, farming and animal gameplay are still future work. The current generator is the base to adapt; it should not be replaced by an unrelated second height formula.
 
 ## Open the project
 
-1. Clone this repository.
-2. In Unity Hub, choose **Add project from disk** and select the repository root.
-3. Use the editor version recorded in `ProjectSettings/ProjectVersion.txt`.
-4. Let Unity resolve packages and import assets before opening scenes.
+1. Install Git LFS, then clone the repository.
+2. Run `git lfs install` once on the machine and `git lfs pull` in the repository. Model, texture, audio and other binary files are stored through Git LFS.
+3. In Unity Hub, add the repository root as an existing project.
+4. Open it with **Unity 6000.7.0f1**. The version is recorded in `ProjectSettings/ProjectVersion.txt`.
+5. Allow Unity Package Manager to resolve the packages and let the asset import finish before testing scenes.
 
-The repository currently targets **Unity 6000.7.0f1** and **URP 17.7.0**.
+The project uses **URP 17.7.0**. Keep the Editor version and built-in package versions aligned.
 
-## Where things live
+## Build scenes
 
-- `Assets/Game/World/LowPolyLand/` — project-owned procedural world code and assets.
-- `Assets/Game/Scenes/` — project scenes.
-- `Assets/Game/Input/` — Input System action assets.
-- `Assets/ThirdParty/` — isolated vendor packages and their examples.
-- `Assets/Settings/` — URP assets, renderer data, and volume profiles.
-- `Packages/` — Unity package dependencies.
-- `ProjectSettings/` — project-wide Unity configuration.
-- `Harness/` — headless tests for selected world code.
-- `Documentation/` — architecture and maintenance documentation.
+`ProjectSettings/EditorBuildSettings.asset` currently contains two enabled scenes, in this order:
 
-See [Project Structure](Documentation/PROJECT_STRUCTURE.md) before moving or replacing project systems.
+1. `Assets/Game/Scenes/MainMenu.unity`
+2. `Assets/Game/Scenes/GameWorld.unity`
 
-## Important
+The menu stores the selected world configuration locally and launches the gameplay scene. This is not yet a complete long-term save-game implementation.
 
-- Preserve Unity `.meta` files when moving assets. Their GUIDs maintain references from scenes, prefabs, and materials.
-- Do not commit generated `Library`, `Temp`, `Obj`, `Logs`, or `UserSettings` folders.
-- The Harness does not replace validation in the actual Unity Editor, Play Mode, Burst, URP, or on target devices.
+## Repository layout
+
+- `Assets/Game/World/LowPolyLand/` — project-owned procedural terrain, chunk streaming, LOD, environment details, materials and shaders.
+- `Assets/Game/Characters/KayKit/` — KayKit character assets, animation data and project-side animation/equipment helpers.
+- `Assets/Game/Input/` — the game Input System actions and camera-mode controller.
+- `Assets/Game/UI/` — main menu, world preview and UI Toolkit styling.
+- `Assets/Game/Scenes/` — the two game scenes.
+- `Assets/Settings/` — project URP assets, renderer data and the shared volume profile.
+- `Assets/Starter Assets/Runtime/` and `Assets/Starter Assets/Editor/` — retained Starter Assets controller foundation and its editor utilities.
+- `Assets/Starter Assets/Sample/` — upstream sample content retained separately from the game scenes.
+- `ASSETS FROM ITCH IO/` — source-package archives; these are not imported as Unity runtime content.
+- `Design/Stitch/` — UI design references and HTML mockups.
+- `Documentation/` — current project vision, architecture and maintenance notes.
+- `Harness/` — standalone tests for selected deterministic world algorithms.
+- `Packages/` and `ProjectSettings/` — Unity package declarations and project configuration.
+
+There is no `Assets/ThirdParty/` directory in the current repository. Vendor Starter Assets remain under their existing `Assets/Starter Assets/` location; do not assume they have been moved.
+
+## Dependencies
+
+Direct dependencies are declared in `Packages/manifest.json`; `packages-lock.json` records the resolved graph. The project keeps Burst, Collections, Mathematics, Cinemachine, Input System, URP, uGUI and the current Splines pin. `com.unity.collab-proxy` was removed because the project uses Git/GitHub and no project code depends on that package.
+
+Unity 6.7 packages with a `6.7.0` version are editor-aligned built-in packages, not evidence of accidental version drift. Do not downgrade them just because their numbering differs from older Unity 6 releases.
+
+## Validation
+
+The Harness exercises selected world and LOD logic with stubs. It does **not** validate Unity scene deserialization, real Editor compilation, Burst, URP rendering, physics, or device performance. A final verification still requires opening the project in Unity 6000.7.0f1 and entering Play Mode.
+
+Preserve every Unity `.meta` file and its GUID when moving or renaming assets. Scene and prefab references depend on those GUIDs.

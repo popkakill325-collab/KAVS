@@ -1,0 +1,45 @@
+# Аудит базовой ветки KAVS — 18 декабря 2026
+
+**Проверенная ветка:** `main`  
+**Исходный commit:** `e335b370417cc4639cbef3927671b9fdd45b9f72`  
+**Тип проверки:** статическая ревизия Git-дерева, JSON-манифеста, Unity YAML и документации. Unity Editor в этой среде не запускался.
+
+## Обнаружено и исправлено
+
+1. В `MainMenu.unity` находился выключенный объект `Developer Testing - Dig Tool` со ссылкой на удалённый script GUID. Удалены сам объект, его Transform, MonoBehaviour и запись в SceneRoots.
+2. В `Packages/manifest.json` присутствовал `com.unity.collab-proxy`. Он не использовался игровым кодом; пакет удалён из manifest и lock.
+3. Код непосредственно использует `Unity.Mathematics`, но пакет был только транзитивной зависимостью. `com.unity.mathematics 1.4.0` объявлен прямой зависимостью.
+4. Unity volume profile назывался `SampleSceneProfile`, хотя использовался обеими игровыми сценами. Файл переименован в `KAVS_GlobalVolumeProfile.asset`; GUID сохранён, ссылки сцен не менялись.
+5. Удалена папка `Assets/Starter Assets/TutorialInfo/` с приветственным Readme и tutorial scripts поставщика. Runtime, Editor utilities и Sample контент Starter Assets сохранены.
+6. В Player Settings вместо названия проекта использовалось `My project`, `DefaultCompany` и идентификаторы шаблона URP Blank. Установлено имя KAVS и временный development identifier `com.kavs.game`.
+7. В `.gitignore` добавлены локальные директории загружаемых Unity.Mathematics sources и output для standalone Harness.
+8. README и технические документы обновлены в соответствии с фактическим деревом и текущим состоянием реализации. Старый документ с названием Editor Baseline заменён на `KAVS_PROJECT_OVERVIEW.md`.
+
+## Что сохранено намеренно
+
+- `Assets/Game/World/LowPolyLand/`, включая поле высот, mesh generation, Jobs/Burst, LOD, сшивку границ, воду и детали окружения.
+- Сцены MainMenu и GameWorld, player/camera foundation, KayKit assets, Input System actions и URP настройки.
+- `Assets/Starter Assets/Runtime/`, `Assets/Starter Assets/Editor/` и `Assets/Starter Assets/Sample/`. Sample content не удалялся без полного аудита GUID-ссылок и зависимостей.
+- `ASSETS FROM ITCH IO/` — исходные архивы ассетов вне импортируемого Unity Assets дерева.
+- `Design/Stitch/` и `Harness/`.
+- Стандартные Unity modules и инструменты IDE: их удаление без полного графа зависимостей создаёт ненужный риск.
+
+## Важные ограничения
+
+- `com.kavs.game` — временный development application identifier. Перед публикацией его нужно заменить на идентификатор, принадлежащий издателю/разработчику и зарегистрированный для целевых платформ.
+- `295.png` в корне репозитория оставлен: это Git LFS pointer на бинарный файл, и его назначение ещё не подтверждено. Он не импортируется Unity как ассет из папки Assets.
+- После удаления tutorial scripts сохранены vendor runtime/sample files; не считать весь Starter Assets package удалённым.
+- Текущий генератор мира всё ещё бесконечный. Конечный остров — целевое состояние, не реализованная функция.
+- Полноценные переносимые предметы, брёвна, верёвки, строительство, фермерство, животные и сохранение игрового прогресса остаются незавершёнными игровыми системами.
+
+## Проверки после изменений
+
+В рамках данной ревизии проверяются:
+- синтаксис JSON для manifest и lock;
+- наличие прямой Mathematics dependency и отсутствие Collab Proxy;
+- сохранение GUID volume profile;
+- отсутствие dig-tool object/script GUID из MainMenu;
+- отсутствие старой ссылки на несуществующий Assets/ThirdParty path в обновлённых документах;
+- сохранение двух build scenes и нетронутой рабочей генерации мира.
+
+Реальная повторная генерация packages-lock Unity Package Manager, компиляция C#, сериализация сцен в Unity Editor, Play Mode и аппаратные тесты здесь не выполнялись.
