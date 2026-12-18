@@ -283,7 +283,7 @@ namespace KAVS.Water
 
             var velocity = suspendedParticles.velocityOverLifetime;
             velocity.enabled = true;
-            velocity.space = ParticleSystemSimulationSpace.Local;
+            velocity.space = ParticleSystemSimulationSpace.World;
             velocity.x = new ParticleSystem.MinMaxCurve(-0.025f, 0.025f);
             velocity.y = new ParticleSystem.MinMaxCurve(0.018f, 0.09f);
             velocity.z = new ParticleSystem.MinMaxCurve(-0.025f, 0.025f);
@@ -408,16 +408,19 @@ namespace KAVS.Water
                 targetCamera.clearFlags = originalClearFlags;
                 targetCamera.backgroundColor = originalBackground;
 
-                if ((originalDepthTextureMode & DepthTextureMode.Depth) == 0)
-                    targetCamera.depthTextureMode &= ~DepthTextureMode.Depth;
-                else
-                    targetCamera.depthTextureMode |= DepthTextureMode.Depth;
             }
         }
 
         void OnDisable()
         {
             RestoreEnvironment();
+            if (targetCamera != null && cameraStateCaptured)
+            {
+                if ((originalDepthTextureMode & DepthTextureMode.Depth) == 0)
+                    targetCamera.depthTextureMode &= ~DepthTextureMode.Depth;
+                else
+                    targetCamera.depthTextureMode |= DepthTextureMode.Depth;
+            }
 
             if (underwaterVolume != null)
                 DestroyRuntimeObject(underwaterVolume.gameObject);
