@@ -283,7 +283,15 @@ namespace LowPolyLand
                     controlledPlayer.SprintSpeed = SliderWithoutRebuild("Скорость бега", controlledPlayer.SprintSpeed, 3f, 25f);
                 }
 
-                 if (GUILayout.Button("Случайный seed (" + gen.seed + ")"))
+                int preset = GUILayout.SelectionGrid(-1, TerrainPresets.Names, 3);
+                if (preset >= 0)
+                {
+                    TerrainPresets.Apply(gen, preset);
+                    rebuildAt = -1f;
+                    gen.Rebuild();
+                }
+
+                if (GUILayout.Button("Случайный seed (" + gen.seed + ")"))
                 {
                     rebuildAt = -1f;
                     gen.RandomSeed();

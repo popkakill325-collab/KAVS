@@ -105,9 +105,18 @@ namespace LowPolyLand.EditorTools
             EditorGUILayout.BeginVertical();
             scroll = EditorGUILayout.BeginScrollView(scroll);
 
-             if (GUILayout.Button("Случайный seed (" + gen.seed + ")"))
+            EditorGUILayout.LabelField("Стили генерации", EditorStyles.boldLabel);
+            int presetIndex = GUILayout.SelectionGrid(-1, TerrainPresets.Names, 3);
+            if (presetIndex >= 0)
             {
-                Undo.RecordObject(gen, "LowPoly seed");
+                Undo.RecordObject(gen, "Terrain preset");
+                TerrainPresets.Apply(gen, presetIndex);
+                Changed();
+            }
+
+            if (GUILayout.Button("Случайный seed (" + gen.seed + ")"))
+            {
+                Undo.RecordObject(gen, "Terrain seed");
                 gen.seed = UnityEngine.Random.Range(1, 1000000);
                 Changed();
             }
