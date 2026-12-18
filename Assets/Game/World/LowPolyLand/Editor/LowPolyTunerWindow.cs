@@ -202,7 +202,7 @@ namespace LowPolyLand.EditorTools
                     float wx = center.x + (i - n * 0.5f + 0.5f) * cell;
                     float wz = center.y + (j - n * 0.5f + 0.5f) * cell;
                     float moist = LowPolyNoise.Moisture(wx, wz, np);
-                    float3 c = TerrainColor.Evaluate(hh, nrm.y, float2.zero, moist, pp, out float mat);
+                    float3 c = TerrainColor.Evaluate(hh, nrm.y, float2.zero, moist, pp);
                     if (linear)
                         c = new float3(Mathf.LinearToGammaSpace(c.x), Mathf.LinearToGammaSpace(c.y), Mathf.LinearToGammaSpace(c.z));
 

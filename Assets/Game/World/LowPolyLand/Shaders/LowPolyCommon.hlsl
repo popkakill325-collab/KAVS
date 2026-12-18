@@ -12,8 +12,6 @@ CBUFFER_START(UnityPerMaterial)
     half _Sway;
     half _DetailStrength;
     half _DetailScale;
-    half _CaveDark;
-    half _OreGlow;
     float4 _DetailTex_ST;
 CBUFFER_END
 
@@ -25,7 +23,7 @@ struct LPAttributes
     float2 uv : TEXCOORD0; // x = материал, y = вес качания на ветру
 };
 
-// uv.x = материал, uv.y = раскачивание (деревья, мат. 5–8) или глубина/темнота (рельеф).
+// uv.x = ID материала; uv.y = вес покачивания деревьев и кустов (ID 5–8).
 float LP_SwayW(float2 uv)
 {
     return (uv.x > 4.5 && uv.x < 8.5) ? uv.y : 0.0;
@@ -33,7 +31,7 @@ float LP_SwayW(float2 uv)
 
 float3 LP_ApplySway(float3 posWS, float weight)
 {
-    // Terrain and cave vertices have zero sway weight; avoid two trigonometric evaluations.
+    // Static rocks have zero sway weight; avoid two trigonometric evaluations.
     if (weight <= 0.0001) return posWS;
 
     float s = weight * _Sway;
@@ -43,11 +41,11 @@ float3 LP_ApplySway(float3 posWS, float weight)
     return posWS;
 }
 
-// Текстура по мировым координатам с выбором проекции по нормали (без UV у мешей).
+// Текстура по мировым координатам с выбором проекции по нормали (без UV у пропов).
 half3 LP_Tri(float3 p, half3 n, float s)
 {
-    // Most terrain faces are close to horizontal: the XZ projection is sufficient there.
-    // Keep full triplanar blending for cliffs, cave walls, and steep slopes.
+    // Для почти горизонтальных граней пропов достаточно XZ-проекции.
+    // Для валунов используется полное triplanar-смешивание.
     if (abs(n.y) > 0.85h)
         return SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, p.xz * s).rgb;
 
@@ -59,38 +57,17 @@ half3 LP_Tri(float3 p, half3 n, float s)
     return tx * w.x + ty * w.y + tz * w.z;
 }
 
-// Множитель яркости по материалу: 0 дёрн, 1 грунт, 2 камень, 3 песок, 4 снег, 5 кора, 6 берёза, 7 листва, 8 хвоя
+// Множитель фактуры для материалов пропов: 2 камень, 5 кора, 6 берёза, 7 листва, 8 хвоя.
 half LP_Detail(half mat, float3 p, half3 n)
 {
     float k = _DetailScale;
     half m = 1.0h;
-    if (mat < 0.5h)
-    {
-        half3 t = LP_Tri(p, n, 1.2 * k);
-        m = 0.80h + 0.40h * (t.r * 0.6h + t.g * 0.4h);
-    }
-    else if (mat < 1.5h)
-    {
-        half3 t = LP_Tri(p, n, 0.9 * k);
-        m = 0.75h + 0.5h * t.g;
-    }
-    else if (mat < 2.5h)
+    if (mat < 2.5h)
     {
         half3 t = LP_Tri(p, n, 0.22 * k);
         half strata = sin(p.y * 2.4 + t.g * 5.0) * 0.5h + 0.5h;
         half crack = smoothstep(0.62h, 0.72h, t.b);
         m = (0.78h + 0.32h * strata) * (1.0h - 0.35h * crack) * (0.9h + 0.2h * t.r);
-    }
-    else if (mat < 3.5h)
-    {
-        half3 t = LP_Tri(p, n, 0.7 * k);
-        half ripple = sin((p.x * 0.9 + p.z * 0.6) * 2.0 + t.g * 4.0) * 0.5h + 0.5h;
-        m = 0.94h + 0.10h * ripple + 0.08h * (t.r - 0.5h);
-    }
-    else if (mat < 4.5h)
-    {
-        half3 t = LP_Tri(p, n, 1.0 * k);
-        m = 0.96h + 0.08h * t.r;
     }
     else if (mat < 5.5h)
     {
@@ -112,13 +89,6 @@ half LP_Detail(half mat, float3 p, half3 n)
     {
         half3 t = SAMPLE_TEXTURE2D(_DetailTex, sampler_DetailTex, float2((p.x + p.z) * 2.0 * k, p.y * 2.6 * k)).rgb;
         m = 0.75h + 0.5h * t.g;
-    }
-    else
-    {
-        // руды 9–12: зернистый металл по камню
-        half3 t = LP_Tri(p, n, 0.9 * k);
-        half crack = smoothstep(0.62h, 0.72h, t.b);
-        m = (0.72h + 0.7h * t.r) * (1.0h - 0.25h * crack);
     }
     return m;
 }

@@ -8,8 +8,6 @@ Shader "LowPoly/Surface"
         _DetailTex ("Detail texture (RGB noise)", 2D) = "gray" {}
         _DetailStrength ("Detail strength", Range(0,1)) = 1
         _DetailScale ("Detail scale", Range(0.2,4)) = 1
-        _CaveDark ("Cave ambient (0 = pitch dark)", Range(0,1)) = 0.35
-        _OreGlow ("Ore glow", Range(0,2)) = 0.6
     }
     SubShader
     {
@@ -60,22 +58,14 @@ Shader "LowPoly/Surface"
             {
                 half3 n = normalize(IN.normalWS);
                 half mat = IN.uvm.x;
-                half isProp = step(4.5h, mat) * step(mat, 8.5h);
-                half dark = (1.0h - isProp) * IN.uvm.y;   // глубина под землёй
-
                 half d = lerp(1.0h, LP_Detail(mat, IN.positionWS, n), _DetailStrength);
                 half3 albedo = IN.color.rgb * _BaseColor.rgb * d;
 
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 Light l = GetMainLight(shadowCoord);
                 half3 diffuse = l.color * (saturate(dot(n, l.direction)) * l.shadowAttenuation);
-                half3 ambient = (SampleSH(n) + _Ambient) * lerp(1.0h, _CaveDark, dark);
+                half3 ambient = SampleSH(n) + _Ambient;
                 half3 col = albedo * (diffuse + ambient);
-
-                // руды слегка светятся, в темноте заметнее
-                half ore = step(8.5h, mat);
-                half sparkle = LP_Tri(IN.positionWS, n, 2.1 * _DetailScale).r;
-                col += IN.color.rgb * ore * _OreGlow * (0.35h + 0.65h * dark) * (0.5h + sparkle);
 
                 col = MixFog(col, IN.fogFactor);
                 return half4(col, 1);

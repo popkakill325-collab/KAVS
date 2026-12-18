@@ -7,7 +7,7 @@ namespace LowPolyLand
     /// <summary>Идентификаторы материалов в UV0.x вершин процедурных объектов окружения.</summary>
     public static class MatId
     {
-        public const float Turf = 0f, Dirt = 1f, Rock = 2f, Sand = 3f, Snow = 4f, Bark = 5f, Birch = 6f, Leaves = 7f, Needles = 8f;
+        public const float Rock = 2f, Bark = 5f, Birch = 6f, Leaves = 7f, Needles = 8f;
     }
 
     [Serializable]
@@ -138,7 +138,7 @@ namespace LowPolyLand
         }
 
         public static float3 Evaluate(float h, float ny, float2 cxz, float moisture,
-                                      in PaletteParams pal, out float mat)
+                                      in PaletteParams pal)
         {
             PaletteBlend b = Blend(h, ny, moisture, pal);
 
@@ -150,12 +150,6 @@ namespace LowPolyLand
             c = math.lerp(c, pal.seabed, b.under);
             c = math.lerp(c, pal.rock, b.rock);
             c = math.lerp(c, pal.snow, b.snow);
-
-            mat = MatId.Turf;
-            if (b.dirt > 0.5f) mat = MatId.Dirt;
-            if (b.beach > 0.5f || b.under > 0.5f) mat = MatId.Sand;
-            if (b.rock > 0.5f) mat = MatId.Rock;
-            if (b.snow > 0.5f) mat = MatId.Snow;
 
             float hsh = math.frac(math.sin(math.dot(cxz, new float2(12.9898f, 78.233f))) * 43758.5453f);
             c *= 1f + (hsh - 0.5f) * 2f * pal.jitter;

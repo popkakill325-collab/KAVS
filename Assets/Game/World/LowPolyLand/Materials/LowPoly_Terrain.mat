@@ -30,10 +30,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _Ambient: 0.12
-    - _CaveDark: 0.35
     - _DetailScale: 1
     - _DetailStrength: 1
-    - _OreGlow: 0.6
     - _Sway: 0.35
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
