@@ -33,6 +33,8 @@ namespace LowPolyLand
         [Range(1f, 4f)] public float quadSize = 1f;
         [Tooltip("Радиус прорисовки в чанках по 64 м; LOD 4 закрывает внешнее кольцо.")]
         [Range(2, 24)] public int viewRadius = 22;
+        [Tooltip("Потолок радиуса прорисовки (в чанках) в режиме Unity Terrain. Каждый тайл — отдельный Terrain с картой высот, alphamap и коллайдером, а LOD у них нет, поэтому большой радиус дорог. Поле viewRadius не меняется.")]
+        [Range(2, 24)] public int terrainViewRadiusLimit = 10;
         [Range(0, 4)] public int unloadMargin = 2;
         [Tooltip("Внешние радиусы колец LOD в чанках. LOD 0 при радиусе 1.5 покрывает центральные 3×3 чанка.")]
         public float lodRadius0 = 1.5f;
@@ -170,6 +172,12 @@ namespace LowPolyLand
 
         public int ActiveChunks => active.Count;
 
+        /// <summary>Верхняя граница радиуса прорисовки для текущего режима поверхности.</summary>
+        public int MaxViewRadius => useUnityTerrain ? Mathf.Min(24, terrainViewRadiusLimit) : 24;
+
+        /// <summary>Радиус, по которому реально грузятся чанки: viewRadius в пределах MaxViewRadius.</summary>
+        public int EffectiveViewRadius => Mathf.Clamp(viewRadius, 2, MaxViewRadius);
+
         /// <summary>Высота рельефа в мировой точке — для спавна объектов.</summary>
         public float SampleHeight(float worldX, float worldZ)
         {
@@ -212,7 +220,7 @@ namespace LowPolyLand
         void NormalizeLodSettings()
         {
             viewRadius = Mathf.Clamp(viewRadius, 2, 24);
-            lod0Radius = Mathf.Clamp(lodRadius0, 1.5f, viewRadius);
+            lod0Radius = Mathf.Clamp(lodRadius0, 1.5f, EffectiveViewRadius);
             lod1Radius = Mathf.Max(lodRadius1, lod0Radius + 1f);
             lod2Radius = Mathf.Max(lodRadius2, lod1Radius + 1f);
             lod3Radius = Mathf.Max(lodRadius3, lod2Radius + 1f);
@@ -282,7 +290,7 @@ namespace LowPolyLand
             if (useUnityTerrain) SetupUnityTerrain();
 
             ringOffsets.Clear();
-            int r = viewRadius;
+            int r = EffectiveViewRadius;
             for (int dz = -r; dz <= r; dz++)
                 for (int dx = -r; dx <= r; dx++)
                     if (dx * dx + dz * dz <= r * r) ringOffsets.Add(new int2(dx, dz));
@@ -456,7 +464,7 @@ namespace LowPolyLand
         void ConfigureFog()
         {
             if (!setupFog) return;
-            float far = viewRadius * chunkSize;
+            float far = EffectiveViewRadius * chunkSize;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogStartDistance = far * 0.55f;
@@ -533,7 +541,7 @@ namespace LowPolyLand
             if (active.TryGetValue(n, out var nb)) neighbourLod = nb.lod;
             // Соседа ещё нет, но он в зоне прорисовки: сшиваем сразу под его будущий LOD,
             // чтобы не строить этот чанк второй раз после появления соседа.
-            else if (D2(n, lastCenter) <= viewRadius * viewRadius) neighbourLod = DesiredLod(n, lastCenter, -1);
+            else if (D2(n, lastCenter) <= EffectiveViewRadius * EffectiveViewRadius) neighbourLod = DesiredLod(n, lastCenter, -1);
             else return 0;
             return Mathf.Clamp(neighbourLod - lod, 0, 4);
         }
@@ -597,7 +605,7 @@ namespace LowPolyLand
 
         void RefreshWanted(int2 center)
         {
-            float unload = viewRadius + unloadMargin;
+            float unload = EffectiveViewRadius + unloadMargin;
             float unload2 = unload * unload;
 
             tmpKeys.Clear();
@@ -875,7 +883,7 @@ namespace LowPolyLand
 
             // New chunks are only admitted inside the current view radius. The unload margin
             // is for retaining already-active chunks, not for admitting obsolete pending work.
-            float view = viewRadius;
+            float view = EffectiveViewRadius;
             if (D2(j.coord, lastCenter) > view * view || active.ContainsKey(j.coord))
             {
                 ReturnBuffers(j.buffers);
@@ -905,7 +913,7 @@ namespace LowPolyLand
         void FinishTerrain(PendingJob j)
         {
             bool valid = !j.relod &&
-                         D2(j.coord, lastCenter) <= viewRadius * viewRadius &&
+                         D2(j.coord, lastCenter) <= EffectiveViewRadius * EffectiveViewRadius &&
                          !active.ContainsKey(j.coord);
             if (!valid)
             {
@@ -1336,7 +1344,7 @@ namespace LowPolyLand
         void UpdateWater()
         {
             if (waterGO == null || target == null) return;
-            float size = 2f * (viewRadius + unloadMargin) * chunkSize;
+            float size = 2f * (EffectiveViewRadius + unloadMargin) * chunkSize;
             Vector3 t = target.position;
             waterGO.transform.position = new Vector3(t.x, palette.waterLevel, t.z);
             waterGO.transform.localScale = new Vector3(size, 1f, size);

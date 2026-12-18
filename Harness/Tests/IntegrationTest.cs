@@ -149,6 +149,11 @@ public static class Program
             withAlpha == tiles && layerCountOk == tiles, "tiles=" + tiles + " alphamaps=" + withAlpha);
         Check("Terrain mode: alphamap weights sum to 1", worstSum < 1e-4f, "worst |sum-1|=" + worstSum);
 
+        T.viewRadius = 22;
+        Check("Terrain mode: view radius is capped by terrainViewRadiusLimit",
+            T.EffectiveViewRadius == T.terrainViewRadiusLimit && T.viewRadius == 22,
+            "effective=" + T.EffectiveViewRadius + " limit=" + T.terrainViewRadiusLimit);
+
         Call("OnDisable");
         Check("Terrain mode: shutdown leaves no pending jobs", Pending() == 0, "pending=" + Pending());
     }
