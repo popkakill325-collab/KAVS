@@ -9,9 +9,8 @@ using UnityEngine.Rendering;
 namespace LowPolyLand
 {
     /// <summary>
-    /// Бесконечный low-poly мир: рельеф вокруг игрока с уровнями детализации,
-    /// деревья, камни и независимая поверхность моря. Повесь на пустой объект в начале координат (scale 1),
-    /// назначь Target (камера/игрок).
+    /// Потоковая поверхность мира на Unity Terrain, окружение и независимая поверхность моря.
+    /// Все высоты берутся из единого WorldField.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class InfiniteLowPolyTerrain : MonoBehaviour
@@ -26,21 +25,18 @@ namespace LowPolyLand
         [Min(64f)] public float chunkSize = 64f;
 
         [Header("Рендер поверхности")]
-        [Tooltip("Использовать Unity Terrain с общей картой высот 65×65. Отключение возвращает прежний mesh/LOD renderer.")]
-        public bool useUnityTerrain = true;
+        [HideInInspector] public bool useUnityTerrain = true;
         [Range(1f, 20f)] public float terrainHeightmapPixelError = 4f;
-        [Tooltip("Желаемый шаг сетки в метрах. Для чанка 64 м выбираются целочисленные шаги 1, 2 или 4 м; все пять LOD остаются вложенными.")]
-        [Range(1f, 4f)] public float quadSize = 1f;
-        [Tooltip("Радиус прорисовки в чанках по 64 м; LOD 4 закрывает внешнее кольцо.")]
-        [Range(2, 24)] public int viewRadius = 22;
-        [Tooltip("Потолок радиуса прорисовки (в чанках) в режиме Unity Terrain. Каждый тайл — отдельный Terrain с картой высот, alphamap и коллайдером, а LOD у них нет, поэтому большой радиус дорог. Поле viewRadius не меняется.")]
+        [HideInInspector, Range(1f, 4f)] public float quadSize = 1f;
+        [Tooltip("Радиус прорисовки в чанках по 64 м.")]
+        [Range(2, 24)] public int viewRadius = 10;
+        [Tooltip("Максимальный радиус стриминга Unity Terrain. Каждый чанк — отдельный Terrain с heightmap, alphamap и коллайдером.")]
         [Range(2, 24)] public int terrainViewRadiusLimit = 10;
         [Range(0, 4)] public int unloadMargin = 2;
-        [Tooltip("Внешние радиусы колец LOD в чанках. LOD 0 при радиусе 1.5 покрывает центральные 3×3 чанка.")]
-        public float lodRadius0 = 1.5f;
-        public float lodRadius1 = 6f;
-        public float lodRadius2 = 11f;
-        public float lodRadius3 = 16.5f;
+        [HideInInspector] public float lodRadius0 = 1.5f;
+        [HideInInspector] public float lodRadius1 = 6f;
+        [HideInInspector] public float lodRadius2 = 11f;
+        [HideInInspector] public float lodRadius3 = 16.5f;
         [Range(1, 16)] public int maxJobsInFlight = 8;
         [Tooltip("Общий лимит Jobs для поверхности и объектов.")]
         [Range(1, 24)] public int maxTotalJobsInFlight = 12;

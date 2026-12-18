@@ -8,10 +8,10 @@ namespace LowPolyLand.EditorTools
     {
         const string MatDir = "Assets/Game/World/LowPolyLand/Materials";
 
-        [MenuItem("GameObject/LowPoly/Infinite Terrain", false, 10)]
+        [MenuItem("GameObject/KAVS/Мир/Генератор Terrain", false, 10)]
         static void Create()
         {
-            var go = new GameObject("Infinite LowPoly Terrain");
+            var go = new GameObject("KAVS Terrain Streamer");
             Undo.RegisterCreatedObjectUndo(go, "Create Infinite LowPoly Terrain");
             var gen = go.AddComponent<InfiniteLowPolyTerrain>();
             go.AddComponent<LowPolyRuntimePanel>();
@@ -33,11 +33,11 @@ namespace LowPolyLand.EditorTools
             Selection.activeGameObject = go;
         }
 
-        [MenuItem("Tools/LowPoly Terrain/Create Materials")]
+        [MenuItem("KAVS/Мир/Создать материалы")]
         static void CreateMaterialsMenu()
         {
             var gen = Object.FindFirstObjectByType<InfiniteLowPolyTerrain>();
-            if (gen == null) { Debug.LogWarning("[LowPoly] На сцене нет генератора."); return; }
+            if (gen == null) { Debug.LogWarning("[KAVS] На сцене нет генератора мира."); return; }
             AssignShadersAndMaterials(gen);
             EditorUtility.SetDirty(gen);
         }

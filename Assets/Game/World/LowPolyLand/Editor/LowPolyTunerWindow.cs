@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace LowPolyLand.EditorTools
 {
-    /// <summary>Tools → LowPoly Terrain → Tuner: карта-превью мира и все настройки в одном окне, без запуска игры.</summary>
+    /// <summary>Инструмент KAVS для настройки поля высот и предпросмотра Terrain.</summary>
     public sealed class LowPolyTunerWindow : EditorWindow
     {
         InfiniteLowPolyTerrain gen;
@@ -19,8 +19,8 @@ namespace LowPolyLand.EditorTools
         string stats = "";
         Vector2 scroll;
 
-        [MenuItem("Tools/LowPoly Terrain/Tuner")]
-        static void Open() { GetWindow<LowPolyTunerWindow>("LowPoly Tuner").Show(); }
+        [MenuItem("KAVS/Мир/Настройка Terrain")]
+        static void Open() { GetWindow<LowPolyTunerWindow>("KAVS — Terrain").Show(); }
 
         void OnEnable()
         {
@@ -71,7 +71,7 @@ namespace LowPolyLand.EditorTools
 
             if (gen == null)
             {
-                EditorGUILayout.HelpBox("На сцене нет генератора. Создай: GameObject → LowPoly → Infinite Terrain.", MessageType.Info);
+                EditorGUILayout.HelpBox("На сцене нет генератора. Создай: GameObject → KAVS → Мир → Генератор Terrain.", MessageType.Info);
                 if (GUILayout.Button("Найти на сцене")) FindGen();
                 return;
             }
@@ -105,15 +105,7 @@ namespace LowPolyLand.EditorTools
             EditorGUILayout.BeginVertical();
             scroll = EditorGUILayout.BeginScrollView(scroll);
 
-            EditorGUILayout.LabelField("Стиль мира", EditorStyles.boldLabel);
-            int pr = GUILayout.SelectionGrid(-1, TerrainPresets.Names, 3);
-            if (pr >= 0)
-            {
-                Undo.RecordObject(gen, "LowPoly preset");
-                TerrainPresets.Apply(gen, pr);
-                Changed();
-            }
-            if (GUILayout.Button("Случайный seed (" + gen.seed + ")"))
+             if (GUILayout.Button("Случайный seed (" + gen.seed + ")"))
             {
                 Undo.RecordObject(gen, "LowPoly seed");
                 gen.seed = UnityEngine.Random.Range(1, 1000000);
