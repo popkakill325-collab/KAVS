@@ -65,8 +65,8 @@ Varyings WaterVert(Attributes input)
         _WavePhase,oceanWeights*fade,waveNormal);
     positionWS.y += waveOffset.y;
     normalWS = waveNormal;
-    output.crest = saturate(0.5 + waveOffset.y /
-        max(2.0 * HAW_NoiseOceanMaxAmplitude(waves,(int)_WaveCount),1e-3));
+    output.crest = saturate(waveOffset.y /
+        max(HAW_NoiseOceanMaxAmplitude(waves,(int)_WaveCount),1e-3));
 #else
     UNITY_BRANCH
     if (generated)

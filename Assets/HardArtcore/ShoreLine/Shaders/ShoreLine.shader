@@ -92,6 +92,7 @@ Shader "HardArtcore/ShoreLine"
 
             HLSLPROGRAM
             #pragma target 3.0
+            #pragma target 3.5 _KAVS_NOISE_WAVES
             #pragma vertex WaterVert
             #pragma fragment WaterFrag
 
