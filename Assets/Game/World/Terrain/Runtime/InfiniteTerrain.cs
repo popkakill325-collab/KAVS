@@ -26,6 +26,16 @@ namespace KAVS.World
         [Tooltip("Размер родительского чанка рельефа.")]
         [Min(64f)] public float chunkSize = 64f;
 
+        [Header("Фактуры острова (только albedo)")]
+        [Tooltip("Albedo сухой травы. Normal/specular карты намеренно не используются.")]
+        public Texture2D dryGrassAlbedo;
+        [Tooltip("Albedo основной травы.")]
+        public Texture2D grassAlbedo;
+        [Tooltip("Albedo травы лесной зоны.")]
+        public Texture2D forestGrassAlbedo;
+        [Tooltip("Albedo песка пляжей.")]
+        public Texture2D sandAlbedo;
+
         [Header("Unity Terrain")]
         [Range(1f, 20f)] public float terrainHeightmapPixelError = 4f;
         [Tooltip("Радиус прорисовки в чанках по 64 м.")]
@@ -293,25 +303,40 @@ namespace KAVS.World
                 runtimeTerrainLayers = new TerrainLayer[TerrainColor.LayerCount];
                 runtimeTerrainLayerTextures = new Texture2D[TerrainColor.LayerCount];
             }
+            Texture2D[] terrainAlbedos =
+            {
+                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, null,
+                sandAlbedo, null, null, null
+            };
+
             for (int i = 0; i < TerrainColor.LayerCount; i++)
             {
-                if (runtimeTerrainLayerTextures[i] == null)
+                Texture2D albedo = terrainAlbedos[i];
+                if (albedo == null)
                 {
-                    runtimeTerrainLayerTextures[i] = new Texture2D(1, 1, TextureFormat.RGBA32, false, true)
+                    if (runtimeTerrainLayerTextures[i] == null)
                     {
-                        name = "KAVS Terrain Layer " + i,
-                        wrapMode = TextureWrapMode.Repeat,
-                        filterMode = FilterMode.Bilinear
-                    };
+                        runtimeTerrainLayerTextures[i] = new Texture2D(1, 1, TextureFormat.RGBA32, false, true)
+                        {
+                            name = "KAVS Terrain Layer " + i,
+                            wrapMode = TextureWrapMode.Repeat,
+                            filterMode = FilterMode.Bilinear
+                        };
+                    }
+
+                    float3 lc = TerrainColor.LayerColor(i, paletteParams);
+                    runtimeTerrainLayerTextures[i].SetPixel(0, 0, new Color(lc.x, lc.y, lc.z, 1f));
+                    runtimeTerrainLayerTextures[i].Apply(false, false);
                 }
-                float3 lc = TerrainColor.LayerColor(i, paletteParams);
-                runtimeTerrainLayerTextures[i].SetPixel(0, 0, new Color(lc.x, lc.y, lc.z, 1f));
-                runtimeTerrainLayerTextures[i].Apply(false, false);
 
                 if (runtimeTerrainLayers[i] == null)
                     runtimeTerrainLayers[i] = new TerrainLayer { name = "KAVS Terrain Layer " + i };
-                runtimeTerrainLayers[i].diffuseTexture = runtimeTerrainLayerTextures[i];
-                runtimeTerrainLayers[i].tileSize = new Vector2(chunkSize, chunkSize);
+
+                TerrainLayer layer = runtimeTerrainLayers[i];
+                layer.diffuseTexture = albedo != null ? albedo : runtimeTerrainLayerTextures[i];
+                layer.tileSize = albedo != null ? new Vector2(16f, 16f) : new Vector2(chunkSize, chunkSize);
+                layer.metallic = 0f;
+                layer.smoothness = 0f;
             }
 
             if (runtimeUnityTerrainMaterial == null)

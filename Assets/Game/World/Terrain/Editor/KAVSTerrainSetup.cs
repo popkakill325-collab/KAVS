@@ -46,6 +46,11 @@ namespace KAVS.World.EditorTools
         {
             gen.propsShader = Shader.Find("KAVS/Props");
 
+            gen.dryGrassAlbedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Art/Terrain/Island/Grass/T_YFGM_Dry01_d.tga");
+            gen.grassAlbedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Art/Terrain/Island/Grass/T_YFGM_Grass01_d.tga");
+            gen.forestGrassAlbedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Art/Terrain/Island/Grass/T_YFGM_GrassLeafs01_d.tga");
+            gen.sandAlbedo = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Game/Art/Terrain/Island/Sand/T_YFSM_03_d.tga");
+
             if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/Game/World/Terrain", "Materials");
             gen.propsMaterial = GetOrCreate("KAVS_Props.mat", gen.propsShader);
             AssetDatabase.SaveAssets();
