@@ -4,7 +4,7 @@ KAVS is a Unity 6 project for a calm, hands-on tropical-island sandbox. The inte
 
 ## Current project status
 
-The current repository is a technical foundation, not a finished game. It already contains a main menu, a playable third-person character foundation, first-/third-person camera switching, a world-preview tool and a procedural surface-world renderer. The default runtime surface backend now streams Unity Terrain tiles generated from the existing `WorldField`; the previous mesh/LOD backend remains available as a fallback. Terrain tiles are coloured from the terrain palette through an eight-layer alphamap; the Terrain backend caps the view radius with `terrainViewRadiusLimit`.
+The current repository is a technical foundation, not a finished game. It already contains a main menu, a playable third-person character foundation, first-/third-person camera switching, a world-preview tool and a procedural surface-world renderer. The default runtime surface backend streams Unity Terrain tiles generated from the existing `WorldField`. Terrain tiles use a shared height range, an eight-layer alphamap and Unity's internal screen-space tessellation LOD; the active radius is capped by `terrainViewRadiusLimit`. The old mesh/hand-authored LOD path remains hidden as temporary fallback code, not as the active renderer.
 
 The current world renderer streams an **infinite procedural landscape**. The intended final experience is a **finite, composed island surrounded by ocean**. The finite-island boundary and the core gathering, carrying, building, farming and animal gameplay are still future work. The current generator is the base to adapt; it should not be replaced by an unrelated second height formula.
 

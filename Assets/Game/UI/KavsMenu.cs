@@ -11,7 +11,9 @@ public class WorldSettings
     public int seed;
     public bool hasSpawnPoint;
     public float spawnX, spawnY, spawnZ, spawnYaw;
-    public int trees = 65, resources = 50;
+    public int size = 1;      // 0 Small, 1 Medium, 2 Infinite
+    public int terrain = 1;   // 0 Flat, 1 Hilly, 2 Mountains
+    public int water = 45, trees = 65, resources = 50;
 }
 
 [RequireComponent(typeof(UIDocument))]
@@ -87,12 +89,16 @@ public class KavsMenu : MonoBehaviour
         var title = Field(page, new TextField("Название мира") { value = w.name });
         var seed = Field(page, new TextField("Сид (пусто — сид предпросмотра)"));
         Btn(page, "Случайный сид", () => seed.value = UnityEngine.Random.Range(1, int.MaxValue).ToString());
-        var trees = Field(page, new SliderInt("Густота деревьев", 0, 100) { value = w.trees, showInputField = true });
+        Choice(page, "Размер мира", new[] { "Маленький", "Средний", "Бесконечный" }, w.size, i => w.size = i);
+        Choice(page, "Рельеф", new[] { "Ровный", "Холмистый", "Горы" }, w.terrain, i => w.terrain = i);
+        var water = Field(page, new SliderInt("Уровень воды", 0, 100) { value = w.water, showInputField = true });
+        var trees = Field(page, new SliderInt("Деревья", 0, 100) { value = w.trees, showInputField = true });
         var res = Field(page, new SliderInt("Ресурсы", 0, 100) { value = w.resources, showInputField = true });
         Btn(page, "Создать мир", () =>
         {
             w.name = title.value;
             w.seed = string.IsNullOrWhiteSpace(seed.value) ? 0 : ParseSeed(seed.value);
+            w.water = water.value;
             w.trees = trees.value;
             w.resources = res.value;
             Load(w, true);
@@ -136,7 +142,7 @@ public class KavsMenu : MonoBehaviour
         Saved(graphics, "Дальность прорисовки", "kavs.viewDistance", new[]
         {
             "2 чанка (128 м)", "4 чанка (256 м)", "6 чанков (384 м)",
-            "8 чанков (512 м)", "10 чанков (640 м)"
+            "8 чанков (512 м)", "12 чанков (768 м)", "16 чанков (1024 м)"
         }, 1, _ => { });
         Saved(graphics, "Детализация рельефа", "kavs.terrainDetail", new[]
         {
