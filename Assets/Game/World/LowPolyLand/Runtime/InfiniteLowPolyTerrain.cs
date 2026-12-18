@@ -5,6 +5,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Serialization;
 
 namespace LowPolyLand
 {
@@ -34,9 +35,12 @@ namespace LowPolyLand
         [Range(1, 16)] public int maxJobsInFlight = 8;
         [Tooltip("Общий лимит Jobs для поверхности и объектов.")]
         [Range(1, 24)] public int maxTotalJobsInFlight = 12;
-        [Range(1, 8)] public int maxMeshesPerFrame = 3;
-        [Tooltip("Общий лимит применений готовых мешей за кадр для всех подсистем.")]
-        [Range(1, 24)] public int maxMeshApplicationsPerFrame = 8;
+        [FormerlySerializedAs("maxMeshesPerFrame")]
+        [Tooltip("Сколько готовых результатов каждая подсистема может применить за кадр.")]
+        [Range(1, 8)] public int maxApplicationsPerSystemPerFrame = 3;
+        [FormerlySerializedAs("maxMeshApplicationsPerFrame")]
+        [Tooltip("Общий лимит применения готовых результатов Terrain и объектов за кадр.")]
+        [Range(1, 24)] public int maxTotalApplicationsPerFrame = 8;
         [Tooltip("Квадратный радиус мгновенной загрузки в чанках: 1 = центральные 3×3 чанка.")]
         [Range(0, 6)] public int immediateRadius = 1;
         public bool hideChunksInHierarchy = true;
@@ -112,7 +116,7 @@ namespace LowPolyLand
         readonly List<int2> queue = new List<int2>();
         readonly List<int2> tmpKeys = new List<int2>();
         int queueHead;
-        int surfaceApplicationsThisFrame;
+        int applicationsThisFrame;
         int pumpRotation;
         int jobBudgetRotation;
 
@@ -212,7 +216,7 @@ namespace LowPolyLand
                 if (first) { first = false; BuildImmediate(); }
             }
 
-            surfaceAndPropAppliesThisFrame = 0;
+            applicationsThisFrame = 0;
             switch (pumpRotation)
             {
                 case 0:
@@ -572,8 +576,8 @@ namespace LowPolyLand
 
             int applied = 0;
             for (int i = 0; i < pending.Count &&
-                            applied < maxMeshesPerFrame &&
-                            surfaceAndPropAppliesThisFrame < maxMeshApplicationsPerFrame;)
+                            applied < maxApplicationsPerSystemPerFrame &&
+                            applicationsThisFrame < maxTotalApplicationsPerFrame;)
             {
                 PendingJob job = pending[i];
                 if (job.handle.IsCompleted)
@@ -583,7 +587,7 @@ namespace LowPolyLand
                     pendingSet.Remove(job.coord);
                     FinishTerrain(job);
                     applied++;
-                    surfaceAndPropAppliesThisFrame++;
+                    applicationsThisFrame++;
                 }
                 else i++;
             }
@@ -729,8 +733,8 @@ namespace LowPolyLand
 
             int applied = 0;
             for (int i = 0; i < propPending.Count &&
-                            applied < maxMeshesPerFrame &&
-                            surfaceAndPropAppliesThisFrame < maxMeshApplicationsPerFrame;)
+                            applied < maxApplicationsPerSystemPerFrame &&
+                            applicationsThisFrame < maxTotalApplicationsPerFrame;)
             {
                 var j = propPending[i];
                 if (j.handle.IsCompleted)
@@ -740,7 +744,7 @@ namespace LowPolyLand
                     propPendingSet.Remove(j.coord);
                     FinishProps(j);
                     applied++;
-                    surfaceAndPropAppliesThisFrame++;
+                    applicationsThisFrame++;
                 }
                 else i++;
             }

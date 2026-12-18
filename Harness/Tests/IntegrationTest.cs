@@ -77,7 +77,7 @@ public static class Program
         terrain.immediateRadius = 1;
         terrain.treeRadius = 1;
         terrain.maxJobsInFlight = 6;
-        terrain.maxMeshesPerFrame = 4;
+        terrain.maxApplicationsPerSystemPerFrame = 4;
 
         Call("OnEnable");
         bool settled = Settle(900);
