@@ -95,8 +95,18 @@ half3 HAW_DetailNormal(float3 positionWS, half3 geometricNormalWS)
 {
     float2 uv = positionWS.xz * _NormalTiling;
     float t = _Time.y * _NormalSpeed + _ScrollPhase.x;
-    half3 n1 = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv + t * float2(1.0, 0.3)), _NormalStrength);
-    half3 n2 = UnpackNormalScale(SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv * 0.77 - t * float2(0.4, 1.0)), _NormalStrength);
+
+    // Two crossing, non-axis-aligned flows with slow domain warping break the obvious
+    // "texture conveyor belt" look without introducing another texture sample.
+    float2 warp = float2(
+        sin(dot(uv, float2(0.37, 0.61)) + t * 0.19),
+        sin(dot(uv, float2(-0.53, 0.29)) - t * 0.13)) * 0.32;
+    half3 n1 = UnpackNormalScale(
+        SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv + warp + t * float2(0.79, 0.61)),
+        _NormalStrength);
+    half3 n2 = UnpackNormalScale(
+        SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv * 0.77 - warp * 0.72 - t * float2(-0.48, 0.88)),
+        _NormalStrength);
     half3 normalTS = normalize(half3(n1.xy + n2.xy, n1.z * n2.z));
 
     // World-space TBN around the geometric normal (the mesh has no tangents).
@@ -116,7 +126,13 @@ half4 WaterFrag(Varyings input) : SV_Target
 
     // Per-fragment view direction: ring triangles can be a kilometer long.
     half3 viewDirWS = SafeNormalize(GetWorldSpaceViewDir(input.positionWS));
-    half3 normalWS = HAW_DetailNormal(input.positionWS, normalize(input.normalWS));
+
+    // The ocean is visible from both sides. Flip its geometric normal for the underside so Fresnel,
+    // detail normals and lighting remain camera-facing while the player is submerged.
+    half3 geometricNormalWS = normalize(input.normalWS);
+    if (dot(geometricNormalWS, viewDirWS) < 0.0)
+        geometricNormalWS = -geometricNormalWS;
+    half3 normalWS = HAW_DetailNormal(input.positionWS, geometricNormalWS);
 
     float4 effects = 0.0;
     half effectsNoise = 1.0;

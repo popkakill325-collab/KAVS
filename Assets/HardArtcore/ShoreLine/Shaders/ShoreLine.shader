@@ -87,7 +87,7 @@ Shader "HardArtcore/ShoreLine"
 
             Blend SrcAlpha OneMinusSrcAlpha
             ZWrite Off
-            Cull Back
+            Cull Off
 
             HLSLPROGRAM
             #pragma target 3.0
