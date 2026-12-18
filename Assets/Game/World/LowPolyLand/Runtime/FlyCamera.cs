@@ -8,8 +8,8 @@ namespace LowPolyLand
     /// <summary>Простая камера для теста: WASD + Q/E, Shift — быстрее, правая кнопка мыши — осматриваться.</summary>
     public sealed class FlyCamera : MonoBehaviour
     {
-        public float speed = 60f;
-        public float fastMultiplier = 5f;
+        public float speed = 15f;
+        public float fastMultiplier = 4f;
         public float lookSensitivity = 0.15f;
 
         float yaw, pitch;

@@ -39,10 +39,31 @@ namespace LowPolyLand
         float fps = 60f;
         Vector2 scroll;
 
+        // Development-only free-flight inspection.
+        FlyCamera flyCamera;
+        Camera freeCamera;
+        Transform targetBeforeFlight;
+        Behaviour cameraBrain;
+        Behaviour playerCameraMode;
+        ThirdPersonController controlledPlayer;
+        bool freeFlight;
+        bool cameraBrainWasEnabled;
+        bool playerCameraModeWasEnabled;
+        bool playerControllerWasEnabled;
+
         void Awake()
         {
             gen = GetComponent<InfiniteLowPolyTerrain>();
             playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
+            controlledPlayer = FindFirstObjectByType<ThirdPersonController>();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // Faster traversal is only applied in Editor/Development builds.
+            if (controlledPlayer != null)
+            {
+                controlledPlayer.MoveSpeed = 8f;
+                controlledPlayer.SprintSpeed = 15f;
+            }
+#endif
             if (startOpen) SetOpen(true);
         }
 
@@ -55,6 +76,7 @@ namespace LowPolyLand
 
         void OnDisable()
         {
+            if (freeFlight) SetFreeFlight(false);
             if (open) SetOpen(false);
             if (activePanel == this) activePanel = null;
         }
@@ -92,11 +114,14 @@ namespace LowPolyLand
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
 #if ENABLE_INPUT_SYSTEM
-            if (Keyboard.current != null && Keyboard.current.f1Key.wasPressedThisFrame)
+            var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.f1Key.wasPressedThisFrame)
                 SetOpen(!open);
+            if (keyboard != null && keyboard.f2Key.wasPressedThisFrame)
+                SetFreeFlight(!freeFlight);
 #else
-            if (Input.GetKeyDown(KeyCode.F1))
-                SetOpen(!open);
+            if (Input.GetKeyDown(KeyCode.F1)) SetOpen(!open);
+            if (Input.GetKeyDown(KeyCode.F2)) SetFreeFlight(!freeFlight);
 #endif
             fps = Mathf.Lerp(fps, 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime), 0.05f);
             if (rebuildAt > 0f && Time.unscaledTime >= rebuildAt)
@@ -105,6 +130,103 @@ namespace LowPolyLand
                 gen.Rebuild();
             }
 #endif
+        }
+
+        static Behaviour FindBehaviour(GameObject owner, string typeName)
+        {
+            if (owner == null) return null;
+            var behaviours = owner.GetComponents<Behaviour>();
+            for (int i = 0; i < behaviours.Length; i++)
+                if (behaviours[i] != null && behaviours[i].GetType().Name == typeName)
+                    return behaviours[i];
+            return null;
+        }
+
+        void SetFreeFlight(bool enabled)
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (freeFlight == enabled) return;
+
+            if (enabled)
+            {
+                freeCamera = Camera.main;
+                if (freeCamera == null)
+                {
+                    Debug.LogWarning("[KAVS Debug] Main Camera was not found; free flight was not enabled.");
+                    return;
+                }
+
+                if (controlledPlayer == null)
+                    controlledPlayer = FindFirstObjectByType<ThirdPersonController>();
+                if (playerInputs == null)
+                    playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
+
+                targetBeforeFlight = gen != null ? gen.target : null;
+                cameraBrain = FindBehaviour(freeCamera.gameObject, "CinemachineBrain");
+                cameraBrainWasEnabled = cameraBrain != null && cameraBrain.enabled;
+
+                if (controlledPlayer != null)
+                {
+                    playerControllerWasEnabled = controlledPlayer.enabled;
+                    playerCameraMode = FindBehaviour(controlledPlayer.gameObject, "PlayerCameraModeController");
+                    playerCameraModeWasEnabled = playerCameraMode != null && playerCameraMode.enabled;
+
+                    if (playerCameraMode != null) playerCameraMode.enabled = false;
+                    controlledPlayer.enabled = false;
+                }
+
+                if (cameraBrain != null) cameraBrain.enabled = false;
+
+                flyCamera = freeCamera.GetComponent<FlyCamera>();
+                if (flyCamera == null) flyCamera = freeCamera.gameObject.AddComponent<FlyCamera>();
+                flyCamera.speed = 15f;
+                flyCamera.fastMultiplier = 4f;
+                flyCamera.enabled = true;
+
+                if (gen != null)
+                {
+                    gen.liftTargetAboveGround = false;
+                    gen.target = freeCamera.transform;
+                }
+
+                freeFlight = true;
+
+                // Close the settings panel, keep player input suppressed, and lock the mouse for RMB look.
+                if (open) SetOpen(false);
+                if (playerInputs != null) playerInputs.SetUiFocus(true);
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+            else
+            {
+                if (flyCamera != null) flyCamera.enabled = false;
+
+                if (gen != null && targetBeforeFlight != null)
+                    gen.target = targetBeforeFlight;
+
+                if (cameraBrain != null) cameraBrain.enabled = cameraBrainWasEnabled;
+                if (playerCameraMode != null) playerCameraMode.enabled = playerCameraModeWasEnabled;
+                if (controlledPlayer != null) controlledPlayer.enabled = playerControllerWasEnabled;
+
+                freeFlight = false;
+                if (playerInputs != null) playerInputs.SetUiFocus(open);
+                else
+                {
+                    Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
+                    Cursor.visible = open;
+                }
+            }
+#endif
+        }
+
+        float SliderWithoutRebuild(string label, float value, float min, float max)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, GUILayout.Width(118));
+            float next = GUILayout.HorizontalSlider(value, min, max, GUILayout.MinWidth(80));
+            GUILayout.Label(next.ToString("0.##"), GUILayout.Width(42));
+            GUILayout.EndHorizontal();
+            return next;
         }
 
         float Slider(string label, float value, float min, float max)
@@ -145,6 +267,21 @@ namespace LowPolyLand
 
                 GUILayout.Label("FPS " + fps.ToString("0") + "   чанков " + gen.ActiveChunks);
                 GUILayout.Label("Чанк 64 м = 4×4 чанка Minecraft");
+
+                if (GUILayout.Button(freeFlight ? "Завершить полёт (F2)" : "Свободная камера (F2)"))
+                    SetFreeFlight(!freeFlight);
+
+                if (freeFlight && flyCamera != null)
+                {
+                    flyCamera.speed = SliderWithoutRebuild("Скорость полёта", flyCamera.speed, 3f, 60f);
+                    GUILayout.Label("WASD — движение · Q/E — высота · Shift — ускорение · ПКМ — обзор");
+                }
+
+                if (controlledPlayer != null)
+                {
+                    controlledPlayer.MoveSpeed = SliderWithoutRebuild("Скорость ходьбы", controlledPlayer.MoveSpeed, 2f, 15f);
+                    controlledPlayer.SprintSpeed = SliderWithoutRebuild("Скорость бега", controlledPlayer.SprintSpeed, 3f, 25f);
+                }
 
                 int preset = GUILayout.SelectionGrid(-1, TerrainPresets.Names, 3);
                 if (preset >= 0)
