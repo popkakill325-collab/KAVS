@@ -952,7 +952,7 @@ namespace LowPolyLand
 
             // Keep the sea plane aligned with the same level used by the world generator's coast and seabed.
             Vector3 seaOrigin = transform.TransformPoint(new Vector3(0f, palette.waterLevel, 0f));
-            shorelineWaterGO.transform.position = new Vector3(transform.position.x, seaOrigin.y, transform.position.z);
+            shorelineWaterGO.transform.position = seaOrigin;
             shorelineWaterGO.transform.rotation = Quaternion.identity;
             shorelineWaterGO.transform.localScale = Vector3.one;
 
