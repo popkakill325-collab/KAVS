@@ -716,38 +716,6 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   startOpen: 0
 
---- !u!1 &900001011
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 900001012}
-  - component: {fileID: 900001013}
-  m_Layer: 0
-  m_Name: Developer Testing - Dig Tool
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &900001012
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 900001011}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &910001020
 GameObject:
   m_ObjectHideFlags: 0
@@ -865,5 +833,4 @@ SceneRoots:
   - {fileID: 1402827283}
   - {fileID: 910002000}
   - {fileID: 900001002}
-  - {fileID: 900001012}
   - {fileID: 910001021}
