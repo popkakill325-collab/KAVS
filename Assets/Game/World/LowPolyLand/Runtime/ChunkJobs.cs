@@ -111,6 +111,46 @@ namespace LowPolyLand
     }
 
     /// <summary>
+    /// Раскраска Unity Terrain: для каждого текселя alphamap считает веса восьми слоёв палитры
+    /// (<see cref="TerrainColor.Weights"/>) по той же высоте, уклону и влажности, что и меш-рендерер.
+    /// Центры текселей лежат внутри тайла, все значения берутся из общего мирового поля,
+    /// поэтому цвет на стыках тайлов непрерывен.
+    /// </summary>
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
+    struct BuildTerrainAlphamapJob : IJobParallelFor
+    {
+        public int2 coord;
+        public int chunkSize;
+        public int resolution;
+        public NoiseParams noiseP;
+        public PaletteParams pal;
+        /// <summary>Веса слоёв 0..3 (сухой дёрн, дёрн, лес, грунт).</summary>
+        public NativeArray<float4> alpha0;
+        /// <summary>Веса слоёв 4..7 (песок, дно, камень, снег).</summary>
+        public NativeArray<float4> alpha1;
+
+        public void Execute(int index)
+        {
+            int tx = index % resolution;
+            int tz = index / resolution;
+            float texel = (float)chunkSize / resolution;
+            float wx = (float)WorldGrid.ChunkOrigin(coord.x, chunkSize) + (tx + 0.5f) * texel;
+            float wz = (float)WorldGrid.ChunkOrigin(coord.y, chunkSize) + (tz + 0.5f) * texel;
+
+            float h = WorldField.Height(wx, wz, noiseP);
+            float gx = (WorldField.Height(wx + 1f, wz, noiseP) - WorldField.Height(wx - 1f, wz, noiseP)) * 0.5f;
+            float gz = (WorldField.Height(wx, wz + 1f, noiseP) - WorldField.Height(wx, wz - 1f, noiseP)) * 0.5f;
+            float ny = math.rsqrt(1f + gx * gx + gz * gz);
+            float moisture = LowPolyNoise.Moisture(wx, wz, noiseP);
+
+            PaletteBlend blend = TerrainColor.Blend(h, ny, moisture, pal);
+            TerrainColor.Weights(blend, out float4 w0, out float4 w1);
+            alpha0[index] = w0;
+            alpha1[index] = w1;
+        }
+    }
+
+    /// <summary>
     /// Один чанк рельефа: плоские треугольники (flat shading), без искусственных стенок по краям.
     /// Высота берётся из WorldField, поэтому любой LOD описывает ту же самую поверхность, что и подземные блоки.
     /// Швы между уровнями детализации закрывает сшивка: узлы на границе с более грубым соседом

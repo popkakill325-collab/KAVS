@@ -50,6 +50,7 @@ namespace Unity.Jobs
         public bool IsCompleted => true;
         public void Complete() { }
         public static void ScheduleBatchedJobs() { }
+        public static JobHandle CombineDependencies(JobHandle a, JobHandle b) => default;
     }
 
     public static class IJobExtensions

@@ -104,10 +104,63 @@ public static class Program
             "active chunks=" + active.Count + " needing rebuild=" + chunksNeedingRelod);
     }
 
+    static void TerrainModeTest()
+    {
+        var go = new GameObject("TerrainWorld");
+        T = go.AddComponent<InfiniteLowPolyTerrain>();
+        var target = new GameObject("TerrainPlayer");
+        target.transform.position = new Vector3(40f, 60f, 40f);
+        T.target = target.transform;
+        T.useUnityTerrain = true;
+        T.viewRadius = 3;
+        T.unloadMargin = 1;
+        T.immediateRadius = 1;
+        T.treeRadius = 1;
+        T.maxJobsInFlight = 6;
+        T.maxMeshesPerFrame = 4;
+
+        Call("OnEnable");
+        bool settled = Settle(700);
+        Check("Terrain mode: world settles", settled, "pending jobs=" + Pending());
+
+        var active = (IDictionary)Get(T, "active");
+        int tiles = 0, withHeights = 0, withAlpha = 0, layerCountOk = 0;
+        float worstSum = 0f;
+        foreach (DictionaryEntry entry in active)
+        {
+            tiles++;
+            var data = Get(entry.Value, "terrainData") as TerrainData;
+            if (data == null) continue;
+            if (data.lastHeights != null && data.lastHeights.GetLength(0) == 65) withHeights++;
+            if (data.lastAlphamaps == null) continue;
+            withAlpha++;
+            if (data.alphamapLayers == 8 && data.lastAlphamaps.GetLength(2) == 8) layerCountOk++;
+            for (int z = 0; z < 64; z += 9)
+                for (int x = 0; x < 64; x += 7)
+                {
+                    float sum = 0f;
+                    for (int l = 0; l < 8; l++) sum += data.lastAlphamaps[z, x, l];
+                    worstSum = Math.Max(worstSum, Math.Abs(sum - 1f));
+                }
+        }
+        Check("Terrain mode: every tile gets a 65x65 heightmap", tiles > 0 && withHeights == tiles,
+            "tiles=" + tiles + " with heights=" + withHeights);
+        Check("Terrain mode: every tile gets a palette alphamap with 8 layers",
+            withAlpha == tiles && layerCountOk == tiles, "tiles=" + tiles + " alphamaps=" + withAlpha);
+        Check("Terrain mode: alphamap weights sum to 1", worstSum < 1e-4f, "worst |sum-1|=" + worstSum);
+
+        Call("OnDisable");
+        Check("Terrain mode: shutdown leaves no pending jobs", Pending() == 0, "pending=" + Pending());
+    }
+
     public static void Main()
     {
+        TerrainModeTest();
+
+        // The remaining checks cover the mesh/LOD renderer, which is the fallback mode now.
         var go = new GameObject("World");
         T = go.AddComponent<InfiniteLowPolyTerrain>();
+        T.useUnityTerrain = false;
         var target = new GameObject("Player");
         target.transform.position = new Vector3(40f, 60f, 40f);
         T.target = target.transform;

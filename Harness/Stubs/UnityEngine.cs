@@ -167,6 +167,7 @@ namespace UnityEngine
         public FilterMode filterMode; public TextureWrapMode wrapMode; public int anisoLevel; public int width;
         public Texture2D(int w, int h, TextureFormat f, bool mip, bool linear) { width = w; }
         public void SetPixels32(Color32[] c) { }
+        public void SetPixel(int x, int y, Color c) { }
         public void Apply(bool a, bool b) { }
         public void Apply(bool a) { }
     }

@@ -73,39 +73,94 @@ namespace LowPolyLand
         public float waterLevel, sandWidth, forestFrom, forestTo, rockFrom, snowFrom, rockSlope, jitter;
     }
 
-    /// <summary>Слои рельефа: дёрн → грунт → камень → снег, пляж и дно. Общие для мешей и превью в редакторе.</summary>
+    /// <summary>
+    /// Коэффициенты lerp-цепочки палитры: влажность дёрна, лес, грунт, пляж, дно, камень, снег.
+    /// Один и тот же набор питает цвет вершины и веса слоёв Unity Terrain.
+    /// </summary>
+    public struct PaletteBlend
+    {
+        public float wet, forest, dirt, beach, under, rock, snow;
+    }
+
+    /// <summary>Слои рельефа: дёрн → грунт → камень → снег, пляж и дно. Общие для мешей, Unity Terrain и превью в редакторе.</summary>
     public static class TerrainColor
     {
+        /// <summary>Порядок слоёв Unity Terrain: сухой дёрн, дёрн, лес, грунт, песок, дно, камень, снег.</summary>
+        public const int LayerCount = 8;
+        public const int LayerGrassDry = 0, LayerGrass = 1, LayerForest = 2, LayerDirt = 3,
+                         LayerSand = 4, LayerSeabed = 5, LayerRock = 6, LayerSnow = 7;
+
+        public static float3 LayerColor(int layer, in PaletteParams pal)
+        {
+            switch (layer)
+            {
+                case LayerGrassDry: return pal.grassDry;
+                case LayerGrass: return pal.grass;
+                case LayerForest: return pal.forest;
+                case LayerDirt: return pal.dirt;
+                case LayerSand: return pal.sand;
+                case LayerSeabed: return pal.seabed;
+                case LayerRock: return pal.rock;
+                default: return pal.snow;
+            }
+        }
+
+        public static PaletteBlend Blend(float h, float ny, float moisture, in PaletteParams pal)
+        {
+            float slope = 1f - ny;
+            PaletteBlend b;
+            b.wet = math.smoothstep(-0.25f, 0.35f, moisture);
+            b.forest = math.smoothstep(pal.forestFrom, pal.forestTo, h)
+                     * math.smoothstep(0f, 0.5f, moisture)
+                     * (1f - math.smoothstep(pal.rockFrom * 0.75f, pal.rockFrom, h));
+            b.dirt = math.smoothstep(0.07f, 0.17f, slope);
+            b.beach = 1f - math.smoothstep(pal.waterLevel + pal.sandWidth * 0.5f, pal.waterLevel + pal.sandWidth * 1.5f, h);
+            b.under = math.saturate((pal.waterLevel - h) / 6f);
+            b.rock = math.max(
+                math.smoothstep(pal.rockSlope, pal.rockSlope + 0.10f, slope),
+                math.smoothstep(pal.rockFrom, pal.rockFrom + 12f, h));
+            b.snow = math.smoothstep(pal.snowFrom, pal.snowFrom + 10f, h) * math.smoothstep(0.45f, 0.7f, ny);
+            return b;
+        }
+
+        /// <summary>
+        /// Цвет палитры — цепочка lerp, значит он точно раскладывается в выпуклую комбинацию восьми базовых цветов.
+        /// w0 = (сухой дёрн, дёрн, лес, грунт), w1 = (песок, дно, камень, снег); сумма весов равна 1.
+        /// </summary>
+        public static void Weights(in PaletteBlend b, out float4 w0, out float4 w1)
+        {
+            float4 a = new float4((1f - b.wet) * (1f - b.forest), b.wet * (1f - b.forest), b.forest, 0f);
+            float4 r = float4.zero;
+
+            a *= 1f - b.dirt; a.w += b.dirt;
+            float k = 1f - b.beach; a *= k; r *= k; r.x += b.beach;
+            k = 1f - b.under; a *= k; r *= k; r.y += b.under;
+            k = 1f - b.rock; a *= k; r *= k; r.z += b.rock;
+            k = 1f - b.snow; a *= k; r *= k; r.w += b.snow;
+
+            w0 = a;
+            w1 = r;
+        }
+
         public static float3 Evaluate(float h, float ny, float2 cxz, float moisture,
                                       in PaletteParams pal, out float mat)
         {
-            float slope = 1f - ny;
+            PaletteBlend b = Blend(h, ny, moisture, pal);
 
-            float3 turf = math.lerp(pal.grassDry, pal.grass, math.smoothstep(-0.25f, 0.35f, moisture));
-            float forestT = math.smoothstep(pal.forestFrom, pal.forestTo, h)
-                          * math.smoothstep(0f, 0.5f, moisture)
-                          * (1f - math.smoothstep(pal.rockFrom * 0.75f, pal.rockFrom, h));
-            turf = math.lerp(turf, pal.forest, forestT);
+            float3 turf = math.lerp(pal.grassDry, pal.grass, b.wet);
+            turf = math.lerp(turf, pal.forest, b.forest);
 
-            float dirtT = math.smoothstep(0.07f, 0.17f, slope);
-            float beach = 1f - math.smoothstep(pal.waterLevel + pal.sandWidth * 0.5f, pal.waterLevel + pal.sandWidth * 1.5f, h);
-            float under = math.saturate((pal.waterLevel - h) / 6f);
-            float rockT = math.max(
-                math.smoothstep(pal.rockSlope, pal.rockSlope + 0.10f, slope),
-                math.smoothstep(pal.rockFrom, pal.rockFrom + 12f, h));
-            float snowT = math.smoothstep(pal.snowFrom, pal.snowFrom + 10f, h) * math.smoothstep(0.45f, 0.7f, ny);
-
-            float3 c = math.lerp(turf, pal.dirt, dirtT);
-            c = math.lerp(c, pal.sand, beach);
-            c = math.lerp(c, pal.seabed, under);
-            c = math.lerp(c, pal.rock, rockT);
-            c = math.lerp(c, pal.snow, snowT);
+            float3 c = math.lerp(turf, pal.dirt, b.dirt);
+            c = math.lerp(c, pal.sand, b.beach);
+            c = math.lerp(c, pal.seabed, b.under);
+            c = math.lerp(c, pal.rock, b.rock);
+            c = math.lerp(c, pal.snow, b.snow);
 
             mat = MatId.Turf;
-            if (dirtT > 0.5f) mat = MatId.Dirt;
-            if (beach > 0.5f || under > 0.5f) mat = MatId.Sand;
-            if (rockT > 0.5f) mat = MatId.Rock;
-            if (snowT > 0.5f) mat = MatId.Snow;
+            if (b.dirt > 0.5f) mat = MatId.Dirt;
+            if (b.beach > 0.5f || b.under > 0.5f) mat = MatId.Sand;
+            if (b.rock > 0.5f) mat = MatId.Rock;
+            if (b.snow > 0.5f) mat = MatId.Snow;
 
             float hsh = math.frac(math.sin(math.dot(cxz, new float2(12.9898f, 78.233f))) * 43758.5453f);
             c *= 1f + (hsh - 0.5f) * 2f * pal.jitter;

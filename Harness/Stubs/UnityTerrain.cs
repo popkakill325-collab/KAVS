@@ -1,0 +1,57 @@
+// Заглушки Unity Terrain: ровно тот API, который использует режим useUnityTerrain,
+// чтобы InfiniteLowPolyTerrain компилировался и гонялся в Harness вне Unity.
+using System;
+
+namespace UnityEngine
+{
+    public class TerrainLayer : Object
+    {
+        public Texture2D diffuseTexture;
+        public Vector2 tileSize;
+    }
+
+    public class TerrainData : Object
+    {
+        public int heightmapResolution = 33, alphamapResolution = 512, baseMapResolution = 1024;
+        public Vector3 size = new Vector3(1000f, 600f, 1000f);
+        public TerrainLayer[] terrainLayers = new TerrainLayer[0];
+        public int alphamapLayers => terrainLayers.Length;
+        public float[,] lastHeights;
+        public float[,,] lastAlphamaps;
+
+        public void SetHeights(int xBase, int yBase, float[,] heights) { lastHeights = heights; }
+
+        public void SetAlphamaps(int x, int y, float[,,] map)
+        {
+            if (map.GetLength(2) != alphamapLayers)
+                throw new ArgumentException("Alphamap layer count " + map.GetLength(2) + " != terrainLayers " + alphamapLayers);
+            if (map.GetLength(0) != alphamapResolution || map.GetLength(1) != alphamapResolution)
+                throw new ArgumentException("Alphamap size does not match alphamapResolution");
+            lastAlphamaps = map;
+        }
+    }
+
+    public class Terrain : Behaviour
+    {
+        public float heightmapPixelError, basemapDistance;
+        public bool drawInstanced, drawTreesAndFoliage;
+        public Rendering.ShadowCastingMode shadowCastingMode;
+        public Material materialTemplate;
+        public TerrainData terrainData;
+
+        public void SetNeighbors(Terrain left, Terrain top, Terrain right, Terrain bottom) { }
+
+        public static GameObject CreateTerrainGameObject(TerrainData data)
+        {
+            var go = new GameObject("Terrain");
+            go.AddComponent<Terrain>().terrainData = data;
+            go.AddComponent<TerrainCollider>().terrainData = data;
+            return go;
+        }
+    }
+
+    public class TerrainCollider : Collider
+    {
+        public TerrainData terrainData;
+    }
+}

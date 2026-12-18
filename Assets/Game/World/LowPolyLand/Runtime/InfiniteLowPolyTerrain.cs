@@ -115,6 +115,7 @@ namespace LowPolyLand
             public JobHandle handle;
             public ChunkBuffers buffers;
             public NativeArray<float> terrainHeights;
+            public NativeArray<float4> terrainAlpha0, terrainAlpha1;
             public bool isTerrain;
         }
         sealed class PendingProps { public int2 coord; public int version; public JobHandle handle; public PropBuffers buffers; }
@@ -149,6 +150,8 @@ namespace LowPolyLand
         float lod0Radius, lod1Radius, lod2Radius, lod3Radius;
 
         const int UnityTerrainHeightmapResolution = 65;
+        /// <summary>Тексель alphamap на метр: 64 текселя на чанк 64 м. Степень двойки, как требует Unity.</summary>
+        const int UnityTerrainAlphamapResolution = 64;
 
         NoiseParams noiseParams;
         PaletteParams paletteParams;
@@ -158,8 +161,9 @@ namespace LowPolyLand
         Material runtimeUnityTerrainMaterial;
         Material activeTerrainMat, activeWaterMat;
         Texture2D runtimeDetail;
-        Texture2D runtimeTerrainBaseTexture;
-        TerrainLayer runtimeTerrainLayer;
+        Texture2D[] runtimeTerrainLayerTextures;
+        TerrainLayer[] runtimeTerrainLayers;
+        float[,,] alphamapScratch;
         GameObject waterGO;
         int2 lastCenter;
         bool requestRebuild = true, first = true;
@@ -191,8 +195,7 @@ namespace LowPolyLand
             if (runtimeWaterMat) Destroy(runtimeWaterMat);
             if (runtimeDetail) Destroy(runtimeDetail);
             if (runtimeUnityTerrainMaterial) Destroy(runtimeUnityTerrainMaterial);
-            if (runtimeTerrainLayer) Destroy(runtimeTerrainLayer);
-            if (runtimeTerrainBaseTexture) Destroy(runtimeTerrainBaseTexture);
+            DestroyTerrainLayers();
         }
 
         void OnValidate()
@@ -334,25 +337,33 @@ namespace LowPolyLand
             float terrainMaxHeight = baseMax + roll + mountainMax + bump + 1f;
             terrainHeightRange = Mathf.Max(1f, terrainMaxHeight - terrainMinHeight);
 
-            if (runtimeTerrainBaseTexture == null)
+            // Восемь слоёв палитры, каждый однотонный. Веса по тексельно задаёт BuildTerrainAlphamapJob.
+            // paletteParams уже переведена в рабочее цветовое пространство, поэтому текстуры линейные (без sRGB).
+            if (runtimeTerrainLayers == null)
             {
-                runtimeTerrainBaseTexture = new Texture2D(1, 1, TextureFormat.RGBA32, false, true)
-                {
-                    name = "KAVS Terrain Base",
-                    wrapMode = TextureWrapMode.Repeat,
-                    filterMode = FilterMode.Bilinear
-                };
+                runtimeTerrainLayers = new TerrainLayer[TerrainColor.LayerCount];
+                runtimeTerrainLayerTextures = new Texture2D[TerrainColor.LayerCount];
             }
-            Color baseColor = palette.grass;
-            if (QualitySettings.activeColorSpace == ColorSpace.Linear)
-                baseColor = baseColor.linear;
-            runtimeTerrainBaseTexture.SetPixel(0, 0, baseColor);
-            runtimeTerrainBaseTexture.Apply(false, false);
+            for (int i = 0; i < TerrainColor.LayerCount; i++)
+            {
+                if (runtimeTerrainLayerTextures[i] == null)
+                {
+                    runtimeTerrainLayerTextures[i] = new Texture2D(1, 1, TextureFormat.RGBA32, false, true)
+                    {
+                        name = "KAVS Terrain Layer " + i,
+                        wrapMode = TextureWrapMode.Repeat,
+                        filterMode = FilterMode.Bilinear
+                    };
+                }
+                float3 lc = TerrainColor.LayerColor(i, paletteParams);
+                runtimeTerrainLayerTextures[i].SetPixel(0, 0, new Color(lc.x, lc.y, lc.z, 1f));
+                runtimeTerrainLayerTextures[i].Apply(false, false);
 
-            if (runtimeTerrainLayer == null)
-                runtimeTerrainLayer = new TerrainLayer { name = "KAVS Terrain Base Layer" };
-            runtimeTerrainLayer.diffuseTexture = runtimeTerrainBaseTexture;
-            runtimeTerrainLayer.tileSize = new Vector2(chunkSize, chunkSize);
+                if (runtimeTerrainLayers[i] == null)
+                    runtimeTerrainLayers[i] = new TerrainLayer { name = "KAVS Terrain Layer " + i };
+                runtimeTerrainLayers[i].diffuseTexture = runtimeTerrainLayerTextures[i];
+                runtimeTerrainLayers[i].tileSize = new Vector2(chunkSize, chunkSize);
+            }
 
             if (runtimeUnityTerrainMaterial == null)
             {
@@ -777,11 +788,28 @@ namespace LowPolyLand
                     noiseP = noiseParams,
                     heights = heights
                 };
+                int alphaRes = UnityTerrainAlphamapResolution;
+                var alpha0 = new NativeArray<float4>(alphaRes * alphaRes, Allocator.Persistent,
+                    NativeArrayOptions.UninitializedMemory);
+                var alpha1 = new NativeArray<float4>(alphaRes * alphaRes, Allocator.Persistent,
+                    NativeArrayOptions.UninitializedMemory);
+                var alphaJob = new BuildTerrainAlphamapJob
+                {
+                    coord = c,
+                    chunkSize = chunkSizeUnits,
+                    resolution = alphaRes,
+                    noiseP = noiseParams,
+                    pal = paletteParams,
+                    alpha0 = alpha0,
+                    alpha1 = alpha1
+                };
+                JobHandle heightHandle = heightJob.Schedule(heights.Length, 64);
+                JobHandle alphaHandle = alphaJob.Schedule(alpha0.Length, 64);
                 return new PendingJob
                 {
                     coord = c, lod = 0, stitch = 0, relod = false, version = version,
-                    terrainHeights = heights, isTerrain = true,
-                    handle = heightJob.Schedule(heights.Length, 64)
+                    terrainHeights = heights, terrainAlpha0 = alpha0, terrainAlpha1 = alpha1, isTerrain = true,
+                    handle = JobHandle.CombineDependencies(heightHandle, alphaHandle)
                 };
             }
 
@@ -881,14 +909,14 @@ namespace LowPolyLand
                          !active.ContainsKey(j.coord);
             if (!valid)
             {
-                if (j.terrainHeights.IsCreated) j.terrainHeights.Dispose();
+                DisposeTerrainJobData(j);
                 return;
             }
 
             Chunk ch = RentChunk(j.coord);
             if (ch.terrainData == null || ch.terrain == null)
             {
-                if (j.terrainHeights.IsCreated) j.terrainHeights.Dispose();
+                DisposeTerrainJobData(j);
                 DestroyChunk(ch);
                 Debug.LogError("[LowPoly] Unity Terrain chunk was not initialized.");
                 return;
@@ -900,7 +928,8 @@ namespace LowPolyLand
                     heights[z, x] = j.terrainHeights[z * UnityTerrainHeightmapResolution + x];
 
             ch.terrainData.SetHeights(0, 0, heights);
-            if (j.terrainHeights.IsCreated) j.terrainHeights.Dispose();
+            ApplyTerrainAlphamap(ch.terrainData, j);
+            DisposeTerrainJobData(j);
 
             ch.lod = 0;
             ch.stitch = 0;
@@ -909,6 +938,48 @@ namespace LowPolyLand
             RefreshTerrainNeighborsAround(j.coord);
             if ((trees || rocks) && D2(j.coord, lastCenter) <= treeRadius * treeRadius)
                 propQueue.Add(j.coord);
+        }
+
+        void ApplyTerrainAlphamap(TerrainData data, PendingJob j)
+        {
+            int res = UnityTerrainAlphamapResolution;
+            int layers = TerrainColor.LayerCount;
+            if (!j.terrainAlpha0.IsCreated || !j.terrainAlpha1.IsCreated) return;
+            if (alphamapScratch == null) alphamapScratch = new float[res, res, layers];
+
+            for (int z = 0; z < res; z++)
+            {
+                for (int x = 0; x < res; x++)
+                {
+                    int k = z * res + x;
+                    float4 a = j.terrainAlpha0[k];
+                    float4 b = j.terrainAlpha1[k];
+                    alphamapScratch[z, x, 0] = a.x; alphamapScratch[z, x, 1] = a.y;
+                    alphamapScratch[z, x, 2] = a.z; alphamapScratch[z, x, 3] = a.w;
+                    alphamapScratch[z, x, 4] = b.x; alphamapScratch[z, x, 5] = b.y;
+                    alphamapScratch[z, x, 6] = b.z; alphamapScratch[z, x, 7] = b.w;
+                }
+            }
+            data.SetAlphamaps(0, 0, alphamapScratch);
+        }
+
+        static void DisposeTerrainJobData(PendingJob j)
+        {
+            if (j.terrainHeights.IsCreated) j.terrainHeights.Dispose();
+            if (j.terrainAlpha0.IsCreated) j.terrainAlpha0.Dispose();
+            if (j.terrainAlpha1.IsCreated) j.terrainAlpha1.Dispose();
+        }
+
+        void DestroyTerrainLayers()
+        {
+            if (runtimeTerrainLayers != null)
+                for (int i = 0; i < runtimeTerrainLayers.Length; i++)
+                    if (runtimeTerrainLayers[i]) Destroy(runtimeTerrainLayers[i]);
+            if (runtimeTerrainLayerTextures != null)
+                for (int i = 0; i < runtimeTerrainLayerTextures.Length; i++)
+                    if (runtimeTerrainLayerTextures[i]) Destroy(runtimeTerrainLayerTextures[i]);
+            runtimeTerrainLayers = null;
+            runtimeTerrainLayerTextures = null;
         }
 
         // ---------- деревья, кусты, камни ----------
@@ -1112,10 +1183,10 @@ namespace LowPolyLand
         {
             var data = new TerrainData();
             data.heightmapResolution = UnityTerrainHeightmapResolution;
-            data.alphamapResolution = 16;
-            data.baseMapResolution = 16;
+            data.alphamapResolution = UnityTerrainAlphamapResolution;
+            data.baseMapResolution = 32;
             data.size = new Vector3(chunkSize, terrainHeightRange, chunkSize);
-            data.terrainLayers = new[] { runtimeTerrainLayer };
+            data.terrainLayers = runtimeTerrainLayers;
 
             GameObject surface = Terrain.CreateTerrainGameObject(data);
             surface.name = "Terrain";
@@ -1203,7 +1274,7 @@ namespace LowPolyLand
             for (int i = 0; i < pending.Count; i++)
             {
                 pending[i].handle.Complete();
-                if (pending[i].terrainHeights.IsCreated) pending[i].terrainHeights.Dispose();
+                DisposeTerrainJobData(pending[i]);
                 if (pending[i].buffers != null) pending[i].buffers.Dispose();
             }
             pending.Clear();

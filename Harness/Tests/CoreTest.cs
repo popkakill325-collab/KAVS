@@ -16,6 +16,7 @@ public static class Program
         GridContractTest();
         GridGeometryTest(np);
         TerrainHeightmapTest(np);
+        TerrainPaletteTest(np);
         StitchTest(np);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
@@ -141,6 +142,85 @@ public static class Program
 
         left.Dispose();
         right.Dispose();
+    }
+
+    static void TerrainPaletteTest(NoiseParams np)
+    {
+        var pal = new TerrainPalette { colorJitter = 0f }.ToParams();
+
+        // 1) Веса слоёв: неотрицательны, в сумме 1 и дают ровно тот цвет, что и Evaluate.
+        int cases = 0;
+        float worstSum = 0f, worstColor = 0f, worstNegative = 0f;
+        for (float h = -40f; h <= 120f; h += 2.5f)
+            for (float ny = 0.30f; ny <= 1.0001f; ny += 0.05f)
+                for (float m = -1f; m <= 1.0001f; m += 0.2f)
+                {
+                    PaletteBlend blend = TerrainColor.Blend(h, ny, m, pal);
+                    TerrainColor.Weights(blend, out float4 w0, out float4 w1);
+                    float sum = w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w;
+                    worstSum = math.max(worstSum, math.abs(sum - 1f));
+                    worstNegative = math.max(worstNegative, -math.min(math.cmin(w0), math.cmin(w1)));
+
+                    float3 rebuilt =
+                        w0.x * TerrainColor.LayerColor(0, pal) + w0.y * TerrainColor.LayerColor(1, pal) +
+                        w0.z * TerrainColor.LayerColor(2, pal) + w0.w * TerrainColor.LayerColor(3, pal) +
+                        w1.x * TerrainColor.LayerColor(4, pal) + w1.y * TerrainColor.LayerColor(5, pal) +
+                        w1.z * TerrainColor.LayerColor(6, pal) + w1.w * TerrainColor.LayerColor(7, pal);
+                    float3 expected = TerrainColor.Evaluate(h, ny, float2.zero, m, pal, out _);
+                    worstColor = math.max(worstColor, math.cmax(math.abs(rebuilt - expected)));
+                    cases++;
+                }
+        Check("Terrain layer weights are non-negative and sum to 1",
+            worstSum < 1e-5f && worstNegative < 1e-6f, "cases=" + cases + " worst |sum-1|=" + worstSum);
+        Check("Terrain layer weights reproduce the palette colour",
+            worstColor < 1e-4f, "cases=" + cases + " worst channel error=" + worstColor);
+
+        // 2) Задача alphamap: координаты текселей, нормировка и независимый пересчёт цвета.
+        const int ChunkSize = WorldGrid.DefaultChunkSize;
+        const int Res = 64;
+        var coord = new int2(3, -2);
+        var a0 = new NativeArray<float4>(Res * Res, Allocator.Temp);
+        var a1 = new NativeArray<float4>(Res * Res, Allocator.Temp);
+        var job = new BuildTerrainAlphamapJob
+        {
+            coord = coord, chunkSize = ChunkSize, resolution = Res, noiseP = np, pal = pal, alpha0 = a0, alpha1 = a1
+        };
+        float jobWorstSum = 0f, jobWorstColor = 0f;
+        for (int i = 0; i < a0.Length; i++)
+        {
+            job.Execute(i);
+            float4 w0 = a0[i], w1 = a1[i];
+            jobWorstSum = math.max(jobWorstSum,
+                math.abs(w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w - 1f));
+        }
+        int[] probes = { 0, 1, 31, 32, 62, 63 };
+        for (int pi = 0; pi < probes.Length; pi++)
+        {
+            int tx = probes[pi], tz = probes[(pi + 3) % probes.Length];
+            float wx = coord.x * ChunkSize + (tx + 0.5f);
+            float wz = coord.y * ChunkSize + (tz + 0.5f);
+            float h = WorldField.Height(wx, wz, np);
+            float gx = (WorldField.Height(wx + 1f, wz, np) - WorldField.Height(wx - 1f, wz, np)) * 0.5f;
+            float gz = (WorldField.Height(wx, wz + 1f, np) - WorldField.Height(wx, wz - 1f, np)) * 0.5f;
+            float ny = 1f / math.sqrt(1f + gx * gx + gz * gz);
+            float3 expected = TerrainColor.Evaluate(h, ny, float2.zero, LowPolyNoise.Moisture(wx, wz, np), pal, out _);
+
+            int k = tz * Res + tx;
+            float4 w0 = a0[k], w1 = a1[k];
+            float3 rebuilt =
+                w0.x * TerrainColor.LayerColor(0, pal) + w0.y * TerrainColor.LayerColor(1, pal) +
+                w0.z * TerrainColor.LayerColor(2, pal) + w0.w * TerrainColor.LayerColor(3, pal) +
+                w1.x * TerrainColor.LayerColor(4, pal) + w1.y * TerrainColor.LayerColor(5, pal) +
+                w1.z * TerrainColor.LayerColor(6, pal) + w1.w * TerrainColor.LayerColor(7, pal);
+            jobWorstColor = math.max(jobWorstColor, math.cmax(math.abs(rebuilt - expected)));
+        }
+        Check("Terrain alphamap job weights are normalised for every texel",
+            jobWorstSum < 1e-5f, Res * Res + " texels, worst |sum-1|=" + jobWorstSum);
+        Check("Terrain alphamap texels map to the world field at texel centres",
+            jobWorstColor < 2e-3f, "probed " + probes.Length + " texels, worst channel error=" + jobWorstColor);
+
+        a0.Dispose();
+        a1.Dispose();
     }
 
     static bool SameXZ(float3 a, float3 b)
