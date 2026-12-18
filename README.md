@@ -30,13 +30,13 @@ The menu stores the selected world configuration locally and launches the gamepl
 ## Repository layout
 
 - `Assets/Game/World/LowPolyLand/` — project-owned procedural Unity Terrain streaming, environment details, materials and shaders.
-- `Assets/Game/Characters/KayKit/` — KayKit character assets, animation data and project-side animation/equipment helpers.
 - `Assets/Game/Input/` — the game Input System actions and camera-mode controller.
 - `Assets/Game/UI/` — main menu, world preview and UI Toolkit styling.
 - `Assets/Game/Scenes/` — the two game scenes.
 - `Assets/Settings/` — project URP assets, renderer data and the shared volume profile.
-- `Assets/Starter Assets/Runtime/` and `Assets/Starter Assets/Editor/` — retained Starter Assets controller foundation and its editor utilities.
-- `Assets/Starter Assets/Sample/` — upstream sample content retained separately from the game scenes.
+- `Assets/Starter Assets/Runtime/ThirdPersonController/` and shared runtime utilities — retained third-person player foundation, input handling and mobile support.
+- `Assets/Starter Assets/Editor/` — upstream editor utilities for the retained third-person controller.
+- `Assets/Starter Assets/Sample/` — upstream third-person sample and shared environment assets; the obsolete first-person sample was removed.
 - `Design/Stitch/` — UI design references and HTML mockups.
 - `Documentation/` — current project vision, architecture, maintenance notes and third-party license notices.
 - `Harness/` — standalone tests for selected deterministic world algorithms.
@@ -49,10 +49,6 @@ There is no `Assets/ThirdParty/` directory in the current repository. Vendor Sta
 Direct dependencies are declared in `Packages/manifest.json`; `packages-lock.json` records the resolved graph. The project keeps Burst, Collections, Mathematics, Cinemachine, Input System, URP, uGUI and the current Splines pin. `com.unity.collab-proxy` was removed because the project uses Git/GitHub and no project code depends on that package.
 
 Cinemachine, Collections, Input System and URP are Unity 6.7 core packages: Unity distributes core packages with the Editor and fixes their version to the Editor version. Their `6.7.0` entries are expected for this Editor, not an outdated dependency that should be downgraded independently.
-
-## Third-party asset notices
-
-The KayKit Adventurers Character Pack 2.0 and KayKit Character Animations 1.1 assets used by the project are distributed under **CC0 1.0**. The original license notices are preserved in `Documentation/ThirdPartyLicenses/`; the source-package archives are not part of the active repository tree.
 
 ## Validation
 

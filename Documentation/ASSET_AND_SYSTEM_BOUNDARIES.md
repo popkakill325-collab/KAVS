@@ -12,7 +12,6 @@
 - `Assets/Game/World/LowPolyLand/Editor/` — инструменты настройки генератора.
 - `Assets/Game/World/LowPolyLand/Materials/` и `Shaders/` — материалы и шейдеры поверхности/воды.
 - `Assets/Game/World/KavsGameWorldBootstrap.cs` — подготовка игрового мира по параметрам, выбранным в меню.
-- `Assets/Game/Characters/KayKit/` — интеграционные helpers и используемые игровые ресурсы KayKit.
 - `Assets/Game/Input/` — input actions и переключение режима камеры.
 - `Assets/Game/UI/` — меню, world preview и UI Toolkit style.
 - `Assets/Game/Scenes/` — игровые сцены.
@@ -20,19 +19,16 @@
 
 ## Vendor-контент
 
-`Assets/Starter Assets/` содержит исходные Starter Assets:
+`Assets/Starter Assets/` содержит оставшуюся часть исходных Starter Assets:
 
-- `Runtime/` — используемая основа контроллера, камер, input handling и мобильного управления.
-- `Editor/` — инструменты поставщика.
-- `Sample/` — примеры и демонстрационные сцены поставщика.
+- `Runtime/ThirdPersonController/` — используемая основа игрового персонажа.
+- `Runtime/Common/` и `Runtime/InputSystem/` — общие компоненты и обработка ввода, используемые Third Person.
+- `Editor/` — инструменты поставщика для Third Person.
+- `Sample/` — сторонняя демонстрация Third Person и общие environment-ассеты. Демонстрация First Person удалена вместе со старым контроллером.
 
-Не удаляйте и не редактируйте Runtime/Editor Starter Assets как «мусор» без полной проверки ссылок. Если потребуется кастомизация, сначала создайте проектный адаптер в `Assets/Game/`.
+Старая ветка `Runtime/FirstPersonController/` удалена: игровая первая перспектива реализована отдельным KAVS camera rig и не использует этот контроллер. Не удаляйте общие runtime input-компоненты и Third Person controller без проверки ссылок.
 
 Папка `Assets/ThirdParty/` в текущем дереве отсутствует. Документация не должна утверждать обратное.
-
-## Лицензии сторонних ассетов
-
-Исходные архивы KayKit удалены из корня репозитория. Используемые в проекте ассеты KayKit Adventurers Character Pack 2.0 и KayKit Character Animations 1.1 находятся в `Assets/Game/Characters/KayKit/`. Их исходные уведомления CC0 1.0 сохранены отдельно в `Documentation/ThirdPartyLicenses/`.
 
 Бинарные модели, изображения и аудио внутри Unity-проекта хранятся через Git LFS. При проверке локальной копии убедитесь, что Git LFS получил сами объекты, а не только pointer-файлы.
 

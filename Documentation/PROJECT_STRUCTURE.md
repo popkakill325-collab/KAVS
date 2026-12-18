@@ -8,7 +8,6 @@
 KAVS/
 ├── Assets/
 │   ├── Game/
-│   │   ├── Characters/KayKit/       # Персонажи, анимации, экипировка
 │   │   ├── Input/                   # Input System actions и управление камерой
 │   │   ├── Scenes/                  # MainMenu и GameWorld
 │   │   ├── UI/                      # Главное меню, предпросмотр мира, стили
@@ -19,12 +18,13 @@ KAVS/
 │   │           ├── Editor/          # Утилиты настройки генератора
 │   │           ├── Materials/
 │   │           └── Shaders/
-│   ├── Editor/                      # Общие редакторские инструменты
+│   ├── Editor/                      # Стартовая сцена Play Mode
 │   ├── Settings/                    # URP assets, renderers, volume profiles
 │   └── Starter Assets/
-│       ├── Runtime/                 # Основа контроллера, камеры и мобильного ввода
-│       ├── Editor/                  # Инструменты Starter Assets
-│       └── Sample/                  # Примеры поставщика
+│       ├── Runtime/ThirdPersonController/ # Основа игрового персонажа
+│       ├── Runtime/Common и InputSystem/  # Общие input-компоненты
+│       ├── Editor/                  # Инструменты Starter Assets для Third Person
+│       └── Sample/                  # Third Person sample и общие environment-ассеты
 ├── Design/Stitch/                   # UI-макеты и Design System
 ├── Documentation/                   # Видение, техдокументация и лицензии ассетов
 ├── Harness/                         # Внешний .NET harness для выборочных тестов
@@ -36,17 +36,13 @@ KAVS/
 ## Владение содержимым
 
 - `Assets/Game/**` — код и ресурсы, специфичные для KAVS.
-- `Assets/Starter Assets/**` — исходный vendor-контент Starter Assets. Runtime и editor utilities остаются на исходном месте; не смешивайте их с кодом KAVS.
+- `Assets/Starter Assets/**` — оставшийся vendor-контент Starter Assets. Сохранены Third Person controller, общие input-компоненты, editor utilities и соответствующий sample. Старый FirstPersonController и его отдельная sample-сцена удалены; игровая первая перспектива KAVS работает через собственную систему камер.
 - `Assets/Settings/**` — Unity assets, используемые для рендеринга. Это не то же самое, что `ProjectSettings/**`.
 - `Design/Stitch/**` — визуальные референсы и UI-макеты, а не runtime UI.
 - `Harness/**` — отдельный .NET проект проверки некоторых алгоритмов мира. Unity его не импортирует.
-- `Documentation/**` — сопровождаемая документация и уведомления о лицензиях сторонних ассетов.
+- `Documentation/**` — сопровождаемая документация и технические заметки проекта.
 
 В текущем репозитории нет папки `Assets/ThirdParty/`. Не создавайте ссылки на неё в документации или коде, пока vendor-пакеты фактически не будут перемещены туда.
-
-## Лицензии сторонних ассетов
-
-Используемые пакеты KayKit Adventurers Character Pack 2.0 и KayKit Character Animations 1.1 распространяются по CC0 1.0. Оригинальные уведомления сохранены в `Documentation/ThirdPartyLicenses/`. Исходные ZIP/FBX/GLB-архивы не хранятся в корне репозитория.
 
 ## Unity metadata и GUID
 

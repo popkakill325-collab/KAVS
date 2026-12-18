@@ -57,9 +57,8 @@ KAVS — спокойная островная песочница с иссле�
 ### Игрок и камера
 
 - В качестве основы контроллера используется Starter Assets Third Person.
-- В проекте есть KayKit-персонажи и вспомогательный драйвер анимаций.
 - `PlayerCameraModeController.cs` управляет режимами камеры от первого и третьего лица.
-- Камеры построены на Cinemachine.
+- Камеры построены на Cinemachine. Первая перспектива KAVS реализована отдельным camera rig; старый сторонний FirstPersonController удалён.
 - Игровые действия хранятся в `Assets/Game/Input/InputSystem_Actions.inputactions`.
 
 Это существующая основа управления, которую следует настраивать и интегрировать, а не переписывать без конкретной причины.
@@ -81,7 +80,7 @@ Runtime использует Unity Terrain как единственный backe
 ### Инструменты и настройки
 
 - `Assets/Game/World/LowPolyLand/Editor/` содержит инструменты настройки мира.
-- `Assets/Editor/` содержит редакторские утилиты меню и настройки персонажей.
+- `Assets/Editor/` содержит автоматическую установку MainMenu как стартовой сцены Play Mode.
 - `Assets/Settings/` хранит URP assets, renderer data и общий volume profile.
 - `Harness/` проверяет выбранные алгоритмы вне Unity Editor.
 
