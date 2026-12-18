@@ -42,7 +42,6 @@ namespace LowPolyLand
         public float snowFrom = 88f;
         [Tooltip("Склон, на котором начинается голый камень (грунт появляется раньше)")]
         [Range(0.1f, 0.7f)] public float rockSlope = 0.26f;
-        [Range(0f, 0.2f)] public float colorJitter = 0.06f;
 
         static float3 C(Color c)
         {
@@ -57,7 +56,7 @@ namespace LowPolyLand
             trunk = C(trunk), birch = C(birch), leaves = C(leaves), birchLeaves = C(birchLeaves),
             acacia = C(acacia), pine = C(pine),
             waterLevel = waterLevel, sandWidth = sandWidth, forestFrom = forestFrom, forestTo = forestTo,
-            rockFrom = rockFrom, snowFrom = snowFrom, rockSlope = rockSlope, jitter = colorJitter
+            rockFrom = rockFrom, snowFrom = snowFrom, rockSlope = rockSlope
         };
     }
 
@@ -65,7 +64,7 @@ namespace LowPolyLand
     {
         public float3 seabed, sand, dirt, grassDry, grass, forest, rock, snow;
         public float3 trunk, birch, leaves, birchLeaves, acacia, pine;
-        public float waterLevel, sandWidth, forestFrom, forestTo, rockFrom, snowFrom, rockSlope, jitter;
+        public float waterLevel, sandWidth, forestFrom, forestTo, rockFrom, snowFrom, rockSlope;
     }
 
     /// <summary>
@@ -137,8 +136,7 @@ namespace LowPolyLand
             w1 = r;
         }
 
-        public static float3 Evaluate(float h, float ny, float2 cxz, float moisture,
-                                      in PaletteParams pal)
+        public static float3 Evaluate(float h, float ny, float moisture, in PaletteParams pal)
         {
             PaletteBlend b = Blend(h, ny, moisture, pal);
 
@@ -150,9 +148,6 @@ namespace LowPolyLand
             c = math.lerp(c, pal.seabed, b.under);
             c = math.lerp(c, pal.rock, b.rock);
             c = math.lerp(c, pal.snow, b.snow);
-
-            float hsh = math.frac(math.sin(math.dot(cxz, new float2(12.9898f, 78.233f))) * 43758.5453f);
-            c *= 1f + (hsh - 0.5f) * 2f * pal.jitter;
 
             return math.saturate(c);
         }

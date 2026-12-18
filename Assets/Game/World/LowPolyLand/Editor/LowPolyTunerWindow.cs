@@ -167,7 +167,6 @@ namespace LowPolyLand.EditorTools
             int n = Res, m = Res + 2;
             NoiseParams np = gen.shape.ToParams(gen.seed);
             PaletteParams pp = gen.palette.ToParams();
-            pp.jitter = 0f;
             float cell = area / n;
 
             var h = new float[m * m];
@@ -202,7 +201,7 @@ namespace LowPolyLand.EditorTools
                     float wx = center.x + (i - n * 0.5f + 0.5f) * cell;
                     float wz = center.y + (j - n * 0.5f + 0.5f) * cell;
                     float moist = LowPolyNoise.Moisture(wx, wz, np);
-                    float3 c = TerrainColor.Evaluate(hh, nrm.y, float2.zero, moist, pp);
+                    float3 c = TerrainColor.Evaluate(hh, nrm.y, moist, pp);
                     if (linear)
                         c = new float3(Mathf.LinearToGammaSpace(c.x), Mathf.LinearToGammaSpace(c.y), Mathf.LinearToGammaSpace(c.z));
 

@@ -684,7 +684,6 @@ MonoBehaviour:
     rockFrom: 62
     snowFrom: 88
     rockSlope: 0.26
-    colorJitter: 0.06
   propsShader: {fileID: 0}
   waterShader: {fileID: 0}
   propsMaterial: {fileID: 0}
