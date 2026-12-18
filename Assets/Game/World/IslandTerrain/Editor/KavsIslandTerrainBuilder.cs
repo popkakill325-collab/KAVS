@@ -85,7 +85,7 @@ namespace Kavs.World.EditorTools
 
             EditorGUILayout.Space(8f);
             EditorGUILayout.LabelField("Island shape", EditorStyles.boldLabel);
-            float maxIslandRadius = Mathf.Max(110f, terrainSize * 0.5f - 8f - shorelineWidth);
+            float maxIslandRadius = Mathf.Max(110f, terrainSize * 0.5f - 8.5f - shorelineWidth);
             islandRadius = EditorGUILayout.Slider("Main radius (m)", islandRadius, 110f, maxIslandRadius);
             islandAspect = EditorGUILayout.Slider("Shape aspect", islandAspect, 0.72f, 1f);
             shorelineWidth = EditorGUILayout.Slider("Shore transition (m)", shorelineWidth, 8f, 40f);
