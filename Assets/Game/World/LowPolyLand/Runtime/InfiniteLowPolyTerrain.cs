@@ -992,7 +992,7 @@ namespace LowPolyLand
             shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
             shorelineWaterSurface.RefreshWaveCache();
 
-remove controller ownership from terrain        }
+        }
 
         static void ConfigureOceanWaveProfile(Material material, int worldSeed)
         {
