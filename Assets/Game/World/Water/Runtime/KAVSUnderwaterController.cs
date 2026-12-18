@@ -229,6 +229,7 @@ namespace KAVS.Water
             renderer.sortingOrder = 30000;
 
             UpdateCausticsOverlayGeometry();
+            causticsOverlay.SetActive(false);
         }
 
         void CreateSuspendedParticles()
@@ -336,8 +337,14 @@ namespace KAVS.Water
                     suspendedParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
 
-            if (causticsOverlay != null && targetCamera != null)
-                UpdateCausticsOverlayGeometry();
+            if (causticsOverlay != null)
+            {
+                bool shouldRender = blend > 0.01f;
+                if (causticsOverlay.activeSelf != shouldRender)
+                    causticsOverlay.SetActive(shouldRender);
+                if (shouldRender && targetCamera != null)
+                    UpdateCausticsOverlayGeometry();
+            }
         }
 
         void UpdateCausticsOverlayGeometry()
