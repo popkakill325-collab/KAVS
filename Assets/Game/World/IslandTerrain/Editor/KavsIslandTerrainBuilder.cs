@@ -46,6 +46,8 @@ namespace Kavs.World.EditorTools
         [MenuItem("Tools/Островной мир/Редактор острова", priority = 20)]
         private static void Open()
         {
+            // Clear the old project-wide MainMenu Play Mode override so this editor tool stays isolated.
+            EditorSceneManager.playModeStartScene = null;
             KavsIslandTerrainBuilder window = GetWindow<KavsIslandTerrainBuilder>();
             window.titleContent = new GUIContent("Редактор острова");
             window.minSize = new Vector2(390f, 580f);
