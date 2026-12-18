@@ -6,6 +6,7 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Serialization;
+using HardArtcore.ShoreLine;
 
 namespace LowPolyLand
 {
@@ -71,6 +72,10 @@ namespace LowPolyLand
         [FormerlySerializedAs("shader")] public Shader propsShader;
         [Tooltip("Материал деревьев, кустов и камней. Создаётся через KAVS → Мир → Создать материалы.")]
         [FormerlySerializedAs("terrainMaterial")] public Material propsMaterial;
+        [Tooltip("Материал океана для ПК. Если не назначен, загружается KAVS_Water_Desktop из Resources.")]
+        public Material desktopWaterMaterial;
+        [Tooltip("Облегчённый материал океана для мобильных устройств. Если не назначен, загружается KAVS_Water_Mobile из Resources.")]
+        public Material mobileWaterMaterial;
         [Tooltip("Необязательно: своя текстура деталей вместо процедурной")]
         public Texture2D detailTexture;
         public bool castShadows = true;
@@ -130,6 +135,8 @@ namespace LowPolyLand
         float terrainMinHeight, terrainHeightRange;
         Material runtimePropsMat;
         Material runtimeUnityTerrainMaterial;
+        GameObject shorelineWaterGO;
+        WaterSurface shorelineWaterSurface;
         Material activePropsMat;
         Texture2D runtimeDetail;
         Texture2D[] runtimeTerrainLayerTextures;
@@ -166,6 +173,7 @@ namespace LowPolyLand
         void OnDisable()
         {
             ClearAll();
+            DestroyShorelineWater();
             if (runtimePropsMat) Destroy(runtimePropsMat);
             if (runtimeDetail) Destroy(runtimeDetail);
             if (runtimeUnityTerrainMaterial) Destroy(runtimeUnityTerrainMaterial);
@@ -251,6 +259,7 @@ namespace LowPolyLand
             }
             if (activePropsMat.HasProperty("_DetailTex") && activePropsMat.GetTexture("_DetailTex") == null)
                 activePropsMat.SetTexture("_DetailTex", detail);
+            SetupShorelineWater();
             ConfigureFog();
         }
 
@@ -905,5 +914,73 @@ namespace LowPolyLand
             if (c.go) Destroy(c.go);
         }
 
+
+        // ---------- ShoreLine ocean ----------
+
+        void SetupShorelineWater()
+        {
+            Material waterMaterial = Application.isMobilePlatform
+                ? (mobileWaterMaterial != null ? mobileWaterMaterial : Resources.Load<Material>("KAVS_Water_Mobile"))
+                : (desktopWaterMaterial != null ? desktopWaterMaterial : Resources.Load<Material>("KAVS_Water_Desktop"));
+
+            if (waterMaterial == null)
+            {
+                Debug.LogError("[KAVS Water] Не найден материал воды. Проверь Assets/Game/World/Water/Resources.");
+                return;
+            }
+
+            if (shorelineWaterGO == null)
+            {
+                shorelineWaterGO = new GameObject("KAVS Ocean");
+                if (hideChunksInHierarchy)
+                    shorelineWaterGO.hideFlags = HideFlags.HideInHierarchy;
+
+                shorelineWaterGO.AddComponent<MeshFilter>();
+                var renderer = shorelineWaterGO.AddComponent<MeshRenderer>();
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+                renderer.receiveShadows = !Application.isMobilePlatform;
+                renderer.sharedMaterial = waterMaterial;
+
+                shorelineWaterSurface = shorelineWaterGO.AddComponent<WaterSurface>();
+            }
+            else
+            {
+                var renderer = shorelineWaterGO.GetComponent<MeshRenderer>();
+                if (renderer != null && renderer.sharedMaterial != waterMaterial)
+                    renderer.sharedMaterial = waterMaterial;
+            }
+
+            // Keep the sea plane aligned with the same level used by the world generator's coast and seabed.
+            Vector3 seaOrigin = transform.TransformPoint(new Vector3(0f, palette.waterLevel, 0f));
+            shorelineWaterGO.transform.position = new Vector3(transform.position.x, seaOrigin.y, transform.position.z);
+            shorelineWaterGO.transform.rotation = Quaternion.identity;
+            shorelineWaterGO.transform.localScale = Vector3.one;
+
+            if (shorelineWaterSurface == null)
+                shorelineWaterSurface = shorelineWaterGO.GetComponent<WaterSurface>();
+
+            Camera followCamera = target != null ? target.GetComponent<Camera>() : null;
+            if (followCamera == null)
+                followCamera = Camera.main;
+
+            shorelineWaterSurface.OceanMode = true;
+            shorelineWaterSurface.FollowCamera = followCamera;
+            shorelineWaterSurface.WaveDistance = HardArtcore.ShoreLine.WaveDistance.Auto;
+            shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
+            shorelineWaterSurface.RefreshWaveCache();
+        }
+
+        void DestroyShorelineWater()
+        {
+            if (shorelineWaterGO == null) return;
+
+            if (Application.isPlaying)
+                Destroy(shorelineWaterGO);
+            else
+                DestroyImmediate(shorelineWaterGO);
+
+            shorelineWaterGO = null;
+            shorelineWaterSurface = null;
+        }
     }
 }
