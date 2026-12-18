@@ -35,10 +35,8 @@ The menu stores the selected world configuration locally and launches the gamepl
 - `Assets/Game/Scenes/` — the two game scenes.
 - `Assets/Settings/` — project URP assets, renderer data and the shared volume profile.
 - `Assets/Starter Assets/Runtime/ThirdPersonController/` and shared runtime utilities — retained third-person player foundation, input handling and mobile support.
-- `Assets/Starter Assets/Editor/` — upstream editor utilities for the retained third-person controller.
-- `Assets/Starter Assets/Sample/` — upstream third-person sample and shared environment assets; the obsolete first-person sample was removed.
 - `Design/Stitch/` — UI design references and HTML mockups.
-- `Documentation/` — current project vision, architecture, maintenance notes and third-party license notices.
+- `Documentation/` — current project vision, architecture and maintenance notes.
 - `Harness/` — standalone tests for selected deterministic world algorithms.
 - `Packages/` and `ProjectSettings/` — Unity package declarations and project configuration.
 

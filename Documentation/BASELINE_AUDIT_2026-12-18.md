@@ -83,3 +83,15 @@ Harness обновлён под единственный Terrain backend и пр
 - сохранены `ThirdPersonController`, его общие runtime input-компоненты, KAVS-камера первого лица, Third Person sample, общие environment-ассеты и две игровые сцены.
 
 Удаление не переписывает старую Git/LFS-историю. Unity Editor и Play Mode после этой очистки не запускались.
+
+
+## Дополнение: удаление оставшихся Starter Assets Editor и Sample — 18 декабря 2026
+
+В коммите, следующем за `01d4a63f376a36a09d0af89f9b867de3036996d8`, удалены оставшиеся `Assets/Starter Assets/Editor/` и `Assets/Starter Assets/Sample/`:
+- удалены `StarterAssetsDeployMenu` и `ThirdPersonStarterAssetsDeployMenu` — редакторские команды поставщика для установки/сброса контроллера и камер;
+- удалён `URPWizard` с отдельной Editor assembly — автоматический помощник настройки URP больше не нужен, поскольку проект использует собственные PC/Mobile pipeline assets;
+- удалена демонстрационная сцена `ThirdPersonController/Playground.unity`, её baked lighting и Reflection Probes;
+- удалены sample Environment: демонстрационные prefabs, модели, текстуры, материалы, Built-in/ShaderGraph shaders и sample-only URP/HDRP profiles;
+- сохранены `Assets/Starter Assets/Runtime/ThirdPersonController/`, `Runtime/Common/`, `Runtime/InputSystem/` и `Runtime/Mobile/`, а также обе игровые сцены и собственные камеры KAVS.
+
+Всего удалено 122 tracked blob entries, включая `.meta`: 110 из Sample и 12 из Editor. История Git/LFS не переписывалась. Проверены игровые сцены, KAVS camera prefabs, PlayerArmature prefab и используемые PC/Mobile render pipeline references: ссылки на удалённый Sample-контент в этих активных точках не обнаружены. Unity Editor, компиляция и Play Mode после удаления не запускались.

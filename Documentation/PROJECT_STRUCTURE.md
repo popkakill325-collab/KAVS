@@ -20,11 +20,7 @@ KAVS/
 │   │           └── Shaders/
 │   ├── Editor/                      # Стартовая сцена Play Mode
 │   ├── Settings/                    # URP assets, renderers, volume profiles
-│   └── Starter Assets/
-│       ├── Runtime/ThirdPersonController/ # Основа игрового персонажа
-│       ├── Runtime/Common и InputSystem/  # Общие input-компоненты
-│       ├── Editor/                  # Инструменты Starter Assets для Third Person
-│       └── Sample/                  # Third Person sample и общие environment-ассеты
+│   └── Starter Assets/Runtime/     # Third Person, общие input и mobile-компоненты
 ├── Design/Stitch/                   # UI-макеты и Design System
 ├── Documentation/                   # Видение, техдокументация и лицензии ассетов
 ├── Harness/                         # Внешний .NET harness для выборочных тестов
@@ -36,7 +32,7 @@ KAVS/
 ## Владение содержимым
 
 - `Assets/Game/**` — код и ресурсы, специфичные для KAVS.
-- `Assets/Starter Assets/**` — оставшийся vendor-контент Starter Assets. Сохранены Third Person controller, общие input-компоненты, editor utilities и соответствующий sample. Старый FirstPersonController и его отдельная sample-сцена удалены; игровая первая перспектива KAVS работает через собственную систему камер.
+- `Assets/Starter Assets/Runtime/**` — оставшаяся vendor runtime-основа: Third Person controller, общие input-компоненты, мобильный ввод и ресурсы персонажа. Папки поставщика `Editor/` и `Sample/`, а также старый FirstPersonController удалены. Игровая первая перспектива KAVS работает через собственную систему камер.
 - `Assets/Settings/**` — Unity assets, используемые для рендеринга. Это не то же самое, что `ProjectSettings/**`.
 - `Design/Stitch/**` — визуальные референсы и UI-макеты, а не runtime UI.
 - `Harness/**` — отдельный .NET проект проверки некоторых алгоритмов мира. Unity его не импортирует.
