@@ -627,13 +627,8 @@ MonoBehaviour:
   target: {fileID: 700051399}
   liftTargetAboveGround: 1
   chunkSize: 64
-  quadSize: 1
   viewRadius: 22
   unloadMargin: 2
-  lodRadius0: 1.5
-  lodRadius1: 6
-  lodRadius2: 11
-  lodRadius3: 16.5
   maxJobsInFlight: 8
   maxMeshesPerFrame: 3
   immediateRadius: 1
