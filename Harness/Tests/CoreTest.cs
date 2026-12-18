@@ -15,6 +15,7 @@ public static class Program
         var np = shape.ToParams(1337);
         GridContractTest();
         GridGeometryTest(np);
+        TerrainHeightmapTest(np);
         StitchTest(np);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
@@ -73,6 +74,73 @@ public static class Program
         }
         Check("all five default LOD steps are integer aligned",
             lodStepsValid, "1 / 2 / 4 / 8 / 16 metres");
+    }
+
+    static void TerrainHeightmapTest(NoiseParams np)
+    {
+        const int ChunkSize = WorldGrid.DefaultChunkSize;
+        const int Resolution = 65;
+        const float MinHeight = -256f;
+        const float HeightRange = 512f;
+        var left = new NativeArray<float>(Resolution * Resolution, Allocator.Temp);
+        var right = new NativeArray<float>(Resolution * Resolution, Allocator.Temp);
+
+        var leftJob = new BuildTerrainHeightmapJob
+        {
+            coord = new int2(-1, 2),
+            chunkSize = ChunkSize,
+            sampleStep = 1,
+            resolution = Resolution,
+            minHeight = MinHeight,
+            heightRange = HeightRange,
+            noiseP = np,
+            heights = left
+        };
+        var rightJob = new BuildTerrainHeightmapJob
+        {
+            coord = new int2(0, 2),
+            chunkSize = ChunkSize,
+            sampleStep = 1,
+            resolution = Resolution,
+            minHeight = MinHeight,
+            heightRange = HeightRange,
+            noiseP = np,
+            heights = right
+        };
+
+        for (int i = 0; i < left.Length; i++)
+        {
+            leftJob.Execute(i);
+            rightJob.Execute(i);
+        }
+
+        bool sharedEdge = true;
+        for (int z = 0; z < Resolution; z++)
+        {
+            float a = left[z * Resolution + Resolution - 1];
+            float b = right[z * Resolution];
+            if (Math.Abs(a - b) > 1e-7f) sharedEdge = false;
+        }
+
+        bool decodedMatchesField = true;
+        int[] sampleIndices = { 0, 1, 16, 32, 48, 64 };
+        for (int i = 0; i < sampleIndices.Length; i++)
+        {
+            int x = sampleIndices[i];
+            int z = sampleIndices[(i + 2) % sampleIndices.Length];
+            float normalized = right[z * Resolution + x];
+            float decoded = normalized * HeightRange + MinHeight;
+            float expected = WorldField.Height(x, ChunkSize * 2 + z, np);
+            if (Math.Abs(decoded - expected) > 1e-4f) decodedMatchesField = false;
+        }
+
+        Check("Terrain heightmaps use identical shared-edge samples",
+            sharedEdge, "adjacent tiles -1/0 share all 65 edge heights");
+        Check("Terrain heightmap normalization preserves WorldField heights",
+            decodedMatchesField, "decoded values match the canonical field");
+
+        left.Dispose();
+        right.Dispose();
     }
 
     static bool SameXZ(float3 a, float3 b)
