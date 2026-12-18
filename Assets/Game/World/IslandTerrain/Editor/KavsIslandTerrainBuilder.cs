@@ -160,28 +160,7 @@ namespace Kavs.World.EditorTools
                     throw new InvalidOperationException("Unity could not activate the island preview scene.");
                 EditorUtility.DisplayProgressBar("KAVS Island Builder", "Preparing terrain data…", 0.05f);
 
-                TerrainNoise noiseSettings = new TerrainNoise
-                {
-                    continentSize = 900f,
-                    landAmount = 0.35f,
-                    oceanDepth = seabedDepth,
-                    plainsHeight = baseLandHeight,
-                    plainsRoll = broadRelief,
-                    erosionSize = 420f,
-                    mountainAmount = -0.15f,
-                    hillHeight = broadRelief * 2f,
-                    mountainHeight = mainHillHeight,
-                    terrainScale = 115f,
-                    octaves = 4,
-                    lacunarity = 2f,
-                    gain = 0.5f,
-                    warp = 0.18f,
-                    bumpHeight = 0f,
-                    bumpSize = 7f,
-                    terraceStep = 0f,
-                    terraceStrength = 0f
-                };
-                NoiseParams noise = noiseSettings.ToParams(seed);
+                NoiseParams noise = new TerrainNoise().ToParams(seed);
 
                 data = new TerrainData
                 {
@@ -518,6 +497,8 @@ namespace Kavs.World.EditorTools
             };
             seaMaterial.SetFloat("_UseDepth", activeUrp != null && activeUrp.supportsCameraDepthTexture ? 1f : 0f);
             seaMaterial.SetFloat("_UseOpaque", activeUrp != null && activeUrp.supportsCameraOpaqueTexture ? 1f : 0f);
+            seaMaterial.SetFloat("_Facet", 1.8f);
+            seaMaterial.SetFloat("_Wave", 0.9f);
             AssetDatabase.CreateAsset(seaMaterial, outputFolder + "/KAVS_Island_Sea.mat");
 
             float oceanSize = terrainSize * 1.7f;
@@ -550,6 +531,8 @@ namespace Kavs.World.EditorTools
             filter.sharedMesh = oceanMesh;
             MeshRenderer renderer = ocean.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = seaMaterial;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
             Undo.RegisterCreatedObjectUndo(ocean, "Create KAVS Ocean Surface");
             return ocean;
         }
