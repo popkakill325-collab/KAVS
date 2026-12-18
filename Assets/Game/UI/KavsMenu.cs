@@ -146,7 +146,7 @@ public class KavsMenu : MonoBehaviour
         }, 1, _ => { });
         Saved(graphics, "Детализация рельефа", "kavs.terrainDetail", new[]
         {
-            "Низкая", "Средний", "Высокая", "Ультра"
+            "Низкая", "Средняя", "Высокая", "Ультра"
         }, 2, _ => { });
 
         var percent = Enumerable.Range(0, 11).Select(i => $"{i * 10}%").ToArray();
