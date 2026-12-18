@@ -12,7 +12,7 @@
 #
 # Recommended: add any editor/OS/tool-specific ignore rules from the Global/ templates as needed.
 # See: https://github.com/github/gitignore/tree/main/Global
-#
+
 .utmp/
 /[Ll]ibrary/
 /[Tt]emp/
@@ -81,8 +81,7 @@ mono_crash.*
 # Builds
 *.apk
 *.aab
-*.unitypackage
-*.unitypackage.meta
+# .unitypackage archives are intentionally tracked via Git LFS (see .gitattributes).
 *.app
 
 # Crashlytics generated file
@@ -98,7 +97,6 @@ InitTestScene*.unity*
 /[Aa]ssets/Addressables_Temp*
 # By default, Addressables content builds will generate addressables_content_state.bin
 # files in platform-specific subfolders, for example:
-# /Assets/AddressableAssetsData/OSX/addressables_content_state.bin
 /[Aa]ssets/AddressableAssetsData/*/*.bin*
 
 # Visual Scripting auto-generated files
