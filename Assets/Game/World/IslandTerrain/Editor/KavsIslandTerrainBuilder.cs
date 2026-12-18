@@ -12,7 +12,7 @@ using UnityEngine.Rendering.Universal;
 namespace Kavs.World.EditorTools
 {
     /// <summary>
-    /// Creates a finite, smooth Unity Terrain island from Остров procedural noise.
+    /// Создаёт конечный остров на Unity Terrain, используя существующую функцию процедурного шума.
     /// This is a non-destructive editor tool: it does not remove or modify the legacy generator.
     /// </summary>
     public sealed class KavsIslandTerrainBuilder : EditorWindow
@@ -258,7 +258,7 @@ namespace Kavs.World.EditorTools
                 if (terrainCollider != null)
                     terrainCollider.terrainData = data;
 
-                Undo.RegisterCreatedObjectUndo(terrainObject, "Create Остров Island Terrain");
+                Undo.RegisterCreatedObjectUndo(terrainObject, "Создать рельеф острова");
 
                 if (createOceanSurface)
                     waterObject = CreateOcean(outputFolder);
@@ -267,7 +267,7 @@ namespace Kavs.World.EditorTools
                 cameraObject = CreatePreviewCamera();
                 AssetDatabase.SaveAssets();
 
-                string previewScenePath = outputFolder + "/Island_Island_Preview.unity";
+                string previewScenePath = outputFolder + "/Island_Preview.unity";
                 if (!EditorSceneManager.SaveScene(previewScene, previewScenePath))
                     throw new InvalidOperationException("Unity не смогла сохранить сцену предпросмотра.");
 
@@ -282,17 +282,17 @@ namespace Kavs.World.EditorTools
                 }
 
                 Debug.Log(
-                    "[Редактор острова] Created " + previewScenePath +
-                    " | TerrainData " + dataPath +
-                    " | size " + terrainSize + " m | heightmap " + resolution + " × " + resolution +
-                    " | seed " + seed + ".");
+                    "[Редактор острова] Создана сцена: " + previewScenePath +
+                    " | Данные рельефа: " + dataPath +
+                    " | размер " + terrainSize + " м | карта высот " + resolution + " × " + resolution +
+                    " | сид " + seed + ".");
 
                 EditorUtility.DisplayDialog(
                     "Остров создан",
                     "Создана и сохранена отдельная сцена предпросмотра:\n" + previewScenePath +
-                    "\n\nTerrainData: " + dataPath +
-                    "\nHeightmap: " + resolution + " × " + resolution +
-                    "\nThe existing game scenes and legacy generator were not changed.",
+                    "\n\nДанные рельефа: " + dataPath +
+                    "\nКарта высот: " + resolution + " × " + resolution +
+                    "\nИгровые сцены и старый генератор не изменялись.",
                     "OK");
             }
             catch (Exception exception)
@@ -590,7 +590,7 @@ namespace Kavs.World.EditorTools
             renderer.sharedMaterial = seaMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            Undo.RegisterCreatedObjectUndo(ocean, "Create Поверхность океана");
+            Undo.RegisterCreatedObjectUndo(ocean, "Создать поверхность океана");
             return ocean;
         }
 
@@ -604,7 +604,7 @@ namespace Kavs.World.EditorTools
             light.shadows = LightShadows.Soft;
             sun.transform.rotation = Quaternion.Euler(48f, -32f, 0f);
             RenderSettings.sun = light;
-            Undo.RegisterCreatedObjectUndo(sun, "Create Солнце острова");
+            Undo.RegisterCreatedObjectUndo(sun, "Создать солнце острова");
             return sun;
         }
 
@@ -621,7 +621,7 @@ namespace Kavs.World.EditorTools
             cameraObject.transform.rotation = Quaternion.LookRotation(
                 new Vector3(0f, 10f, 0f) - cameraObject.transform.position,
                 Vector3.up);
-            Undo.RegisterCreatedObjectUndo(cameraObject, "Create Камера предпросмотра острова");
+            Undo.RegisterCreatedObjectUndo(cameraObject, "Создать камеру предпросмотра");
             return cameraObject;
         }
 
