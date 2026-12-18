@@ -18,7 +18,7 @@ The builder creates a unique folder under:
 
 The folder contains:
 - `KAVS_Island_TerrainData.asset` — baked Unity TerrainData with the heightmap and four terrain layers.
-- `KAVS_Island_Preview.unity` — a separate preview scene containing the Terrain, TerrainCollider, ocean surface and directional sun.
+- `KAVS_Island_Preview.unity` — a separate preview scene containing the Terrain, TerrainCollider, ocean surface, directional sun and a fixed Game-view preview camera.
 - Four generated TerrainLayer assets and their 128×128 tile textures.
 - `KAVS_Island_Sea.mat` — a material instance derived from the existing `LowPoly_Sea.mat` and configured for the active URP asset.
 - `KAVS_Ocean_Surface_Mesh.asset` — a single quad used by the ocean renderer.
@@ -55,7 +55,7 @@ Available Terrain sizes: 384, 512, 640 and 768 metres. Available heightmap resol
 - Surface weights are generated from world height and estimated slope for grass, sand, dirt and rock.
 - Terrain rendering uses the active render pipeline's default Terrain material when available.
 - Unity creates the TerrainCollider with the Terrain GameObject.
-- The ocean is a separate quad; it does not have a collider.
+- The ocean is a separate single-quad mesh; it does not have a collider. Its footprint is deliberately larger than the island preview and the preview camera clips before the far water edge, so the water reads as an open ocean without generating additional terrain.
 - The ocean material is cloned from the existing KAVS water material. Its depth/opaque-texture options are selected based on the active URP asset, without modifying global pipeline settings.
 - Generated textures are simple seamless procedural tile textures for the first visual preview. They are not intended to be final authored terrain art.
 
@@ -65,7 +65,7 @@ This is a preparation tool, not the completed game-world migration.
 
 - It does not yet spawn or batch KAVS trees, bushes, rocks or interactive objects.
 - It does not yet connect the generated island to KavsMenuWorldPreview or KavsGameWorldBootstrap.
-- It does not yet create a playable preview camera or a complete game-ready environment setup.
+- The preview camera is a fixed scenic camera only; there is no player, player control or gameplay bootstrap in the preview scene.
 - It does not yet configure final terrain materials/textures, post-processing, atmosphere, beach detail, foliage or props.
 - It does not replace the old infinite generator or modify the live scenes.
 - The ocean shader still depends on URP depth/opaque texture support for the corresponding effects; the builder disables unavailable features on the cloned preview material.
