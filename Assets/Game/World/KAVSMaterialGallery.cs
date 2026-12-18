@@ -126,7 +126,7 @@ namespace KAVS.World
                 labelObject.transform.SetParent(galleryRoot, false);
                 labelObject.transform.localPosition = new Vector3(x, 0.045f, labelZ);
                 TextMesh label = labelObject.AddComponent<TextMesh>();
-                label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 label.fontSize = 42;
                 label.characterSize = 0.055f;
                 label.anchor = TextAnchor.MiddleCenter;
