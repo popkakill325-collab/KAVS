@@ -509,7 +509,7 @@ namespace Kavs.World.EditorTools
             seaMaterial.SetFloat("_Wave", 0.9f);
             AssetDatabase.CreateAsset(seaMaterial, outputFolder + "/KAVS_Island_Sea.mat");
 
-            float oceanSize = terrainSize * 1.7f;
+            float oceanSize = terrainSize * 4f;
             float half = oceanSize * 0.5f;
             Mesh oceanMesh = new Mesh
             {
@@ -566,7 +566,7 @@ namespace Kavs.World.EditorTools
             Camera camera = cameraObject.AddComponent<Camera>();
             camera.fieldOfView = 52f;
             camera.nearClipPlane = 0.1f;
-            camera.farClipPlane = terrainSize * 3f;
+            camera.farClipPlane = terrainSize * 2f;
             camera.clearFlags = CameraClearFlags.Skybox;
             cameraObject.transform.position = new Vector3(0f, terrainSize * 0.46f, -terrainSize * 0.88f);
             cameraObject.transform.rotation = Quaternion.LookRotation(
