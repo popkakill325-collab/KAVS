@@ -60,7 +60,7 @@ namespace Kavs.World.EditorTools
             EditorGUILayout.LabelField("РЕДАКТОР ОСТРОВА", EditorStyles.largeLabel);
             EditorGUILayout.HelpBox(
                 "Самостоятельный инструмент для создания конечного острова на Unity Terrain. " +
-                "Он не запускает игру и не меняет игровые сцены.",
+                "Он не запускает игру. Перед созданием предпросмотра открытые сцены сохраняются; после успешной генерации они закрываются, а их файлы остаются на месте.",
                 MessageType.Info);
 
             EditorGUILayout.Space(6f);
@@ -200,6 +200,9 @@ namespace Kavs.World.EditorTools
             GameObject cameraObject = null;
             TerrainData data = null;
             Scene previewScene = default;
+            Scene[] previousScenes = new Scene[SceneManager.sceneCount];
+            for (int i = 0; i < previousScenes.Length; i++)
+                previousScenes[i] = SceneManager.GetSceneAt(i);
 
             try
             {
@@ -271,6 +274,15 @@ namespace Kavs.World.EditorTools
                 if (!EditorSceneManager.SaveScene(previewScene, previewScenePath))
                     throw new InvalidOperationException("Unity не смогла сохранить сцену предпросмотра.");
 
+                // Keep the preview isolated from the game menu and gameplay bootstrap scenes.
+                for (int i = previousScenes.Length - 1; i >= 0; i--)
+                {
+                    Scene previousScene = previousScenes[i];
+                    if (previousScene.IsValid() && previousScene.isLoaded)
+                        EditorSceneManager.CloseScene(previousScene, true);
+                }
+                SceneManager.SetActiveScene(previewScene);
+
                 Selection.activeGameObject = terrainObject;
                 EditorGUIUtility.PingObject(data);
 
@@ -284,8 +296,8 @@ namespace Kavs.World.EditorTools
                 Debug.Log(
                     "[Редактор острова] Создана сцена: " + previewScenePath +
                     " | Данные рельефа: " + dataPath +
-                    " | размер " + terrainSize + " м | карта высот " + resolution + " × " + resolution +
-                    " | сид " + seed + ".");
+                    " | размер: " + terrainSize + " м | карта высот: " + resolution + " × " + resolution +
+                    " | сид: " + seed + ".");
 
                 EditorUtility.DisplayDialog(
                     "Остров создан",
