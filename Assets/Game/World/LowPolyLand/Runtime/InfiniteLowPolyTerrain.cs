@@ -999,21 +999,44 @@ namespace LowPolyLand
             if (randomSeed == 0u) randomSeed = 1u;
             var random = new Unity.Mathematics.Random(randomSeed);
 
-            // Four irregularly spaced directions prevent all crests from travelling as one visible sheet.
-            float baseAngle = random.NextFloat(0f, math.PI * 2f);
-            float[] angleOffsets = { 0f, 1.53f, 3.24f, 4.79f };
-            float[] steepness = { 0.11f, 0.085f, 0.055f, 0.025f };
-            float[] wavelength = { 48f, 26f, 13f, 6f };
+            // Each world gets an independent, seeded spectrum. Reject near-parallel directions so
+            // the four components do not collapse into one visible conveyor-belt motion.
+            float[] steepness = { 0.09f, 0.065f, 0.045f, 0.025f };
+            float[] wavelength = { 64f, 36f, 19f, 10f };
+            float[] angles = new float[4];
+
+            for (int i = 0; i < angles.Length; i++)
+            {
+                float candidate = random.NextFloat(0f, math.PI * 2f);
+                for (int attempt = 0; attempt < 18; attempt++)
+                {
+                    bool separated = true;
+                    for (int j = 0; j < i; j++)
+                    {
+                        float delta = candidate - angles[j];
+                        float angularDistance = math.abs(math.atan2(math.sin(delta), math.cos(delta)));
+                        if (angularDistance < 0.62f)
+                        {
+                            separated = false;
+                            break;
+                        }
+                    }
+
+                    if (separated) break;
+                    candidate = random.NextFloat(0f, math.PI * 2f);
+                }
+                angles[i] = candidate;
+            }
 
             Vector4[] waves = new Vector4[4];
             for (int i = 0; i < waves.Length; i++)
             {
-                float angle = baseAngle + angleOffsets[i] + random.NextFloat(-0.22f, 0.22f);
+                float angle = angles[i];
                 waves[i] = new Vector4(
                     math.cos(angle),
                     math.sin(angle),
                     steepness[i],
-                    wavelength[i]);
+                    wavelength[i] * random.NextFloat(0.9f, 1.1f));
             }
 
             material.SetVector("_WaveA", waves[0]);
