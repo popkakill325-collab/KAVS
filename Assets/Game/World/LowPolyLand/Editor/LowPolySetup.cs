@@ -12,7 +12,7 @@ namespace LowPolyLand.EditorTools
         static void Create()
         {
             var go = new GameObject("KAVS Terrain Streamer");
-            Undo.RegisterCreatedObjectUndo(go, "Create Infinite LowPoly Terrain");
+            Undo.RegisterCreatedObjectUndo(go, "Create KAVS Terrain");
             var gen = go.AddComponent<InfiniteLowPolyTerrain>();
             go.AddComponent<LowPolyRuntimePanel>();
             AssignShadersAndMaterials(gen);
@@ -44,11 +44,11 @@ namespace LowPolyLand.EditorTools
 
         static void AssignShadersAndMaterials(InfiniteLowPolyTerrain gen)
         {
-            gen.shader = Shader.Find("LowPoly/Surface");
+            gen.propsShader = Shader.Find("KAVS/Props");
             gen.waterShader = Shader.Find("LowPoly/Water");
 
             if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/Game/World/LowPolyLand", "Materials");
-            gen.terrainMaterial = GetOrCreate("LowPoly_Terrain.mat", gen.shader);
+            gen.propsMaterial = GetOrCreate("KAVS_Props.mat", gen.propsShader);
             gen.waterMaterial = GetOrCreate("LowPoly_Sea.mat", gen.waterShader);
             InfiniteLowPolyTerrain.EnableUrpTextures();
             AssetDatabase.SaveAssets();

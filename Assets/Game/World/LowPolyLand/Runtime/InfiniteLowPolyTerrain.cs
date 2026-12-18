@@ -68,10 +68,10 @@ namespace LowPolyLand
 
         [Header("Внешний вид")]
         public TerrainPalette palette = new TerrainPalette();
-        public Shader shader;
+        [FormerlySerializedAs("shader")] public Shader propsShader;
         public Shader waterShader;
-        [Tooltip("Необязательно: свои материалы (Tools → LowPoly Terrain → Create Materials создаёт их в проекте)")]
-        public Material terrainMaterial;
+        [Tooltip("Материал деревьев, кустов и камней. Создаётся через KAVS → Мир → Создать материалы.")]
+        [FormerlySerializedAs("terrainMaterial")] public Material propsMaterial;
         public Material waterMaterial;
         [Tooltip("Необязательно: своя текстура деталей вместо процедурной")]
         public Texture2D detailTexture;
@@ -134,9 +134,9 @@ namespace LowPolyLand
         PaletteParams paletteParams;
         int chunkSizeUnits;
         float terrainMinHeight, terrainHeightRange;
-        Material runtimeTerrainMat, runtimeWaterMat;
+        Material runtimePropsMat, runtimeWaterMat;
         Material runtimeUnityTerrainMaterial;
-        Material activeTerrainMat, activeWaterMat;
+        Material activePropsMat, activeWaterMat;
         Texture2D runtimeDetail;
         Texture2D[] runtimeTerrainLayerTextures;
         TerrainLayer[] runtimeTerrainLayers;
@@ -174,7 +174,7 @@ namespace LowPolyLand
         {
             ClearAll();
             DestroyWater();
-            if (runtimeTerrainMat) Destroy(runtimeTerrainMat);
+            if (runtimePropsMat) Destroy(runtimePropsMat);
             if (runtimeWaterMat) Destroy(runtimeWaterMat);
             if (runtimeDetail) Destroy(runtimeDetail);
             if (runtimeUnityTerrainMaterial) Destroy(runtimeUnityTerrainMaterial);
@@ -249,19 +249,19 @@ namespace LowPolyLand
                 for (int dx = -r; dx <= r; dx++)
                     if (dx * dx + dz * dz <= r * r) ringOffsets.Add(new int2(dx, dz));
             ringOffsets.Sort((a, b) => (a.x * a.x + a.y * a.y).CompareTo(b.x * b.x + b.y * b.y));
-            if (shader == null) shader = Shader.Find("LowPoly/Surface");
+            if (propsShader == null) propsShader = Shader.Find("KAVS/Props");
             if (waterShader == null) waterShader = Shader.Find("LowPoly/Water");
             if (runtimeDetail == null && detailTexture == null) runtimeDetail = ProceduralDetail.Create();
             Texture2D detail = detailTexture != null ? detailTexture : runtimeDetail;
-            if (terrainMaterial != null) activeTerrainMat = terrainMaterial;
+            if (propsMaterial != null) activePropsMat = propsMaterial;
             else
             {
-                if (runtimeTerrainMat == null) runtimeTerrainMat = MakeMaterial("LowPoly Terrain", shader);
-                runtimeTerrainMat.SetFloat("_Sway", treeSway);
-                activeTerrainMat = runtimeTerrainMat;
+                if (runtimePropsMat == null) runtimePropsMat = MakeMaterial("KAVS Props", propsShader);
+                runtimePropsMat.SetFloat("_Sway", treeSway);
+                activePropsMat = runtimePropsMat;
             }
-            if (activeTerrainMat.HasProperty("_DetailTex") && activeTerrainMat.GetTexture("_DetailTex") == null)
-                activeTerrainMat.SetTexture("_DetailTex", detail);
+            if (activePropsMat.HasProperty("_DetailTex") && activePropsMat.GetTexture("_DetailTex") == null)
+                activePropsMat.SetTexture("_DetailTex", detail);
             if (waterMaterial != null) activeWaterMat = waterMaterial;
             else
             {
@@ -404,7 +404,7 @@ namespace LowPolyLand
         {
             if (sh == null)
             {
-                Debug.LogError("[LowPoly] Не найден шейдер для " + name + ". Назначь шейдеры в полях Shader / Water Shader.");
+                Debug.LogError("[KAVS] Не найден шейдер для " + name + ". Назначь шейдеры в полях шейдера пропов или воды.");
                 sh = Shader.Find("Universal Render Pipeline/Unlit");
             }
             return new Material(sh) { name = name };
@@ -654,7 +654,7 @@ namespace LowPolyLand
             {
                 DisposeTerrainJobData(j);
                 DestroyChunk(ch);
-                Debug.LogError("[LowPoly] Unity Terrain chunk was not initialized.");
+                Debug.LogError("[KAVS] Unity Terrain chunk was not initialized.");
                 return;
             }
 
@@ -815,7 +815,7 @@ namespace LowPolyLand
             if (hideChunksInHierarchy) go.hideFlags = HideFlags.HideInHierarchy;
             var mf = go.AddComponent<MeshFilter>();
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = activeTerrainMat;
+            mr.sharedMaterial = activePropsMat;
             mr.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             var mesh = new Mesh { name = "LowPolyProps", indexFormat = IndexFormat.UInt16 };
             mesh.MarkDynamic();

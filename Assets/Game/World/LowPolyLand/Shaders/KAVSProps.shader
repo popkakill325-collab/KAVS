@@ -1,4 +1,4 @@
-Shader "LowPoly/Surface"
+Shader "KAVS/Props"
 {
     Properties
     {
