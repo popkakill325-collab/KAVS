@@ -122,7 +122,7 @@ namespace Kavs.World.EditorTools
                          heightmapResolution >= 33 &&
                          alphamapResolution >= 16 &&
                          islandRadius + shorelineWidth < terrainSize * 0.5f - 8f &&
-                         terrainHeight > seabedDepth + baseLandHeight + mainHillHeight;
+                         terrainHeight > seabedDepth + baseLandHeight + broadRelief + smallRelief + mainHillHeight + 4f;
 
             if (!valid && showDialog)
             {
@@ -449,7 +449,8 @@ namespace Kavs.World.EditorTools
             };
 
             Color32[] pixels = new Color32[size * size];
-            float phase = style * 1.731f;
+            float phase = style * 17.31f;
+            float contrast = style == 2 ? 0.12f : style == 4 ? 0.16f : 0.09f;
 
             for (int y = 0; y < size; y++)
             {
@@ -457,23 +458,17 @@ namespace Kavs.World.EditorTools
                 for (int x = 0; x < size; x++)
                 {
                     float u = x / (float)size;
-                    float coarse = Mathf.Sin((u * 5f + Mathf.Sin(v * 6.2831853f * 3f + phase) * 0.12f) * 6.2831853f);
-                    float cross = Mathf.Cos((v * 7f + Mathf.Sin(u * 6.2831853f * 4f + phase) * 0.10f) * 6.2831853f);
-                    float fine = Mathf.Sin((u * 19f + v * 13f + phase) * 6.2831853f);
-                    float variation = (coarse * 0.45f + cross * 0.35f + fine * 0.20f);
+                    float coarse = TileableNoise(u, v, 4f, phase) * 2f - 1f;
+                    float medium = TileableNoise(u, v, 11f, phase + 13.7f) * 2f - 1f;
+                    float fine = TileableNoise(u, v, 29f, phase + 41.3f) * 2f - 1f;
+                    float variation = coarse * 0.52f + medium * 0.31f + fine * 0.17f;
 
                     if (style == 2)
-                    {
-                        float grain = Mathf.Sin((u * 47f + v * 31f + phase) * 6.2831853f);
-                        variation = variation * 0.45f + grain * 0.55f;
-                    }
+                        variation = variation * 0.55f + fine * 0.45f;
                     else if (style == 4)
-                    {
-                        float grain = Mathf.Sin((u * 29f - v * 37f + phase) * 6.2831853f);
-                        variation = variation * 0.65f + grain * 0.35f;
-                    }
+                        variation = variation * 0.75f + medium * 0.25f;
 
-                    float factor = 1f + variation * (style == 2 ? 0.075f : 0.105f);
+                    float factor = 1f + variation * contrast;
                     Color color = tint * factor;
                     color.a = 1f;
                     pixels[y * size + x] = color;
@@ -483,6 +478,21 @@ namespace Kavs.World.EditorTools
             texture.SetPixels32(pixels);
             texture.Apply(true, false);
             return texture;
+        }
+
+        private static float TileableNoise(float u, float v, float frequency, float offset)
+        {
+            float px = u * frequency;
+            float py = v * frequency;
+
+            float topLeft = Mathf.PerlinNoise(px + offset, py + offset);
+            float topRight = Mathf.PerlinNoise(px - frequency + offset, py + offset);
+            float bottomLeft = Mathf.PerlinNoise(px + offset, py - frequency + offset);
+            float bottomRight = Mathf.PerlinNoise(px - frequency + offset, py - frequency + offset);
+
+            float top = Mathf.Lerp(topLeft, topRight, u);
+            float bottom = Mathf.Lerp(bottomLeft, bottomRight, u);
+            return Mathf.Lerp(top, bottom, v);
         }
 
         private GameObject CreateOcean()
