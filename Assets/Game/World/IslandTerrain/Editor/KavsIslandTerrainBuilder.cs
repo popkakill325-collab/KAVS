@@ -207,8 +207,7 @@ namespace Kavs.World.EditorTools
                 if (!previewScene.IsValid() || !previewScene.isLoaded)
                     throw new InvalidOperationException("Unity не смогла создать отдельную сцену предпросмотра.");
 
-                if (!SceneManager.SetActiveScene(previewScene))
-                    throw new InvalidOperationException("Unity не смогла активировать сцену предпросмотра.");
+                // NewScene(..., Single) already makes the new scene active.
                 EditorUtility.DisplayProgressBar("Редактор острова", "Подготовка данных рельефа…", 0.05f);
 
                 NoiseParams noise = new TerrainNoise().ToParams(seed);
@@ -268,8 +267,6 @@ namespace Kavs.World.EditorTools
                 string previewScenePath = outputFolder + "/Island_Preview.unity";
                 if (!EditorSceneManager.SaveScene(previewScene, previewScenePath))
                     throw new InvalidOperationException("Unity не смогла сохранить сцену предпросмотра.");
-
-                SceneManager.SetActiveScene(previewScene);
 
                 Selection.activeGameObject = terrainObject;
                 EditorGUIUtility.PingObject(data);
