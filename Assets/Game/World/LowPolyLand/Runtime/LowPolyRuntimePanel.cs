@@ -266,7 +266,6 @@ namespace LowPolyLand
                 changed = false;
 
                 GUILayout.Label("Кадров/с " + fps.ToString("0") + "   чанков " + gen.ActiveChunks);
-                GUILayout.Label("Размер участка: 64 м (4×4 блока Minecraft)");
 
                 if (GUILayout.Button(freeFlight ? "Завершить полёт (F2)" : "Свободная камера (F2)"))
                     SetFreeFlight(!freeFlight);
