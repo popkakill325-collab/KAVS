@@ -15,7 +15,7 @@ KAVS/
 │   │   └── World/
 │   │       ├── KavsGameWorldBootstrap.cs
 │   │       └── LowPolyLand/
-│   │           ├── Runtime/         # Поле высот, чанки, LOD, детали
+│   │           ├── Runtime/         # Поле высот, Terrain/mesh chunks, LOD, детали
 │   │           ├── Editor/          # Утилиты настройки генератора
 │   │           ├── Materials/
 │   │           └── Shaders/
