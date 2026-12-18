@@ -10,6 +10,87 @@
 #define HAW_MIN_WAVELENGTH 0.01
 #define HAW_MIN_DIRECTION 1e-4
 
+
+ // KAVS ocean: time-evolving, domain-warped 3D value noise. No directional sine-wave trains.
+ // Each layer is (seedOffsetX, seedOffsetZ, heightAmplitude, featureSizeInMetres).
+uint HAW_NoiseHash(int3 cell)
+{
+    uint h = (uint)cell.x * 374761393u + (uint)cell.y * 668265263u + (uint)cell.z * 2147483647u;
+    h ^= 0x9E3779B9u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h ^= h >> 16;
+    return h;
+}
+float HAW_NoiseHashSigned(int3 cell)
+{
+    return (HAW_NoiseHash(cell) & 0x00ffffffu) * (2.0 / 16777215.0) - 1.0;
+}
+float HAW_NoiseFade(float t) { return t * t * (3.0 - 2.0 * t); }
+float HAW_NoiseFadeDerivative(float t) { return 6.0 * t * (1.0 - t); }
+void HAW_ValueNoise3(float3 p, out float value, out float3 gradient)
+{
+    int3 cell = (int3)floor(p);
+    float3 f = frac(p);
+    float3 u = float3(HAW_NoiseFade(f.x), HAW_NoiseFade(f.y), HAW_NoiseFade(f.z));
+    float c000 = HAW_NoiseHashSigned(cell + int3(0,0,0));
+    float c100 = HAW_NoiseHashSigned(cell + int3(1,0,0));
+    float c010 = HAW_NoiseHashSigned(cell + int3(0,1,0));
+    float c110 = HAW_NoiseHashSigned(cell + int3(1,1,0));
+    float c001 = HAW_NoiseHashSigned(cell + int3(0,0,1));
+    float c101 = HAW_NoiseHashSigned(cell + int3(1,0,1));
+    float c011 = HAW_NoiseHashSigned(cell + int3(0,1,1));
+    float c111 = HAW_NoiseHashSigned(cell + int3(1,1,1));
+    float x00 = lerp(c000,c100,u.x), x10 = lerp(c010,c110,u.x);
+    float x01 = lerp(c001,c101,u.x), x11 = lerp(c011,c111,u.x);
+    float y0 = lerp(x00,x10,u.y), y1 = lerp(x01,x11,u.y);
+    value = lerp(y0,y1,u.z);
+    float dx0 = lerp(c100-c000,c110-c010,u.y);
+    float dx1 = lerp(c101-c001,c111-c011,u.y);
+    gradient.x = lerp(dx0,dx1,u.z) * HAW_NoiseFadeDerivative(f.x);
+    gradient.y = lerp(x10-x00,x11-x01,u.z) * HAW_NoiseFadeDerivative(f.y);
+    gradient.z = (y1-y0) * HAW_NoiseFadeDerivative(f.z);
+}
+float HAW_NoiseOceanMaxAmplitude(float4 layers[4], int layerCount)
+{
+    float maximum = 0.0;
+    int count = clamp(layerCount,0,4);
+    for (int i=0;i<count;i++) maximum += abs(layers[i].z);
+    return maximum;
+}
+float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount, float speed, float time,
+                            float4 phases, float4 weights, out float3 normalWS)
+{
+    int count = clamp(layerCount,0,4);
+    if (count==0) { normalWS=float3(0,1,0); return 0.0; }
+    const float warpScale=0.0065, warpAmount=8.0;
+    float warpTime=time*speed/120.0, warpX, warpZ;
+    float3 gradX,gradZ;
+    HAW_ValueNoise3(float3(positionWS.x*warpScale+layers[0].x+17.17,
+        positionWS.z*warpScale+layers[0].y-31.7,warpTime+phases.x*0.1),warpX,gradX);
+    HAW_ValueNoise3(float3(positionWS.x*warpScale+layers[0].x-53.1,
+        positionWS.z*warpScale+layers[0].y+79.3,warpTime+phases.x*0.1+19.7),warpZ,gradZ);
+    float2 warp=float2(warpX,warpZ)*warpAmount;
+    float2 warpDx=float2(gradX.x,gradZ.x)*(warpScale*warpAmount);
+    float2 warpDz=float2(gradX.y,gradZ.y)*(warpScale*warpAmount);
+    float displacement=0.0;
+    float2 slope=0.0;
+    for(int i=0;i<count;i++)
+    {
+        float4 layer=layers[i];
+        float inv=1.0/max(abs(layer.w),0.25);
+        float3 q=float3((positionWS.x+warp.x)*inv+layer.x,
+            (positionWS.z+warp.y)*inv+layer.y,time*speed*inv+phases[i]);
+        float n; float3 g;
+        HAW_ValueNoise3(q,n,g);
+        float amplitude=layer.z*weights[i];
+        displacement+=n*amplitude;
+        slope.x+=amplitude*inv*(g.x*(1.0+warpDx.x)+g.y*warpDx.y);
+        slope.y+=amplitude*inv*(g.x*warpDz.x+g.y*(1.0+warpDz.y));
+    }
+    normalWS=normalize(float3(-slope.x,1.0,-slope.y));
+    return float3(0.0,displacement,0.0);
+}
+
 // Like HAW_GerstnerOffset, with wave i's displacement and slope scaled by weights[i] (generated ocean meshes). The
 // steepness normalisation still counts every wave at full strength, so weights never change the near shape.
 // phases[i] (radians) is added to wave i's phase: the material's _WavePhase, which WaterTuning re-bases whenever it

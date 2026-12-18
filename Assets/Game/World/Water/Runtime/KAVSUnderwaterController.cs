@@ -39,10 +39,10 @@ namespace KAVS.Water
         [Range(0f, 1f)] public float vignette = 0.18f;
 
         [Header("Каустики под водой")]
-        [Range(0f, 1f)] public float causticsIntensity = 0.22f;
-        [Min(0.01f)] public float causticsTiling = 0.24f;
-        [Min(0f)] public float causticsSpeed = 0.045f;
-        [Min(0.1f)] public float causticsMaxDepth = 18f;
+        [Range(0f, 1f)] public float causticsIntensity = 0.82f;
+        [Min(0.01f)] public float causticsTiling = 0.42f;
+        [Min(0f)] public float causticsSpeed = 0.12f;
+        [Min(0.1f)] public float causticsMaxDepth = 28f;
         public Color causticsTint = new Color(0.28f, 0.85f, 0.86f, 1f);
 
         [Header("Частицы в толще воды")]
@@ -201,7 +201,7 @@ namespace KAVS.Water
                 hideFlags = HideFlags.HideAndDontSave
             };
             causticsOverlay.transform.SetParent(targetCamera != null ? targetCamera.transform : transform, false);
-            causticsOverlay.layer = targetCamera != null ? targetCamera.gameObject.layer : gameObject.layer;
+            causticsOverlay.layer = ResolveEffectsLayer(targetCamera);
 
             var filter = causticsOverlay.AddComponent<MeshFilter>();
             causticsOverlayMesh = new Mesh { name = "KAVS Underwater Fullscreen Quad" };
@@ -255,7 +255,7 @@ namespace KAVS.Water
                 hideFlags = HideFlags.HideAndDontSave
             };
             particlesObject.transform.SetParent(targetCamera != null ? targetCamera.transform : transform, false);
-            particlesObject.layer = targetCamera != null ? targetCamera.gameObject.layer : gameObject.layer;
+            particlesObject.layer = ResolveEffectsLayer(targetCamera);
 
             suspendedParticles = particlesObject.AddComponent<ParticleSystem>();
             var main = suspendedParticles.main;
@@ -304,12 +304,12 @@ namespace KAVS.Water
             if (causticsOverlay != null)
             {
                 causticsOverlay.transform.SetParent(targetCamera.transform, false);
-                causticsOverlay.layer = targetCamera.gameObject.layer;
+                causticsOverlay.layer = ResolveEffectsLayer(targetCamera);
             }
             if (particlesObject != null)
             {
                 particlesObject.transform.SetParent(targetCamera.transform, false);
-                particlesObject.layer = targetCamera.gameObject.layer;
+                particlesObject.layer = ResolveEffectsLayer(targetCamera);
             }
             UpdateCausticsOverlayGeometry();
         }
@@ -345,6 +345,16 @@ namespace KAVS.Water
                 if (shouldRender && targetCamera != null)
                     UpdateCausticsOverlayGeometry();
             }
+        }
+
+        static int ResolveEffectsLayer(Camera camera)
+        {
+            if (camera == null) return 0;
+            int mask = camera.cullingMask;
+            if ((mask & 1) != 0) return 0; // Default remains visible when the player layer is excluded.
+            for (int layer = 0; layer < 32; layer++)
+                if ((mask & (1 << layer)) != 0) return layer;
+            return camera.gameObject.layer;
         }
 
         void UpdateCausticsOverlayGeometry()

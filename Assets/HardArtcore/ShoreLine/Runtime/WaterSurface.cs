@@ -5,8 +5,8 @@ using UnityEngine;
 namespace HardArtcore.ShoreLine
 {
     /// <summary>
-    /// Put this on every water object. It answers "how high is the water here?" with the same Gerstner math the
-    /// shader uses, keeps the renderer bounds large enough for the waves, and in Ocean Mode makes the water mesh
+    /// Put this on every water object. It samples the same displacement model as the shader (Gerstner or KAVS noise),
+    /// keeps renderer bounds large enough for waves, and in Ocean Mode makes the water mesh
     /// follow the camera. Add-ons find water through <see cref="Active"/>.
     /// </summary>
     [ExecuteAlways]
@@ -61,6 +61,7 @@ namespace HardArtcore.ShoreLine
         readonly Vector4[] waves = new Vector4[4];
         int waveCount;
         float waveSpeed;
+        bool noiseWaves;
         Vector4 wavePhase;
         float maxAmplitude;
         // ponytail: fixed guess at ripple/wake height; let sources report their max if add-ons go taller.
@@ -259,6 +260,7 @@ namespace HardArtcore.ShoreLine
             waveSpeed = 0f;
             wavePhase = Vector4.zero;
             dampingDepth = 0f;
+            noiseWaves = m != null && m.IsKeywordEnabled("_KAVS_NOISE_WAVES");
             if (m != null && m.IsKeywordEnabled("_HAW_WAVES"))
             {
                 waveCount = Mathf.Clamp((int)m.GetFloat("_WaveCount"), 0, 4);
@@ -271,7 +273,7 @@ namespace HardArtcore.ShoreLine
                 if (m.IsKeywordEnabled("_HAW_WAVE_DAMPING") && m.HasProperty("_WaveDampingDepth"))
                     dampingDepth = Mathf.Max(m.GetFloat("_WaveDampingDepth"), 1e-3f);
             }
-            maxAmplitude = GerstnerWaves.MaxAmplitude(Waves);
+            maxAmplitude = noiseWaves ? KAVSNoiseWaves.MaxAmplitude(Waves) : GerstnerWaves.MaxAmplitude(Waves);
             ReadMeshLayout();
             UpdateBounds();
         }
@@ -281,16 +283,19 @@ namespace HardArtcore.ShoreLine
         /// shader's waves; ignores the distance fade, Shallow Water Damping (see the overload with water depth) and
         /// add-on surface effects (GPU only).
         /// </summary>
-        public float SampleHeight(Vector3 positionWS) =>
-            GerstnerWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y, 1f, wavePhase);
+        public float SampleHeight(Vector3 positionWS) => noiseWaves
+            ? KAVSNoiseWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y, 1f, out _, wavePhase)
+            : GerstnerWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y, 1f, wavePhase);
 
         /// <summary>
         /// Like <see cref="SampleHeight(Vector3)"/>, plus Shallow Water Damping when the material uses it: pass the water depth
         /// (m) at this point, e.g. from a raycast down to your terrain. The GPU reads depth from the camera depth texture,
         /// which the CPU can't see, so <see cref="SampleHeight(Vector3)"/> alone returns undamped waves.
         /// </summary>
-        public float SampleHeight(Vector3 positionWS, float waterDepth) =>
-            GerstnerWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y,
+        public float SampleHeight(Vector3 positionWS, float waterDepth) => noiseWaves
+            ? KAVSNoiseWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y,
+                dampingDepth > 0f ? GerstnerWaves.ShallowWaterDamping(waterDepth, dampingDepth) : 1f, out _, wavePhase)
+            : GerstnerWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y,
                 dampingDepth > 0f ? GerstnerWaves.ShallowWaterDamping(waterDepth, dampingDepth) : 1f, wavePhase);
 
         /// <summary>
@@ -338,7 +343,10 @@ namespace HardArtcore.ShoreLine
             for (int i = 0; i < n; i++)
             {
                 float damping = waterDepths.Length > 0 && dampingDepth > 0f ? GerstnerWaves.ShallowWaterDamping(waterDepths[i], dampingDepth) : 1f;
-                float height = GerstnerWaves.SampleHeight(positionsWS[i], Waves, waveSpeed, query.Time, baseHeight, damping, out var slope, wavePhase);
+                Vector2 slope;
+                float height = noiseWaves
+                    ? KAVSNoiseWaves.SampleHeight(positionsWS[i], Waves, waveSpeed, query.Time, baseHeight, damping, out slope, wavePhase)
+                    : GerstnerWaves.SampleHeight(positionsWS[i], Waves, waveSpeed, query.Time, baseHeight, damping, out slope, wavePhase);
                 slope += added[i].Slope;
                 results[i] = new WaterSample
                 {

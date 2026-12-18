@@ -1,0 +1,109 @@
+using System;
+using UnityEngine;
+
+namespace HardArtcore.ShoreLine
+{
+    /// <summary>
+    /// CPU mirror of HAW_NoiseOceanOffset. The KAVS ocean uses a time-evolving, domain-warped noise field,
+    /// not a sum of directional sine waves. Layer = seedOffsetX, seedOffsetZ, amplitude, feature size.
+    /// </summary>
+    public static class KAVSNoiseWaves
+    {
+        const float WarpScale = 0.0065f;
+        const float WarpAmount = 8f;
+
+        public static float MaxAmplitude(ReadOnlySpan<Vector4> layers)
+        {
+            float maximum = 0f;
+            int count = Mathf.Min(layers.Length, 4);
+            for (int i = 0; i < count; i++)
+                maximum += Mathf.Abs(layers[i].z);
+            return maximum;
+        }
+
+        public static float SampleHeight(Vector3 positionWS, ReadOnlySpan<Vector4> layers, float speed, float time,
+            float baseHeight, float damping, out Vector2 slope, Vector4 phases = default)
+        {
+            int count = Mathf.Min(layers.Length, 4);
+            if (count == 0)
+            {
+                slope = Vector2.zero;
+                return baseHeight;
+            }
+
+            Vector4 first = layers[0];
+            float warpTime = time * speed / 120f;
+            ValueNoise3(new Vector3(positionWS.x * WarpScale + first.x + 17.17f,
+                positionWS.z * WarpScale + first.y - 31.7f, warpTime + phases.x * 0.1f),
+                out float warpX, out Vector3 warpGradX);
+            ValueNoise3(new Vector3(positionWS.x * WarpScale + first.x - 53.1f,
+                positionWS.z * WarpScale + first.y + 79.3f, warpTime + phases.x * 0.1f + 19.7f),
+                out float warpZ, out Vector3 warpGradZ);
+
+            Vector2 warp = new Vector2(warpX, warpZ) * WarpAmount;
+            Vector2 warpDx = new Vector2(warpGradX.x, warpGradZ.x) * (WarpScale * WarpAmount);
+            Vector2 warpDz = new Vector2(warpGradX.y, warpGradZ.y) * (WarpScale * WarpAmount);
+
+            float displacement = 0f;
+            Vector2 totalSlope = Vector2.zero;
+            for (int i = 0; i < count; i++)
+            {
+                Vector4 layer = layers[i];
+                float featureSize = Mathf.Max(Mathf.Abs(layer.w), 0.25f);
+                float inverseFeature = 1f / featureSize;
+                Vector3 q = new Vector3((positionWS.x + warp.x) * inverseFeature + layer.x,
+                    (positionWS.z + warp.y) * inverseFeature + layer.y,
+                    time * speed * inverseFeature + phases[i]);
+                ValueNoise3(q, out float noise, out Vector3 noiseGradient);
+
+                float amplitude = layer.z;
+                displacement += noise * amplitude;
+                totalSlope.x += amplitude * inverseFeature *
+                    (noiseGradient.x * (1f + warpDx.x) + noiseGradient.y * warpDx.y);
+                totalSlope.y += amplitude * inverseFeature *
+                    (noiseGradient.x * warpDz.x + noiseGradient.y * (1f + warpDz.y));
+            }
+
+            slope = totalSlope * damping;
+            return baseHeight + displacement * damping;
+        }
+
+        static void ValueNoise3(Vector3 p, out float value, out Vector3 gradient)
+        {
+            int ix = Mathf.FloorToInt(p.x), iy = Mathf.FloorToInt(p.y), iz = Mathf.FloorToInt(p.z);
+            float fx = p.x - ix, fy = p.y - iy, fz = p.z - iz;
+            float ux = Fade(fx), uy = Fade(fy), uz = Fade(fz);
+
+            float c000 = Hash(ix, iy, iz), c100 = Hash(ix + 1, iy, iz);
+            float c010 = Hash(ix, iy + 1, iz), c110 = Hash(ix + 1, iy + 1, iz);
+            float c001 = Hash(ix, iy, iz + 1), c101 = Hash(ix + 1, iy, iz + 1);
+            float c011 = Hash(ix, iy + 1, iz + 1), c111 = Hash(ix + 1, iy + 1, iz + 1);
+
+            float x00 = Mathf.Lerp(c000, c100, ux), x10 = Mathf.Lerp(c010, c110, ux);
+            float x01 = Mathf.Lerp(c001, c101, ux), x11 = Mathf.Lerp(c011, c111, ux);
+            float y0 = Mathf.Lerp(x00, x10, uy), y1 = Mathf.Lerp(x01, x11, uy);
+            value = Mathf.Lerp(y0, y1, uz);
+
+            float dx0 = Mathf.Lerp(c100 - c000, c110 - c010, uy);
+            float dx1 = Mathf.Lerp(c101 - c001, c111 - c011, uy);
+            gradient.x = Mathf.Lerp(dx0, dx1, uz) * FadeDerivative(fx);
+            gradient.y = Mathf.Lerp(x10 - x00, x11 - x01, uz) * FadeDerivative(fy);
+            gradient.z = (y1 - y0) * FadeDerivative(fz);
+        }
+
+        static float Hash(int x, int y, int z)
+        {
+            unchecked
+            {
+                uint h = (uint)x * 374761393u + (uint)y * 668265263u + (uint)z * 2147483647u;
+                h ^= 0x9E3779B9u;
+                h = (h ^ (h >> 13)) * 1274126177u;
+                h ^= h >> 16;
+                return (h & 0x00ffffffu) * (2f / 16777215f) - 1f;
+            }
+        }
+
+        static float Fade(float t) => t * t * (3f - 2f * t);
+        static float FadeDerivative(float t) => 6f * t * (1f - t);
+    }
+}

@@ -60,6 +60,14 @@ Varyings WaterVert(Attributes input)
     fade *= HAW_ShallowWaterDamping(HAW_VertexWaterDepth(positionWS), _WaveDampingDepth);
 #endif
     float3 waveNormal;
+#if defined(_KAVS_NOISE_WAVES)
+    float3 waveOffset = HAW_NoiseOceanOffset(positionWS,waves,(int)_WaveCount,_WaveSpeed,_Time.y,
+        _WavePhase,oceanWeights*fade,waveNormal);
+    positionWS.y += waveOffset.y;
+    normalWS = waveNormal;
+    output.crest = saturate(0.5 + waveOffset.y /
+        max(2.0 * HAW_NoiseOceanMaxAmplitude(waves,(int)_WaveCount),1e-3));
+#else
     UNITY_BRANCH
     if (generated)
     {
@@ -75,6 +83,7 @@ Varyings WaterVert(Attributes input)
         normalWS = normalize(lerp(normalWS, waveNormal, fade));
         output.crest = saturate(waveOffset.y * fade / max(HAW_GerstnerMaxAmplitude(waves, (int)_WaveCount), 1e-3));
     }
+#endif
 #endif
 
     // Add-on Surface Effects (ripples, wakes): uniform branch, no variants, skipped when no source is active.

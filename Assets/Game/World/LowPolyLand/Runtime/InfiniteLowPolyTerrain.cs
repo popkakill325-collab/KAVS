@@ -999,57 +999,34 @@ namespace LowPolyLand
             if (randomSeed == 0u) randomSeed = 1u;
             var random = new Unity.Mathematics.Random(randomSeed);
 
-            // Each world gets an independent, seeded spectrum. Reject near-parallel directions so
-            // the four components do not collapse into one visible conveyor-belt motion.
-            float[] steepness = { 0.09f, 0.065f, 0.045f, 0.025f };
-            float[] wavelength = { 64f, 36f, 19f, 10f };
-            float[] angles = new float[4];
-
-            for (int i = 0; i < angles.Length; i++)
+            // The KAVS ocean is a time-evolving, domain-warped noise field, not a directional sine-wave train.
+            // Layer layout: random domain offset X/Z, vertical amplitude, characteristic feature size (metres).
+            float[] amplitudes = { 0.43f, 0.25f, 0.13f, 0.06f };
+            float[] featureSizes = { 18f, 9f, 4.5f, 2.25f };
+            var layers = new Vector4[4];
+            for (int i = 0; i < layers.Length; i++)
             {
-                float candidate = random.NextFloat(0f, math.PI * 2f);
-                for (int attempt = 0; attempt < 18; attempt++)
-                {
-                    bool separated = true;
-                    for (int j = 0; j < i; j++)
-                    {
-                        float delta = candidate - angles[j];
-                        float angularDistance = math.abs(math.atan2(math.sin(delta), math.cos(delta)));
-                        if (angularDistance < 0.62f)
-                        {
-                            separated = false;
-                            break;
-                        }
-                    }
-
-                    if (separated) break;
-                    candidate = random.NextFloat(0f, math.PI * 2f);
-                }
-                angles[i] = candidate;
+                layers[i] = new Vector4(
+                    random.NextFloat(-80f, 80f),
+                    random.NextFloat(-80f, 80f),
+                    amplitudes[i] * random.NextFloat(0.92f, 1.08f),
+                    featureSizes[i] * random.NextFloat(0.92f, 1.08f));
             }
 
-            Vector4[] waves = new Vector4[4];
-            for (int i = 0; i < waves.Length; i++)
-            {
-                float angle = angles[i];
-                waves[i] = new Vector4(
-                    math.cos(angle),
-                    math.sin(angle),
-                    steepness[i],
-                    wavelength[i] * random.NextFloat(0.9f, 1.1f));
-            }
-
-            material.SetVector("_WaveA", waves[0]);
-            material.SetVector("_WaveB", waves[1]);
-            material.SetVector("_WaveC", waves[2]);
-            material.SetVector("_WaveD", waves[3]);
-            material.SetFloat("_WaveCount", Application.isMobilePlatform ? 2f : 4f);
-            material.SetFloat("_WaveSpeed", 0.78f);
+            material.EnableKeyword("_HAW_WAVES");
+            material.EnableKeyword("_KAVS_NOISE_WAVES");
+            material.SetFloat("_KavsNoiseWaves", 1f);
+            material.SetVector("_WaveA", layers[0]);
+            material.SetVector("_WaveB", layers[1]);
+            material.SetVector("_WaveC", layers[2]);
+            material.SetVector("_WaveD", layers[3]);
+            material.SetFloat("_WaveCount", Application.isMobilePlatform ? 3f : 4f);
+            material.SetFloat("_WaveSpeed", 1.4f);
             material.SetVector("_WavePhase", new Vector4(
-                random.NextFloat(0f, math.PI * 2f),
-                random.NextFloat(0f, math.PI * 2f),
-                random.NextFloat(0f, math.PI * 2f),
-                random.NextFloat(0f, math.PI * 2f)));
+                random.NextFloat(-100f, 100f),
+                random.NextFloat(-100f, 100f),
+                random.NextFloat(-100f, 100f),
+                random.NextFloat(-100f, 100f)));
         }
 
         void DestroyShorelineWater()

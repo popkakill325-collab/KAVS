@@ -20,6 +20,7 @@ Shader "HardArtcore/ShoreLine"
 
         [Header(Waves)]
         [Toggle(_HAW_WAVES)] _WavesEnabled ("Waves", Float) = 1
+        [Toggle(_KAVS_NOISE_WAVES)] _KavsNoiseWaves ("KAVS Noise-Driven Ocean", Float) = 0
         _WaveA ("Wave A (dirX, dirZ, steepness, wavelength)", Vector) = (1, 0, 0.2, 12)
         _WaveB ("Wave B", Vector) = (0.6, 0.8, 0.15, 7)
         _WaveC ("Wave C", Vector) = (-0.4, 0.9, 0.1, 4)
@@ -111,6 +112,7 @@ Shader "HardArtcore/ShoreLine"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
 
             #pragma shader_feature_local _HAW_WAVES
+            #pragma shader_feature_local_vertex _KAVS_NOISE_WAVES
             #pragma shader_feature_local_vertex _HAW_WAVE_DAMPING
             #pragma shader_feature_local_fragment _HAW_INTERSECTION_FOAM
             #pragma shader_feature_local_fragment _HAW_SURFACE_FOAM

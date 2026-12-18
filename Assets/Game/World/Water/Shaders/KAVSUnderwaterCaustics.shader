@@ -116,20 +116,26 @@ Shader "KAVS/UnderwaterCaustics"
                 float2 rotatedUV = float2(
                     worldUV.x * 0.8 - worldUV.y * 0.6,
                     worldUV.x * 0.6 + worldUV.y * 0.8) * 1.17;
+                float2 warpedUV = worldUV + 0.18 * float2(
+                    sin(dot(worldUV, float2(0.31, 0.57)) + time * 0.23),
+                    sin(dot(worldUV, float2(-0.49, 0.28)) - time * 0.19));
 
                 float a = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
-                    worldUV + time * float2(0.19, 0.11)).r;
+                    warpedUV + time * float2(0.19, 0.11)).r;
                 float b = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
                     rotatedUV - time * float2(0.13, 0.21) + 0.37).r;
+                float c = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
+                    warpedUV * 1.73 + time * float2(-0.08, 0.17) + 0.61).r;
 
-                float pattern = min(a, b);
-                pattern = smoothstep(0.28, 0.82, pattern);
-                pattern *= pattern;
+                // min(a,b) hid most of the filaments. Keep the brighter strands from crossing layers.
+                float pattern = max(a, max(b * 0.82, c * 0.62));
+                pattern = smoothstep(0.18, 0.68, pattern);
+                pattern = pow(pattern, 1.35);
 
                 float depthFade = 1.0 - saturate(depthBelowSurface / _MaxDepth);
                 float viewDistance = distance(_WorldSpaceCameraPos, sceneWS);
-                float viewFade = exp(-viewDistance / max(_MaxDepth * 2.4, 1.0));
-                float amount = pattern * depthFade * viewFade * _UnderwaterBlend * _CausticsIntensity;
+                float viewFade = exp(-viewDistance / max(_MaxDepth * 3.5, 1.0));
+                float amount = pattern * depthFade * viewFade * _UnderwaterBlend * _CausticsIntensity * 1.1;
 
                 return half4(_CausticsTint.rgb * amount, 1);
             }
