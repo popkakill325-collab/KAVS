@@ -100,13 +100,14 @@ public static class Program
             tileCount++;
             int cx = (int)Get(entry.Key, "x");
             int cz = (int)Get(entry.Key, "y");
-            int expectedMaximumLod = cx * cx + cz * cz > 9 ? 2 : 1;
+            bool distant = cx * cx + cz * cz > 9;
+            float expectedPixelError = distant ? 24f : 12f;
             var terrainComponent = Get(entry.Value, "terrain") as Terrain;
-            if (expectedMaximumLod == 2) farLodTiles++;
+            if (distant) farLodTiles++;
             else nearLodTiles++;
             if (terrainComponent != null &&
-                Math.Abs(terrainComponent.heightmapPixelError - 12f) < 1e-4f &&
-                terrainComponent.heightmapMaximumLOD == expectedMaximumLod &&
+                Math.Abs(terrainComponent.heightmapPixelError - expectedPixelError) < 1e-4f &&
+                terrainComponent.heightmapMaximumLOD == 1 &&
                 Math.Abs(terrainComponent.basemapDistance - 128f) < 1e-4f &&
                 terrainComponent.drawInstanced)
                 configuredRenderTiles++;
@@ -135,10 +136,10 @@ public static class Program
             "tiles=" + tileCount + " alphamaps=" + alphamaps);
         Check("Terrain alphamap weights are normalized",
             worstWeightSum < 1e-4f, "worst |sum-1|=" + worstWeightSum);
-        Check("near Terrain keeps LOD 1 and distant Terrain uses LOD 2",
+        Check("near Terrain keeps selected pixel error and distant Terrain uses 24 px",
             nearLodTiles > 0 && farLodTiles > 0 && configuredRenderTiles == tileCount,
-            "tiles=" + tileCount + " near LOD1=" + nearLodTiles +
-            " far LOD2=" + farLodTiles + " correctly configured=" + configuredRenderTiles);
+            "tiles=" + tileCount + " near=" + nearLodTiles +
+            " far=" + farLodTiles + " correctly configured=" + configuredRenderTiles);
 
         terrain.viewRadius = 22;
         Check("Terrain streaming radius respects its explicit safety cap",

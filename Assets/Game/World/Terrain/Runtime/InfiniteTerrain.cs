@@ -476,13 +476,13 @@ namespace KAVS.World
             return new int2(Mathf.FloorToInt(l.x / chunkSize), Mathf.FloorToInt(l.z / chunkSize));
         }
 
-        // Keep full configured detail near the player. Distant 64 m tiles can use
-        // one additional Terrain LOD step; SetNeighbors keeps edge LODs connected.
-        int GetTerrainMaximumLOD(int2 coord, int2 center)
+        // Keep the selected terrain quality near the player. Beyond three chunks,
+        // allow a larger screen-space error so Unity can render distant tiles with fewer polygons.
+        float GetTerrainPixelError(int2 coord, int2 center)
         {
             return D2(coord, center) > 9.0
-                ? Mathf.Max(terrainHeightmapMaximumLOD, 2)
-                : terrainHeightmapMaximumLOD;
+                ? Mathf.Max(terrainHeightmapPixelError, 24f)
+                : terrainHeightmapPixelError;
         }
 
         void RefreshWanted(int2 center)
@@ -510,9 +510,9 @@ namespace KAVS.World
 
                 if (ch.terrain != null)
                 {
-                    int maximumLod = GetTerrainMaximumLOD(kv.Key, center);
-                    if (ch.terrain.heightmapMaximumLOD != maximumLod)
-                        ch.terrain.heightmapMaximumLOD = maximumLod;
+                    float pixelError = GetTerrainPixelError(kv.Key, center);
+                    if (!Mathf.Approximately(ch.terrain.heightmapPixelError, pixelError))
+                        ch.terrain.heightmapPixelError = pixelError;
                 }
             }
 
@@ -1160,17 +1160,17 @@ namespace KAVS.World
             try
             {
                 ch.go.SetActive(true);
-                int maximumLod = GetTerrainMaximumLOD(c, lastCenter);
+                float pixelError = GetTerrainPixelError(c, lastCenter);
                 if (ch.terrain == null)
                 {
-                    CreateUnityTerrainSurface(ch, maximumLod);
+                    CreateUnityTerrainSurface(ch, pixelError);
                 }
                 else
                 {
                     ch.terrainGO.SetActive(true);
                     ch.terrainGO.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
-                    ch.terrain.heightmapPixelError = terrainHeightmapPixelError;
-                    ch.terrain.heightmapMaximumLOD = maximumLod;
+                    ch.terrain.heightmapPixelError = pixelError;
+                    ch.terrain.heightmapMaximumLOD = terrainHeightmapMaximumLOD;
                     ch.terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 }
 
@@ -1190,7 +1190,7 @@ namespace KAVS.World
             }
         }
 
-        void CreateUnityTerrainSurface(Chunk ch, int maximumLod)
+        void CreateUnityTerrainSurface(Chunk ch, float pixelError)
         {
             var data = new TerrainData();
             GameObject surface = null;
@@ -1208,8 +1208,8 @@ namespace KAVS.World
                 surface.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
 
                 var terrain = surface.GetComponent<Terrain>();
-                terrain.heightmapPixelError = terrainHeightmapPixelError;
-                terrain.heightmapMaximumLOD = maximumLod;
+                terrain.heightmapPixelError = pixelError;
+                terrain.heightmapMaximumLOD = terrainHeightmapMaximumLOD;
                 // Switch distant terrain to the pre-baked base map after two 64 m tiles.
                 terrain.basemapDistance = chunkSize * 2f;
                 terrain.drawInstanced = true;
