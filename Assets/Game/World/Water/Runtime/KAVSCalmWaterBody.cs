@@ -17,13 +17,33 @@ namespace KAVS.Water
         public Material stillMaterial;
 
         WaterSurface waterSurface;
+        bool initialized;
+        bool missingMeshWarningLogged;
 
         void OnEnable()
         {
+            initialized = false;
+            TryInitializeSurface();
+        }
+
+        void Update()
+        {
+            // The mesh is often assigned after adding this component in the Inspector.
+            // OnEnable is not called again for that edit, so retry only until setup succeeds.
+            if (!initialized)
+                TryInitializeSurface();
+        }
+
+        void TryInitializeSurface()
+        {
             var meshFilter = GetComponent<MeshFilter>();
-            if (meshFilter.sharedMesh == null)
+            if (meshFilter == null || meshFilter.sharedMesh == null)
             {
-                Debug.LogWarning("[KAVS Water] Спокойному водоёму нужна собственная сетка берега. Назначь Mesh в MeshFilter.", this);
+                if (!missingMeshWarningLogged)
+                {
+                    Debug.LogWarning("[KAVS Water] Спокойному водоёму нужна собственная сетка берега. Назначь Mesh в MeshFilter.", this);
+                    missingMeshWarningLogged = true;
+                }
                 return;
             }
 
@@ -43,6 +63,7 @@ namespace KAVS.Water
             waterSurface.OceanMode = false;
             waterSurface.MeshSource = MeshSource.Asset;
             waterSurface.RefreshWaveCache();
+            initialized = true;
         }
 
         void OnValidate()
