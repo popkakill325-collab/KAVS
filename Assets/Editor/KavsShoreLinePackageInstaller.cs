@@ -151,11 +151,19 @@ internal static class KavsShoreLinePackageInstaller
 
     private static bool IsOurPackage(string packageName)
     {
-        if (string.IsNullOrEmpty(packageName))
+        if (string.IsNullOrWhiteSpace(packageName))
             return false;
 
-        string normalized = packageName.Replace('\\', '/');
-        return normalized.EndsWith(PackageFileName, StringComparison.OrdinalIgnoreCase);
+        // Unity's import callbacks report the package name, which can be the file stem
+        // rather than the original .unitypackage filename or full path.
+        string normalized = packageName.Trim().Replace('\\', '/');
+        int separator = normalized.LastIndexOf('/');
+        string actualName = separator >= 0 ? normalized.Substring(separator + 1) : normalized;
+        string expectedName = Path.GetFileNameWithoutExtension(PackageFileName);
+        string actualStem = Path.GetFileNameWithoutExtension(actualName);
+
+        return string.Equals(actualName, PackageFileName, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(actualStem, expectedName, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool HasRecentPendingImport()
