@@ -32,6 +32,7 @@ namespace StarterAssets
         {
             if (TargetInputs == null) return;
             TargetInputs.lookFromTouch = true;
+            TargetInputs.lookFromMouse = false;
             TargetInputs.LookInput(virtualLookDirection);
         }
 
