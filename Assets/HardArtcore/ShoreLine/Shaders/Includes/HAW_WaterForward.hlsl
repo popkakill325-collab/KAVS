@@ -63,13 +63,25 @@ Varyings WaterVert(Attributes input)
 #endif
     float3 waveNormal;
 #if defined(_KAVS_NOISE_WAVES)
-    float3 waveOffset = HAW_NoiseOceanOffset(positionWS,waves,(int)_WaveCount,_WaveSpeed,_Time.y,
-        _WavePhase,oceanWeights*fade,float4(_KavsWind.xy,_KavsDrift,_KavsGust),_KavsNormalBoost,waveNormal);
-    positionWS.y += waveOffset.y;
-    normalWS = waveNormal;
-    float noiseMaxAmplitude = HAW_NoiseOceanMaxAmplitude(waves,(int)_WaveCount);
-    output.crest = saturate(waveOffset.y / max(noiseMaxAmplitude,1e-3));
-    output.waveH = clamp(waveOffset.y / max(0.35 * noiseMaxAmplitude,1e-3), -1.0, 1.0);
+    // The Long clipmap extends to 678 m, while the authored wave fade ends at 400 m.
+    // Outside the active wave rings all weights are zero: skip six 3D-noise evaluations per vertex.
+    float4 waveWeights = oceanWeights * fade;
+    UNITY_BRANCH
+    if (any(waveWeights > 1e-4))
+    {
+        float3 waveOffset = HAW_NoiseOceanOffset(positionWS,waves,(int)_WaveCount,_WaveSpeed,_Time.y,
+            _WavePhase,waveWeights,float4(_KavsWind.xy,_KavsDrift,_KavsGust),_KavsNormalBoost,waveNormal);
+        positionWS.y += waveOffset.y;
+        normalWS = waveNormal;
+        float noiseMaxAmplitude = HAW_NoiseOceanMaxAmplitude(waves,(int)_WaveCount);
+        output.crest = saturate(waveOffset.y / max(noiseMaxAmplitude,1e-3));
+        output.waveH = clamp(waveOffset.y / max(0.35 * noiseMaxAmplitude,1e-3), -1.0, 1.0);
+    }
+    else
+    {
+        output.crest = 0.0h;
+        output.waveH = 0.0h;
+    }
 #else
     UNITY_BRANCH
     if (generated)
@@ -204,8 +216,12 @@ half4 WaterFrag(Varyings input) : SV_Target
             _SubsurfaceColor.rgb * _SubsurfaceColor.a);
         UNITY_BRANCH
         if (_GlitterStrength > 0.0)
+        {
+            float3 cameraDelta = input.positionWS - _WorldSpaceCameraPos;
+            float viewDistanceSq = dot(cameraDelta, cameraDelta);
             color += _SpecularColor.rgb * lightLit * (HAW_Glitter(input.positionWS, normalWS, viewDirWS, mainLight.direction,
-                _Time.y, _GlitterScale, distance(input.positionWS, _WorldSpaceCameraPos), 25.0, 90.0) * _GlitterStrength);
+                _Time.y, _GlitterScale, viewDistanceSq, 25.0, 90.0) * _GlitterStrength);
+        }
     }
 
 #if defined(_HAW_REFLECTIONS)

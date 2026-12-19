@@ -44,8 +44,15 @@ half3 HAW_AliveSubsurface(half3 normalWS, half3 viewDirWS, half3 lightDir, half3
 // when its mirror direction hits the eye. Only the sun's glint path lights up. Returns 0..1, multiply by sun color.
 // viewDistance fades it out before the cells shrink below a pixel.
 half HAW_Glitter(float3 positionWS, half3 normalWS, half3 viewDirWS, half3 lightDir, float time,
-                 float cellsPerMeter, float viewDistance, float fadeNear, float fadeFar)
+                 float cellsPerMeter, float viewDistanceSq, float fadeNear, float fadeFar)
 {
+    // Most ocean fragments are farther than the 90 m glitter range. Return before hashing, trigonometry and pow.
+    if (viewDistanceSq >= fadeFar * fadeFar)
+        return 0.0h;
+
+    float viewDistance = viewDistanceSq <= fadeNear * fadeNear
+        ? fadeNear
+        : sqrt(max(viewDistanceSq, 0.0));
     float2 p = positionWS.xz * cellsPerMeter;
     float2 cell = floor(p);
     float2 local = frac(p) - 0.5;
@@ -60,7 +67,9 @@ half HAW_Glitter(float3 positionWS, half3 normalWS, half3 viewDirWS, half3 light
     float lobe = pow(saturate(dot(facet, halfDir)), 600.0);
     float disc = 1.0 - smoothstep(0.2, 0.5, length(local));
     float twinkle = 0.5 + 0.5 * sin(phase * 2.3 + 1.7);
-    float fade = 1.0 - smoothstep(fadeNear, fadeFar, viewDistance);
+    float fade = viewDistanceSq <= fadeNear * fadeNear
+        ? 1.0
+        : 1.0 - smoothstep(fadeNear, fadeFar, viewDistance);
     return (half)(lobe * disc * twinkle * fade);
 }
 

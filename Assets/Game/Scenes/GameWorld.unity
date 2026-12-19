@@ -630,7 +630,9 @@ MonoBehaviour:
   viewRadius: 22
   unloadMargin: 2
   maxJobsInFlight: 8
-  maxMeshesPerFrame: 3
+  maxTotalJobsInFlight: 8
+  maxMeshesPerFrame: 2
+  maxTotalApplicationsPerFrame: 4
   immediateRadius: 1
   hideChunksInHierarchy: 1
   colliders: 1

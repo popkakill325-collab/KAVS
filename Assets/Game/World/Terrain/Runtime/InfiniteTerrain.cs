@@ -5,6 +5,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Unity.Profiling;
 using UnityEngine.Serialization;
 using HardArtcore.ShoreLine;
 
@@ -150,6 +151,11 @@ namespace KAVS.World
         Texture2D[] runtimeTerrainLayerTextures;
         TerrainLayer[] runtimeTerrainLayers;
         float[,,] alphamapScratch;
+        float[,] heightsScratch;
+        static readonly ProfilerMarker FinishTerrainMarker = new ProfilerMarker("KAVS.Terrain.FinishTerrain");
+        static readonly ProfilerMarker SetHeightsMarker = new ProfilerMarker("KAVS.Terrain.SetHeights");
+        static readonly ProfilerMarker SetAlphamapsMarker = new ProfilerMarker("KAVS.Terrain.SetAlphamaps");
+        static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
         int2 lastCenter;
         bool requestRebuild = true, first = true;
 
@@ -595,24 +601,30 @@ namespace KAVS.World
                 resolution = alphaRes,
                 noiseP = noiseParams,
                 pal = paletteParams,
+                terrainHeights = heights,
+                heightmapResolution = resolution,
+                terrainMinHeight = terrainMinHeight,
+                terrainHeightRange = terrainHeightRange,
                 alpha0 = alpha0,
                 alpha1 = alpha1
             };
 
             JobHandle heightHandle = heightJob.Schedule(heights.Length, 64);
-            JobHandle alphaHandle = alphaJob.Schedule(alpha0.Length, 64);
+            // Alphamap uses the heightmap for its slope estimate, so schedule it after the one canonical height pass.
+            JobHandle alphaHandle = alphaJob.Schedule(alpha0.Length, 64, heightHandle);
             return new PendingJob
             {
                 coord = coord,
                 terrainHeights = heights,
                 terrainAlpha0 = alpha0,
                 terrainAlpha1 = alpha1,
-                handle = JobHandle.CombineDependencies(heightHandle, alphaHandle)
+                handle = alphaHandle
             };
         }
 
         void FinishTerrain(PendingJob j)
         {
+            using var finishSample = FinishTerrainMarker.Auto();
             bool valid = D2(j.coord, lastCenter) <= EffectiveViewRadius * EffectiveViewRadius &&
                          !active.ContainsKey(j.coord);
             if (!valid)
@@ -630,12 +642,14 @@ namespace KAVS.World
                 return;
             }
 
-            var heights = new float[UnityTerrainHeightmapResolution, UnityTerrainHeightmapResolution];
+            if (heightsScratch == null)
+                heightsScratch = new float[UnityTerrainHeightmapResolution, UnityTerrainHeightmapResolution];
             for (int z = 0; z < UnityTerrainHeightmapResolution; z++)
                 for (int x = 0; x < UnityTerrainHeightmapResolution; x++)
-                    heights[z, x] = j.terrainHeights[z * UnityTerrainHeightmapResolution + x];
+                    heightsScratch[z, x] = j.terrainHeights[z * UnityTerrainHeightmapResolution + x];
 
-            ch.terrainData.SetHeights(0, 0, heights);
+            using (SetHeightsMarker.Auto())
+                ch.terrainData.SetHeights(0, 0, heightsScratch);
             ApplyTerrainAlphamap(ch.terrainData, j);
             DisposeTerrainJobData(j);
 
@@ -648,6 +662,7 @@ namespace KAVS.World
 
         void ApplyTerrainAlphamap(TerrainData data, PendingJob j)
         {
+            using var sample = SetAlphamapsMarker.Auto();
             int res = UnityTerrainAlphamapResolution;
             int layers = TerrainColor.LayerCount;
             if (!j.terrainAlpha0.IsCreated || !j.terrainAlpha1.IsCreated) return;
@@ -750,6 +765,7 @@ namespace KAVS.World
 
         void FinishProps(PendingProps j)
         {
+            using var sample = FinishPropsMarker.Auto();
             float lim = treeRadius + 1;
             if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
             {
@@ -907,7 +923,8 @@ namespace KAVS.World
         {
             if (ch.terrainCollider == null) return;
             bool terrainWanted = colliders && D2(ch.coord, center) <= colliderRadius * colliderRadius;
-            ch.terrainCollider.enabled = terrainWanted;
+            if (ch.terrainCollider.enabled != terrainWanted)
+                ch.terrainCollider.enabled = terrainWanted;
         }
 
         void ClearAll()

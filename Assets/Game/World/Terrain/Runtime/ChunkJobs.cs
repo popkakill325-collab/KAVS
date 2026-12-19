@@ -89,6 +89,10 @@ namespace KAVS.World
         public int resolution;
         public NoiseParams noiseP;
         public PaletteParams pal;
+        [ReadOnly] public NativeArray<float> terrainHeights;
+        public int heightmapResolution;
+        public float terrainMinHeight;
+        public float terrainHeightRange;
         /// <summary>Веса слоёв 0..3 (сухой дёрн, дёрн, лес, грунт).</summary>
         public NativeArray<float4> alpha0;
         /// <summary>Веса слоёв 4..7 (песок, дно, камень, снег).</summary>
@@ -102,9 +106,20 @@ namespace KAVS.World
             float wx = (float)WorldGrid.ChunkOrigin(coord.x, chunkSize) + (tx + 0.5f) * texel;
             float wz = (float)WorldGrid.ChunkOrigin(coord.y, chunkSize) + (tz + 0.5f) * texel;
 
+            // Keep the exact centre height for palette weights, but reuse the already-computed heightmap
+            // for the local gradient. Re-evaluating the full procedural height field four more times per
+            // alphamap texel was redundant and one of the largest CPU costs during chunk streaming.
             float h = WorldField.Height(wx, wz, noiseP);
-            float gx = (WorldField.Height(wx + 1f, wz, noiseP) - WorldField.Height(wx - 1f, wz, noiseP)) * 0.5f;
-            float gz = (WorldField.Height(wx, wz + 1f, noiseP) - WorldField.Height(wx, wz - 1f, noiseP)) * 0.5f;
+            int h00Index = tz * heightmapResolution + tx;
+            int h10Index = h00Index + 1;
+            int h01Index = h00Index + heightmapResolution;
+            int h11Index = h01Index + 1;
+            float h00 = terrainMinHeight + terrainHeights[h00Index] * terrainHeightRange;
+            float h10 = terrainMinHeight + terrainHeights[h10Index] * terrainHeightRange;
+            float h01 = terrainMinHeight + terrainHeights[h01Index] * terrainHeightRange;
+            float h11 = terrainMinHeight + terrainHeights[h11Index] * terrainHeightRange;
+            float gx = 0.5f * ((h10 + h11) - (h00 + h01));
+            float gz = 0.5f * ((h01 + h11) - (h00 + h10));
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
             float moisture = WorldNoise.Moisture(wx, wz, noiseP);
 
