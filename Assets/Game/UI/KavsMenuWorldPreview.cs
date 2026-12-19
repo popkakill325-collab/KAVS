@@ -122,10 +122,14 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
         // Start runs only once per component lifetime. If the preview was disabled mid-search,
         // resume selection when it is enabled again.
-        if (hasStarted && ready && previewOnStart && inMenuPreview &&
+        if (hasStarted && ready && inMenuPreview &&
             selectedSeed == 0 && searchRoutine == null)
         {
-            searchRoutine = StartCoroutine(ChooseRandomWorld());
+            // Preserve a pending "create world" request and its explicit seed across disable/enable.
+            int resumeSeed = beginGameplayWhenReady && pendingWorldSettings != null
+                ? pendingWorldSettings.seed
+                : 0;
+            searchRoutine = StartCoroutine(ChooseRandomWorld(resumeSeed));
         }
     }
 
@@ -139,7 +143,6 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             searchRoutine = null;
         }
 
-        beginGameplayWhenReady = false;
     }
 
     private void OnDestroy()
