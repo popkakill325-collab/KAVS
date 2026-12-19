@@ -19,10 +19,27 @@ namespace UnityEngine
         public int alphamapLayers => terrainLayers.Length;
         public float[,] lastHeights;
         public float[,,] lastAlphamaps;
+        public bool usedDelayedSetHeights;
+        public bool heightmapSynchronized;
 
         public void SetHeights(int xBase, int yBase, float[,] heights)
         {
             lastHeights = (float[,])heights.Clone();
+            heightmapSynchronized = true;
+        }
+
+        public void SetHeightsDelayLOD(int xBase, int yBase, float[,] heights)
+        {
+            lastHeights = (float[,])heights.Clone();
+            usedDelayedSetHeights = true;
+            heightmapSynchronized = false;
+        }
+
+        public void SyncHeightmap()
+        {
+            if (!usedDelayedSetHeights)
+                throw new InvalidOperationException("SyncHeightmap requires SetHeightsDelayLOD in this harness.");
+            heightmapSynchronized = true;
         }
 
         public void SetAlphamaps(int x, int y, float[,,] map)

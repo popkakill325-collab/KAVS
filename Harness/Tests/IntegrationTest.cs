@@ -37,7 +37,10 @@ public static class Program
 
     static int Pending()
     {
-        return Count(Get(terrain, "pending")) + Count(Get(terrain, "propPending"));
+        int syncQueueCount = Count(Get(terrain, "terrainHeightmapSyncQueue"));
+        int syncHead = (int)Get(terrain, "terrainHeightmapSyncHead");
+        int pendingSyncs = Math.Max(0, syncQueueCount - syncHead);
+        return Count(Get(terrain, "pending")) + Count(Get(terrain, "propPending")) + pendingSyncs;
     }
 
     static void Frames(int count)
@@ -92,6 +95,7 @@ public static class Program
                     expectedTiles++;
 
         int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
+        int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0;
         int nearLodTiles = 0, farLodTiles = 0;
         float worstWeightSum = 0f;
         foreach (DictionaryEntry entry in active)
@@ -113,6 +117,8 @@ public static class Program
             var data = Get(entry.Value, "terrainData") as TerrainData;
             if (data == null) continue;
             if (data.lastHeights != null && data.lastHeights.GetLength(0) == 65) heightmaps++;
+            if (data.usedDelayedSetHeights) delayedHeightmapUploads++;
+            if (data.heightmapSynchronized) synchronizedHeightmaps++;
             if (data.lastAlphamaps == null) continue;
             alphamaps++;
             if (data.alphamapLayers == 8 && data.lastAlphamaps.GetLength(2) == 8) eightLayerMaps++;
@@ -130,6 +136,10 @@ public static class Program
             tileCount == expectedTiles, "expected=" + expectedTiles + " actual=" + tileCount);
         Check("every active tile receives a 65x65 heightmap",
             tileCount > 0 && heightmaps == tileCount, "tiles=" + tileCount + " heightmaps=" + heightmaps);
+        Check("every active heightmap uses delayed upload and completes LOD synchronization",
+            synchronizedHeightmaps == tileCount && delayedHeightmapUploads == tileCount,
+            "tiles=" + tileCount + " delayed uploads=" + delayedHeightmapUploads +
+            " synchronized=" + synchronizedHeightmaps);
         Check("every active tile receives all eight palette layers",
             alphamaps == tileCount && eightLayerMaps == tileCount,
             "tiles=" + tileCount + " alphamaps=" + alphamaps);

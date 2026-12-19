@@ -29,7 +29,7 @@
 - CPU Frame Time и GPU Frame Time отдельно.
 - Main Thread, Render Thread, Gfx.WaitForPresent / ожидание GPU.
 - GC Alloc и моменты сборки мусора.
-- KAVS.Terrain.FinishTerrain, KAVS.Terrain.SetHeights, KAVS.Terrain.SetAlphamaps.
+- KAVS.Terrain.FinishTerrain, KAVS.Terrain.SetHeightsDelayLOD, KAVS.Terrain.SyncHeightmap, KAVS.Terrain.SetAlphamaps.
 - KAVS.Props.Finish.
 - Число Terrain tiles, Props meshes, draw calls, batches, SetPass calls.
 - Отдельно проверить, попадает ли Props в ShadowCaster и какие расходы у теневых каскадов.
@@ -146,6 +146,13 @@
 - Текущая реализация толчка может прикладывать одинаковую силу к предметам разной массы; проверить и согласовать с желаемым игровым ощущением.
 
 До аудита не переносить эти изменения в основной runtime и не удалять существующие реализации.
+
+## Текущая оптимизация потоковой загрузки Terrain
+
+- Высотная карта чанка загружается через TerrainData.SetHeightsDelayLOD, а не через SetHeights, который пересчитывает LOD/vegetation на каждом вызове.
+- TerrainData.SyncHeightmap вынесен в отдельную очередь с лимитом по умолчанию один чанк за кадр. До завершения синхронизации чанк не публикуется в active-набор и его TerrainCollider остаётся выключенным.
+- Ожидающие синхронизации чанки учитываются в общем лимите незавершённой работы, чтобы очередь TerrainData не росла без ограничения.
+- Harness проверяет, что каждый активный чанк прошёл delayed upload и завершил синхронизацию. Это не заменяет Unity Profiler и проверку стыков/коллайдеров в Play Mode.
 
 ## Текущие изменения main, требующие отдельного Unity-подтверждения
 

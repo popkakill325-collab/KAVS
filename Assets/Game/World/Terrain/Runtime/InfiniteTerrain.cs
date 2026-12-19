@@ -53,6 +53,8 @@ namespace KAVS.World
         [FormerlySerializedAs("maxMeshesPerFrame")]
         [Tooltip("Сколько готовых результатов каждая подсистема может применить за кадр.")]
         [Range(1, 8)] public int maxApplicationsPerSystemPerFrame = 3;
+        [Tooltip("Сколько Terrain heightmap LOD синхронизировать за кадр после генерации.")]
+        [Range(1, 4)] public int maxTerrainHeightmapSyncsPerFrame = 1;
         [FormerlySerializedAs("maxMeshApplicationsPerFrame")]
         [Tooltip("Общий лимит применения готовых результатов Terrain и объектов за кадр.")]
         [Range(1, 24)] public int maxTotalApplicationsPerFrame = 8;
@@ -121,6 +123,10 @@ namespace KAVS.World
         readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
         readonly List<PendingJob> pending = new List<PendingJob>();
         readonly HashSet<int2> pendingSet = new HashSet<int2>();
+        // Heightmaps are populated immediately, but their expensive LOD synchronization is spread over frames.
+        readonly List<Chunk> terrainHeightmapSyncQueue = new List<Chunk>();
+        readonly HashSet<int2> terrainHeightmapSyncSet = new HashSet<int2>();
+        int terrainHeightmapSyncHead;
         readonly Stack<Chunk> chunkPool = new Stack<Chunk>();
         readonly List<int2> ringOffsets = new List<int2>();
         readonly List<int2> queue = new List<int2>();
@@ -157,7 +163,8 @@ namespace KAVS.World
         float[,,] alphamapScratch;
         float[,] heightsScratch;
         static readonly ProfilerMarker FinishTerrainMarker = new ProfilerMarker("KAVS.Terrain.FinishTerrain");
-        static readonly ProfilerMarker SetHeightsMarker = new ProfilerMarker("KAVS.Terrain.SetHeights");
+        static readonly ProfilerMarker SetHeightsMarker = new ProfilerMarker("KAVS.Terrain.SetHeightsDelayLOD");
+        static readonly ProfilerMarker SyncHeightmapMarker = new ProfilerMarker("KAVS.Terrain.SyncHeightmap");
         static readonly ProfilerMarker SetAlphamapsMarker = new ProfilerMarker("KAVS.Terrain.SetAlphamaps");
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
         int2 lastCenter;
@@ -266,6 +273,8 @@ namespace KAVS.World
                     PumpJobs();
                     break;
             }
+
+            PumpTerrainHeightmapSync();
 
             pumpRotation = (pumpRotation + 1) % 2;
             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
@@ -500,7 +509,8 @@ namespace KAVS.World
             for (int i = 0; i < ringOffsets.Count; i++)
             {
                 int2 c = center + ringOffsets[i];
-                if (!active.ContainsKey(c) && !pendingSet.Contains(c)) queue.Add(c);
+                if (!active.ContainsKey(c) && !pendingSet.Contains(c) && !terrainHeightmapSyncSet.Contains(c))
+                    queue.Add(c);
             }
 
             foreach (var kv in active)
@@ -536,7 +546,10 @@ namespace KAVS.World
             }
         }
 
-        int TotalPendingJobs => pending.Count + propPending.Count;
+        int PendingTerrainHeightmapSyncs =>
+            Mathf.Max(0, terrainHeightmapSyncQueue.Count - terrainHeightmapSyncHead);
+
+        int TotalPendingJobs => pending.Count + propPending.Count + PendingTerrainHeightmapSyncs;
 
         void DeferScheduleRetry(string system, Exception exception)
         {
@@ -764,8 +777,12 @@ namespace KAVS.World
                     for (int x = 0; x < UnityTerrainHeightmapResolution; x++)
                         heightsScratch[z, x] = j.terrainHeights[z * UnityTerrainHeightmapResolution + x];
 
+                // Do not expose an incompletely synchronized heightmap to physics.
+                if (ch.terrainCollider != null)
+                    ch.terrainCollider.enabled = false;
+
                 using (SetHeightsMarker.Auto())
-                    ch.terrainData.SetHeights(0, 0, heightsScratch);
+                    ch.terrainData.SetHeightsDelayLOD(0, 0, heightsScratch);
                 ApplyTerrainAlphamap(ch.terrainData, j);
             }
             catch (Exception exception)
@@ -782,11 +799,82 @@ namespace KAVS.World
                 DisposeTerrainJobData(j);
             }
 
-            active[j.coord] = ch;
-            UpdateCollider(ch, lastCenter);
-            RefreshTerrainNeighborsAround(j.coord);
-            if (trees || rocks)
-                QueueProps(j.coord);
+            // SyncHeightmap performs the deferred LOD work. Keep this chunk out of the
+            // active set (and its collider disabled) until that work has completed.
+            terrainHeightmapSyncSet.Add(j.coord);
+            terrainHeightmapSyncQueue.Add(ch);
+        }
+
+        void PumpTerrainHeightmapSync()
+        {
+            int syncBudget = Mathf.Clamp(maxTerrainHeightmapSyncsPerFrame, 1, 4);
+            int synced = 0;
+            int radiusSquared = EffectiveViewRadius * EffectiveViewRadius;
+
+            while (terrainHeightmapSyncHead < terrainHeightmapSyncQueue.Count && synced < syncBudget)
+            {
+                Chunk ch = terrainHeightmapSyncQueue[terrainHeightmapSyncHead++];
+                if (ch == null)
+                    continue;
+
+                int2 coord = ch.coord;
+                if (!terrainHeightmapSyncSet.Remove(coord))
+                {
+                    // A stale queue entry must never retain or re-publish an already released chunk.
+                    if (ch.go != null)
+                    {
+                        ch.go.SetActive(false);
+                        chunkPool.Push(ch);
+                    }
+                    continue;
+                }
+
+                if (active.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
+                {
+                    if (ch.terrainCollider != null)
+                        ch.terrainCollider.enabled = false;
+                    if (ch.go != null)
+                    {
+                        ch.go.SetActive(false);
+                        chunkPool.Push(ch);
+                    }
+                    else
+                    {
+                        DestroyChunk(ch);
+                    }
+                    continue;
+                }
+
+                try
+                {
+                    using (SyncHeightmapMarker.Auto())
+                        ch.terrainData.SyncHeightmap();
+                }
+                catch (Exception exception)
+                {
+                    if (ch != null)
+                        DestroyChunk(ch);
+                    nextScheduleRetryTime = Time.unscaledTime + 1f;
+                    QueueTerrain(coord);
+                    Debug.LogError($"[KAVS] Failed to synchronize Terrain heightmap for chunk {coord.x},{coord.y}; retrying.", this);
+                    Debug.LogException(exception, this);
+                    synced++;
+                    continue;
+                }
+
+                active[coord] = ch;
+                UpdateCollider(ch, lastCenter);
+                RefreshTerrainNeighborsAround(coord);
+                if (trees || rocks)
+                    QueueProps(coord);
+                synced++;
+            }
+
+            if (terrainHeightmapSyncHead >= terrainHeightmapSyncQueue.Count)
+            {
+                terrainHeightmapSyncQueue.Clear();
+                terrainHeightmapSyncHead = 0;
+            }
         }
 
         void ApplyTerrainAlphamap(TerrainData data, PendingJob j)
@@ -1011,6 +1099,7 @@ namespace KAVS.World
         {
             if (active.ContainsKey(coord) ||
                 pendingSet.Contains(coord) ||
+                terrainHeightmapSyncSet.Contains(coord) ||
                 D2(coord, lastCenter) > EffectiveViewRadius * EffectiveViewRadius)
                 return;
 
@@ -1236,6 +1325,17 @@ namespace KAVS.World
             }
             propPending.Clear();
             propPendingSet.Clear();
+
+            // These chunks are not yet in active or chunkPool; release them before rebuilding.
+            for (int i = terrainHeightmapSyncHead; i < terrainHeightmapSyncQueue.Count; i++)
+            {
+                Chunk ch = terrainHeightmapSyncQueue[i];
+                if (ch != null)
+                    DestroyChunk(ch);
+            }
+            terrainHeightmapSyncQueue.Clear();
+            terrainHeightmapSyncSet.Clear();
+            terrainHeightmapSyncHead = 0;
 
             foreach (var kv in active) DestroyChunk(kv.Value);
             active.Clear();
