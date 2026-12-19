@@ -115,10 +115,9 @@ namespace KAVS.World
             float wx = (float)WorldGrid.ChunkOrigin(coord.x, chunkSize) + (tx + 0.5f) * texel;
             float wz = (float)WorldGrid.ChunkOrigin(coord.y, chunkSize) + (tz + 0.5f) * texel;
 
-            // Keep the exact centre height for palette weights, but reuse the already-computed heightmap
-            // for the local gradient. Re-evaluating the full procedural height field four more times per
-            // alphamap texel was redundant and one of the largest CPU costs during chunk streaming.
-            float h = WorldField.Height(wx, wz, noiseP);
+            // Alphamap texels are centred in heightmap cells. Reuse the four already-computed
+            // corner samples: their bilinear midpoint is the height represented by this texel.
+            // This avoids evaluating the procedural height field a second time for every texel.
             int h00Index = tz * heightmapResolution + tx;
             int h10Index = h00Index + 1;
             int h01Index = h00Index + heightmapResolution;
@@ -127,6 +126,7 @@ namespace KAVS.World
             float h10 = terrainMinHeight + terrainHeights[h10Index] * terrainHeightRange;
             float h01 = terrainMinHeight + terrainHeights[h01Index] * terrainHeightRange;
             float h11 = terrainMinHeight + terrainHeights[h11Index] * terrainHeightRange;
+            float h = 0.25f * (h00 + h10 + h01 + h11);
             // The neighboring heightmap samples are separated by heightmapSampleStep metres.
             // Normalize the finite difference so palette slope thresholds stay consistent for larger tiles.
             float inverseSampleStep = 1f / math.max(1, heightmapSampleStep);
