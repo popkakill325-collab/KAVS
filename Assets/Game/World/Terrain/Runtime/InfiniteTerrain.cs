@@ -749,17 +749,15 @@ namespace KAVS.World
                 return;
             }
 
-            Chunk ch = RentChunk(j.coord);
-            if (ch.terrainData == null || ch.terrain == null)
-            {
-                DisposeTerrainJobData(j);
-                DestroyChunk(ch);
-                Debug.LogError("[KAVS] Unity Terrain chunk was not initialized.");
-                return;
-            }
-
+            Chunk ch = null;
             try
             {
+                // Keep all post-job allocations and Unity Terrain API calls inside the
+                // disposal scope: RentChunk can allocate TerrainData/GameObjects too.
+                ch = RentChunk(j.coord);
+                if (ch.terrainData == null || ch.terrain == null)
+                    throw new InvalidOperationException("Unity Terrain chunk was not initialized.");
+
                 if (heightsScratch == null)
                     heightsScratch = new float[UnityTerrainHeightmapResolution, UnityTerrainHeightmapResolution];
                 for (int z = 0; z < UnityTerrainHeightmapResolution; z++)
@@ -772,8 +770,10 @@ namespace KAVS.World
             }
             catch (Exception exception)
             {
-                DestroyChunk(ch);
-                Debug.LogError($"[KAVS] Failed to apply Terrain data for chunk {j.coord.x},{j.coord.y}.", this);
+                if (ch != null) DestroyChunk(ch);
+                nextScheduleRetryTime = Time.unscaledTime + 1f;
+                QueueTerrain(j.coord);
+                Debug.LogError($"[KAVS] Failed to apply Terrain data for chunk {j.coord.x},{j.coord.y}; retrying.", this);
                 Debug.LogException(exception, this);
                 return;
             }
@@ -980,6 +980,21 @@ namespace KAVS.World
             {
                 ReturnPropBuffers(j.buffers);
             }
+        }
+
+        void QueueTerrain(int2 coord)
+        {
+            if (active.ContainsKey(coord) ||
+                pendingSet.Contains(coord) ||
+                D2(coord, lastCenter) > EffectiveViewRadius * EffectiveViewRadius)
+                return;
+
+            // Failed chunks are retried after the current distance-sorted batch.
+            for (int i = queueHead; i < queue.Count; i++)
+                if (queue[i].Equals(coord))
+                    return;
+
+            queue.Add(coord);
         }
 
         void QueueProps(int2 coord)
