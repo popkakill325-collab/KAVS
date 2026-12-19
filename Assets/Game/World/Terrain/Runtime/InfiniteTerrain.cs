@@ -747,14 +747,20 @@ namespace KAVS.World
             catch
             {
                 // A dependent job owns the arrays once scheduled; complete it before releasing any memory.
-                if (alphaScheduled)
-                    alphaHandle.Complete();
-                else if (heightScheduled)
-                    heightHandle.Complete();
-
-                if (heights.IsCreated) heights.Dispose();
-                if (alpha0.IsCreated) alpha0.Dispose();
-                if (alpha1.IsCreated) alpha1.Dispose();
+                // Keep disposal in finally so a job exception cannot leak Persistent allocations.
+                try
+                {
+                    if (alphaScheduled)
+                        alphaHandle.Complete();
+                    else if (heightScheduled)
+                        heightHandle.Complete();
+                }
+                finally
+                {
+                    if (heights.IsCreated) heights.Dispose();
+                    if (alpha0.IsCreated) alpha0.Dispose();
+                    if (alpha1.IsCreated) alpha1.Dispose();
+                }
                 throw;
             }
         }
@@ -960,8 +966,14 @@ namespace KAVS.World
             {
                 // The job owns these NativeArrays as soon as Schedule succeeds. Complete it
                 // before returning the buffers to the pool, even if the pending wrapper fails.
-                if (scheduled) handle.Complete();
-                ReturnPropBuffers(buf);
+                try
+                {
+                    if (scheduled) handle.Complete();
+                }
+                finally
+                {
+                    ReturnPropBuffers(buf);
+                }
                 throw;
             }
         }
