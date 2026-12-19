@@ -448,10 +448,12 @@ namespace KAVS.World
 
         // ---------- streaming ----------
 
-        static int D2(int2 a, int2 b)
+        static double D2(int2 a, int2 b)
         {
-            int2 d = a - b;
-            return d.x * d.x + d.y * d.y;
+            // Chunk coordinates may grow far beyond the range where int subtraction/squaring is safe.
+            double dx = (double)a.x - b.x;
+            double dz = (double)a.y - b.y;
+            return dx * dx + dz * dz;
         }
 
         int2 WorldToChunk(Vector3 world)
@@ -462,8 +464,8 @@ namespace KAVS.World
 
         void RefreshWanted(int2 center)
         {
-            float unload = EffectiveViewRadius + unloadMargin;
-            float unload2 = unload * unload;
+            double unload = (double)EffectiveViewRadius + unloadMargin;
+            double unload2 = unload * unload;
 
             tmpKeys.Clear();
             foreach (var kv in active)
@@ -489,7 +491,7 @@ namespace KAVS.World
                 int drop2 = (treeRadius + 1) * (treeRadius + 1);
                 foreach (var kv in active)
                 {
-                    int dd = D2(kv.Key, center);
+                    double dd = D2(kv.Key, center);
                     Chunk ch = kv.Value;
                     if (dd <= tr2)
                     {
@@ -506,7 +508,7 @@ namespace KAVS.World
             int radius = Mathf.Max(0, immediateRadius);
             // The queue is sorted by Euclidean distance. Every chunk inside a Chebyshev
             // square of radius r has D2 <= 2*r*r, so this bound cannot skip a core chunk.
-            int maxDistanceSq = 2 * radius * radius;
+            double maxDistanceSq = 2.0 * radius * radius;
             while (queueHead < queue.Count)
             {
                 int2 c = queue[queueHead];
@@ -801,7 +803,7 @@ namespace KAVS.World
         void FinishProps(PendingProps j)
         {
             using var sample = FinishPropsMarker.Auto();
-            float lim = treeRadius + 1;
+            double lim = treeRadius + 1.0;
             if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
             {
                 ReturnPropBuffers(j.buffers);
