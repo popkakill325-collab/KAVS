@@ -29,6 +29,7 @@ namespace StarterAssets
 
         private VirtualJoystick m_MoveJoystick;
         private VirtualJoystick m_LookJoystick;
+        private readonly List<Action> holdButtonResetters = new List<Action>();
 
         private void Awake()
         {
@@ -67,32 +68,62 @@ namespace StarterAssets
                 LookEvent.Invoke(mov * LookMagnitudeMultiplier);
             });
 
-            var jumpButton = m_Document.rootVisualElement.Q<VisualElement>("ButtonJump");
-            jumpButton.RegisterCallback<PointerEnterEvent>(evt => { JumpEvent.Invoke(true); });
-            jumpButton.RegisterCallback<PointerLeaveEvent>(evt => { JumpEvent.Invoke(false); });
+            BindHoldButton("ButtonJump", JumpEvent);
+            BindHoldButton("ButtonSprint", SprintEvent);
+            BindHoldButton("ButtonCrouch", CrouchEvent);
+        }
 
-            var sprintButton = m_Document.rootVisualElement.Q<VisualElement>("ButtonSprint");
-            sprintButton.RegisterCallback<PointerEnterEvent>(evt => { SprintEvent.Invoke(true); });
-            sprintButton.RegisterCallback<PointerLeaveEvent>(evt => { SprintEvent.Invoke(false); });
+        private void BindHoldButton(string elementName, UnityEvent<bool> output)
+        {
+            VisualElement button = m_Document.rootVisualElement.Q<VisualElement>(elementName);
+            if (button == null)
+            {
+                Debug.LogError("[KAVS Mobile Input] UI element was not found: " + elementName, this);
+                return;
+            }
 
-            var crouchButton = m_Document.rootVisualElement.Q<VisualElement>("ButtonCrouch");
-            crouchButton.RegisterCallback<PointerDownEvent>(evt =>
+            // One finger owns a hold button until its pointer is released or cancelled.
+            // This prevents hover transitions and interrupted touches from leaving actions stuck.
+            int activePointerId = -1;
+
+            void Release(int pointerId)
             {
-                crouchButton.CapturePointer(evt.pointerId);
-                CrouchEvent.Invoke(true);
-            });
-            crouchButton.RegisterCallback<PointerUpEvent>(evt =>
+                if (activePointerId != pointerId)
+                    return;
+
+                if (button.HasPointerCapture(pointerId))
+                    button.ReleasePointer(pointerId);
+
+                activePointerId = -1;
+                output?.Invoke(false);
+            }
+
+            button.RegisterCallback<PointerDownEvent>(evt =>
             {
-                if (!crouchButton.HasPointerCapture(evt.pointerId)) return;
-                crouchButton.ReleasePointer(evt.pointerId);
-                CrouchEvent.Invoke(false);
+                if (activePointerId >= 0)
+                    return;
+
+                activePointerId = evt.pointerId;
+                button.CapturePointer(activePointerId);
+                output?.Invoke(true);
             });
-            crouchButton.RegisterCallback<PointerCancelEvent>(evt =>
+            button.RegisterCallback<PointerUpEvent>(evt => Release(evt.pointerId));
+            button.RegisterCallback<PointerCancelEvent>(evt => Release(evt.pointerId));
+
+            holdButtonResetters.Add(() =>
             {
-                if (!crouchButton.HasPointerCapture(evt.pointerId)) return;
-                crouchButton.ReleasePointer(evt.pointerId);
-                CrouchEvent.Invoke(false);
+                if (activePointerId >= 0)
+                    Release(activePointerId);
             });
+        }
+
+        private void OnDisable()
+        {
+            for (int i = 0; i < holdButtonResetters.Count; i++)
+                holdButtonResetters[i]?.Invoke();
+
+            m_MoveJoystick?.Reset();
+            m_LookJoystick?.Reset();
         }
     }
     public class VirtualJoystick
@@ -110,26 +141,55 @@ namespace StarterAssets
             BaseElement.RegisterCallback<PointerDownEvent>(HandlePress);
             BaseElement.RegisterCallback<PointerMoveEvent>(HandleDrag);
             BaseElement.RegisterCallback<PointerUpEvent>(HandleRelease);
+            BaseElement.RegisterCallback<PointerCancelEvent>(HandleCancel);
         }
+
+        private int activePointerId = -1;
 
         void HandlePress(PointerDownEvent evt)
         {
+            if (activePointerId >= 0)
+                return;
+
+            activePointerId = evt.pointerId;
             BaseElement.CapturePointer(evt.pointerId);
         }
 
         void HandleRelease(PointerUpEvent evt)
         {
-            BaseElement.ReleasePointer(evt.pointerId);
+            EndPointer(evt.pointerId);
+        }
 
+        void HandleCancel(PointerCancelEvent evt)
+        {
+            EndPointer(evt.pointerId);
+        }
+
+        void EndPointer(int pointerId)
+        {
+            if (activePointerId != pointerId)
+                return;
+
+            if (BaseElement.HasPointerCapture(pointerId))
+                BaseElement.ReleasePointer(pointerId);
+
+            activePointerId = -1;
             Thumbstick.style.left = Length.Percent(50);
             Thumbstick.style.top = Length.Percent(50);
-
             JoystickEvent.Invoke(Vector2.zero);
+        }
+
+        public void Reset()
+        {
+            if (activePointerId >= 0)
+                EndPointer(activePointerId);
+            else
+                JoystickEvent.Invoke(Vector2.zero);
         }
 
         void HandleDrag(PointerMoveEvent evt)
         {
-            if (!BaseElement.HasPointerCapture(evt.pointerId)) return;
+            if (activePointerId != evt.pointerId || !BaseElement.HasPointerCapture(evt.pointerId)) return;
 
             var width = BaseElement.contentRect.width;
             var center = new Vector3(width / 2, width / 2);
