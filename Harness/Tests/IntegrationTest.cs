@@ -72,9 +72,9 @@ public static class Program
         var target = new GameObject("TerrainPlayer");
         target.transform.position = new Vector3(40f, 60f, 40f);
         terrain.target = target.transform;
-        terrain.viewRadius = 3;
+        terrain.viewRadius = 5;
         terrain.unloadMargin = 1;
-        terrain.immediateRadius = 1;
+        terrain.immediateRadius = 3;
         terrain.treeRadius = 1;
         terrain.maxJobsInFlight = 6;
         terrain.maxApplicationsPerSystemPerFrame = 4;
@@ -84,6 +84,12 @@ public static class Program
         Check("Terrain streaming settles with no queued work", settled, "pending jobs=" + Pending());
 
         var active = (IDictionary)Get(terrain, "active");
+        int expectedTiles = 0;
+        for (int z = -terrain.viewRadius; z <= terrain.viewRadius; z++)
+            for (int x = -terrain.viewRadius; x <= terrain.viewRadius; x++)
+                if (x * x + z * z <= terrain.viewRadius * terrain.viewRadius)
+                    expectedTiles++;
+
         int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0;
         float worstWeightSum = 0f;
         foreach (DictionaryEntry entry in active)
@@ -105,6 +111,8 @@ public static class Program
                 }
         }
 
+        Check("immediate chunk loading preserves every deferred corner tile",
+            tileCount == expectedTiles, "expected=" + expectedTiles + " actual=" + tileCount);
         Check("every active tile receives a 65x65 heightmap",
             tileCount > 0 && heightmaps == tileCount, "tiles=" + tileCount + " heightmaps=" + heightmaps);
         Check("every active tile receives all eight palette layers",
