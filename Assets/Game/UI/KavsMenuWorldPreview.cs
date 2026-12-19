@@ -360,6 +360,24 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
         // KavsMenu hides its own GameObject after dispatching StartWorld.
         // Re-enable it on every failed transition so the player is never trapped on the loading screen.
+        if (mainMenuObject != null)
+        {
+            if (!mainMenuObject.activeSelf)
+            {
+                mainMenuObject.SetActive(true);
+            }
+            else
+            {
+                // Synchronous Continue can fail inside KavsMenu.Load's StartWorld callback.
+                // KavsMenu disables itself immediately after the callback returns, so retry next frame.
+                StartCoroutine(RestoreMenuNextFrame());
+            }
+        }
+    }
+
+    private IEnumerator RestoreMenuNextFrame()
+    {
+        yield return null;
         if (mainMenuObject != null && !mainMenuObject.activeSelf)
             mainMenuObject.SetActive(true);
     }
