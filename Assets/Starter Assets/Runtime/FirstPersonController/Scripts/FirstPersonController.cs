@@ -4,8 +4,7 @@ using UnityEngine.Rendering;
 using UnityEngine.InputSystem;
 #endif
 
-/* Note: animations are called via the controller for both the character and capsule using animator null checks
- */
+/* Animation hooks remain optional so the same controller can run the capsule-only first-person player. */
 
 namespace StarterAssets
 {
@@ -22,7 +21,6 @@ namespace StarterAssets
         [Tooltip("Sprint speed of the character in m/s")]
         public float SprintSpeed = 5.335f;
 
-        [Tooltip("How fast the character turns to face movement direction")]
         [Tooltip("Acceleration and deceleration")]
         public float SpeedChangeRate = 10.0f;
 
@@ -134,18 +132,6 @@ namespace StarterAssets
         private bool _animatorSearchCompleted;
         private bool _hasCrouchParameter;
         private readonly Collider[] _standUpHits = new Collider[16];
-
-        private bool IsCurrentDeviceMouse
-        {
-            get
-            {
-#if ENABLE_INPUT_SYSTEM
-                return _playerInput.currentControlScheme == "KeyboardMouse";
-#else
-				return false;
-#endif
-            }
-        }
 
 
         private void Awake()
