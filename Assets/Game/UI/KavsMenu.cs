@@ -80,7 +80,10 @@ public class KavsMenu : MonoBehaviour
 
         Text(main, "KAVS", "title");
         if (PlayerPrefs.HasKey(SaveKey))
-            Btn(main, "Продолжить", () => Load(JsonUtility.FromJson<WorldSettings>(PlayerPrefs.GetString(SaveKey)), false));
+        {
+            Button continueButton = null;
+            continueButton = Btn(main, "Продолжить", () => ContinueSavedWorld(continueButton));
+        }
         Btn(main, "Новая игра", () => Show(world));
         Btn(main, "Настройки", () => Show(settings));
         Btn(main, "Авторы", () => Show(credits));
@@ -231,9 +234,68 @@ public class KavsMenu : MonoBehaviour
         root.schedule.Execute(() => { if (!busy && current == page) first[page]?.Focus(); }).ExecuteLater(50);
     }
 
+    void ContinueSavedWorld(Button sourceButton)
+    {
+        WorldSettings saved = null;
+        try
+        {
+            string json = PlayerPrefs.GetString(SaveKey, string.Empty);
+            if (!string.IsNullOrWhiteSpace(json))
+                saved = JsonUtility.FromJson<WorldSettings>(json);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[KAVS Menu] Сохранение мира не удалось прочитать: " + exception.Message);
+        }
+
+        if (saved == null)
+        {
+            Debug.LogError("[KAVS Menu] Сохранение повреждено. Создай новый мир или восстанови файл сохранения.");
+            if (sourceButton != null)
+            {
+                sourceButton.text = "Сохранение повреждено";
+                sourceButton.SetEnabled(false);
+            }
+            return;
+        }
+
+        Load(saved, false);
+    }
+
+    static void NormalizeWorldSettings(WorldSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(settings.name))
+            settings.name = "Затерянная бухта";
+        else
+            settings.name = settings.name.Trim();
+
+        settings.trees = Mathf.Clamp(settings.trees, 0, 100);
+        settings.resources = Mathf.Clamp(settings.resources, 0, 100);
+
+        bool validSpawn = !float.IsNaN(settings.spawnX) && !float.IsInfinity(settings.spawnX) &&
+                          !float.IsNaN(settings.spawnY) && !float.IsInfinity(settings.spawnY) &&
+                          !float.IsNaN(settings.spawnZ) && !float.IsInfinity(settings.spawnZ) &&
+                          !float.IsNaN(settings.spawnYaw) && !float.IsInfinity(settings.spawnYaw);
+        if (!validSpawn)
+        {
+            settings.hasSpawnPoint = false;
+            settings.spawnX = 0f;
+            settings.spawnY = 0f;
+            settings.spawnZ = 0f;
+            settings.spawnYaw = 0f;
+        }
+    }
+
     void Load(WorldSettings w, bool isNew)
     {
         if (busy) return;
+        if (w == null)
+        {
+            Debug.LogError("[KAVS Menu] Нельзя запустить мир: настройки сохранения пусты.");
+            return;
+        }
+
+        NormalizeWorldSettings(w);
         busy = true;
         (root.focusController.focusedElement as VisualElement)?.Blur();
         PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(w));
@@ -293,11 +355,12 @@ public class KavsMenu : MonoBehaviour
         return field;
     }
 
-    static void Btn(VisualElement parent, string text, Action click)
+    static Button Btn(VisualElement parent, string text, Action click)
     {
         var b = new Button(click) { text = text };
         b.AddToClassList("item");
         b.RegisterCallback<PointerEnterEvent>(_ => b.Focus());
         parent.Add(b);
+        return b;
     }
 }
