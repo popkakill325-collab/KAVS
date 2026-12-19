@@ -148,10 +148,11 @@ Shader "KAVS/UnderwaterCaustics"
                 float lightFacing = saturate(dot(sceneNormal, normalize(mainLight.direction)));
                 float surfaceLighting = lerp(0.07, 1.0, upwardFacing * lightFacing);
 
+                // Keep the projection attached to the underwater world, not to the moving camera.
+                // A camera-distance fade made the caustics visibly disappear behind a walking first-person player.
+                // Vertical water depth remains the physical range limit for the effect.
                 float depthFade = 1.0 - saturate(depthBelowSurface / _MaxDepth);
-                float viewDistance = distance(_WorldSpaceCameraPos, sceneWS);
-                float viewFade = exp(-viewDistance / max(_MaxDepth * 3.2, 1.0));
-                float amount = pattern * depthFade * viewFade * surfaceLighting *
+                float amount = pattern * depthFade * surfaceLighting *
                     _UnderwaterBlend * _CausticsIntensity;
 
                 return half4(_CausticsTint.rgb * amount, 1);
