@@ -370,13 +370,17 @@ namespace StarterAssets
             float surfaceTargetY = _swimSurfaceY - SwimSurfaceOffset;
             float diveLimitY = surfaceTargetY - SwimDiveDepth;
 
-            // Keep the character within a controllable depth band.
-            if (verticalInput < 0f && transform.position.y <= diveLimitY)
-                verticalInput = 0f;
-            if (verticalInput > 0f && transform.position.y >= surfaceTargetY + 0.15f)
+            // Hold the depth limits without fighting the buoyancy spring while the input remains pressed.
+            bool holdingDiveLimit = verticalInput < 0f && transform.position.y <= diveLimitY;
+            bool holdingRiseLimit = verticalInput > 0f && transform.position.y >= surfaceTargetY + 0.15f;
+            if (holdingDiveLimit || holdingRiseLimit)
                 verticalInput = 0f;
 
-            if (Mathf.Abs(verticalInput) > 0.05f)
+            if (holdingDiveLimit || holdingRiseLimit)
+            {
+                _swimVerticalVelocity = 0f;
+            }
+            else if (Mathf.Abs(verticalInput) > 0.05f)
             {
                 float verticalTargetSpeed = verticalInput * SwimVerticalSpeed;
                 _swimVerticalVelocity = Mathf.MoveTowards(
