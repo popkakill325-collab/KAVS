@@ -93,6 +93,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     private Transform gameplayTarget;
     private GameObject gameplayRoot;
     private bool ready;
+    private bool hasStarted;
     private bool inMenuPreview;
     private bool beginGameplayWhenReady;
 
@@ -118,11 +119,27 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     private void OnEnable()
     {
         KavsMenu.StartWorld += HandleStartWorld;
+
+        // Start runs only once per component lifetime. If the preview was disabled mid-search,
+        // resume selection when it is enabled again.
+        if (hasStarted && ready && previewOnStart && inMenuPreview &&
+            selectedSeed == 0 && searchRoutine == null)
+        {
+            searchRoutine = StartCoroutine(ChooseRandomWorld());
+        }
     }
 
     private void OnDisable()
     {
         KavsMenu.StartWorld -= HandleStartWorld;
+
+        if (searchRoutine != null)
+        {
+            StopCoroutine(searchRoutine);
+            searchRoutine = null;
+        }
+
+        beginGameplayWhenReady = false;
     }
 
     private void OnDestroy()
@@ -170,6 +187,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
     private IEnumerator Start()
     {
+        hasStarted = true;
         if (!previewOnStart || !ready)
             yield break;
 
