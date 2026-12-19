@@ -57,6 +57,7 @@ CBUFFER_START(UnityPerMaterial)
     float _KavsDrift;
     float _KavsGust;
     float _KavsNormalBoost;
+    float _KavsFoamTone;
     float _RippleDrift;
     half4 _SubsurfaceColor;
     float _GlitterStrength;
@@ -85,4 +86,5 @@ TEXTURE2D(_CausticsTexture);
 SAMPLER(sampler_CausticsTexture);
 
 #endif
+
 

@@ -48,6 +48,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _AliveEnabled: 1
+    - _KavsFoamTone: 0.85
     - _KavsDrift: 0.18
     - _KavsGust: 0.45
     - _KavsNormalBoost: 3
@@ -107,4 +108,5 @@ Material:
     - _WaveD: {r: 12, g: 73, b: 0.06, a: 2.25}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
+
 

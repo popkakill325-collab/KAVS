@@ -91,6 +91,7 @@ namespace HardArtcore.ShoreLine.Editor
             ["_KavsDrift"] = "KAVS noise ocean only. Waves travel downwind at this share of their deep-water speed (bigger swells faster). 0 = waves only evolve in place. Changes the surface, so buoyancy follows it.",
             ["_KavsGust"] = "KAVS noise ocean only. Slow patches where the wave height swells and calms, 0 = even sea. Changes the surface, so buoyancy follows it.",
             ["_KavsNormalBoost"] = "Shading only: exaggerates wave slopes so light sees them. The real waves are only about 2 degrees steep. 0 = off.",
+            ["_KavsFoamTone"] = "Softens foam: 0 = stock bright white (1.6x), 1 = near-white without overexposure, a little water showing through, flatter lighting. Needs Alive Shading on.",
             ["_RippleDrift"] = "Speed (m/s) at which the small ripples travel downwind. 0 = they only scroll with the Normal Speed.",
             ["_SubsurfaceColor"] = "Light shining through wave crests, strongest looking toward the sun. A = strength.",
             ["_GlitterStrength"] = "Twinkling sun sparkles on the glint path. 0 = off (cheapest).",
@@ -278,7 +279,7 @@ namespace HardArtcore.ShoreLine.Editor
                 WaterInspectorStyles.SubHeading("Alive (KAVS)");
                 Props(me, p, "_AliveEnabled");
                 if (IsOn(p, "_AliveEnabled"))
-                    Props(me, p, "_KavsNormalBoost", "_RippleDrift", "_SubsurfaceColor", "_GlitterStrength", "_GlitterScale");
+                    Props(me, p, "_KavsNormalBoost", "_KavsFoamTone", "_RippleDrift", "_SubsurfaceColor", "_GlitterStrength", "_GlitterScale");
             }
         }
 
@@ -499,4 +500,5 @@ namespace HardArtcore.ShoreLine.Editor
             new GUIContent(Labels.TryGetValue(p.name, out var label) ? label : p.displayName, Tooltip(p.name));
     }
 }
+
 

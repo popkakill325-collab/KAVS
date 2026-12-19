@@ -74,6 +74,7 @@ Shader "HardArtcore/ShoreLine"
         _KavsDrift ("Wave Drift (share of deep-water speed)", Range(0, 1)) = 0
         _KavsGust ("Gust Patches", Range(0, 0.8)) = 0
         _KavsNormalBoost ("Wave Normal Boost", Range(0, 6)) = 0
+        _KavsFoamTone ("Foam Tone (0 = bright, 1 = soft)", Range(0, 1)) = 0
         _RippleDrift ("Ripple Drift (m/s)", Range(0, 3)) = 0
         _SubsurfaceColor ("Crest Glow (A = strength)", Color) = (0.2, 0.9, 0.75, 0)
         _GlitterStrength ("Sun Glitter", Range(0, 3)) = 0
@@ -145,4 +146,5 @@ Shader "HardArtcore/ShoreLine"
     FallBack Off
     CustomEditor "HardArtcore.ShoreLine.Editor.ShoreLineShaderGUI"
 }
+
 

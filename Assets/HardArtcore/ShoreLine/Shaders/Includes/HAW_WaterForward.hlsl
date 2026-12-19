@@ -241,8 +241,15 @@ half4 WaterFrag(Varyings input) : SV_Target
 #endif
     foam = max(foam, HAW_EffectsFoam((half)saturate(effects.a), effectsNoise));
     foam *= _FoamColor.a;
-    color = lerp(color, HAW_StylizedDiffuse(_FoamColor.rgb, normalWS, mainLight) * 1.6, foam);
-    alpha = lerp(alpha, 1.0, foam);
+    // Foam Tone softens the shore foam: the stock look is pure white at 1.6x, which blows out under bright sun.
+    // Tone > 0 lights the foam with a flatter normal (the boosted wave normal makes it flicker), keeps it near
+    // white without overexposing, tints it slightly toward the water and lets a little of the water show through.
+    half foamTone = alive ? (half)saturate(_KavsFoamTone) : 0.0h;
+    half3 foamNormal = normalize(lerp(half3(0.0h, 1.0h, 0.0h), normalWS, lerp(1.0h, 0.3h, foamTone)));
+    half3 foamAlbedo = lerp(_FoamColor.rgb, _ShallowColor.rgb, 0.18h * foamTone);
+    half foamCover = foam * lerp(1.0h, 0.8h, foamTone);
+    color = lerp(color, HAW_StylizedDiffuse(foamAlbedo, foamNormal, mainLight) * lerp(1.6h, 1.0h, foamTone), foamCover);
+    alpha = lerp(alpha, 1.0, foamCover);
 
     // What is seen through the water: caustic light on the scene below, optionally refracted.
     half3 caustics = 0.0;
@@ -281,4 +288,5 @@ half4 WaterFrag(Varyings input) : SV_Target
 }
 
 #endif
+
 
