@@ -53,7 +53,8 @@ namespace StarterAssets
         [Min(0.1f)] public float SwimBuoyancy = 8f;
         [Min(0.1f)] public float SwimDamping = 4.2f;
         [Min(0.2f)] public float SwimSurfaceOffset = 0.78f;
-        [Min(0.1f)] public float SwimDiveDepth = 1.25f;
+        [Min(0.1f)] public float SwimDiveDepth = 1.35f;
+        [Min(0.5f)] public float SwimVerticalSpeed = 2.2f;
 
         [Header("Crouch")]
         [Min(0.5f)] public float CrouchHeight = 1.15f;
@@ -325,7 +326,7 @@ namespace StarterAssets
             if (deltaTime <= 0f)
                 return;
 
-            // Restore the standing capsule: crouch is used as a dive control while swimming.
+            // Swimming always uses the standing capsule. C is a dive input, not a crouch pose.
             if (_standingHeight > 0f && Mathf.Abs(_controller.height - _standingHeight) > 0.01f)
             {
                 _controller.height = _standingHeight;
@@ -333,14 +334,16 @@ namespace StarterAssets
             }
 
             Transform cameraTransform = _mainCamera != null ? _mainCamera.transform : transform;
-            Vector3 forward = cameraTransform.forward;
-            forward.y = 0f;
-            if (forward.sqrMagnitude < 0.0001f)
-                forward = transform.forward;
-            forward.Normalize();
-            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Vector3 cameraForward = cameraTransform.forward.normalized;
 
-            Vector3 direction = forward * _input.move.y + right * _input.move.x;
+            // Keep horizontal steering on the water plane; camera pitch contributes to vertical swimming.
+            Vector3 planarForward = Vector3.ProjectOnPlane(cameraForward, Vector3.up);
+            if (planarForward.sqrMagnitude < 0.0001f)
+                planarForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            planarForward.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, planarForward).normalized;
+
+            Vector3 direction = planarForward * _input.move.y + right * _input.move.x;
             direction = Vector3.ClampMagnitude(direction, 1f);
 
             if (direction.sqrMagnitude > 0.001f)
@@ -357,32 +360,48 @@ namespace StarterAssets
                 : (_input.sprint ? SwimSprintSpeed : SwimSpeed) * inputMagnitude;
             _speed = Mathf.MoveTowards(_speed, targetSpeed, SwimAcceleration * deltaTime);
 
-            bool jumpPressed = _input.jump;
-            if (jumpPressed && !_swimJumpWasPressed)
-                _swimVerticalVelocity = Mathf.Max(_swimVerticalVelocity, 1.6f);
-            _swimJumpWasPressed = jumpPressed;
+            // Space rises, C dives. Looking up/down and swimming forward also adds vertical movement.
+            float verticalInput = Mathf.Clamp(
+                (_input.move.y * cameraForward.y) +
+                (_input.jump ? 1f : 0f) -
+                (_input.crouch ? 1f : 0f),
+                -1f, 1f);
 
-            float targetOffset = jumpPressed
-                ? Mathf.Max(0.35f, SwimSurfaceOffset - 0.3f)
-                : SwimSurfaceOffset;
-            if (_input.crouch)
-                targetOffset += SwimDiveDepth;
+            float surfaceTargetY = _swimSurfaceY - SwimSurfaceOffset;
+            float diveLimitY = surfaceTargetY - SwimDiveDepth;
 
-            float targetY = _swimSurfaceY - targetOffset;
-            float heightError = targetY - transform.position.y;
-            float verticalAcceleration = Mathf.Clamp(
-                heightError * SwimBuoyancy - _swimVerticalVelocity * SwimDamping,
-                -10f,
-                10f);
-            _swimVerticalVelocity = Mathf.Clamp(
-                _swimVerticalVelocity + verticalAcceleration * deltaTime,
-                -3f,
-                3f);
+            // Keep the character within a controllable depth band.
+            if (verticalInput < 0f && transform.position.y <= diveLimitY)
+                verticalInput = 0f;
+            if (verticalInput > 0f && transform.position.y >= surfaceTargetY + 0.15f)
+                verticalInput = 0f;
+
+            if (Mathf.Abs(verticalInput) > 0.05f)
+            {
+                float verticalTargetSpeed = verticalInput * SwimVerticalSpeed;
+                _swimVerticalVelocity = Mathf.MoveTowards(
+                    _swimVerticalVelocity, verticalTargetSpeed, SwimAcceleration * deltaTime);
+            }
+            else
+            {
+                // With no vertical input, buoyancy returns the character smoothly to the surface-swim depth.
+                float heightError = surfaceTargetY - transform.position.y;
+                float verticalAcceleration = Mathf.Clamp(
+                    heightError * SwimBuoyancy - _swimVerticalVelocity * SwimDamping,
+                    -12f, 12f);
+                _swimVerticalVelocity = Mathf.Clamp(
+                    _swimVerticalVelocity + verticalAcceleration * deltaTime,
+                    -SwimVerticalSpeed, SwimVerticalSpeed);
+            }
 
             Vector3 motion = direction * _speed + Vector3.up * _swimVerticalVelocity;
-            _controller.Move(motion * deltaTime);
+            CollisionFlags flags = _controller.Move(motion * deltaTime);
+            if ((flags & CollisionFlags.Above) != 0 && _swimVerticalVelocity > 0f)
+                _swimVerticalVelocity = 0f;
+            if ((flags & CollisionFlags.Below) != 0 && _swimVerticalVelocity < 0f)
+                _swimVerticalVelocity = 0f;
 
-            // No swim clip is present in the supplied character controller; keep the animator out of the land locomotion blend.
+            // No authored swim clip is present; prevent land locomotion from playing while in water.
             if (_hasAnimator)
             {
                 _animator.SetBool(_animIDGrounded, true);

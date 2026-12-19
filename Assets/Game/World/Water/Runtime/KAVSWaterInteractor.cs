@@ -46,6 +46,7 @@ namespace KAVS.Water
         WaterSurface water;
         InfiniteTerrain terrain;
         ThirdPersonController playerMovement;
+        CharacterController playerCollider;
         float nextTerrainLookup;
 
         readonly Vector3[] samplePoint = new Vector3[1];
@@ -83,6 +84,7 @@ namespace KAVS.Water
                 halfWidth = hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z) : 0.3f;
 
             playerMovement = GetComponent<ThirdPersonController>();
+            playerCollider = GetComponent<CharacterController>();
         }
 
         void OnEnable()
@@ -163,9 +165,18 @@ namespace KAVS.Water
             {
                 const float SwimEnterWaterDepth = 1.2f;
                 const float SwimExitWaterDepth = 0.9f;
-                bool deepEnough = terrain != null && column > (playerMovement.IsSwimming ? SwimExitWaterDepth : SwimEnterWaterDepth);
-                bool bodyIsInWater = submerged > (playerMovement.IsSwimming ? -0.15f : 0.12f);
-                playerMovement.SetSwimming(deepEnough && bodyIsInWater, surfaceY);
+                const float EnterBodySubmersion = 0.05f;
+                const float ExitBodySubmersion = -0.2f;
+
+                // Use the capsule centre (torso), not its feet. Hysteresis prevents state flicker on waves.
+                float bodyCentreY = position.y + (playerCollider != null ? playerCollider.center.y : 0.9f);
+                float bodySubmersion = surfaceY - bodyCentreY;
+                bool wasSwimming = playerMovement.IsSwimming;
+                bool deepEnough = terrain != null &&
+                    column > (wasSwimming ? SwimExitWaterDepth : SwimEnterWaterDepth);
+                bool torsoInWater = bodySubmersion > (wasSwimming ? ExitBodySubmersion : EnterBodySubmersion);
+
+                playerMovement.SetSwimming(deepEnough && torsoInWater, surfaceY);
             }
 
             KAVSWaterFx fx = KAVSWaterFx.Instance;
