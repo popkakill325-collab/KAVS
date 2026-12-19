@@ -200,9 +200,15 @@ namespace KAVS.World
         {
             ClearAll();
             DestroyShorelineWater();
-            if (runtimePropsMat) Destroy(runtimePropsMat);
-            if (runtimeWaterMat) Destroy(runtimeWaterMat);
-            if (runtimeUnityTerrainMaterial) Destroy(runtimeUnityTerrainMaterial);
+            DestroyRuntimeObject(runtimePropsMat);
+            runtimePropsMat = null;
+            activePropsMat = null;
+
+            DestroyRuntimeObject(runtimeWaterMat);
+            runtimeWaterMat = null;
+
+            DestroyRuntimeObject(runtimeUnityTerrainMaterial);
+            runtimeUnityTerrainMaterial = null;
             DestroyTerrainLayers();
         }
 
@@ -280,7 +286,7 @@ namespace KAVS.World
                 propsShader = propsMaterial.shader;
                 if (runtimePropsMat == null || runtimePropsMat.shader != propsMaterial.shader)
                 {
-                    if (runtimePropsMat != null) Destroy(runtimePropsMat);
+                    DestroyRuntimeObject(runtimePropsMat);
                     runtimePropsMat = new Material(propsMaterial) { name = "KAVS Props (Runtime)" };
                 }
                 else
@@ -293,7 +299,7 @@ namespace KAVS.World
                 if (propsShader == null) propsShader = Shader.Find("KAVS/Props");
                 if (runtimePropsMat == null || runtimePropsMat.shader != propsShader)
                 {
-                    if (runtimePropsMat != null) Destroy(runtimePropsMat);
+                    DestroyRuntimeObject(runtimePropsMat);
                     runtimePropsMat = MakeMaterial("KAVS Props", propsShader);
                 }
             }
@@ -725,10 +731,10 @@ namespace KAVS.World
         {
             if (runtimeTerrainLayers != null)
                 for (int i = 0; i < runtimeTerrainLayers.Length; i++)
-                    if (runtimeTerrainLayers[i]) Destroy(runtimeTerrainLayers[i]);
+                    DestroyRuntimeObject(runtimeTerrainLayers[i]);
             if (runtimeTerrainLayerTextures != null)
                 for (int i = 0; i < runtimeTerrainLayerTextures.Length; i++)
-                    if (runtimeTerrainLayerTextures[i]) Destroy(runtimeTerrainLayerTextures[i]);
+                    DestroyRuntimeObject(runtimeTerrainLayerTextures[i]);
             runtimeTerrainLayers = null;
             runtimeTerrainLayerTextures = null;
         }
@@ -1014,9 +1020,16 @@ namespace KAVS.World
 
         void DestroyChunk(Chunk c)
         {
-            if (c.propMesh) Destroy(c.propMesh);
-            if (c.terrainData) Destroy(c.terrainData);
-            if (c.go) Destroy(c.go);
+            DestroyRuntimeObject(c.propMesh);
+            DestroyRuntimeObject(c.terrainData);
+            DestroyRuntimeObject(c.go);
+        }
+
+        static void DestroyRuntimeObject(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
         }
 
 
@@ -1034,11 +1047,8 @@ namespace KAVS.World
                 return;
             }
 
-            if (runtimeWaterMat != null)
-            {
-                if (Application.isPlaying) Destroy(runtimeWaterMat);
-                else DestroyImmediate(runtimeWaterMat);
-            }
+            DestroyRuntimeObject(runtimeWaterMat);
+            runtimeWaterMat = null;
 
             // Never mutate the shared preset: each world gets a deterministic wave spectrum from its own seed.
             runtimeWaterMat = new Material(sourceMaterial) { name = "KAVS Ocean (" + seed + ")" };
