@@ -518,8 +518,12 @@ namespace KAVS.World
             // The queue is sorted by Euclidean distance. Every chunk inside a Chebyshev
             // square of radius r has D2 <= 2*r*r, so this bound cannot skip a core chunk.
             double maxDistanceSq = 2.0 * radius * radius;
+            // Process only the queue batch that existed on entry. Failed chunks may be
+            // requeued by FinishTerrain; never consume those retries in this synchronous
+            // startup pass, or a persistent failure can be retried repeatedly in one frame.
+            int immediateQueueEnd = queue.Count;
             tmpKeys.Clear();
-            while (queueHead < queue.Count)
+            while (queueHead < immediateQueueEnd)
             {
                 int2 c = queue[queueHead];
                 if (D2(c, lastCenter) > maxDistanceSq) break;
