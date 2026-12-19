@@ -1185,7 +1185,8 @@ namespace KAVS.World
 
                 var terrain = surface.GetComponent<Terrain>();
                 terrain.heightmapPixelError = terrainHeightmapPixelError;
-                terrain.basemapDistance = chunkSize * 4f;
+                // Switch distant terrain to the pre-baked base map after two 64 m tiles.
+                terrain.basemapDistance = chunkSize * 2f;
                 terrain.drawInstanced = true;
                 terrain.drawTreesAndFoliage = false;
                 terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
