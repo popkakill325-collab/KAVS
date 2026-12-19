@@ -128,6 +128,7 @@ namespace KAVS.World
         int applicationsThisFrame;
         int pumpRotation;
         int jobBudgetRotation;
+        float nextScheduleRetryTime;
 
         readonly List<PendingProps> propPending = new List<PendingProps>();
         readonly HashSet<int2> propPendingSet = new HashSet<int2>();
@@ -520,7 +521,6 @@ namespace KAVS.World
             {
                 int2 c = queue[queueHead];
                 if (D2(c, lastCenter) > maxDistanceSq) break;
-                queueHead++;
                 int dx = Mathf.Abs(c.x - lastCenter.x);
                 int dz = Mathf.Abs(c.y - lastCenter.y);
                 if (Mathf.Max(dx, dz) > radius)
@@ -531,9 +531,19 @@ namespace KAVS.World
                     continue;
                 }
 
-                var job = Schedule(c);
-                job.handle.Complete();
-                FinishTerrain(job);
+                try
+                {
+                    queueHead++;
+                    var job = Schedule(c);
+                    job.handle.Complete();
+                    FinishTerrain(job);
+                }
+                catch (Exception exception)
+                {
+                    queueHead--;
+                    DeferScheduleRetry("initial Terrain chunk", exception);
+                    break;
+                }
             }
 
             // Reinsert deferred corner cells ahead of the farther async queue, preserving distance order.
@@ -543,6 +553,13 @@ namespace KAVS.World
         }
 
         int TotalPendingJobs => pending.Count + propPending.Count;
+
+        void DeferScheduleRetry(string system, Exception exception)
+        {
+            nextScheduleRetryTime = Time.unscaledTime + 1f;
+            Debug.LogError($"[KAVS] Failed to schedule {system}; the chunk remains queued and will be retried.", this);
+            Debug.LogException(exception, this);
+        }
 
         bool HasSurfaceQueueWork()
         {
@@ -589,14 +606,30 @@ namespace KAVS.World
         void PumpJobs()
         {
             int scheduleQuota = GetJobQuota(0);
-            while (pending.Count < scheduleQuota &&
+            while (Time.unscaledTime >= nextScheduleRetryTime &&
+                   pending.Count < scheduleQuota &&
                    TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                    queueHead < queue.Count)
             {
-                int2 coord = queue[queueHead++];
-                if (active.ContainsKey(coord) || pendingSet.Contains(coord)) continue;
-                pending.Add(Schedule(coord));
-                pendingSet.Add(coord);
+                int2 coord = queue[queueHead];
+                if (active.ContainsKey(coord) || pendingSet.Contains(coord))
+                {
+                    queueHead++;
+                    continue;
+                }
+
+                try
+                {
+                    PendingJob job = Schedule(coord);
+                    pending.Add(job);
+                    pendingSet.Add(coord);
+                    queueHead++;
+                }
+                catch (Exception exception)
+                {
+                    DeferScheduleRetry("Terrain chunk", exception);
+                    break;
+                }
             }
             JobHandle.ScheduleBatchedJobs();
 
@@ -799,14 +832,30 @@ namespace KAVS.World
         void PumpProps()
         {
             int maxProps = GetJobQuota(1);
-            while (propPending.Count < maxProps &&
+            while (Time.unscaledTime >= nextScheduleRetryTime &&
+                   propPending.Count < maxProps &&
                    TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                    propQueueHead < propQueue.Count)
             {
-                int2 c = propQueue[propQueueHead++];
-                if (!active.TryGetValue(c, out var ch) || ch.hasProps || propPendingSet.Contains(c)) continue;
-                propPending.Add(ScheduleProps(ch));
-                propPendingSet.Add(c);
+                int2 c = propQueue[propQueueHead];
+                if (!active.TryGetValue(c, out var ch) || ch.hasProps || propPendingSet.Contains(c))
+                {
+                    propQueueHead++;
+                    continue;
+                }
+
+                try
+                {
+                    PendingProps job = ScheduleProps(ch);
+                    propPending.Add(job);
+                    propPendingSet.Add(c);
+                    propQueueHead++;
+                }
+                catch (Exception exception)
+                {
+                    DeferScheduleRetry("Props chunk", exception);
+                    break;
+                }
             }
 
             int applied = 0;
