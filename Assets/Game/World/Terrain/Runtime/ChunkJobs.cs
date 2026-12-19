@@ -29,12 +29,20 @@ namespace KAVS.World
             capacity = cap;
             const Allocator A = Allocator.Persistent;
             const NativeArrayOptions U = NativeArrayOptions.UninitializedMemory;
-            vertices = new NativeArray<float3>(cap, A, U);
-            normals = new NativeArray<float3>(cap, A, U);
-            colors = new NativeArray<Color32>(cap, A, U);
-            uvs = new NativeArray<float2>(cap, A, U);
-            indices = new NativeArray<ushort>(cap, A, U);
-            info = new NativeArray<float3>(1, A);
+            try
+            {
+                vertices = new NativeArray<float3>(cap, A, U);
+                normals = new NativeArray<float3>(cap, A, U);
+                colors = new NativeArray<Color32>(cap, A, U);
+                uvs = new NativeArray<float2>(cap, A, U);
+                indices = new NativeArray<ushort>(cap, A, U);
+                info = new NativeArray<float3>(1, A);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         public void Dispose()

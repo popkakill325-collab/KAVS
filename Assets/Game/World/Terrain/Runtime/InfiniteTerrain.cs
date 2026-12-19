@@ -610,52 +610,81 @@ namespace KAVS.World
         {
             int resolution = UnityTerrainHeightmapResolution;
             int terrainStep = chunkSizeUnits / (resolution - 1);
-            var heights = new NativeArray<float>(resolution * resolution, Allocator.Persistent,
-                NativeArrayOptions.UninitializedMemory);
-            var heightJob = new BuildTerrainHeightmapJob
-            {
-                coord = coord,
-                chunkSize = chunkSizeUnits,
-                sampleStep = terrainStep,
-                resolution = resolution,
-                minHeight = terrainMinHeight,
-                heightRange = terrainHeightRange,
-                noiseP = noiseParams,
-                heights = heights
-            };
 
-            int alphaRes = UnityTerrainAlphamapResolution;
-            var alpha0 = new NativeArray<float4>(alphaRes * alphaRes, Allocator.Persistent,
-                NativeArrayOptions.UninitializedMemory);
-            var alpha1 = new NativeArray<float4>(alphaRes * alphaRes, Allocator.Persistent,
-                NativeArrayOptions.UninitializedMemory);
-            var alphaJob = new BuildTerrainAlphamapJob
-            {
-                coord = coord,
-                chunkSize = chunkSizeUnits,
-                resolution = alphaRes,
-                noiseP = noiseParams,
-                pal = paletteParams,
-                terrainHeights = heights,
-                heightmapResolution = resolution,
-                heightmapSampleStep = terrainStep,
-                terrainMinHeight = terrainMinHeight,
-                terrainHeightRange = terrainHeightRange,
-                alpha0 = alpha0,
-                alpha1 = alpha1
-            };
+            NativeArray<float> heights = default;
+            NativeArray<float4> alpha0 = default;
+            NativeArray<float4> alpha1 = default;
+            JobHandle heightHandle = default;
+            JobHandle alphaHandle = default;
+            bool heightScheduled = false;
+            bool alphaScheduled = false;
 
-            JobHandle heightHandle = heightJob.Schedule(heights.Length, 64);
-            // Alphamap uses the heightmap for its slope estimate, so schedule it after the one canonical height pass.
-            JobHandle alphaHandle = alphaJob.Schedule(alpha0.Length, 64, heightHandle);
-            return new PendingJob
+            try
             {
-                coord = coord,
-                terrainHeights = heights,
-                terrainAlpha0 = alpha0,
-                terrainAlpha1 = alpha1,
-                handle = alphaHandle
-            };
+                heights = new NativeArray<float>(resolution * resolution, Allocator.Persistent,
+                    NativeArrayOptions.UninitializedMemory);
+                int alphaRes = UnityTerrainAlphamapResolution;
+                alpha0 = new NativeArray<float4>(alphaRes * alphaRes, Allocator.Persistent,
+                    NativeArrayOptions.UninitializedMemory);
+                alpha1 = new NativeArray<float4>(alphaRes * alphaRes, Allocator.Persistent,
+                    NativeArrayOptions.UninitializedMemory);
+
+                var heightJob = new BuildTerrainHeightmapJob
+                {
+                    coord = coord,
+                    chunkSize = chunkSizeUnits,
+                    sampleStep = terrainStep,
+                    resolution = resolution,
+                    minHeight = terrainMinHeight,
+                    heightRange = terrainHeightRange,
+                    noiseP = noiseParams,
+                    heights = heights
+                };
+
+                var alphaJob = new BuildTerrainAlphamapJob
+                {
+                    coord = coord,
+                    chunkSize = chunkSizeUnits,
+                    resolution = alphaRes,
+                    noiseP = noiseParams,
+                    pal = paletteParams,
+                    terrainHeights = heights,
+                    heightmapResolution = resolution,
+                    heightmapSampleStep = terrainStep,
+                    terrainMinHeight = terrainMinHeight,
+                    terrainHeightRange = terrainHeightRange,
+                    alpha0 = alpha0,
+                    alpha1 = alpha1
+                };
+
+                heightHandle = heightJob.Schedule(heights.Length, 64);
+                heightScheduled = true;
+                // Alphamap uses the heightmap for its slope estimate, so schedule it after the canonical height pass.
+                alphaHandle = alphaJob.Schedule(alpha0.Length, 64, heightHandle);
+                alphaScheduled = true;
+
+                return new PendingJob
+                {
+                    coord = coord,
+                    terrainHeights = heights,
+                    terrainAlpha0 = alpha0,
+                    terrainAlpha1 = alpha1,
+                    handle = alphaHandle
+                };
+            }
+            catch
+            {
+                // A dependent job owns the arrays once scheduled; complete it before releasing any memory.
+                if (alphaScheduled)
+                    alphaHandle.Complete();
+                else if (heightScheduled)
+                    heightHandle.Complete();
+
+                if (heights.IsCreated) heights.Dispose();
+                if (alpha0.IsCreated) alpha0.Dispose();
+                if (alpha1.IsCreated) alpha1.Dispose();
+                throw;
+            }
         }
 
         void FinishTerrain(PendingJob j)
@@ -804,7 +833,16 @@ namespace KAVS.World
                 indices = buf.indices,
                 info = buf.info
             };
-            return new PendingProps { coord = ch.coord, version = ch.version, buffers = buf, handle = job.Schedule() };
+            try
+            {
+                JobHandle handle = job.Schedule();
+                return new PendingProps { coord = ch.coord, version = ch.version, buffers = buf, handle = handle };
+            }
+            catch
+            {
+                ReturnPropBuffers(buf);
+                throw;
+            }
         }
 
         void FinishProps(PendingProps j)
