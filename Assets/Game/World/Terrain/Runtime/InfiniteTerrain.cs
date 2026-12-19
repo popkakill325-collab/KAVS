@@ -1126,6 +1126,8 @@ namespace KAVS.World
 
             if (shorelineWaterSurface == null)
                 shorelineWaterSurface = shorelineWaterGO.GetComponent<WaterSurface>();
+            if (shorelineWaterSurface == null)
+                shorelineWaterSurface = shorelineWaterGO.AddComponent<WaterSurface>();
 
             Camera followCamera = target != null ? target.GetComponent<Camera>() : null;
             if (followCamera == null)
