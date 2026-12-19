@@ -1356,7 +1356,15 @@ namespace KAVS.World
 
             shorelineWaterSurface.OceanMode = true;
             shorelineWaterSurface.FollowCamera = followCamera;
-            shorelineWaterSurface.WaveDistance = HardArtcore.ShoreLine.WaveDistance.Auto;
+            // Match the ocean clipmap to the streamed terrain radius instead of always drawing the desktop 678 m layout.
+            // Medium covers up to 3 chunks; LongCompact keeps the same wave spacing through the full 6-chunk view.
+            var waveDistance = HardArtcore.ShoreLine.WaveDistance.Auto;
+            if (!Application.isMobilePlatform)
+            {
+                if (EffectiveViewRadius <= 3) waveDistance = HardArtcore.ShoreLine.WaveDistance.Medium;
+                else if (EffectiveViewRadius <= 6) waveDistance = HardArtcore.ShoreLine.WaveDistance.LongCompact;
+            }
+            shorelineWaterSurface.WaveDistance = waveDistance;
             shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
             shorelineWaterSurface.RefreshWaveCache();
 
