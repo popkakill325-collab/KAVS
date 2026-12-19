@@ -553,7 +553,9 @@ namespace KAVS.World
                 catch (Exception exception)
                 {
                     DisposeTerrainJobData(job);
-                    Debug.LogError($"[KAVS] Terrain job failed for chunk {c.x},{c.y}.", this);
+                    nextScheduleRetryTime = Time.unscaledTime + 1f;
+                    QueueTerrain(c);
+                    Debug.LogError($"[KAVS] Terrain job failed for chunk {c.x},{c.y}; retrying.", this);
                     Debug.LogException(exception, this);
                     continue;
                 }
@@ -668,7 +670,9 @@ namespace KAVS.World
                     catch (Exception exception)
                     {
                         DisposeTerrainJobData(job);
-                        Debug.LogError($"[KAVS] Terrain job failed for chunk {job.coord.x},{job.coord.y}.", this);
+                        nextScheduleRetryTime = Time.unscaledTime + 1f;
+                        QueueTerrain(job.coord);
+                        Debug.LogError($"[KAVS] Terrain job failed for chunk {job.coord.x},{job.coord.y}; retrying.", this);
                         Debug.LogException(exception, this);
                     }
                     if (completed) FinishTerrain(job);
