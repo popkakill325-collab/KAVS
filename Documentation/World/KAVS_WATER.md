@@ -4,7 +4,7 @@
 
 ### Open ocean
 The ocean is one continuous ShoreLine Generated + Ocean Mode surface whose mean height is `TerrainPalette.waterLevel`.
-Its clipmap follows the camera and reaches the horizon. On desktop, KAVS selects Medium for streaming radii up to 3 chunks, LongCompact through 6 chunks (same wave spacing through 408 m), and the original Long layout for larger radii. Mobile keeps the Short layout. ShoreLine samples the camera depth texture per pixel: when terrain is above the sea surface, the water is depth-faded/occluded; the global ocean mesh is not a water-volume mesh pushed through the island.
+Its clipmap follows the camera and reaches the horizon. On desktop, KAVS selects Medium for streaming radii up to 3 chunks, LongCompact through 6 chunks (same wave spacing through 432 m), and the original Long layout for larger radii. Mobile keeps the Short layout. ShoreLine samples the camera depth texture per pixel: when terrain is above the sea surface, the water is depth-faded/occluded; the global ocean mesh is not a water-volume mesh pushed through the island.
 
 The KAVS ocean does not use a sum of directional Gerstner/sine waves. Its surface is displaced by a time-evolving, domain-warped 3D value-noise field. Four seeded layers have characteristic feature sizes around 18 / 9 / 4.5 / 2.25 m and decreasing vertical amplitudes. The seed changes each layer's domain offset and phase, so the water pattern is repeatable for the same world seed but does not form parallel wave trains. The shader derives its geometric normal from the noise gradient.
 
