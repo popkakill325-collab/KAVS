@@ -261,6 +261,11 @@ namespace KAVS.World
                     PumpJobs();
                     break;
             }
+
+            // Flush once after both queues have scheduled their work. Flushing inside
+            // PumpJobs left Props jobs scheduled afterwards waiting until the next frame.
+            JobHandle.ScheduleBatchedJobs();
+
             pumpRotation = (pumpRotation + 1) % 2;
             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
         }
@@ -646,8 +651,6 @@ namespace KAVS.World
                 pendingSet.Add(coord);
                 queueHead++;
             }
-            JobHandle.ScheduleBatchedJobs();
-
             int applied = 0;
             for (int i = 0; i < pending.Count &&
                             applied < Mathf.Clamp(maxApplicationsPerSystemPerFrame, 1, 8) &&
