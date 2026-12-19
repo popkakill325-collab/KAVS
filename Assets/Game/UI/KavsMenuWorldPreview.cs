@@ -328,6 +328,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         if (selectedSeed == 0)
         {
             Debug.LogWarning("[KAVS Menu Preview] Cannot enter the game before a world has been selected.");
+            RestoreMenuAfterStartFailure("МИР НЕ ВЫБРАН");
             return;
         }
 
@@ -342,10 +343,25 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         if (!Application.CanStreamedLevelBeLoaded(GameplaySceneName))
         {
             Debug.LogError($"[KAVS Menu Preview] Gameplay scene is not enabled in Build Settings: {GameplayScenePath}");
+            RestoreMenuAfterStartFailure("СЦЕНА ИГРЫ НЕ НАЙДЕНА");
             return;
         }
 
         SceneManager.LoadScene(GameplayScenePath, LoadSceneMode.Single);
+    }
+
+    private void RestoreMenuAfterStartFailure(string status)
+    {
+        beginGameplayWhenReady = false;
+        SetSeedLabel(status);
+
+        if (seedOverlayObject != null && !seedOverlayObject.activeSelf)
+            seedOverlayObject.SetActive(true);
+
+        // KavsMenu hides its own GameObject after dispatching StartWorld.
+        // Re-enable it on every failed transition so the player is never trapped on the loading screen.
+        if (mainMenuObject != null && !mainMenuObject.activeSelf)
+            mainMenuObject.SetActive(true);
     }
 
     private IEnumerator ChooseRandomWorld(int forcedSeed = 0)
@@ -405,9 +421,8 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         if (chosen == null)
         {
             Debug.LogError("[KAVS Menu Preview] No land location could be found. The menu world was not changed.");
-            SetSeedLabel("МИР НЕ НАЙДЕН");
             searchRoutine = null;
-            beginGameplayWhenReady = false;
+            RestoreMenuAfterStartFailure("МИР НЕ НАЙДЕН");
             yield break;
         }
 
