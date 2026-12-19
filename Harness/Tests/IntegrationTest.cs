@@ -93,14 +93,20 @@ public static class Program
                     expectedTiles++;
 
         int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
+        int nearLodTiles = 0, farLodTiles = 0;
         float worstWeightSum = 0f;
         foreach (DictionaryEntry entry in active)
         {
             tileCount++;
+            int cx = (int)Get(entry.Key, "x");
+            int cz = (int)Get(entry.Key, "y");
+            int expectedMaximumLod = cx * cx + cz * cz > 9 ? 2 : 1;
             var terrainComponent = Get(entry.Value, "terrain") as Terrain;
+            if (expectedMaximumLod == 2) farLodTiles++;
+            else nearLodTiles++;
             if (terrainComponent != null &&
                 Math.Abs(terrainComponent.heightmapPixelError - 12f) < 1e-4f &&
-                terrainComponent.heightmapMaximumLOD == 1 &&
+                terrainComponent.heightmapMaximumLOD == expectedMaximumLod &&
                 Math.Abs(terrainComponent.basemapDistance - 128f) < 1e-4f &&
                 terrainComponent.drawInstanced)
                 configuredRenderTiles++;
@@ -129,9 +135,10 @@ public static class Program
             "tiles=" + tileCount + " alphamaps=" + alphamaps);
         Check("Terrain alphamap weights are normalized",
             worstWeightSum < 1e-4f, "worst |sum-1|=" + worstWeightSum);
-        Check("every active Terrain applies the configured render settings",
-            tileCount > 0 && configuredRenderTiles == tileCount,
-            "tiles=" + tileCount + " correctly configured=" + configuredRenderTiles);
+        Check("near Terrain keeps LOD 1 and distant Terrain uses LOD 2",
+            nearLodTiles > 0 && farLodTiles > 0 && configuredRenderTiles == tileCount,
+            "tiles=" + tileCount + " near LOD1=" + nearLodTiles +
+            " far LOD2=" + farLodTiles + " correctly configured=" + configuredRenderTiles);
 
         terrain.viewRadius = 22;
         Check("Terrain streaming radius respects its explicit safety cap",
