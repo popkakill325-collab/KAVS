@@ -948,13 +948,19 @@ namespace KAVS.World
                 indices = buf.indices,
                 info = buf.info
             };
+            JobHandle handle = default;
+            bool scheduled = false;
             try
             {
-                JobHandle handle = job.Schedule();
+                handle = job.Schedule();
+                scheduled = true;
                 return new PendingProps { coord = ch.coord, version = ch.version, buffers = buf, handle = handle };
             }
             catch
             {
+                // The job owns these NativeArrays as soon as Schedule succeeds. Complete it
+                // before returning the buffers to the pool, even if the pending wrapper fails.
+                if (scheduled) handle.Complete();
                 ReturnPropBuffers(buf);
                 throw;
             }
