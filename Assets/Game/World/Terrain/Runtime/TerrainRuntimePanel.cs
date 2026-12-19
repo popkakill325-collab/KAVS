@@ -43,6 +43,11 @@ namespace KAVS.World
         FlyCamera flyCamera;
         Camera freeCamera;
         Transform targetBeforeFlight;
+        bool liftTargetAboveGroundBeforeFlight;
+        bool flyCameraCreatedForFlight;
+        bool flyCameraWasEnabled;
+        float flyCameraSpeedBeforeFlight;
+        float flyCameraFastMultiplierBeforeFlight;
         Behaviour cameraBrain;
         Behaviour playerCameraMode;
         ThirdPersonController controlledPlayer;
@@ -162,6 +167,7 @@ namespace KAVS.World
                     playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
 
                 targetBeforeFlight = gen != null ? gen.target : null;
+                liftTargetAboveGroundBeforeFlight = gen != null && gen.liftTargetAboveGround;
                 cameraBrain = FindBehaviour(freeCamera.gameObject, "CinemachineBrain");
                 cameraBrainWasEnabled = cameraBrain != null && cameraBrain.enabled;
 
@@ -178,7 +184,13 @@ namespace KAVS.World
                 if (cameraBrain != null) cameraBrain.enabled = false;
 
                 flyCamera = freeCamera.GetComponent<FlyCamera>();
-                if (flyCamera == null) flyCamera = freeCamera.gameObject.AddComponent<FlyCamera>();
+                flyCameraCreatedForFlight = flyCamera == null;
+                if (flyCameraCreatedForFlight)
+                    flyCamera = freeCamera.gameObject.AddComponent<FlyCamera>();
+
+                flyCameraWasEnabled = flyCamera.enabled;
+                flyCameraSpeedBeforeFlight = flyCamera.speed;
+                flyCameraFastMultiplierBeforeFlight = flyCamera.fastMultiplier;
                 flyCamera.speed = 15f;
                 flyCamera.fastMultiplier = 4f;
                 flyCamera.enabled = true;
@@ -199,10 +211,26 @@ namespace KAVS.World
             }
             else
             {
-                if (flyCamera != null) flyCamera.enabled = false;
+                if (flyCamera != null)
+                {
+                    if (flyCameraCreatedForFlight)
+                    {
+                        flyCamera.enabled = false;
+                    }
+                    else
+                    {
+                        flyCamera.speed = flyCameraSpeedBeforeFlight;
+                        flyCamera.fastMultiplier = flyCameraFastMultiplierBeforeFlight;
+                        flyCamera.enabled = flyCameraWasEnabled;
+                    }
+                }
 
-                if (gen != null && targetBeforeFlight != null)
+                if (gen != null)
+                {
+                    // A null target is a valid original state: InfiniteTerrain can fall back to Camera.main.
                     gen.target = targetBeforeFlight;
+                    gen.liftTargetAboveGround = liftTargetAboveGroundBeforeFlight;
+                }
 
                 if (cameraBrain != null) cameraBrain.enabled = cameraBrainWasEnabled;
                 if (playerCameraMode != null) playerCameraMode.enabled = playerCameraModeWasEnabled;
