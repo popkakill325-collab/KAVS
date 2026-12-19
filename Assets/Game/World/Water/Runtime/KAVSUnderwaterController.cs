@@ -112,6 +112,29 @@ namespace KAVS.Water
             ReparentCameraEffects();
         }
 
+        /// <summary>
+        /// Updates the dry-world baseline after the world renderer has applied its fog and camera background.
+        /// Keeps the underwater controller from restoring the pre-world scene defaults on leaving the water.
+        /// </summary>
+        public void CaptureEnvironmentBaseline()
+        {
+            if (blend > 0.001f)
+                return;
+
+            originalFog = RenderSettings.fog;
+            originalFogMode = RenderSettings.fogMode;
+            originalFogDensity = RenderSettings.fogDensity;
+            originalLinearFogStart = RenderSettings.fogStartDistance;
+            originalLinearFogEnd = RenderSettings.fogEndDistance;
+            originalFogColor = RenderSettings.fogColor;
+
+            if (targetCamera != null)
+            {
+                originalClearFlags = targetCamera.clearFlags;
+                originalBackground = targetCamera.backgroundColor;
+            }
+        }
+
         void LateUpdate()
         {
             if (targetCamera == null)

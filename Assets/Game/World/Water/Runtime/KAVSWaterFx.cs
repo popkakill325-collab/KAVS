@@ -39,6 +39,7 @@ namespace KAVS.Water
         bool registered;
         Mesh quad;
         Material material;
+        bool ownsRuntimeMaterial;
         Mesh dropletMesh;
         Material dropletMaterial;
         ParticleSystem droplets;
@@ -91,7 +92,11 @@ namespace KAVS.Water
             if (material == null)
             {
                 Shader shader = Shader.Find("KAVS/Water/Stamp");
-                if (shader != null) material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                if (shader != null)
+                {
+                    material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                    ownsRuntimeMaterial = true;
+                }
                 else Debug.LogWarning("[KAVS Water FX] KAVS_WaterStamp material and shader not found; surface stamps are disabled.", this);
             }
 
@@ -110,8 +115,16 @@ namespace KAVS.Water
         void OnDestroy()
         {
             if (instance == this) instance = null;
-            if (quad != null) Destroy(quad);
-            if (dropletMesh != null) Destroy(dropletMesh);
+            if (quad != null) DestroyRuntimeObject(quad);
+            if (dropletMesh != null) DestroyRuntimeObject(dropletMesh);
+            if (ownsRuntimeMaterial && material != null) DestroyRuntimeObject(material);
+        }
+
+        static void DestroyRuntimeObject(Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
         }
 
         void Update()
