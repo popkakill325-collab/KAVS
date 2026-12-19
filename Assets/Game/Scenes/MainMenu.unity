@@ -685,7 +685,7 @@ MonoBehaviour:
     snowFrom: 88
     rockSlope: 0.26
   propsShader: {fileID: 0}
-  propsMaterial: {fileID: 0}
+  propsMaterial: {fileID: 2100000, guid: 9e5b18f9f7e6d5a44b05652adc3f67b5, type: 2}
   detailTexture: {fileID: 0}
   castShadows: 1
   setupFog: 1

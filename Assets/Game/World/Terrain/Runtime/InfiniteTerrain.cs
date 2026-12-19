@@ -82,7 +82,7 @@ namespace KAVS.World
         [Header("Внешний вид")]
         public TerrainPalette palette = new TerrainPalette();
         [FormerlySerializedAs("shader")] public Shader propsShader;
-        [Tooltip("Материал деревьев, кустов и камней. Создаётся через KAVS → Мир → Создать материалы.")]
+        [Tooltip("Материал деревьев, кустов и камней. Сцена хранит прямую ссылку на шейдер; Runtime использует отдельный экземпляр.")]
         [FormerlySerializedAs("terrainMaterial")] public Material propsMaterial;
         [Tooltip("Материал океана для ПК. Если не назначен, загружается KAVS_Water_Desktop из Resources.")]
         public Material desktopWaterMaterial;
@@ -273,14 +273,34 @@ namespace KAVS.World
                 for (int dx = -r; dx <= r; dx++)
                     if (dx * dx + dz * dz <= r * r) ringOffsets.Add(new int2(dx, dz));
             ringOffsets.Sort((a, b) => (a.x * a.x + a.y * a.y).CompareTo(b.x * b.x + b.y * b.y));
-            if (propsShader == null) propsShader = Shader.Find("KAVS/Props");
-            if (propsMaterial != null) activePropsMat = propsMaterial;
+            if (propsMaterial != null)
+            {
+                // A scene reference to the material also keeps the custom shader in player builds.
+                // Never mutate the shared asset: sway is a per-world runtime setting.
+                propsShader = propsMaterial.shader;
+                if (runtimePropsMat == null || runtimePropsMat.shader != propsMaterial.shader)
+                {
+                    if (runtimePropsMat != null) Destroy(runtimePropsMat);
+                    runtimePropsMat = new Material(propsMaterial) { name = "KAVS Props (Runtime)" };
+                }
+                else
+                {
+                    runtimePropsMat.CopyPropertiesFromMaterial(propsMaterial);
+                }
+            }
             else
             {
-                if (runtimePropsMat == null) runtimePropsMat = MakeMaterial("KAVS Props", propsShader);
-                runtimePropsMat.SetFloat("_Sway", treeSway);
-                activePropsMat = runtimePropsMat;
+                if (propsShader == null) propsShader = Shader.Find("KAVS/Props");
+                if (runtimePropsMat == null || runtimePropsMat.shader != propsShader)
+                {
+                    if (runtimePropsMat != null) Destroy(runtimePropsMat);
+                    runtimePropsMat = MakeMaterial("KAVS Props", propsShader);
+                }
             }
+
+            if (runtimePropsMat != null && runtimePropsMat.HasProperty("_Sway"))
+                runtimePropsMat.SetFloat("_Sway", treeSway);
+            activePropsMat = runtimePropsMat;
             ConfigureFog();
             SetupShorelineWater();
         }
