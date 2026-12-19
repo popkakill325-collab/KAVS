@@ -212,8 +212,8 @@ namespace StarterAssets
 
             if (_input.look.sqrMagnitude >= _threshold)
             {
-                // Mouse delta is already frame-based; touch input is accumulated over time.
-                float deltaTimeMultiplier = _input.lookFromTouch ? Time.deltaTime : 1.0f;
+                // Mouse delta is a per-frame displacement; analog sticks and touch joysticks are rates.
+                float deltaTimeMultiplier = _input.lookFromMouse ? 1.0f : Time.deltaTime;
                 float yawDelta = _input.look.x * RotationSpeed * deltaTimeMultiplier;
                 _cinemachineTargetPitch += _input.look.y * RotationSpeed * deltaTimeMultiplier;
 

@@ -17,6 +17,7 @@ namespace StarterAssets
         [Header("Movement Settings")]
         public bool analogMovement;
         public bool lookFromTouch;
+        public bool lookFromMouse;
 
         [Header("Mouse Cursor Settings")]
         public bool cursorLocked = true;
@@ -25,6 +26,13 @@ namespace StarterAssets
         bool uiFocus;
 
 #if ENABLE_INPUT_SYSTEM
+        private PlayerInput _playerInput;
+
+        private void Awake()
+        {
+            _playerInput = GetComponent<PlayerInput>();
+        }
+
         public void OnMove(InputValue value)
         {
             if (!uiFocus) MoveInput(value.Get<Vector2>());
@@ -35,6 +43,11 @@ namespace StarterAssets
             if (cursorInputForLook && !uiFocus)
             {
                 lookFromTouch = false;
+                InputAction lookAction = _playerInput != null && _playerInput.currentActionMap != null
+                    ? _playerInput.currentActionMap.FindAction("Look")
+                    : null;
+                lookFromMouse = lookAction != null && lookAction.activeControl != null &&
+                                lookAction.activeControl.device is Mouse;
                 LookInput(value.Get<Vector2>());
             }
         }
@@ -65,6 +78,8 @@ namespace StarterAssets
                 jump = false;
                 sprint = false;
                 crouch = false;
+                lookFromTouch = false;
+                lookFromMouse = false;
             }
 
             SetCursorState(uiFocus ? false : cursorLocked);

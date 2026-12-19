@@ -224,7 +224,7 @@ MonoBehaviour:
   FallTimeout: 0.15
   Grounded: 1
   GroundedOffset: -0.14
-  GroundedRadius: 0.5
+  GroundedRadius: 0.28
   GroundLayers:
     serializedVersion: 2
     m_Bits: 1
