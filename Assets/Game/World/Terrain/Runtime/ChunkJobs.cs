@@ -240,7 +240,8 @@ namespace KAVS.World
                     }
 
                     // ---- камни и валуны ----
-                    if (makeRocks && vi + 200 < cap)
+                    // The per-cell reservation above guarantees room for the full worst-case tree + rock cluster.
+                    if (makeRocks)
                     {
                         float rf = noise.snoise(new float2(wx, wz) / 70f + noiseP.offset + 300f);
                         float pr = rockDensity * (0.035f + 0.55f * math.smoothstep(0.35f, 0.7f, rf)
