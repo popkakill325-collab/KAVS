@@ -26,7 +26,7 @@ namespace KAVS.Water
         const int MaxWakeStampsPerFrame = 3;
 
         [Header("Всплеск")]
-        [Tooltip("Скорость входа в воду (м/с), ниже которой всплеска нет. Падение считается полностью, бег по горизонтали — с коэффициентом 0.4.")]
+        [Tooltip("Скорость входа в воду (м/с), ниже которой всплеска нет. Падение считается полностью, горизонтальная скорость — с коэффициентом 0.55.")]
         [Min(0f)] public float splashMinSpeed = 0.75f;
 
         [Header("След")]
@@ -163,7 +163,7 @@ namespace KAVS.Water
             {
                 const float SwimEnterWaterDepth = 1.2f;
                 const float SwimExitWaterDepth = 0.9f;
-                bool deepEnough = column > (playerMovement.IsSwimming ? SwimExitWaterDepth : SwimEnterWaterDepth);
+                bool deepEnough = terrain != null && column > (playerMovement.IsSwimming ? SwimExitWaterDepth : SwimEnterWaterDepth);
                 bool bodyIsInWater = submerged > (playerMovement.IsSwimming ? -0.15f : 0.12f);
                 playerMovement.SetSwimming(deepEnough && bodyIsInWater, surfaceY);
             }
