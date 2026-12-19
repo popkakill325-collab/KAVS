@@ -56,6 +56,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _KavsWind;       // xy = wind direction on XZ (also read by the CPU wave mirror)
     float _KavsDrift;
     float _KavsGust;
+    float _KavsChop;
     float _KavsNormalBoost;
     float _KavsFoamTone;
     float _RippleDrift;

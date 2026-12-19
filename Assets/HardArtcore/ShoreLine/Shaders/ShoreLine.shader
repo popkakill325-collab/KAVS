@@ -73,6 +73,7 @@ Shader "HardArtcore/ShoreLine"
         _KavsWind ("Wind Direction (X, Z)", Vector) = (1, 0, 0, 0)
         _KavsDrift ("Wave Drift (share of deep-water speed)", Range(0, 1)) = 0
         _KavsGust ("Gust Patches", Range(0, 0.8)) = 0
+        _KavsChop ("Choppy Crests", Range(0, 3)) = 0
         _KavsNormalBoost ("Wave Normal Boost", Range(0, 6)) = 0
         _KavsFoamTone ("Foam Tone (0 = bright, 1 = soft)", Range(0, 1)) = 0
         _RippleDrift ("Ripple Drift (m/s)", Range(0, 3)) = 0

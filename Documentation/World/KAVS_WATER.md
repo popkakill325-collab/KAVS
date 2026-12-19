@@ -32,6 +32,16 @@ Shading only (`HAW_Alive.hlsl`, `HAW_WaterForward.hlsl`), enabled by `_AliveEnab
 - `_GlitterStrength`, `_GlitterScale`: twinkling facets on the sun's glint path, faded out between 25 and 90 m. Off on the mobile material.
 - Steep, gust-roughened slopes add to the surface-foam crest term (needs Surface Foam on).
 
+### Choppy crests (`_KavsChop`)
+
+Points of the surface are also moved sideways along the wave slope (per layer: `chop * amplitude * noise gradient`), so crests pinch together and troughs widen, like a Gerstner wave but on the noise field. The mapping's Jacobian (computed from the noise Hessian) says where points bunch up: that drives whitecap foam (`pinch` in the water shader) and gives the normal of the displaced surface. Jacobian below `0.15` is clamped for the normal so a fold can't blow it up. Measured with the shipped layers: chop 1.0 never folds, 1.4 folds on 0.01% of the surface, 2.0 on 0.3%, 3.0 on 3%; desktop uses 1.2, mobile 1.0.
+
+The CPU query finds the grid point that lands on the asked position (two fixed-point steps), so buoyancy sees the displaced surface: height error averages about 1 mm and is a few cm at worst, against ~3 cm average and ~20 cm worst without the inversion. The noise fade is only C1, so the Hessian jumps at noise cell edges: the pinch foam is interpolated between vertices, which hides it; watch for faint cell-aligned lines in the foam if you push chop high.
+
+### Splashes, wakes and ripples
+
+`KAVSWaterFx` (a `WaterEffectSource`, created on demand) draws stamps into the Surface Effects buffer with `KAVS/Water/Stamp`: an expanding ring wave (height and normal tilt) plus foam. It registers with ShoreLine only while a stamp is alive, so a calm scene pays nothing. `KAVSWaterInteractor` turns a transform's movement into stamps: a splash when it enters the water (strength from fall speed plus 0.4 x horizontal speed), a wake link every `wakeSpacing` metres while moving through it, a faint ring about every 1.8 s while idle. It is added to the player by `KavsGameWorldBootstrap` and to every `KAVSBuoyancyBody`; add it by hand to anything else. Needs `ShoreLineFeature` on the renderer (both KAVS renderers have it). Stamps are GPU only: the CPU surface and buoyancy don't feel them. Capacity is 64 stamps (24 on handhelds); the oldest is overwritten.
+
 `Harness/Tests/WaterNoiseTest.cs` checks the CPU side (slope vs finite difference, downwind travel, gust bounds, mean sea level). The HLSL was only syntax-checked with DXC; visual tuning and the CPU/GPU match still need the Unity Editor.
 
 ## Underwater camera
@@ -58,7 +68,7 @@ Attach a non-kinematic Rigidbody, a solid Collider and `KAVS/Water/Плавуч�
 
 - KAVS ocean rendering and buoyancy share the same seeded noise field and time source. Other ShoreLine water materials retain the Gerstner fallback.
 - The underwater effect is a lightweight depth-based rendering layer, not a ray-marched volumetric fluid simulation.
-- Splash particles on impact, boat wakes and player swimming are not implemented yet (the ShoreLine effect-source add-on is the place to hook them in).
+- Impact droplets are short-lived 3D particles emitted only on splash events. Deep water switches the existing CharacterController into buoyant swim movement: WASD moves, Shift swims faster, Space rises and C dives. No authored swim animation clip is present in the supplied character set.
 - Underwater plants, fish and an authored network of generated lakes/ponds are not implemented yet.
 - The legacy `LowPoly/Water` shader and its SeaQuad are removed.
 - Unity compilation, scene rendering and in-game physics still require verification in the Unity Editor.

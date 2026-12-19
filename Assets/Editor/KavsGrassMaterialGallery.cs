@@ -164,14 +164,13 @@ internal sealed class KavsGrassMaterialGalleryWindow : EditorWindow
         sourceFolder = (sourceFolder ?? string.Empty).Trim().Replace('\\', '/');
         if (!AssetDatabase.IsValidFolder(sourceFolder))
         {
-            scanMessage = "Папка не найдена. Сначала распакуй Grass.zip внутрь Assets, затем укажи папку с текстурами.";
+            scanMessage = "Папка не найдена. Текстуры Grass должны находиться внутри Assets/Game/Art/Terrain/Island/Grass.";
             Repaint();
             return;
         }
 
         string[] guids = AssetDatabase.FindAssets("t:Texture2D", new[] { sourceFolder });
-        List<TextureEntry> candidates = new List<TextureEntry>();
-
+        Dictionary<int, TextureEntry> numberedSets = new Dictionary<int, TextureEntry>();
         for (int i = 0; i < guids.Length; i++)
         {
             string path = AssetDatabase.GUIDToAssetPath(guids[i]);
@@ -179,47 +178,37 @@ internal sealed class KavsGrassMaterialGalleryWindow : EditorWindow
             if (texture == null)
                 continue;
 
-            if (IsUtilityMap(path))
+            string setFolder = Path.GetFileName(Path.GetDirectoryName(path));
+            if (!int.TryParse(setFolder, out int setNumber))
                 continue;
 
-            candidates.Add(new TextureEntry
+            string fileName = Path.GetFileNameWithoutExtension(path);
+            bool primaryAlbedo = string.Equals(fileName, setNumber.ToString(), StringComparison.OrdinalIgnoreCase);
+            bool diffuseOriginal = string.Equals(fileName, setNumber + "_diffuseOriginal", StringComparison.OrdinalIgnoreCase);
+            if (!primaryAlbedo && !diffuseOriginal)
+                continue;
+
+            TextureEntry candidate = new TextureEntry
             {
                 Path = path,
                 Texture = texture,
-                DisplayName = BuildDisplayName(path)
-            });
+                DisplayName = "Grass " + setNumber.ToString("00")
+            };
+            if (primaryAlbedo || !numberedSets.ContainsKey(setNumber))
+                numberedSets[setNumber] = candidate;
         }
 
-        candidates.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
-        entries.AddRange(candidates);
+        List<int> numbers = new List<int>(numberedSets.Keys);
+        numbers.Sort();
+        for (int i = 0; i < numbers.Count; i++)
+            entries.Add(numberedSets[numbers[i]]);
 
-        if (entries.Count == 0 && guids.Length > 0)
-        {
-            // Keep unusual naming schemes usable: expose all textures for manual filtering.
-            for (int i = 0; i < guids.Length; i++)
-            {
-                string path = AssetDatabase.GUIDToAssetPath(guids[i]);
-                Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-                if (texture == null)
-                    continue;
-
-                entries.Add(new TextureEntry
-                {
-                    Path = path,
-                    Texture = texture,
-                    DisplayName = BuildDisplayName(path),
-                    Include = false
-                });
-            }
-
-            scanMessage = "Автоматический фильтр не распознал названия карт. Все найденные текстуры показаны выключенными — вручную отметь только Diffuse/Albedo.";
-        }
+        if (entries.Count == 0)
+            scanMessage = "Не найдены номерные Albedo/PNG-карты. Проверь структуру папок 1–18 и повтори сканирование.";
+        else if (entries.Count != 18)
+            scanMessage = "Найдено наборов: " + entries.Count + ". Ожидалось 18; служебные карты исключены.";
         else
-        {
-            scanMessage = entries.Count == 0
-                ? "В этой папке не найдено текстур. Проверь, что архив распакован и Unity закончил импорт."
-                : "Отобраны изображения-кандидаты. Служебные карты Normal, AO, Height, Metallic и другие исключены по имени файла/папки.";
-        }
+            scanMessage = "Найдены все 18 вариантов. Для каждого набора выбрана одна основная цветовая карта.";
 
         scanCompleted = entries.Count > 0;
         Repaint();

@@ -46,6 +46,15 @@ namespace StarterAssets
         [Tooltip("Time required to pass before entering the fall state. Useful for walking down stairs")]
         public float FallTimeout = 0.15f;
 
+        [Header("Swimming")]
+        [Min(0.5f)] public float SwimSpeed = 2.1f;
+        [Min(0.5f)] public float SwimSprintSpeed = 3.1f;
+        [Min(0.1f)] public float SwimAcceleration = 4.5f;
+        [Min(0.1f)] public float SwimBuoyancy = 8f;
+        [Min(0.1f)] public float SwimDamping = 4.2f;
+        [Min(0.2f)] public float SwimSurfaceOffset = 0.78f;
+        [Min(0.1f)] public float SwimDiveDepth = 1.25f;
+
         [Header("Crouch")]
         [Min(0.5f)] public float CrouchHeight = 1.15f;
         [Min(0.1f)] public float CrouchSpeed = 1.45f;
@@ -90,6 +99,10 @@ namespace StarterAssets
         private float _targetRotation = 0.0f;
         private float _rotationVelocity;
         private float _verticalVelocity;
+        private bool _isSwimming;
+        private float _swimSurfaceY;
+        private float _swimVerticalVelocity;
+        private bool _swimJumpWasPressed;
         private float _terminalVelocity = -53.0f;
 
         // timeout deltatime
@@ -176,6 +189,12 @@ namespace StarterAssets
         {
             if (_animator == null) CacheAnimator();
 
+            if (_isSwimming)
+            {
+                SwimMove();
+                return;
+            }
+
             JumpAndGravity();
             GroundedCheck();
             UpdateCrouch();
@@ -187,9 +206,53 @@ namespace StarterAssets
             CameraRotation();
         }
 
+        /// <summary>True while the player is moving in deep water.</summary>
+        public bool IsSwimming => _isSwimming;
+
+        /// <summary>Updates the sampled wave height and switches the existing controller into swim mode.</summary>
+        public void SetSwimming(bool swimming, float waterSurfaceY)
+        {
+            _swimSurfaceY = waterSurfaceY;
+            if (_isSwimming == swimming)
+                return;
+
+            _isSwimming = swimming;
+            _verticalVelocity = 0f;
+            _swimVerticalVelocity = 0f;
+            _swimJumpWasPressed = false;
+            _speed = 0f;
+            _animationBlend = 0f;
+
+            if (_isSwimming)
+            {
+                if (_controller != null && _standingHeight > 0f)
+                {
+                    _controller.height = _standingHeight;
+                    _controller.center = _standingCenter;
+                }
+
+                if (_hasAnimator)
+                {
+                    _animator.SetBool(_animIDJump, false);
+                    _animator.SetBool(_animIDFreeFall, false);
+                    _animator.SetBool(_animIDGrounded, true);
+                }
+            }
+            else
+            {
+                _verticalVelocity = -1.25f;
+                if (_input != null)
+                    _input.jump = false;
+            }
+        }
+
         /// <summary>Clears residual movement after a recovery or scripted teleport.</summary>
         public void ResetAfterTeleport()
         {
+            _isSwimming = false;
+            _swimSurfaceY = 0f;
+            _swimVerticalVelocity = 0f;
+            _swimJumpWasPressed = false;
             _verticalVelocity = 0f;
             _speed = 0f;
             _animationBlend = 0f;
@@ -251,6 +314,83 @@ namespace StarterAssets
             // Cinemachine will follow this target
             CinemachineCameraTarget.transform.rotation = Quaternion.Euler(_cinemachineTargetPitch + CameraAngleOverride,
                 _cinemachineTargetYaw, 0.0f);
+        }
+
+        private void SwimMove()
+        {
+            if (_controller == null || _input == null)
+                return;
+
+            float deltaTime = Time.deltaTime;
+            if (deltaTime <= 0f)
+                return;
+
+            // Restore the standing capsule: crouch is used as a dive control while swimming.
+            if (_standingHeight > 0f && Mathf.Abs(_controller.height - _standingHeight) > 0.01f)
+            {
+                _controller.height = _standingHeight;
+                _controller.center = _standingCenter;
+            }
+
+            Transform cameraTransform = _mainCamera != null ? _mainCamera.transform : transform;
+            Vector3 forward = cameraTransform.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.0001f)
+                forward = transform.forward;
+            forward.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+
+            Vector3 direction = forward * _input.move.y + right * _input.move.x;
+            direction = Vector3.ClampMagnitude(direction, 1f);
+
+            if (direction.sqrMagnitude > 0.001f)
+            {
+                _targetRotation = Mathf.Atan2(direction.x, direction.z) * Mathf.Rad2Deg;
+                float rotation = Mathf.SmoothDampAngle(
+                    transform.eulerAngles.y, _targetRotation, ref _rotationVelocity, RotationSmoothTime);
+                transform.rotation = Quaternion.Euler(0f, rotation, 0f);
+            }
+
+            float inputMagnitude = _input.analogMovement ? Mathf.Clamp01(_input.move.magnitude) : 1f;
+            float targetSpeed = _input.move == Vector2.zero
+                ? 0f
+                : (_input.sprint ? SwimSprintSpeed : SwimSpeed) * inputMagnitude;
+            _speed = Mathf.MoveTowards(_speed, targetSpeed, SwimAcceleration * deltaTime);
+
+            bool jumpPressed = _input.jump;
+            if (jumpPressed && !_swimJumpWasPressed)
+                _swimVerticalVelocity = Mathf.Max(_swimVerticalVelocity, 1.6f);
+            _swimJumpWasPressed = jumpPressed;
+
+            float targetOffset = jumpPressed
+                ? Mathf.Max(0.35f, SwimSurfaceOffset - 0.3f)
+                : SwimSurfaceOffset;
+            if (_input.crouch)
+                targetOffset += SwimDiveDepth;
+
+            float targetY = _swimSurfaceY - targetOffset;
+            float heightError = targetY - transform.position.y;
+            float verticalAcceleration = Mathf.Clamp(
+                heightError * SwimBuoyancy - _swimVerticalVelocity * SwimDamping,
+                -10f,
+                10f);
+            _swimVerticalVelocity = Mathf.Clamp(
+                _swimVerticalVelocity + verticalAcceleration * deltaTime,
+                -3f,
+                3f);
+
+            Vector3 motion = direction * _speed + Vector3.up * _swimVerticalVelocity;
+            _controller.Move(motion * deltaTime);
+
+            // No swim clip is present in the supplied character controller; keep the animator out of the land locomotion blend.
+            if (_hasAnimator)
+            {
+                _animator.SetBool(_animIDGrounded, true);
+                _animator.SetBool(_animIDJump, false);
+                _animator.SetBool(_animIDFreeFall, false);
+                _animator.SetFloat(_animIDSpeed, 0f);
+                _animator.SetFloat(_animIDMotionSpeed, 0f);
+            }
         }
 
         private void Move()

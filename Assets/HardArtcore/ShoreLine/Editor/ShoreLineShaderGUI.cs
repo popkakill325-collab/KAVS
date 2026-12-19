@@ -90,6 +90,7 @@ namespace HardArtcore.ShoreLine.Editor
             ["_KavsWind"] = "X, Z = wind direction on the XZ plane (the KAVS world sets it per seed). Used by wave drift and ripple drift; also read by the CPU wave query.",
             ["_KavsDrift"] = "KAVS noise ocean only. Waves travel downwind at this share of their deep-water speed (bigger swells faster). 0 = waves only evolve in place. Changes the surface, so buoyancy follows it.",
             ["_KavsGust"] = "KAVS noise ocean only. Slow patches where the wave height swells and calms, 0 = even sea. Changes the surface, so buoyancy follows it.",
+            ["_KavsChop"] = "KAVS noise ocean only. Moves the surface sideways along the wave slope so crests pinch and troughs widen; foam forms where it bunches up. 1 = moderate, 3 = folds over. Changes the surface, so buoyancy follows it.",
             ["_KavsNormalBoost"] = "Shading only: exaggerates wave slopes so light sees them. The real waves are only about 2 degrees steep. 0 = off.",
             ["_KavsFoamTone"] = "Softens foam: 0 = stock bright white (1.6x), 1 = near-white without overexposure, a little water showing through, flatter lighting. Needs Alive Shading on.",
             ["_RippleDrift"] = "Speed (m/s) at which the small ripples travel downwind. 0 = they only scroll with the Normal Speed.",
@@ -307,7 +308,7 @@ namespace HardArtcore.ShoreLine.Editor
 
             Props(me, p, "_WaveSpeed");
             if (FindProperty("_KavsNoiseWaves", p, false) != null && IsOn(p, "_KavsNoiseWaves"))
-                Props(me, p, "_KavsWind", "_KavsDrift", "_KavsGust");
+                Props(me, p, "_KavsWind", "_KavsDrift", "_KavsGust", "_KavsChop");
             DrawVisibleTo(p, targets);
             if (IsOn(p, "_WaveDampingEnabled")) Props(me, p, "_WaveDampingDepth");
         }

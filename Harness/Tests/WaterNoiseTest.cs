@@ -115,6 +115,72 @@ static class WaterNoiseTest
             Console.WriteLine($"INFO rms slope of the calm ocean {rms:F4} ({Math.Atan(rms) * 180 / Math.PI:F1} deg)");
         }
 
+        // Choppy crests. The sideways offset field must be consistent with its Jacobian, the inverse used for queries must land
+        // on the visible surface, and the chop must not fold the surface over (much) at the shipped strengths.
+        {
+            var chop = new KAVSWaveStyle(0.8f, 0.6f, 0.18f, 0.45f, 1.4f);
+
+            // Jacobian from the analytic Hessian == finite difference of the offset map (grid point -> displaced point).
+            var jErrors = new System.Collections.Generic.List<float>();
+            for (int k = 0; k < 300; k++)
+            {
+                float x = -400f + 2.9f * k, z = 300f - 1.7f * k, t = 9f + 0.41f * k;
+                KAVSNoiseWaves.Evaluate(new Vector3(x, 0, z), Layers, Speed, t, 0f, 1f, Phases, chop, out _, out _, out float jac);
+                const float e = 0.01f;
+                Vector2 Map(float px, float pz)
+                {
+                    KAVSNoiseWaves.Evaluate(new Vector3(px, 0, pz), Layers, Speed, t, 0f, 1f, Phases, chop, out _, out Vector2 o, out _);
+                    return new Vector2(px + o.x, pz + o.y);
+                }
+                Vector2 xp = Map(x + e, z), xm = Map(x - e, z), zp = Map(x, z + e), zm = Map(x, z - e);
+                // The Hessian ignores the (tiny) warp and gust gradients, so allow a small difference.
+                float jxx = (xp.x - xm.x) / (2 * e), jxz = (zp.x - zm.x) / (2 * e), jzx = (xp.y - xm.y) / (2 * e), jzz = (zp.y - zm.y) / (2 * e);
+                float fd = jxx * jzz - jxz * jzx;
+                jErrors.Add(Math.Abs(fd - jac));
+            }
+            // The noise fade is only C1, so its Hessian jumps at cell edges: a finite difference straddling one disagrees there.
+            jErrors.Sort();
+            float medianJ = jErrors[jErrors.Count / 2], p90J = jErrors[jErrors.Count * 9 / 10];
+            Check(medianJ < 0.01f && p90J < 0.06f, $"Jacobian from the Hessian matches the offset map's finite difference (median {medianJ:F4}, p90 {p90J:F4})");
+
+            // Query inversion: the height reported at the displaced position equals the height of the grid point that lands there.
+            float worstInv = 0f, worstNaive = 0f; double sumErrInverse = 0, sumErrNoInverse = 0;
+            for (int k = 0; k < 500; k++)
+            {
+                float gx = -600f + 2.3f * k, gz = 500f - 1.1f * k, t = 30f + 0.2f * k;
+                float h = KAVSNoiseWaves.Evaluate(new Vector3(gx, 0, gz), Layers, Speed, t, 0f, 1f, Phases, chop, out _, out Vector2 o, out _);
+                var visible = new Vector3(gx + o.x, 0, gz + o.y);
+                float queried = KAVSNoiseWaves.SampleHeight(visible, Layers, Speed, t, 0f, 1f, out _, Phases, chop);
+                float naive = KAVSNoiseWaves.Evaluate(visible, Layers, Speed, t, 0f, 1f, Phases, chop, out _, out _, out _);
+                worstInv = Math.Max(worstInv, Math.Abs(queried - h));
+                sumErrInverse += Math.Abs(queried - h); worstNaive = Math.Max(worstNaive, Math.Abs(naive - h));
+                sumErrNoInverse += Math.Abs(naive - h);
+            }
+            Check(worstInv < 0.03f, $"CPU query lands on the displaced surface (height error avg {sumErrInverse / 500:F4} / worst {worstInv:F4} m; without inversion avg {sumErrNoInverse / 500:F4} / worst {worstNaive:F4} m)");
+
+            // Folding and whitecap statistics of the shipped strengths.
+            foreach (float c in new[] { 1.0f, 1.4f, 2.0f, 3.0f })
+            {
+                var st = new KAVSWaveStyle(0.8f, 0.6f, 0.18f, 0.45f, c);
+                int n = 0, belowFold = 0, whitecap = 0; float minJ = 9f; double offsetMax = 0;
+                for (int k = 0; k < 40000; k++)
+                {
+                    float x = -3000f + 0.77f * k, z = 2000f - 0.43f * k, t = 12f + 0.003f * k;
+                    KAVSNoiseWaves.Evaluate(new Vector3(x, 0, z), Layers, Speed, t, 0f, 1f, Phases, st, out _, out Vector2 o, out float jac);
+                    n++; minJ = Math.Min(minJ, jac);
+                    if (jac < KAVSNoiseWaves.MinJacobian) belowFold++;
+                    if (jac < 0.6f) whitecap++;
+                    offsetMax = Math.Max(offsetMax, Math.Sqrt(o.x * o.x + o.y * o.y));
+                }
+                Console.WriteLine($"INFO chop {c:F1}: min jacobian {minJ:F2}, folded {100.0 * belowFold / n:F2}%, pinched (<0.6) {100.0 * whitecap / n:F1}%, max offset {offsetMax:F2} m");
+            }
+
+            // Chop 0 is the old surface.
+            float h0 = KAVSNoiseWaves.SampleHeight(new Vector3(10, 0, 20), Layers, Speed, 5f, 0f, 1f, out Vector2 s0, Phases, alive);
+            float h1 = KAVSNoiseWaves.SampleHeight(new Vector3(10, 0, 20), Layers, Speed, 5f, 0f, 1f, out Vector2 s1, Phases, new KAVSWaveStyle(0.8f, 0.6f, 0.18f, 0.45f, 0f));
+            Check(h0 == h1 && s0.x == s1.x && s0.y == s1.y, "chop 0 reproduces the surface without chop");
+        }
+
         Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILED");
         return failures == 0 ? 0 : 1;
     }

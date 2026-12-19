@@ -66,6 +66,7 @@ Material:
     - _IntersectionFoamWidth: 0.4
     - _KavsDrift: 0.18
     - _KavsFoamTone: 0.85
+    - _KavsChop: 1.2
     - _KavsGust: 0.45
     - _KavsNoiseWaves: 1
     - _KavsNormalBoost: 3

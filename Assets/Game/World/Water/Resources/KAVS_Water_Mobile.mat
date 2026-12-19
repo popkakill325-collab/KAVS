@@ -44,6 +44,7 @@ Material:
     m_Floats:
     - _AliveEnabled: 1
     - _KavsFoamTone: 0.85
+    - _KavsChop: 1.0
     - _KavsDrift: 0.18
     - _KavsGust: 0.45
     - _KavsNormalBoost: 2.5

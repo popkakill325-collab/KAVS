@@ -266,7 +266,8 @@ namespace HardArtcore.ShoreLine
             if (noiseWaves && m.HasProperty("_KavsWind") && m.HasProperty("_KavsDrift") && m.HasProperty("_KavsGust"))
             {
                 Vector4 wind = m.GetVector("_KavsWind");
-                waveStyle = new KAVSWaveStyle(wind.x, wind.y, m.GetFloat("_KavsDrift"), m.GetFloat("_KavsGust"));
+                waveStyle = new KAVSWaveStyle(wind.x, wind.y, m.GetFloat("_KavsDrift"), m.GetFloat("_KavsGust"),
+                    m.HasProperty("_KavsChop") ? m.GetFloat("_KavsChop") : 0f);
             }
             if (m != null && m.IsKeywordEnabled("_HAW_WAVES"))
             {

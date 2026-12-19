@@ -29,6 +29,7 @@ struct Varyings
     float4 screenPos  : TEXCOORD2;
     half crest        : TEXCOORD3; // 0..1 normalized wave height, for crest foam
     half waveH        : TEXCOORD4; // KAVS ocean: signed wave height, +-1 = about two sigma (0 on other water)
+    half pinch        : TEXCOORD5; // KAVS ocean with Choppy Crests: 0..1 where the surface bunches up (whitecap foam)
     UNITY_VERTEX_OUTPUT_STEREO
 };
 
@@ -69,10 +70,13 @@ Varyings WaterVert(Attributes input)
     UNITY_BRANCH
     if (any(waveWeights > 1e-4))
     {
+        float waveJacobian;
         float3 waveOffset = HAW_NoiseOceanOffset(positionWS,waves,(int)_WaveCount,_WaveSpeed,_Time.y,
-            _WavePhase,waveWeights,float4(_KavsWind.xy,_KavsDrift,_KavsGust),_KavsNormalBoost,waveNormal);
-        positionWS.y += waveOffset.y;
+            _WavePhase,waveWeights,float4(_KavsWind.xy,_KavsDrift,_KavsGust),_KavsChop,_KavsNormalBoost,
+            waveNormal,waveJacobian);
+        positionWS += waveOffset;
         normalWS = waveNormal;
+        output.pinch = saturate((0.75 - waveJacobian) / 0.45);
         float noiseMaxAmplitude = HAW_NoiseOceanMaxAmplitude(waves,(int)_WaveCount);
         output.crest = saturate(waveOffset.y / max(noiseMaxAmplitude,1e-3));
         output.waveH = clamp(waveOffset.y / max(0.35 * noiseMaxAmplitude,1e-3), -1.0, 1.0);
@@ -81,6 +85,7 @@ Varyings WaterVert(Attributes input)
     {
         output.crest = 0.0h;
         output.waveH = 0.0h;
+        output.pinch = 0.0h;
     }
 #else
     UNITY_BRANCH
@@ -247,7 +252,7 @@ half4 WaterFrag(Varyings input) : SV_Target
         _IntersectionFoamWidth, _IntersectionFoamSoftness));
 #endif
 #if defined(_HAW_SURFACE_FOAM)
-    foam = max(foam, HAW_SurfaceFoam(foamNoise, saturate(input.crest + steep * 0.8h),
+    foam = max(foam, HAW_SurfaceFoam(foamNoise, saturate(input.crest + steep * 0.8h + input.pinch),
         _SurfaceFoamAmount, _SurfaceFoamCrest));
 #endif
 #if defined(_HAW_SHORE_WAVES)

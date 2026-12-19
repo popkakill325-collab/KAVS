@@ -1,6 +1,7 @@
 using UnityEngine;
 using KAVS.World;
 using StarterAssets;
+using KAVS.Water;
 
 /// <summary>
 /// Applies the selected menu world to the dedicated gameplay scene before terrain streaming starts.
@@ -58,6 +59,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         terrain.target = playerRoot;
 
         characterController = playerRoot.GetComponent<CharacterController>();
+        KAVSWaterInteractor.Ensure(playerRoot.gameObject);
         movementController = playerRoot.GetComponent<ThirdPersonController>();
 
         Camera playerCamera = playerRoot.GetComponentInChildren<Camera>(true);

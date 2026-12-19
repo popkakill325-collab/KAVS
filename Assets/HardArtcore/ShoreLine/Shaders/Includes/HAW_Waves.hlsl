@@ -51,6 +51,36 @@ void HAW_ValueNoise3(float3 p, out float value, out float3 gradient)
     gradient.y = lerp(x10-x00,x11-x01,u.z) * HAW_NoiseFadeDerivative(f.y);
     gradient.z = (y1-y0) * HAW_NoiseFadeDerivative(f.z);
 }
+float HAW_NoiseFadeSecondDerivative(float t) { return 6.0 - 12.0 * t; }
+// Same noise as HAW_ValueNoise3, plus the Hessian of its XZ plane: hessian = (xx, xz, zz).
+void HAW_ValueNoise3Hessian(float3 p, out float value, out float3 gradient, out float3 hessian)
+{
+    int3 cell = (int3)floor(p);
+    float3 f = frac(p);
+    float3 u = float3(HAW_NoiseFade(f.x), HAW_NoiseFade(f.y), HAW_NoiseFade(f.z));
+    float c000 = HAW_NoiseHashSigned(cell + int3(0,0,0));
+    float c100 = HAW_NoiseHashSigned(cell + int3(1,0,0));
+    float c010 = HAW_NoiseHashSigned(cell + int3(0,1,0));
+    float c110 = HAW_NoiseHashSigned(cell + int3(1,1,0));
+    float c001 = HAW_NoiseHashSigned(cell + int3(0,0,1));
+    float c101 = HAW_NoiseHashSigned(cell + int3(1,0,1));
+    float c011 = HAW_NoiseHashSigned(cell + int3(0,1,1));
+    float c111 = HAW_NoiseHashSigned(cell + int3(1,1,1));
+    float x00 = lerp(c000,c100,u.x), x10 = lerp(c010,c110,u.x);
+    float x01 = lerp(c001,c101,u.x), x11 = lerp(c011,c111,u.x);
+    float y0 = lerp(x00,x10,u.y), y1 = lerp(x01,x11,u.y);
+    value = lerp(y0,y1,u.z);
+    float dx00 = c100-c000, dx10 = c110-c010, dx01 = c101-c001, dx11 = c111-c011;
+    float ax = lerp(lerp(dx00,dx10,u.y),lerp(dx01,dx11,u.y),u.z);
+    float ay = lerp(x10-x00,x11-x01,u.z);
+    float dfx = HAW_NoiseFadeDerivative(f.x), dfy = HAW_NoiseFadeDerivative(f.y);
+    gradient.x = ax * dfx;
+    gradient.y = ay * dfy;
+    gradient.z = (y1-y0) * HAW_NoiseFadeDerivative(f.z);
+    hessian.x = ax * HAW_NoiseFadeSecondDerivative(f.x);
+    hessian.y = dfx * dfy * lerp(dx10-dx00,dx11-dx01,u.z);
+    hessian.z = ay * HAW_NoiseFadeSecondDerivative(f.y);
+}
 float HAW_NoiseOceanMaxAmplitude(float4 layers[4], int layerCount)
 {
     float maximum = 0.0;
@@ -66,11 +96,19 @@ static const float4 HAW_LayerWindSin = float4(0.0, 0.47942554, -0.60518641, 0.89
 #define HAW_DRIFT_SPEED_SCALE 1.77
 #define HAW_MAX_GUST 0.8
 
+#define HAW_MIN_JACOBIAN 0.15
+
 // normalBoost exaggerates the SHADING slope only (the displacement, and so buoyancy, is unchanged): the sea's real
 // slopes are ~2 degrees, which light barely sees.
+// chop > 0 also moves the surface points sideways along the wave slope (offset = chop * layer amplitude * noise gradient)
+// so crests pinch and troughs widen. The returned offset is (dx, height, dz); `jacobian` is the determinant of the
+// sideways mapping (1 = undisturbed, < 1 = points bunched up, a pinched crest, <= 0 = folded over) and the normal is that
+// of the displaced surface. Mirror of KAVSNoiseWaves.Evaluate; chop 0 is the surface without chop.
 float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount, float speed, float time,
-                            float4 phases, float4 weights, float4 style, float normalBoost, out float3 normalWS)
+                            float4 phases, float4 weights, float4 style, float chop, float normalBoost,
+                            out float3 normalWS, out float jacobian)
 {
+    jacobian=1.0;
     int count = clamp(layerCount,0,4);
     if (count==0) { normalWS=float3(0,1,0); return 0.0; }
     const float warpScale=0.0065, warpAmount=8.0;
@@ -90,9 +128,12 @@ float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount,
     float2 gustGradient=float2(gradX.x,gradX.y)*(gust*warpScale);
     float windLength=length(style.xy);
     float2 wind=windLength>1e-4 ? style.xy/windLength : float2(0.0,0.0);
+    float chopStrength=clamp(chop,0.0,3.0);
 
     float displacement=0.0;
     float2 slope=0.0;
+    float2 chopOffset=0.0;
+    float3 chopM=0.0; // sum of k/featureSize * Hessian: (xx, xz, zz)
     for(int i=0;i<count;i++)
     {
         float4 layer=layers[i];
@@ -104,15 +145,42 @@ float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount,
         float3 q=float3((positionWS.x+warp.x-advect.x)*inv+layer.x,
             (positionWS.z+warp.y-advect.y)*inv+layer.y,time*speed*inv+phases[i]);
         float n; float3 g;
-        HAW_ValueNoise3(q,n,g);
         float amplitude=layer.z*weights[i];
+        if(chopStrength>0.0)
+        {
+            float3 hess;
+            HAW_ValueNoise3Hessian(q,n,g,hess);
+            float k=chopStrength*amplitude*gustScale;
+            chopOffset+=k*g.xy;
+            chopM+=(k*inv)*hess;
+        }
+        else
+        {
+            HAW_ValueNoise3(q,n,g);
+        }
         displacement+=n*amplitude*gustScale;
         slope.x+=amplitude*(gustScale*inv*(g.x*(1.0+warpDx.x)+g.y*warpDx.y)+gustGradient.x*n);
         slope.y+=amplitude*(gustScale*inv*(g.x*warpDz.x+g.y*(1.0+warpDz.y))+gustGradient.y*n);
     }
+    float2 sideways=0.0;
+    if(chopStrength>0.0)
+    {
+        sideways=chopOffset;
+        float mxx=1.0+chopM.x, mxz=chopM.y, mzz=1.0+chopM.z;
+        jacobian=mxx*mzz-mxz*mxz;
+        float inverseDet=1.0/max(jacobian,HAW_MIN_JACOBIAN);
+        slope=float2((mzz*slope.x-mxz*slope.y)*inverseDet,(mxx*slope.y-mxz*slope.x)*inverseDet);
+    }
     float shadeSlope=1.0+max(normalBoost,0.0);
     normalWS=normalize(float3(-slope.x*shadeSlope,1.0,-slope.y*shadeSlope));
-    return float3(0.0,displacement,0.0);
+    return float3(sideways.x,displacement,sideways.y);
+}
+float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount, float speed, float time,
+                            float4 phases, float4 weights, float4 style, float normalBoost, out float3 normalWS)
+{
+    float jacobian;
+    float3 offset=HAW_NoiseOceanOffset(positionWS,layers,layerCount,speed,time,phases,weights,style,0.0,normalBoost,normalWS,jacobian);
+    return float3(0.0,offset.y,0.0);
 }
 float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount, float speed, float time,
                             float4 phases, float4 weights, out float3 normalWS)

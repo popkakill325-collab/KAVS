@@ -47,6 +47,7 @@ namespace KAVS.Water
             body = GetComponent<Rigidbody>();
             terrain = FindFirstObjectByType<InfiniteTerrain>();
             BuildProbePoints();
+            KAVSWaterInteractor.Ensure(gameObject);
         }
 
         void FixedUpdate()
