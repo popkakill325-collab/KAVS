@@ -545,7 +545,17 @@ namespace KAVS.World
                 }
 
                 queueHead++;
-                job.handle.Complete();
+                try
+                {
+                    job.handle.Complete();
+                }
+                catch (Exception exception)
+                {
+                    DisposeTerrainJobData(job);
+                    Debug.LogError($"[KAVS] Terrain job failed for chunk {c.x},{c.y}.", this);
+                    Debug.LogException(exception, this);
+                    continue;
+                }
                 FinishTerrain(job);
             }
 
@@ -646,10 +656,19 @@ namespace KAVS.World
                 PendingJob job = pending[i];
                 if (job.handle.IsCompleted)
                 {
-                    job.handle.Complete();
                     pending.RemoveAt(i);
                     pendingSet.Remove(job.coord);
-                    FinishTerrain(job);
+                    try
+                    {
+                        job.handle.Complete();
+                        FinishTerrain(job);
+                    }
+                    catch (Exception exception)
+                    {
+                        DisposeTerrainJobData(job);
+                        Debug.LogError($"[KAVS] Terrain job failed for chunk {job.coord.x},{job.coord.y}.", this);
+                        Debug.LogException(exception, this);
+                    }
                     applied++;
                     applicationsThisFrame++;
                 }
@@ -874,10 +893,19 @@ namespace KAVS.World
                 var j = propPending[i];
                 if (j.handle.IsCompleted)
                 {
-                    j.handle.Complete();
                     propPending.RemoveAt(i);
                     propPendingSet.Remove(j.coord);
-                    FinishProps(j);
+                    try
+                    {
+                        j.handle.Complete();
+                        FinishProps(j);
+                    }
+                    catch (Exception exception)
+                    {
+                        ReturnPropBuffers(j.buffers);
+                        Debug.LogError($"[KAVS] Props job failed for chunk {j.coord.x},{j.coord.y}.", this);
+                        Debug.LogException(exception, this);
+                    }
                     applied++;
                     applicationsThisFrame++;
                 }
@@ -1150,16 +1178,40 @@ namespace KAVS.World
         {
             for (int i = 0; i < pending.Count; i++)
             {
-                pending[i].handle.Complete();
-                DisposeTerrainJobData(pending[i]);
+                PendingJob job = pending[i];
+                try
+                {
+                    job.handle.Complete();
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError($"[KAVS] Terrain job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
+                    Debug.LogException(exception, this);
+                }
+                finally
+                {
+                    DisposeTerrainJobData(job);
+                }
             }
             pending.Clear();
             pendingSet.Clear();
 
             for (int i = 0; i < propPending.Count; i++)
             {
-                propPending[i].handle.Complete();
-                propPending[i].buffers.Dispose();
+                PendingProps job = propPending[i];
+                try
+                {
+                    job.handle.Complete();
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogError($"[KAVS] Props job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
+                    Debug.LogException(exception, this);
+                }
+                finally
+                {
+                    job.buffers.Dispose();
+                }
             }
             propPending.Clear();
             propPendingSet.Clear();
