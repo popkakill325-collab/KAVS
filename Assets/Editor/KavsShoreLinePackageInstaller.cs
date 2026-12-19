@@ -135,7 +135,7 @@ internal static class KavsShoreLinePackageInstaller
             File.WriteAllText(pendingPath, packageHash);
 
             Debug.Log("[KAVS Water] Opening ShoreLine package importer: " + packagePath);
-            AssetDatabase.ImportPackage(packagePath, interactive: true);
+            UnityEditor.AssetPackage.Package.Import(packagePath, interactive: true);
         }
         catch (Exception exception)
         {
@@ -172,7 +172,7 @@ internal static class KavsShoreLinePackageInstaller
         if (!File.Exists(path))
             return false;
 
-        DateTime age = DateTime.UtcNow - File.GetLastWriteTimeUtc(path);
+        TimeSpan age = DateTime.UtcNow - File.GetLastWriteTimeUtc(path);
         if (age >= TimeSpan.Zero && age < PendingImportTimeout)
             return true;
 
