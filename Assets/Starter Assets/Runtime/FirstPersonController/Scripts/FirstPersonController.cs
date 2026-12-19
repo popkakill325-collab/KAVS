@@ -42,16 +42,6 @@ namespace StarterAssets
         [Tooltip("Time required to pass before entering the fall state. Useful for walking down stairs")]
         public float FallTimeout = 0.15f;
 
-        [Header("Swimming")]
-        [Min(0.5f)] public float SwimSpeed = 2.1f;
-        [Min(0.5f)] public float SwimSprintSpeed = 3.1f;
-        [Min(0.1f)] public float SwimAcceleration = 4.5f;
-        [Min(0.1f)] public float SwimBuoyancy = 8f;
-        [Min(0.1f)] public float SwimDamping = 4.2f;
-        [Min(0.2f)] public float SwimSurfaceOffset = 1.25f;
-        [Min(0.1f)] public float SwimDiveDepth = 1.35f;
-        [Min(0.5f)] public float SwimVerticalSpeed = 2.2f;
-
         [Header("Player Grounded")]
         [Tooltip("If the character is grounded or not. Not part of the CharacterController built in grounded check")]
         public bool Grounded = true;
@@ -90,10 +80,6 @@ namespace StarterAssets
         private float _speed;
         private float _animationBlend;
         private float _verticalVelocity;
-        private bool _isSwimming;
-        private float _swimSurfaceY;
-        private float _swimTargetDepthOffset;
-        private float _swimVerticalVelocity;
         private float _terminalVelocity = -53.0f;
 
         // timeout deltatime
@@ -107,8 +93,6 @@ namespace StarterAssets
         private int _animIDFreeFall;
         private int _animIDMotionSpeed;
 
-        private float _standingHeight;
-        private Vector3 _standingCenter;
 
 #if ENABLE_INPUT_SYSTEM
         private PlayerInput _playerInput;
@@ -116,7 +100,6 @@ namespace StarterAssets
         private Animator _animator;
         private CharacterController _controller;
         private StarterAssetsInputs _input;
-        private GameObject _mainCamera;
 
         private const float _threshold = 0.01f;
 
@@ -126,9 +109,6 @@ namespace StarterAssets
 
         private void Awake()
         {
-            Camera mainCamera = Camera.main;
-            _mainCamera = mainCamera != null ? mainCamera.gameObject : GameObject.FindGameObjectWithTag("MainCamera");
-
             // The original Starter Assets capsule stays available for shadows, but must not cover the first-person view.
             MeshRenderer capsuleRenderer = GetComponentInChildren<MeshRenderer>(true);
             if (capsuleRenderer != null)
@@ -163,8 +143,6 @@ namespace StarterAssets
             AssignAnimationIDs();
             CacheAnimator();
 
-            _standingHeight = _controller.height;
-            _standingCenter = _controller.center;
             _cinemachineTargetPitch = Mathf.DeltaAngle(0f, CinemachineCameraTarget.transform.localEulerAngles.x);
 
             _jumpTimeoutDelta = JumpTimeout;
@@ -174,12 +152,6 @@ namespace StarterAssets
         private void Update()
         {
             if (!_animatorSearchCompleted) CacheAnimator();
-
-            if (_isSwimming)
-            {
-                SwimMove();
-                return;
-            }
 
             JumpAndGravity();
             GroundedCheck();
@@ -191,53 +163,9 @@ namespace StarterAssets
             CameraRotation();
         }
 
-        /// <summary>True while the player is moving in deep water.</summary>
-        public bool IsSwimming => _isSwimming;
-
-        /// <summary>Updates the sampled wave height and switches the existing controller into swim mode.</summary>
-        public void SetSwimming(bool swimming, float waterSurfaceY)
-        {
-            _swimSurfaceY = waterSurfaceY;
-            if (_isSwimming == swimming)
-                return;
-
-            _isSwimming = swimming;
-            _verticalVelocity = 0f;
-            _swimVerticalVelocity = 0f;
-            _speed = 0f;
-            _animationBlend = 0f;
-
-            if (_isSwimming)
-            {
-                _swimTargetDepthOffset = SwimSurfaceOffset;
-                if (_controller != null && _standingHeight > 0f)
-                {
-                    _controller.height = _standingHeight;
-                    _controller.center = _standingCenter;
-                }
-
-                if (_hasAnimator)
-                {
-                    _animator.SetBool(_animIDJump, false);
-                    _animator.SetBool(_animIDFreeFall, false);
-                    _animator.SetBool(_animIDGrounded, true);
-                }
-            }
-            else
-            {
-                _verticalVelocity = -1.25f;
-                if (_input != null)
-                    _input.jump = false;
-            }
-        }
-
         /// <summary>Clears residual movement after a recovery or scripted teleport.</summary>
         public void ResetAfterTeleport()
         {
-            _isSwimming = false;
-            _swimSurfaceY = 0f;
-            _swimTargetDepthOffset = SwimSurfaceOffset;
-            _swimVerticalVelocity = 0f;
             _verticalVelocity = 0f;
             _speed = 0f;
             _animationBlend = 0f;
@@ -297,80 +225,6 @@ namespace StarterAssets
             _cinemachineTargetPitch = ClampAngle(_cinemachineTargetPitch, BottomClamp, TopClamp);
             CinemachineCameraTarget.transform.localRotation =
                 Quaternion.Euler(_cinemachineTargetPitch + CameraAngleOverride, 0f, 0f);
-        }
-
-        private void SwimMove()
-        {
-            if (_controller == null || _input == null)
-                return;
-
-            float deltaTime = Time.deltaTime;
-            if (deltaTime <= 0f)
-                return;
-
-            // Swimming always uses the standing capsule; C is a dive input, not a crouch pose.
-            if (_standingHeight > 0f && Mathf.Abs(_controller.height - _standingHeight) > 0.01f)
-            {
-                _controller.height = _standingHeight;
-                _controller.center = _standingCenter;
-            }
-
-            Transform cameraTransform = _mainCamera != null ? _mainCamera.transform : transform;
-            Vector3 cameraForward = cameraTransform.forward.normalized;
-            Vector3 planarForward = Vector3.ProjectOnPlane(cameraForward, Vector3.up);
-            if (planarForward.sqrMagnitude < 0.0001f)
-                planarForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-            planarForward.Normalize();
-            Vector3 right = Vector3.Cross(Vector3.up, planarForward).normalized;
-
-            Vector3 direction = planarForward * _input.move.y + right * _input.move.x;
-            direction = Vector3.ClampMagnitude(direction, 1f);
-
-            float inputMagnitude = _input.analogMovement ? Mathf.Clamp01(_input.move.magnitude) : 1f;
-            float targetSpeed = _input.move == Vector2.zero
-                ? 0f
-                : (_input.sprint ? SwimSprintSpeed : SwimSpeed) * inputMagnitude;
-            _speed = Mathf.MoveTowards(_speed, targetSpeed, SwimAcceleration * deltaTime);
-
-            // Space rises, C dives. Camera pitch also contributes while swimming forward.
-            float verticalInput = Mathf.Clamp(
-                (_input.move.y * cameraForward.y) +
-                (_input.jump ? 1f : 0f) -
-                (_input.crouch ? 1f : 0f),
-                -1f, 1f);
-
-            float minDepthOffset = Mathf.Max(0.1f, SwimSurfaceOffset - 0.15f);
-            float maxDepthOffset = SwimSurfaceOffset + SwimDiveDepth;
-            _swimTargetDepthOffset = Mathf.Clamp(
-                _swimTargetDepthOffset - verticalInput * SwimVerticalSpeed * deltaTime,
-                minDepthOffset,
-                maxDepthOffset);
-
-            float targetY = _swimSurfaceY - _swimTargetDepthOffset;
-            float heightError = targetY - transform.position.y;
-            float verticalAcceleration = Mathf.Clamp(
-                heightError * SwimBuoyancy - _swimVerticalVelocity * SwimDamping,
-                -12f, 12f);
-            _swimVerticalVelocity = Mathf.Clamp(
-                _swimVerticalVelocity + verticalAcceleration * deltaTime,
-                -SwimVerticalSpeed, SwimVerticalSpeed);
-
-            Vector3 motion = direction * _speed + Vector3.up * _swimVerticalVelocity;
-            CollisionFlags flags = _controller.Move(motion * deltaTime);
-            if ((flags & CollisionFlags.Above) != 0 && _swimVerticalVelocity > 0f)
-                _swimVerticalVelocity = 0f;
-            if ((flags & CollisionFlags.Below) != 0 && _swimVerticalVelocity < 0f)
-                _swimVerticalVelocity = 0f;
-
-            // No authored swim clip is present; prevent land locomotion from playing while in water.
-            if (_hasAnimator)
-            {
-                _animator.SetBool(_animIDGrounded, true);
-                _animator.SetBool(_animIDJump, false);
-                _animator.SetBool(_animIDFreeFall, false);
-                _animator.SetFloat(_animIDSpeed, 0f);
-                _animator.SetFloat(_animIDMotionSpeed, 0f);
-            }
         }
 
         private void Move()

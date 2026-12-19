@@ -1,6 +1,5 @@
 using HardArtcore.ShoreLine;
 using KAVS.World;
-using StarterAssets;
 using UnityEngine;
 
 namespace KAVS.Water
@@ -45,8 +44,6 @@ namespace KAVS.Water
 
         WaterSurface water;
         InfiniteTerrain terrain;
-        FirstPersonController playerMovement;
-        CharacterController playerCollider;
         float nextTerrainLookup;
 
         readonly Vector3[] samplePoint = new Vector3[1];
@@ -83,8 +80,6 @@ namespace KAVS.Water
             if (halfWidth <= 0f)
                 halfWidth = hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z) : 0.3f;
 
-            playerMovement = GetComponent<FirstPersonController>();
-            playerCollider = GetComponent<CharacterController>();
         }
 
         void OnEnable()
@@ -93,12 +88,6 @@ namespace KAVS.Water
             inWater = false;
             distanceSinceWake = 0f;
             idleTimer = 0f;
-        }
-
-        void OnDisable()
-        {
-            if (playerMovement != null)
-                playerMovement.SetSwimming(false, 0f);
         }
 
         void LateUpdate()
@@ -130,8 +119,6 @@ namespace KAVS.Water
             if (water == null || !water.isActiveAndEnabled)
             {
                 inWater = false;
-                if (playerMovement != null)
-                    playerMovement.SetSwimming(false, 0f);
                 return;
             }
 
@@ -160,24 +147,6 @@ namespace KAVS.Water
             float submerged = surfaceY - bottomY;
             bool wasInWater = inWater;
             inWater = column > MinWaterColumn && submerged > (wasInWater ? LeaveMargin : EnterMargin);
-
-            if (playerMovement != null)
-            {
-                const float SwimEnterWaterDepth = 1.2f;
-                const float SwimExitWaterDepth = 0.9f;
-                const float EnterBodySubmersion = 0.05f;
-                const float ExitBodySubmersion = -0.2f;
-
-                // Use the capsule centre (torso), not its feet. Hysteresis prevents state flicker on waves.
-                float bodyCentreY = position.y + (playerCollider != null ? playerCollider.center.y : 0.9f);
-                float bodySubmersion = surfaceY - bodyCentreY;
-                bool wasSwimming = playerMovement.IsSwimming;
-                bool deepEnough = terrain != null &&
-                    column > (wasSwimming ? SwimExitWaterDepth : SwimEnterWaterDepth);
-                bool torsoInWater = bodySubmersion > (wasSwimming ? ExitBodySubmersion : EnterBodySubmersion);
-
-                playerMovement.SetSwimming(deepEnough && torsoInWater, surfaceY);
-            }
 
             // Do not allocate the shared splash/particle system while the player is still on dry land.
             if (!inWater)

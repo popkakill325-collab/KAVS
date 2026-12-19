@@ -233,14 +233,6 @@ MonoBehaviour:
   BottomClamp: -89
   CameraAngleOverride: 0
   LockCameraPosition: 0
-  SwimSpeed: 2.1
-  SwimSprintSpeed: 3.1
-  SwimAcceleration: 4.5
-  SwimBuoyancy: 8
-  SwimDamping: 4.2
-  SwimSurfaceOffset: 1.25
-  SwimDiveDepth: 1.35
-  SwimVerticalSpeed: 2.2
 --- !u!114 &1978471637655604388
 MonoBehaviour:
   m_ObjectHideFlags: 0
