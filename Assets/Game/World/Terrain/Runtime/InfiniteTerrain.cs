@@ -720,16 +720,29 @@ namespace KAVS.World
                 return;
             }
 
-            if (heightsScratch == null)
-                heightsScratch = new float[UnityTerrainHeightmapResolution, UnityTerrainHeightmapResolution];
-            for (int z = 0; z < UnityTerrainHeightmapResolution; z++)
-                for (int x = 0; x < UnityTerrainHeightmapResolution; x++)
-                    heightsScratch[z, x] = j.terrainHeights[z * UnityTerrainHeightmapResolution + x];
+            try
+            {
+                if (heightsScratch == null)
+                    heightsScratch = new float[UnityTerrainHeightmapResolution, UnityTerrainHeightmapResolution];
+                for (int z = 0; z < UnityTerrainHeightmapResolution; z++)
+                    for (int x = 0; x < UnityTerrainHeightmapResolution; x++)
+                        heightsScratch[z, x] = j.terrainHeights[z * UnityTerrainHeightmapResolution + x];
 
-            using (SetHeightsMarker.Auto())
-                ch.terrainData.SetHeights(0, 0, heightsScratch);
-            ApplyTerrainAlphamap(ch.terrainData, j);
-            DisposeTerrainJobData(j);
+                using (SetHeightsMarker.Auto())
+                    ch.terrainData.SetHeights(0, 0, heightsScratch);
+                ApplyTerrainAlphamap(ch.terrainData, j);
+            }
+            catch (Exception exception)
+            {
+                DestroyChunk(ch);
+                Debug.LogError($"[KAVS] Failed to apply Terrain data for chunk {j.coord.x},{j.coord.y}.", this);
+                Debug.LogException(exception, this);
+                return;
+            }
+            finally
+            {
+                DisposeTerrainJobData(j);
+            }
 
             active[j.coord] = ch;
             UpdateCollider(ch, lastCenter);
@@ -871,27 +884,33 @@ namespace KAVS.World
                 QueueProps(j.coord);
                 return;
             }
-            float3 info = j.buffers.info[0];
-            int count = (int)info.x;
-            if (count > 0)
+            try
             {
-                EnsurePropObject(ch);
-                var m = ch.propMesh;
-                m.Clear(false);
-                m.SetVertices(j.buffers.vertices, 0, count);
-                m.SetNormals(j.buffers.normals, 0, count);
-                m.SetColors(j.buffers.colors, 0, count);
-                m.SetUVs(0, j.buffers.uvs, 0, count);
-                m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
-                var b = new Bounds();
-                b.SetMinMax(new Vector3(-5f, info.y - 1f, -5f), new Vector3(chunkSize + 5f, info.z + 1f, chunkSize + 5f));
-                m.bounds = b;
-                ch.propGO.SetActive(true);
-            }
-            else if (ch.propGO != null) ch.propGO.SetActive(false);
+                float3 info = j.buffers.info[0];
+                int count = (int)info.x;
+                if (count > 0)
+                {
+                    EnsurePropObject(ch);
+                    var m = ch.propMesh;
+                    m.Clear(false);
+                    m.SetVertices(j.buffers.vertices, 0, count);
+                    m.SetNormals(j.buffers.normals, 0, count);
+                    m.SetColors(j.buffers.colors, 0, count);
+                    m.SetUVs(0, j.buffers.uvs, 0, count);
+                    m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
+                    var b = new Bounds();
+                    b.SetMinMax(new Vector3(-5f, info.y - 1f, -5f), new Vector3(chunkSize + 5f, info.z + 1f, chunkSize + 5f));
+                    m.bounds = b;
+                    ch.propGO.SetActive(true);
+                }
+                else if (ch.propGO != null) ch.propGO.SetActive(false);
 
-            ch.hasProps = true;
-            ReturnPropBuffers(j.buffers);
+                ch.hasProps = true;
+            }
+            finally
+            {
+                ReturnPropBuffers(j.buffers);
+            }
         }
 
         void QueueProps(int2 coord)
