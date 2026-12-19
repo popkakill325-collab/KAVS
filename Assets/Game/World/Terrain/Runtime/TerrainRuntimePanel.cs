@@ -59,8 +59,8 @@ namespace KAVS.World
         void Awake()
         {
             gen = GetComponent<InfiniteTerrain>();
-            playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
-            controlledPlayer = FindFirstObjectByType<ThirdPersonController>();
+            playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
+            controlledPlayer = FindAnyObjectByType<ThirdPersonController>();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             // Faster traversal is only applied in Editor/Development builds.
             if (controlledPlayer != null)
@@ -92,7 +92,7 @@ namespace KAVS.World
 
             open = value;
             if (playerInputs == null)
-                playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
+                playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
 
             if (playerInputs != null)
             {
@@ -162,9 +162,9 @@ namespace KAVS.World
                 }
 
                 if (controlledPlayer == null)
-                    controlledPlayer = FindFirstObjectByType<ThirdPersonController>();
+                    controlledPlayer = FindAnyObjectByType<ThirdPersonController>();
                 if (playerInputs == null)
-                    playerInputs = FindFirstObjectByType<StarterAssetsInputs>();
+                    playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
 
                 targetBeforeFlight = gen != null ? gen.target : null;
                 liftTargetAboveGroundBeforeFlight = gen != null && gen.liftTargetAboveGround;

@@ -724,7 +724,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 
     private void CreateMainMenu()
     {
-        mainMenu = FindFirstObjectByType<KavsMenu>();
+        mainMenu = FindAnyObjectByType<KavsMenu>();
         if (mainMenu != null)
         {
             mainMenuObject = mainMenu.gameObject;

@@ -29,7 +29,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
     private void Start()
     {
         if (terrain == null)
-            terrain = FindFirstObjectByType<InfiniteTerrain>();
+            terrain = FindAnyObjectByType<InfiniteTerrain>();
 
         if (terrain == null || playerRoot == null)
         {

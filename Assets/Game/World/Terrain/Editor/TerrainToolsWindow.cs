@@ -41,7 +41,7 @@ namespace KAVS.World.EditorTools
 
         void FindGen()
         {
-            if (gen == null) gen = UnityEngine.Object.FindFirstObjectByType<InfiniteTerrain>();
+            if (gen == null) gen = UnityEngine.Object.FindAnyObjectByType<InfiniteTerrain>();
             dirty = true;
         }
 

@@ -65,7 +65,7 @@ namespace Kavs.Player
 
         void Start()
         {
-            var cameras = FindObjectsByType<CinemachineCamera>(FindObjectsSortMode.None);
+            var cameras = FindObjectsByType<CinemachineCamera>(FindObjectsInactive.Exclude);
             for (int i = 0; i < cameras.Length; i++)
             {
                 if (cameras[i].gameObject.name == thirdPersonCameraName)
@@ -74,7 +74,7 @@ namespace Kavs.Player
                     firstPersonCamera = cameras[i];
             }
 
-            character = FindFirstObjectByType<ThirdPersonController>();
+            character = FindAnyObjectByType<ThirdPersonController>();
 
             if (thirdPersonCamera == null || firstPersonCamera == null)
             {

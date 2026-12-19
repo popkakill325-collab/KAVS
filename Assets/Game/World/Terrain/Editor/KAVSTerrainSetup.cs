@@ -36,7 +36,7 @@ namespace KAVS.World.EditorTools
         [MenuItem("KAVS/Мир/Создать материалы")]
         static void CreateMaterialsMenu()
         {
-            var gen = Object.FindFirstObjectByType<InfiniteTerrain>();
+            var gen = Object.FindAnyObjectByType<InfiniteTerrain>();
             if (gen == null) { Debug.LogWarning("[KAVS] На сцене нет генератора мира."); return; }
             AssignShadersAndMaterials(gen);
             EditorUtility.SetDirty(gen);

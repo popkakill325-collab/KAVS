@@ -263,7 +263,6 @@ namespace KAVS.Water
             renderer.sharedMaterial = causticsMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
-            renderer.allowOcclusionWhenDynamic = false;
             renderer.sortingOrder = 30000;
 
             UpdateCausticsOverlayGeometry();

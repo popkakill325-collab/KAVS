@@ -137,7 +137,7 @@ namespace KAVS.Water
 
             if (terrain == null && Time.unscaledTime >= nextTerrainLookup)
             {
-                terrain = FindFirstObjectByType<InfiniteTerrain>();
+                terrain = FindAnyObjectByType<InfiniteTerrain>();
                 nextTerrainLookup = Time.unscaledTime + 2f;
             }
 

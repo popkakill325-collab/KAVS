@@ -46,7 +46,7 @@ namespace KAVS.Water
         void Awake()
         {
             body = GetComponent<Rigidbody>();
-            terrain = FindFirstObjectByType<InfiniteTerrain>();
+            terrain = FindAnyObjectByType<InfiniteTerrain>();
             BuildProbePoints();
             KAVSWaterInteractor.Ensure(gameObject);
         }
@@ -69,7 +69,7 @@ namespace KAVS.Water
             // Retry sparsely instead of permanently losing shallow-water depth sampling.
             if (terrain == null && Time.unscaledTime >= nextTerrainLookup)
             {
-                terrain = FindFirstObjectByType<InfiniteTerrain>();
+                terrain = FindAnyObjectByType<InfiniteTerrain>();
                 nextTerrainLookup = Time.unscaledTime + 2f;
             }
 
