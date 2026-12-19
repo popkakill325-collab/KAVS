@@ -56,8 +56,6 @@ namespace KAVS.World
         [FormerlySerializedAs("maxMeshApplicationsPerFrame")]
         [Tooltip("Общий лимит применения готовых результатов Terrain и объектов за кадр.")]
         [Range(1, 24)] public int maxTotalApplicationsPerFrame = 8;
-        [Tooltip("Квадратный радиус мгновенной загрузки в чанках: 1 = центральные 3×3 чанка.")]
-        [Range(0, 6)] public int immediateRadius = 1;
         public bool hideChunksInHierarchy = true;
 
         [Header("Физика")]
@@ -251,7 +249,9 @@ namespace KAVS.World
             {
                 lastCenter = c;
                 RefreshWanted(c);
-                if (first) { first = false; BuildImmediate(); }
+                // The queue is distance-sorted: the spawn tile is scheduled first by PumpJobs,
+                // but no JobHandle.Complete is allowed to stall the first world frame.
+                if (first) first = false;
             }
 
             applicationsThisFrame = 0;
@@ -534,66 +534,6 @@ namespace KAVS.World
                 }
                 propQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
             }
-        }
-
-        void BuildImmediate()
-        {
-            int radius = Mathf.Max(0, immediateRadius);
-            // The queue is sorted by Euclidean distance. Every chunk inside a Chebyshev
-            // square of radius r has D2 <= 2*r*r, so this bound cannot skip a core chunk.
-            double maxDistanceSq = 2.0 * radius * radius;
-            // Process only the queue batch that existed on entry. Failed chunks may be
-            // requeued by FinishTerrain; never consume those retries in this synchronous
-            // startup pass, or a persistent failure can be retried repeatedly in one frame.
-            int immediateQueueEnd = queue.Count;
-            tmpKeys.Clear();
-            while (queueHead < immediateQueueEnd)
-            {
-                int2 c = queue[queueHead];
-                if (D2(c, lastCenter) > maxDistanceSq) break;
-                int dx = Mathf.Abs(c.x - lastCenter.x);
-                int dz = Mathf.Abs(c.y - lastCenter.y);
-                if (Mathf.Max(dx, dz) > radius)
-                {
-                    // This cell is inside the distance threshold but outside the immediate square.
-                    // Keep it queued for the normal asynchronous pump instead of silently dropping it.
-                    queueHead++;
-                    tmpKeys.Add(c);
-                    continue;
-                }
-
-                PendingJob job;
-                try
-                {
-                    job = Schedule(c);
-                }
-                catch (Exception exception)
-                {
-                    DeferScheduleRetry("initial Terrain chunk", exception);
-                    break;
-                }
-
-                queueHead++;
-                try
-                {
-                    job.handle.Complete();
-                }
-                catch (Exception exception)
-                {
-                    DisposeTerrainJobData(job);
-                    nextScheduleRetryTime = Time.unscaledTime + 1f;
-                    QueueTerrain(c);
-                    Debug.LogError($"[KAVS] Terrain job failed for chunk {c.x},{c.y}; retrying.", this);
-                    Debug.LogException(exception, this);
-                    continue;
-                }
-                FinishTerrain(job);
-            }
-
-            // Reinsert deferred corner cells ahead of the farther async queue, preserving distance order.
-            if (tmpKeys.Count > 0)
-                queue.InsertRange(queueHead, tmpKeys);
-            tmpKeys.Clear();
         }
 
         int TotalPendingJobs => pending.Count + propPending.Count;

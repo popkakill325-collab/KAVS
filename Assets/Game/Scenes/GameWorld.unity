@@ -543,7 +543,6 @@ MonoBehaviour:
   maxTotalJobsInFlight: 8
   maxMeshesPerFrame: 2
   maxTotalApplicationsPerFrame: 4
-  immediateRadius: 1
   hideChunksInHierarchy: 1
   colliders: 1
   colliderRadius: 2
