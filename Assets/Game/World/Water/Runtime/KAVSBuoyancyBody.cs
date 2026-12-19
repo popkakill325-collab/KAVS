@@ -38,6 +38,7 @@ namespace KAVS.Water
         WaterSample[] waterSamples;
         float[] waterDepths;
         float submersion;
+        float nextTerrainLookup;
 
         /// <summary>Средняя доля погружения точек плавучести, 0..1.</summary>
         public float Submersion => submersion;
@@ -62,6 +63,14 @@ namespace KAVS.Water
             {
                 submersion = 0f;
                 return;
+            }
+
+            // Buoyancy objects can awaken before the streamed world generator is enabled or created.
+            // Retry sparsely instead of permanently losing shallow-water depth sampling.
+            if (terrain == null && Time.unscaledTime >= nextTerrainLookup)
+            {
+                terrain = FindFirstObjectByType<InfiniteTerrain>();
+                nextTerrainLookup = Time.unscaledTime + 2f;
             }
 
             for (int i = 0; i < worldProbePoints.Length; i++)
