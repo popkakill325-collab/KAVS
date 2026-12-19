@@ -188,7 +188,8 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         // Unity Terrain controls its internal tessellation through screen-space heightmap error.
         // Lower error means more detail and more rendering cost.
         int detailPreset = Mathf.Clamp(PlayerPrefs.GetInt("kavs.terrainDetail", 2), 0, 3);
-        float[] pixelErrors = { 8f, 6f, 4f, 2f };
+        // Screen-space error: Low 28 px, Medium 20 px, High 12 px, Ultra 8 px.
+        float[] pixelErrors = { 28f, 20f, 12f, 8f };
         terrain.terrainHeightmapPixelError = pixelErrors[detailPreset];
     }
 
