@@ -78,6 +78,7 @@ public static class Program
         terrain.treeRadius = 1;
         terrain.maxJobsInFlight = 6;
         terrain.maxApplicationsPerSystemPerFrame = 4;
+        terrain.terrainHeightmapPixelError = 12f;
         terrain.terrainHeightmapMaximumLOD = 1;
 
         Call("OnEnable");
@@ -91,13 +92,18 @@ public static class Program
                 if (x * x + z * z <= terrain.viewRadius * terrain.viewRadius)
                     expectedTiles++;
 
-        int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, maxLodTiles = 0;
+        int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
         float worstWeightSum = 0f;
         foreach (DictionaryEntry entry in active)
         {
             tileCount++;
             var terrainComponent = Get(entry.Value, "terrain") as Terrain;
-            if (terrainComponent != null && terrainComponent.heightmapMaximumLOD == 1) maxLodTiles++;
+            if (terrainComponent != null &&
+                Math.Abs(terrainComponent.heightmapPixelError - 12f) < 1e-4f &&
+                terrainComponent.heightmapMaximumLOD == 1 &&
+                Math.Abs(terrainComponent.basemapDistance - 128f) < 1e-4f &&
+                terrainComponent.drawInstanced)
+                configuredRenderTiles++;
             var data = Get(entry.Value, "terrainData") as TerrainData;
             if (data == null) continue;
             if (data.lastHeights != null && data.lastHeights.GetLength(0) == 65) heightmaps++;
@@ -123,9 +129,9 @@ public static class Program
             "tiles=" + tileCount + " alphamaps=" + alphamaps);
         Check("Terrain alphamap weights are normalized",
             worstWeightSum < 1e-4f, "worst |sum-1|=" + worstWeightSum);
-        Check("every active Terrain applies the configured maximum render LOD",
-            tileCount > 0 && maxLodTiles == tileCount,
-            "tiles=" + tileCount + " maxLOD1=" + maxLodTiles);
+        Check("every active Terrain applies the configured render settings",
+            tileCount > 0 && configuredRenderTiles == tileCount,
+            "tiles=" + tileCount + " correctly configured=" + configuredRenderTiles);
 
         terrain.viewRadius = 22;
         Check("Terrain streaming radius respects its explicit safety cap",
