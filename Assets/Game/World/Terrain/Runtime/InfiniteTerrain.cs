@@ -658,10 +658,11 @@ namespace KAVS.World
                 {
                     pending.RemoveAt(i);
                     pendingSet.Remove(job.coord);
+                    bool completed = false;
                     try
                     {
                         job.handle.Complete();
-                        FinishTerrain(job);
+                        completed = true;
                     }
                     catch (Exception exception)
                     {
@@ -669,6 +670,7 @@ namespace KAVS.World
                         Debug.LogError($"[KAVS] Terrain job failed for chunk {job.coord.x},{job.coord.y}.", this);
                         Debug.LogException(exception, this);
                     }
+                    if (completed) FinishTerrain(job);
                     applied++;
                     applicationsThisFrame++;
                 }
@@ -895,10 +897,11 @@ namespace KAVS.World
                 {
                     propPending.RemoveAt(i);
                     propPendingSet.Remove(j.coord);
+                    bool completed = false;
                     try
                     {
                         j.handle.Complete();
-                        FinishProps(j);
+                        completed = true;
                     }
                     catch (Exception exception)
                     {
@@ -906,6 +909,7 @@ namespace KAVS.World
                         Debug.LogError($"[KAVS] Props job failed for chunk {j.coord.x},{j.coord.y}.", this);
                         Debug.LogException(exception, this);
                     }
+                    if (completed) FinishProps(j);
                     applied++;
                     applicationsThisFrame++;
                 }
