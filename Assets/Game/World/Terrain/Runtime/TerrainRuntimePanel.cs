@@ -1,5 +1,6 @@
 using UnityEngine;
 using StarterAssets;
+using Unity.Scripting.LifecycleManagement;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -13,7 +14,8 @@ namespace KAVS.World
     [DefaultExecutionOrder(-100)]
     [DisallowMultipleComponent]
     [RequireComponent(typeof(InfiniteTerrain))]
-    public sealed class TerrainRuntimePanel : MonoBehaviour
+    [AutoStaticsCleanup]
+    public sealed partial class TerrainRuntimePanel : MonoBehaviour
     {
         public bool startOpen = false;
         static TerrainRuntimePanel activePanel;
@@ -22,11 +24,7 @@ namespace KAVS.World
         {
             get
             {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-                return activePanel != null && activePanel.open;
-#else
-                return false;
-#endif
+return Debug.isDebugBuild && activePanel != null && activePanel.open;
             }
         }
 
@@ -61,22 +59,21 @@ namespace KAVS.World
             gen = GetComponent<InfiniteTerrain>();
             playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
             controlledPlayer = FindAnyObjectByType<ThirdPersonController>();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            // Faster traversal is only applied in Editor/Development builds.
-            if (controlledPlayer != null)
+// Faster traversal is only applied in Editor/Development builds.
+            if (Debug.isDebugBuild && controlledPlayer != null)
             {
                 controlledPlayer.MoveSpeed = 8f;
                 controlledPlayer.SprintSpeed = 15f;
             }
-#endif
-            if (startOpen) SetOpen(true);
+
+            if (Debug.isDebugBuild && startOpen)
+                SetOpen(true);
         }
 
         void OnEnable()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            activePanel = this;
-#endif
+if (Debug.isDebugBuild)
+                activePanel = this;
         }
 
         void OnDisable()
@@ -117,7 +114,7 @@ namespace KAVS.World
 
         void Update()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (!Debug.isDebugBuild) return;
 #if ENABLE_INPUT_SYSTEM
             var keyboard = Keyboard.current;
             if (keyboard != null && keyboard.f1Key.wasPressedThisFrame)
@@ -134,7 +131,6 @@ namespace KAVS.World
                 rebuildAt = -1f;
                 gen.Rebuild();
             }
-#endif
         }
 
         static Behaviour FindBehaviour(GameObject owner, string typeName)
@@ -149,7 +145,7 @@ namespace KAVS.World
 
         void SetFreeFlight(bool enabled)
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (!Debug.isDebugBuild) return;
             if (freeFlight == enabled) return;
 
             if (enabled)
@@ -244,7 +240,6 @@ namespace KAVS.World
                     Cursor.visible = open;
                 }
             }
-#endif
         }
 
         float SliderWithoutRebuild(string label, float value, float min, float max)
@@ -270,8 +265,7 @@ namespace KAVS.World
 
         void OnGUI()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (gen == null) return;
+            if (!Debug.isDebugBuild || gen == null) return;
 
             Matrix4x4 previousMatrix = GUI.matrix;
             Color previousColor = GUI.color;
@@ -358,7 +352,6 @@ namespace KAVS.World
                 GUI.matrix = previousMatrix;
                 GUI.color = previousColor;
             }
-#endif
         }
     }
 }

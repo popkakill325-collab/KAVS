@@ -1,5 +1,6 @@
 using HardArtcore.ShoreLine;
 using UnityEngine;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine.Rendering;
 
 namespace KAVS.Water
@@ -11,7 +12,8 @@ namespace KAVS.Water
     /// </summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("KAVS/Water/Эффекты на поверхности воды")]
-    public sealed class KAVSWaterFx : WaterEffectSource
+    [NoAutoStaticsCleanup] // ResetStatics explicitly manages instance and quitting state.
+    public sealed partial class KAVSWaterFx : WaterEffectSource
     {
         const int DesktopCapacity = 64;
         const int HandheldCapacity = 24;

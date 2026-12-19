@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
+using Unity.Scripting.LifecycleManagement;
 
 [Serializable]
 public class WorldSettings
@@ -15,7 +16,8 @@ public class WorldSettings
 }
 
 [RequireComponent(typeof(UIDocument))]
-public class KavsMenu : MonoBehaviour
+[AutoStaticsCleanup]
+public partial class KavsMenu : MonoBehaviour
 {
     [SerializeField] StyleSheet style;
 

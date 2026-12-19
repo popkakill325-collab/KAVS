@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Scripting.LifecycleManagement;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -11,7 +12,8 @@ namespace HardArtcore.ShoreLine.Demo
     /// runtime), viewpoints, fps, and Hide UI for clean screenshots. IMGUI, so it needs no EventSystem or input module.
     /// </summary>
     [AddComponentMenu("HardArtcore/ShoreLine/Demo/Demo UI")]
-    public class DemoUI : MonoBehaviour
+    [NoAutoStaticsCleanup] // screenRects is cleared by OnDisable and every IMGUI layout pass.
+    public partial class DemoUI : MonoBehaviour
     {
         [SerializeField] DemoCameraController cameraController;
         [SerializeField] WaterSurface ocean;
