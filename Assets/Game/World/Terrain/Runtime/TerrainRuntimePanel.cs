@@ -47,18 +47,16 @@ return Debug.isDebugBuild && activePanel != null && activePanel.open;
         float flyCameraSpeedBeforeFlight;
         float flyCameraFastMultiplierBeforeFlight;
         Behaviour cameraBrain;
-        Behaviour playerCameraMode;
-        ThirdPersonController controlledPlayer;
+        FirstPersonController controlledPlayer;
         bool freeFlight;
         bool cameraBrainWasEnabled;
-        bool playerCameraModeWasEnabled;
         bool playerControllerWasEnabled;
 
         void Awake()
         {
             gen = GetComponent<InfiniteTerrain>();
             playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
-            controlledPlayer = FindAnyObjectByType<ThirdPersonController>();
+            controlledPlayer = FindAnyObjectByType<FirstPersonController>();
 // Faster traversal is only applied in Editor/Development builds.
             if (Debug.isDebugBuild && controlledPlayer != null)
             {
@@ -158,7 +156,7 @@ if (Debug.isDebugBuild)
                 }
 
                 if (controlledPlayer == null)
-                    controlledPlayer = FindAnyObjectByType<ThirdPersonController>();
+                    controlledPlayer = FindAnyObjectByType<FirstPersonController>();
                 if (playerInputs == null)
                     playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
 
@@ -170,10 +168,7 @@ if (Debug.isDebugBuild)
                 if (controlledPlayer != null)
                 {
                     playerControllerWasEnabled = controlledPlayer.enabled;
-                    playerCameraMode = FindBehaviour(controlledPlayer.gameObject, "PlayerCameraModeController");
-                    playerCameraModeWasEnabled = playerCameraMode != null && playerCameraMode.enabled;
 
-                    if (playerCameraMode != null) playerCameraMode.enabled = false;
                     controlledPlayer.enabled = false;
                 }
 
@@ -229,7 +224,6 @@ if (Debug.isDebugBuild)
                 }
 
                 if (cameraBrain != null) cameraBrain.enabled = cameraBrainWasEnabled;
-                if (playerCameraMode != null) playerCameraMode.enabled = playerCameraModeWasEnabled;
                 if (controlledPlayer != null) controlledPlayer.enabled = playerControllerWasEnabled;
 
                 freeFlight = false;

@@ -45,7 +45,7 @@ namespace KAVS.Water
 
         WaterSurface water;
         InfiniteTerrain terrain;
-        ThirdPersonController playerMovement;
+        FirstPersonController playerMovement;
         CharacterController playerCollider;
         float nextTerrainLookup;
 
@@ -83,7 +83,7 @@ namespace KAVS.Water
             if (halfWidth <= 0f)
                 halfWidth = hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z) : 0.3f;
 
-            playerMovement = GetComponent<ThirdPersonController>();
+            playerMovement = GetComponent<FirstPersonController>();
             playerCollider = GetComponent<CharacterController>();
         }
 

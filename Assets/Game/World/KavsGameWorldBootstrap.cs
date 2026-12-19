@@ -15,7 +15,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
     [SerializeField, Min(10f)] private float fallRecoveryDepth = 30f;
 
     private CharacterController characterController;
-    private ThirdPersonController movementController;
+    private FirstPersonController movementController;
     private Vector3 lastSafePosition;
     private Quaternion lastSafeRotation = Quaternion.identity;
     private bool hasSafePosition;
@@ -60,7 +60,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
 
         characterController = playerRoot.GetComponent<CharacterController>();
         KAVSWaterInteractor.Ensure(playerRoot.gameObject);
-        movementController = playerRoot.GetComponent<ThirdPersonController>();
+        movementController = playerRoot.GetComponent<FirstPersonController>();
 
         Camera playerCamera = playerRoot.GetComponentInChildren<Camera>(true);
         if (playerCamera == null)
@@ -90,9 +90,11 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         spawnTerrainReady = false;
         hasSafePosition = false;
 
-        Transform cameraTarget = FindChild(playerRoot, "CinemachineCameraTarget");
+        Transform cameraTarget = FindChild(playerRoot, "PlayerCameraRoot");
+        if (cameraTarget == null)
+            cameraTarget = FindChild(playerRoot, "CinemachineCameraTarget");
         if (cameraTarget != null)
-            cameraTarget.rotation = Quaternion.Euler(8f, settings.spawnYaw, 0f);
+            cameraTarget.localRotation = Quaternion.Euler(8f, 0f, 0f);
 
         terrain.treeDensity = Mathf.Clamp01(settings.trees / 100f);
         terrain.rockDensity = Mathf.Clamp01(settings.resources / 100f);
