@@ -211,9 +211,13 @@ namespace KAVS.Water
             particleObject.transform.SetParent(transform, false);
             droplets = particleObject.AddComponent<ParticleSystem>();
 
+            // AddComponent can leave the new system in its default playing state.
+            // Stop and clear it before changing duration or other MainModule settings.
+            droplets.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
             ParticleSystem.MainModule main = droplets.main;
-            main.loop = false;
             main.playOnAwake = false;
+            main.loop = false;
             main.duration = 1f;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = 64;
