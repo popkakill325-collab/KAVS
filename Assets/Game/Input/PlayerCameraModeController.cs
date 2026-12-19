@@ -1,6 +1,7 @@
 using StarterAssets;
 using Unity.Cinemachine;
 using UnityEngine;
+using UnityEngine.Rendering;
 using KAVS.World;
 
 namespace Kavs.Player
@@ -52,6 +53,7 @@ namespace Kavs.Player
         ThirdPersonController character;
         SkinnedMeshRenderer bodyRenderer;
         bool bodyRendererWasEnabled;
+        ShadowCastingMode bodyRendererShadowCastingMode;
         bool rightShoulder = true;
         bool initialized;
         float shoulderSideVelocity;
@@ -99,7 +101,10 @@ namespace Kavs.Player
 
             bodyRenderer = character.GetComponentInChildren<SkinnedMeshRenderer>(true);
             if (bodyRenderer != null)
+            {
                 bodyRendererWasEnabled = bodyRenderer.enabled;
+                bodyRendererShadowCastingMode = bodyRenderer.shadowCastingMode;
+            }
             else
                 Debug.LogWarning("[KAVS Camera] No character SkinnedMeshRenderer found; first-person body hiding is unavailable.", this);
 
@@ -228,14 +233,25 @@ namespace Kavs.Player
 
         void SetBodyVisible(bool visible)
         {
-            if (bodyRenderer != null)
-                bodyRenderer.enabled = visible && bodyRendererWasEnabled;
+            if (bodyRenderer == null)
+                return;
+
+            // Keep the character's ground shadow in first person while suppressing the body render pass.
+            bodyRenderer.enabled = bodyRendererWasEnabled;
+            bodyRenderer.shadowCastingMode = visible
+                ? bodyRendererShadowCastingMode
+                : bodyRendererShadowCastingMode == ShadowCastingMode.Off
+                    ? ShadowCastingMode.Off
+                    : ShadowCastingMode.ShadowsOnly;
         }
 
         void OnDisable()
         {
-            if (bodyRenderer != null)
-                bodyRenderer.enabled = bodyRendererWasEnabled;
+            if (bodyRenderer == null)
+                return;
+
+            bodyRenderer.enabled = bodyRendererWasEnabled;
+            bodyRenderer.shadowCastingMode = bodyRendererShadowCastingMode;
         }
     }
 }
