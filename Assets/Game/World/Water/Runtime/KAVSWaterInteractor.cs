@@ -179,6 +179,10 @@ namespace KAVS.Water
                 playerMovement.SetSwimming(deepEnough && torsoInWater, surfaceY);
             }
 
+            // Do not allocate the shared splash/particle system while the player is still on dry land.
+            if (!inWater)
+                return;
+
             KAVSWaterFx fx = KAVSWaterFx.Instance;
             if (fx == null) return;
 
@@ -199,7 +203,7 @@ namespace KAVS.Water
                 idleTimer = 0f;
             }
 
-            if (!inWater || submerged > MaxSubmergedWake)
+            if (submerged > MaxSubmergedWake)
                 return;
 
             if (speed > wakeMinSpeed)
