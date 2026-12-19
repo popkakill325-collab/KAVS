@@ -917,7 +917,9 @@ namespace KAVS.World
                     catch (Exception exception)
                     {
                         ReturnPropBuffers(j.buffers);
-                        Debug.LogError($"[KAVS] Props job failed for chunk {j.coord.x},{j.coord.y}.", this);
+                        nextPropsApplyRetryTime = Time.unscaledTime + 1f;
+                        QueueProps(j.coord);
+                        Debug.LogError($"[KAVS] Props job failed for chunk {j.coord.x},{j.coord.y}; retrying.", this);
                         Debug.LogException(exception, this);
                     }
                     if (completed) FinishProps(j);
