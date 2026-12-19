@@ -129,6 +129,7 @@ namespace KAVS.World
         int pumpRotation;
         int jobBudgetRotation;
         float nextScheduleRetryTime;
+        float nextPropsApplyRetryTime;
 
         readonly List<PendingProps> propPending = new List<PendingProps>();
         readonly HashSet<int2> propPendingSet = new HashSet<int2>();
@@ -837,6 +838,7 @@ namespace KAVS.World
         {
             int maxProps = GetJobQuota(1);
             while (Time.unscaledTime >= nextScheduleRetryTime &&
+                   Time.unscaledTime >= nextPropsApplyRetryTime &&
                    propPending.Count < maxProps &&
                    TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                    propQueueHead < propQueue.Count)
@@ -961,6 +963,18 @@ namespace KAVS.World
                 else if (ch.propGO != null) ch.propGO.SetActive(false);
 
                 ch.hasProps = true;
+            }
+            catch (Exception exception)
+            {
+                // A failed upload must not leave a half-written mesh visible or mark this chunk complete.
+                ch.hasProps = false;
+                if (ch.propMesh != null) ch.propMesh.Clear(false);
+                if (ch.propGO != null) ch.propGO.SetActive(false);
+
+                nextPropsApplyRetryTime = Time.unscaledTime + 1f;
+                Debug.LogError($"[KAVS] Failed to apply Props mesh for chunk {j.coord.x},{j.coord.y}; retrying.", this);
+                Debug.LogException(exception, this);
+                QueueProps(j.coord);
             }
             finally
             {
