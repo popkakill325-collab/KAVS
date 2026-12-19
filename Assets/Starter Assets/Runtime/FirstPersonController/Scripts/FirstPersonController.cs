@@ -207,8 +207,15 @@ namespace StarterAssets
 
         private void CameraRotation()
         {
-            if (_input == null || CinemachineCameraTarget == null || LockCameraPosition)
+            if (_input == null || CinemachineCameraTarget == null)
                 return;
+
+            if (LockCameraPosition)
+            {
+                if (_input.lookFromMouse)
+                    _input.look = Vector2.zero;
+                return;
+            }
 
             if (_input.look.sqrMagnitude >= _threshold)
             {
@@ -225,6 +232,10 @@ namespace StarterAssets
             _cinemachineTargetPitch = ClampAngle(_cinemachineTargetPitch, BottomClamp, TopClamp);
             CinemachineCameraTarget.transform.localRotation =
                 Quaternion.Euler(_cinemachineTargetPitch + CameraAngleOverride, 0f, 0f);
+
+            // Consume mouse displacement once; stick and touch values remain active until released.
+            if (_input.lookFromMouse)
+                _input.look = Vector2.zero;
         }
 
         private void Move()
