@@ -60,7 +60,7 @@ namespace KAVS.World
     /// Builds the normalized Unity Terrain heightmap from the same canonical world field.
     /// Adjacent tiles sample identical world coordinates along shared edges.
     /// </summary>
-    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     struct BuildTerrainHeightmapJob : IJobParallelFor
     {
         public int2 coord;
@@ -89,7 +89,7 @@ namespace KAVS.World
     /// Центры текселей лежат внутри тайла, все значения берутся из общего мирового поля,
     /// поэтому цвет на стыках тайлов непрерывен.
     /// </summary>
-    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     struct BuildTerrainAlphamapJob : IJobParallelFor
     {
         public int2 coord;
@@ -146,7 +146,7 @@ namespace KAVS.World
     /// Деревья (дуб, берёза, сосна, ель, акация), кусты и камни/валуны. Виды зависят от высоты и влажности.
     /// UV0.x = материал (кора, листва, хвоя, камень…), UV0.y = раскачивание на ветру.
     /// </summary>
-    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     struct BuildPropsJob : IJob
     {
         // Worst case in one cell: a 204-vertex oak plus a 180-vertex three-boulder cluster.
