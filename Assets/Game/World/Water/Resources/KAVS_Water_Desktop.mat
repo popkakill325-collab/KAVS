@@ -22,7 +22,8 @@ Material:
   - _HAW_WAVES
   - _HAW_WAVE_DAMPING
   - _KAVS_NOISE_WAVES
-  m_InvalidKeywords: []
+  m_InvalidKeywords:
+  - _ALIVEENABLED_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -48,13 +49,6 @@ Material:
     m_Ints: []
     m_Floats:
     - _AliveEnabled: 1
-    - _KavsFoamTone: 0.85
-    - _KavsDrift: 0.18
-    - _KavsGust: 0.45
-    - _KavsNormalBoost: 3
-    - _RippleDrift: 0.7
-    - _GlitterStrength: 1.2
-    - _GlitterScale: 3
     - _CausticsDepth: 3
     - _CausticsEnabled: 1
     - _CausticsSpeed: 0.05
@@ -64,19 +58,27 @@ Material:
     - _EdgeFade: 0.1
     - _FoamSpeed: 0.028
     - _FoamTiling: 0.4
+    - _GlitterScale: 3
+    - _GlitterStrength: 1.2
     - _HorizonPower: 4
     - _IntersectionFoamEnabled: 1
     - _IntersectionFoamSoftness: 0.1
     - _IntersectionFoamWidth: 0.4
+    - _KavsDrift: 0.18
+    - _KavsFoamTone: 0.85
+    - _KavsGust: 0.45
+    - _KavsNoiseWaves: 1
+    - _KavsNormalBoost: 3
     - _NormalSpeed: 0.018
     - _NormalStrength: 0.28
     - _NormalTiling: 0.18
     - _QualityTier: 2
     - _ReceiveShadowsEnabled: 1
-    - _ReflectionStrength: 0.20
+    - _ReflectionStrength: 0.2
     - _ReflectionsEnabled: 1
     - _RefractionEnabled: 1
     - _RefractionStrength: 0.028
+    - _RippleDrift: 0.7
     - _ShoreWaveCount: 3
     - _ShoreWaveRange: 1
     - _ShoreWaveSpeed: 0.23
@@ -87,7 +89,6 @@ Material:
     - _SurfaceFoamCrest: 0.22
     - _SurfaceFoamEnabled: 1
     - _WaveCount: 4
-    - _KavsNoiseWaves: 1
     - _WaveDampingDepth: 2
     - _WaveDampingEnabled: 1
     - _WaveFadeEnd: 400
@@ -95,18 +96,18 @@ Material:
     - _WaveSpeed: 1.4
     - _WavesEnabled: 1
     m_Colors:
-    - _KavsWind: {r: 0.8, g: 0.6, b: 0, a: 0}
-    - _SubsurfaceColor: {r: 0.25, g: 0.95, b: 0.78, a: 0.5}
     - _DeepColor: {r: 0.018, g: 0.22, b: 0.36, a: 0.94}
     - _FoamColor: {r: 1, g: 1, b: 1, a: 1}
     - _HorizonColor: {r: 0.58, g: 0.88, b: 0.96, a: 0.34}
+    - _KavsWind: {r: 0.8, g: 0.6, b: 0, a: 0}
+    - _ScrollPhase: {r: 0, g: 0, b: 0, a: 0}
     - _ShallowColor: {r: 0.16, g: 0.78, b: 0.68, a: 0.54}
     - _SpecularColor: {r: 0.78, g: 0.91, b: 0.94, a: 1}
+    - _SubsurfaceColor: {r: 0.25, g: 0.95, b: 0.78, a: 0.5}
     - _WaveA: {r: -28, g: 41, b: 0.43, a: 18}
     - _WaveB: {r: 53, g: -17, b: 0.25, a: 9}
     - _WaveC: {r: -61, g: -34, b: 0.13, a: 4.5}
     - _WaveD: {r: 12, g: 73, b: 0.06, a: 2.25}
+    - _WavePhase: {r: 0, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
-
-
