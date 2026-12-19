@@ -165,7 +165,7 @@ public class KavsMenu : MonoBehaviour
         Saved(audio, "Общая громкость", "kavs.master", percent, 8, i => AudioListener.volume = i / 10f);
 
         var sens = new[] { "0.4", "0.8", "1.2", "1.6", "2.0" };
-        Saved(controls, "Чувствительность мыши", "kavs.sens", sens, 2, _ => { });
+        Saved(controls, "Чувствительность камеры", "kavs.sens", sens, 2, _ => { });
         Saved(controls, "Инверсия по вертикали", "kavs.invertY", new[] { "Выкл.", "Вкл." }, 0, _ => { });
         Saved(controls, "Режим бега", "kavs.sprint", new[] { "Удерживать", "Переключение" }, 0, _ => { });
 

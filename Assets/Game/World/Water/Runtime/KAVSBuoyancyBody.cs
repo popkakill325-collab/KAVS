@@ -55,9 +55,8 @@ namespace KAVS.Water
             if (body == null || body.isKinematic || !body.useGravity || worldProbePoints == null || worldProbePoints.Length == 0)
                 return;
 
-            WaterSurface nearestWater = WaterSurface.Find(body.worldCenterOfMass);
-            if (nearestWater != null)
-                water = nearestWater;
+            // Re-resolve every physics step: a body may leave a finite water surface.
+            water = WaterSurface.Find(body.worldCenterOfMass);
 
             if (water == null || !water.isActiveAndEnabled)
             {

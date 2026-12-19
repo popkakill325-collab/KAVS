@@ -45,10 +45,6 @@ namespace KAVS.World.EditorTools
         static void AssignShadersAndMaterials(InfiniteTerrain gen)
         {
             gen.propsShader = Shader.Find("KAVS/Props");
-            gen.dryGrassAlbedo = null;
-            gen.grassAlbedo = null;
-            gen.forestGrassAlbedo = null;
-            gen.sandAlbedo = null;
             if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/Game/World/Terrain", "Materials");
             gen.propsMaterial = GetOrCreate("KAVS_Props.mat", gen.propsShader);
             AssetDatabase.SaveAssets();

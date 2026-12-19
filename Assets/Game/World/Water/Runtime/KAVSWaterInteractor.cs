@@ -125,8 +125,8 @@ namespace KAVS.Water
             lastPosition = position;
             hasLastPosition = true;
 
-            WaterSurface nearest = WaterSurface.Find(position);
-            if (nearest != null) water = nearest;
+            // Do not retain a previous finite pond/ocean after leaving its bounds.
+            water = WaterSurface.Find(position);
             if (water == null || !water.isActiveAndEnabled)
             {
                 inWater = false;
