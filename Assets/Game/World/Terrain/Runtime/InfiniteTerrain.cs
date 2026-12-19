@@ -662,8 +662,8 @@ namespace KAVS.World
             active[j.coord] = ch;
             UpdateCollider(ch, lastCenter);
             RefreshTerrainNeighborsAround(j.coord);
-            if ((trees || rocks) && D2(j.coord, lastCenter) <= treeRadius * treeRadius)
-                propQueue.Add(j.coord);
+            if (trees || rocks)
+                QueueProps(j.coord);
         }
 
         void ApplyTerrainAlphamap(TerrainData data, PendingJob j)
@@ -776,6 +776,10 @@ namespace KAVS.World
             if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
             {
                 ReturnPropBuffers(j.buffers);
+
+                // A stale job may finish after this coordinate has already been recycled and rebuilt.
+                // Its old queue entry may have been skipped while propPendingSet still contained the coordinate.
+                QueueProps(j.coord);
                 return;
             }
             float3 info = j.buffers.info[0];
@@ -799,6 +803,23 @@ namespace KAVS.World
 
             ch.hasProps = true;
             ReturnPropBuffers(j.buffers);
+        }
+
+        void QueueProps(int2 coord)
+        {
+            if (!(trees || rocks) ||
+                !active.TryGetValue(coord, out var chunk) ||
+                chunk.hasProps ||
+                propPendingSet.Contains(coord) ||
+                D2(coord, lastCenter) > treeRadius * treeRadius)
+                return;
+
+            // Avoid accumulating duplicate queue entries when a recycled chunk is retried.
+            for (int i = propQueueHead; i < propQueue.Count; i++)
+                if (propQueue[i].Equals(coord))
+                    return;
+
+            propQueue.Add(coord);
         }
 
         void EnsurePropObject(Chunk ch)
