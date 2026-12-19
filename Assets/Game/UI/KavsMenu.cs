@@ -163,8 +163,6 @@ public class KavsMenu : MonoBehaviour
 
         var percent = Enumerable.Range(0, 11).Select(i => $"{i * 10}%").ToArray();
         Saved(audio, "Общая громкость", "kavs.master", percent, 8, i => AudioListener.volume = i / 10f);
-        Saved(audio, "Музыка", "kavs.music", percent, 7, _ => { });
-        Saved(audio, "Окружение", "kavs.ambience", percent, 9, _ => { });
 
         var sens = new[] { "0.4", "0.8", "1.2", "1.6", "2.0" };
         Saved(controls, "Чувствительность мыши", "kavs.sens", sens, 2, _ => { });

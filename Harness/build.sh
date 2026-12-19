@@ -6,9 +6,9 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 cd "$SCRIPT_DIR"
 
-SRC="${1:-$PROJECT_ROOT/Assets/Game/World/LowPolyLand/Runtime}"
-TEST="${2:-Tests/Program.cs}"
-OUT="${3:-/tmp/hout/h.dll}"
+SRC="${1:-$PROJECT_ROOT/Assets/Game/World/Terrain/Runtime}"
+TEST="${2:-Tests/CoreTest.cs}"
+OUT="${3:-$SCRIPT_DIR/out/core.dll}"
 
 if [[ "$TEST" != /* ]]; then TEST="$SCRIPT_DIR/$TEST"; fi
 if [[ ! -d "$SRC" ]]; then
@@ -51,7 +51,7 @@ mapfile -t SOURCES < <(find "$SCRIPT_DIR/UM" "$SCRIPT_DIR/Stubs" -type f -name '
 
 while IFS= read -r file; do
     case "$file" in
-        *LowPolyRuntimePanel.cs|*FlyCamera.cs) continue ;;
+        *TerrainRuntimePanel.cs|*FlyCamera.cs) continue ;;
     esac
     if [[ -n "${EXCL:-}" && "$file" =~ ${EXCL} ]]; then continue; fi
     SOURCES+=("$file")

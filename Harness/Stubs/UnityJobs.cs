@@ -68,3 +68,18 @@ namespace Unity.Jobs
         }
     }
 }
+
+
+namespace Unity.Profiling
+{
+    public readonly struct ProfilerMarker
+    {
+        public ProfilerMarker(string name) { }
+        public AutoScope Auto() => default;
+
+        public readonly struct AutoScope : IDisposable
+        {
+            public void Dispose() { }
+        }
+    }
+}

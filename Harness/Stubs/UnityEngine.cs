@@ -74,6 +74,7 @@ namespace UnityEngine
     {
         public float x, y, z, w;
         public Quaternion(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public static Quaternion identity => new Quaternion(0f, 0f, 0f, 1f);
     }
 
     public struct Matrix4x4
@@ -116,6 +117,7 @@ namespace UnityEngine
         public string name;
         public HideFlags hideFlags;
         public static void Destroy(Object o) { }
+        public static void DestroyImmediate(Object o) { }
         public static T FindFirstObjectByType<T>() where T : Object => null;
         public static implicit operator bool(Object o) => o != null;
     }
@@ -133,6 +135,7 @@ namespace UnityEngine
     public class Transform : Component
     {
         public Vector3 position, localPosition, localScale = new Vector3(1, 1, 1);
+        public Quaternion rotation = Quaternion.identity;
         public void SetParent(Transform p, bool worldPositionStays) { parent = p; }
         public Transform parent;
         public Vector3 InverseTransformPoint(Vector3 p) => p - position;
@@ -157,6 +160,8 @@ namespace UnityEngine
         public void SetFloat(string n, float v) { }
         public void SetColor(string n, Color c) { }
         public void SetTexture(string n, Texture t) { }
+        public void SetVector(string n, Vector4 v) { }
+        public void EnableKeyword(string keyword) { }
         public Texture GetTexture(string n) => null;
         public bool HasProperty(string n) => true;
     }
@@ -173,7 +178,13 @@ namespace UnityEngine
         public void Apply(bool a) { }
     }
 
-    public class Renderer : Component { public Material sharedMaterial; public Rendering.ShadowCastingMode shadowCastingMode; public new bool enabled = true; }
+    public class Renderer : Component
+    {
+        public Material sharedMaterial;
+        public Rendering.ShadowCastingMode shadowCastingMode;
+        public bool receiveShadows;
+        public new bool enabled = true;
+    }
     public class MeshRenderer : Renderer { }
     public class MeshFilter : Component { public Mesh sharedMesh; }
     public class Collider : Component { public new bool enabled = true; }
@@ -209,7 +220,10 @@ namespace UnityEngine
     public enum FogMode { Linear }
     public static class RenderSettings
     {
-        public static bool fog; public static FogMode fogMode; public static float fogStartDistance, fogEndDistance; public static Color fogColor;
+        public static bool fog;
+        public static FogMode fogMode;
+        public static float fogStartDistance, fogEndDistance, fogDensity;
+        public static Color fogColor;
     }
 
     public static class Application { public static bool isPlaying = true; public static bool isMobilePlatform = false; }
@@ -219,6 +233,7 @@ namespace UnityEngine
     public class Physics { }
 
     public static class GraphicsSettings { public static Rendering.RenderPipelineAsset currentRenderPipeline => null; }
+    public static class Resources { public static T Load<T>(string path) where T : Object => null; }
 }
 
 namespace UnityEngine.Rendering

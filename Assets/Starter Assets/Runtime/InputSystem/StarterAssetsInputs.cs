@@ -77,7 +77,16 @@ namespace StarterAssets
 
         public void LookInput(Vector2 newLookDirection)
         {
-            if (!uiFocus) look = newLookDirection;
+            if (uiFocus) return;
+
+            int sensitivityIndex = Mathf.Clamp(PlayerPrefs.GetInt("kavs.sens", 2), 0, 4);
+            float sensitivity = 0.4f + sensitivityIndex * 0.4f;
+
+            // TouchscreenInput applies the same preference before forwarding its joystick delta.
+            if (!lookFromTouch && PlayerPrefs.GetInt("kavs.invertY", 0) != 0)
+                newLookDirection.y = -newLookDirection.y;
+
+            look = newLookDirection * sensitivity;
         }
 
         public void JumpInput(bool newJumpState)
@@ -87,7 +96,16 @@ namespace StarterAssets
 
         public void SprintInput(bool newSprintState)
         {
-            if (!uiFocus) sprint = newSprintState;
+            if (uiFocus) return;
+
+            if (PlayerPrefs.GetInt("kavs.sprint", 0) == 1)
+            {
+                if (newSprintState) sprint = !sprint;
+            }
+            else
+            {
+                sprint = newSprintState;
+            }
         }
 
         public void CrouchInput(bool newCrouchState)

@@ -33,6 +33,8 @@ namespace StarterAssets
         private void Awake()
         {
             m_Document = GetComponent<UIDocument>();
+            if (PlayerPrefs.HasKey("kavs.invertY"))
+                InvertLookY = PlayerPrefs.GetInt("kavs.invertY", 0) != 0;
 
             var safeArea = Screen.safeArea;
 

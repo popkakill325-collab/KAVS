@@ -8,6 +8,7 @@ namespace UnityEngine
     {
         public Texture2D diffuseTexture;
         public Vector2 tileSize;
+        public float metallic, smoothness;
     }
 
     public class TerrainData : Object
@@ -19,7 +20,10 @@ namespace UnityEngine
         public float[,] lastHeights;
         public float[,,] lastAlphamaps;
 
-        public void SetHeights(int xBase, int yBase, float[,] heights) { lastHeights = heights; }
+        public void SetHeights(int xBase, int yBase, float[,] heights)
+        {
+            lastHeights = (float[,])heights.Clone();
+        }
 
         public void SetAlphamaps(int x, int y, float[,,] map)
         {
@@ -27,7 +31,7 @@ namespace UnityEngine
                 throw new ArgumentException("Alphamap layer count " + map.GetLength(2) + " != terrainLayers " + alphamapLayers);
             if (map.GetLength(0) != alphamapResolution || map.GetLength(1) != alphamapResolution)
                 throw new ArgumentException("Alphamap size does not match alphamapResolution");
-            lastAlphamaps = map;
+            lastAlphamaps = (float[,,])map.Clone();
         }
     }
 
@@ -53,5 +57,21 @@ namespace UnityEngine
     public class TerrainCollider : Collider
     {
         public TerrainData terrainData;
+    }
+}
+
+
+namespace HardArtcore.ShoreLine
+{
+    public enum WaveDistance { Auto }
+    public enum MeshSource { Generated }
+
+    public sealed class WaterSurface : UnityEngine.MonoBehaviour
+    {
+        public bool OceanMode { get; set; }
+        public UnityEngine.Camera FollowCamera { get; set; }
+        public WaveDistance WaveDistance { get; set; }
+        public MeshSource MeshSource { get; set; }
+        public void RefreshWaveCache() { }
     }
 }
