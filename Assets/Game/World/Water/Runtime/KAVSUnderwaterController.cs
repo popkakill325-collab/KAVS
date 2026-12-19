@@ -106,7 +106,12 @@ namespace KAVS.Water
         {
             if (camera == null) return;
             if (targetCamera != camera)
+            {
+                // Do not leave the depth-texture request on a camera this controller no longer owns.
+                if (targetCamera != null && cameraStateCaptured)
+                    targetCamera.depthTextureMode = originalDepthTextureMode;
                 cameraStateCaptured = false;
+            }
             targetCamera = camera;
             CaptureCameraState();
             ReparentCameraEffects();
