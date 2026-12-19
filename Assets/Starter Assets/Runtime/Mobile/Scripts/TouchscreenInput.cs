@@ -23,7 +23,6 @@ namespace StarterAssets
         public UnityEvent<Vector2> LookEvent;
         public UnityEvent<bool> JumpEvent;
         public UnityEvent<bool> SprintEvent;
-        public UnityEvent<bool> CrouchEvent;
 
         private UIDocument m_Document;
 
@@ -70,7 +69,6 @@ namespace StarterAssets
 
             BindHoldButton("ButtonJump", JumpEvent);
             BindHoldButton("ButtonSprint", SprintEvent);
-            BindHoldButton("ButtonCrouch", CrouchEvent);
         }
 
         private void BindHoldButton(string elementName, UnityEvent<bool> output)
