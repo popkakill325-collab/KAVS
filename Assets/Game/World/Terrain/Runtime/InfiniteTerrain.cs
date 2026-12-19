@@ -1020,6 +1020,10 @@ namespace KAVS.World
 
         void DestroyChunk(Chunk c)
         {
+            // Deactivate immediately so renderers/colliders stop participating before deferred Destroy runs.
+            if (c.go != null)
+                c.go.SetActive(false);
+
             DestroyRuntimeObject(c.propMesh);
             DestroyRuntimeObject(c.terrainData);
             DestroyRuntimeObject(c.go);
@@ -1144,10 +1148,9 @@ namespace KAVS.World
         {
             if (shorelineWaterGO == null) return;
 
-            if (Application.isPlaying)
-                Destroy(shorelineWaterGO);
-            else
-                DestroyImmediate(shorelineWaterGO);
+            // WaterSurface unregisters in OnDisable; remove it from CPU queries immediately.
+            shorelineWaterGO.SetActive(false);
+            DestroyRuntimeObject(shorelineWaterGO);
 
             shorelineWaterGO = null;
             shorelineWaterSurface = null;
