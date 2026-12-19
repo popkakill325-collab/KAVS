@@ -527,23 +527,25 @@ namespace KAVS.World
                 {
                     // This cell is inside the distance threshold but outside the immediate square.
                     // Keep it queued for the normal asynchronous pump instead of silently dropping it.
+                    queueHead++;
                     tmpKeys.Add(c);
                     continue;
                 }
 
+                PendingJob job;
                 try
                 {
-                    queueHead++;
-                    var job = Schedule(c);
-                    job.handle.Complete();
-                    FinishTerrain(job);
+                    job = Schedule(c);
                 }
                 catch (Exception exception)
                 {
-                    queueHead--;
                     DeferScheduleRetry("initial Terrain chunk", exception);
                     break;
                 }
+
+                queueHead++;
+                job.handle.Complete();
+                FinishTerrain(job);
             }
 
             // Reinsert deferred corner cells ahead of the farther async queue, preserving distance order.
@@ -618,18 +620,20 @@ namespace KAVS.World
                     continue;
                 }
 
+                PendingJob job;
                 try
                 {
-                    PendingJob job = Schedule(coord);
-                    pending.Add(job);
-                    pendingSet.Add(coord);
-                    queueHead++;
+                    job = Schedule(coord);
                 }
                 catch (Exception exception)
                 {
                     DeferScheduleRetry("Terrain chunk", exception);
                     break;
                 }
+
+                pending.Add(job);
+                pendingSet.Add(coord);
+                queueHead++;
             }
             JobHandle.ScheduleBatchedJobs();
 
@@ -844,18 +848,20 @@ namespace KAVS.World
                     continue;
                 }
 
+                PendingProps job;
                 try
                 {
-                    PendingProps job = ScheduleProps(ch);
-                    propPending.Add(job);
-                    propPendingSet.Add(c);
-                    propQueueHead++;
+                    job = ScheduleProps(ch);
                 }
                 catch (Exception exception)
                 {
                     DeferScheduleRetry("Props chunk", exception);
                     break;
                 }
+
+                propPending.Add(job);
+                propPendingSet.Add(c);
+                propQueueHead++;
             }
 
             int applied = 0;
