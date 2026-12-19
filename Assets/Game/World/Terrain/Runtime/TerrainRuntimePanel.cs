@@ -335,7 +335,7 @@ if (Debug.isDebugBuild)
                 gen.treeDensity = Slider("Густота леса", gen.treeDensity, 0f, 1f);
                 gen.rockDensity = Slider("Камни", gen.rockDensity, 0f, 1f);
                 gen.viewRadius = Mathf.RoundToInt(Slider("Радиус Terrain (чанки)", gen.viewRadius, 2f, gen.MaxViewRadius));
-                gen.terrainHeightmapPixelError = Slider("Ошибка высоты Terrain", gen.terrainHeightmapPixelError, 1f, 20f);
+                gen.terrainHeightmapPixelError = Slider("Ошибка высоты Terrain", gen.terrainHeightmapPixelError, 1f, 50f);
 
                 bool trees = GUILayout.Toggle(gen.trees, "Деревья");
                 if (trees != gen.trees) { gen.trees = trees; changed = true; }

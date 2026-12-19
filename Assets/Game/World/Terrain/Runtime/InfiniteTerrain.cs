@@ -38,7 +38,8 @@ namespace KAVS.World
         public Texture2D sandAlbedo;
 
         [Header("Unity Terrain")]
-        [Range(1f, 20f)] public float terrainHeightmapPixelError = 4f;
+        [Tooltip("Допустимая экранная ошибка рельефа в пикселях. Большее значение позволяет Unity сильнее упрощать Terrain на расстоянии.")]
+        [Range(1f, 50f)] public float terrainHeightmapPixelError = 12f;
         [Tooltip("Радиус прорисовки в чанках по 64 м.")]
         [Range(2, 24)] public int viewRadius = 10;
         [Tooltip("Верхний предел радиуса стриминга Terrain.")]
@@ -219,6 +220,7 @@ namespace KAVS.World
             chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize, Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
             viewRadius = Mathf.Clamp(viewRadius, 2, 24);
             terrainViewRadiusLimit = Mathf.Clamp(terrainViewRadiusLimit, 2, 24);
+            terrainHeightmapPixelError = Mathf.Clamp(terrainHeightmapPixelError, 1f, 50f);
             if (Application.isPlaying && isActiveAndEnabled) requestRebuild = true;
         }
 
