@@ -515,6 +515,7 @@ namespace KAVS.World
             // The queue is sorted by Euclidean distance. Every chunk inside a Chebyshev
             // square of radius r has D2 <= 2*r*r, so this bound cannot skip a core chunk.
             double maxDistanceSq = 2.0 * radius * radius;
+            tmpKeys.Clear();
             while (queueHead < queue.Count)
             {
                 int2 c = queue[queueHead];
@@ -522,11 +523,23 @@ namespace KAVS.World
                 queueHead++;
                 int dx = Mathf.Abs(c.x - lastCenter.x);
                 int dz = Mathf.Abs(c.y - lastCenter.y);
-                if (Mathf.Max(dx, dz) > radius) continue;
+                if (Mathf.Max(dx, dz) > radius)
+                {
+                    // This cell is inside the distance threshold but outside the immediate square.
+                    // Keep it queued for the normal asynchronous pump instead of silently dropping it.
+                    tmpKeys.Add(c);
+                    continue;
+                }
+
                 var job = Schedule(c);
                 job.handle.Complete();
                 FinishTerrain(job);
             }
+
+            // Reinsert deferred corner cells ahead of the farther async queue, preserving distance order.
+            if (tmpKeys.Count > 0)
+                queue.InsertRange(queueHead, tmpKeys);
+            tmpKeys.Clear();
         }
 
         int TotalPendingJobs => pending.Count + propPending.Count;
