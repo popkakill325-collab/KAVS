@@ -546,7 +546,6 @@ MonoBehaviour:
   unloadMargin: 2
   maxJobsInFlight: 8
   maxMeshesPerFrame: 3
-  immediateRadius: 2
   hideChunksInHierarchy: 1
   colliders: 1
   colliderRadius: 2
