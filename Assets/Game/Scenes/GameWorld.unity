@@ -684,10 +684,10 @@ MonoBehaviour:
     rockFrom: 62
     snowFrom: 88
     rockSlope: 0.26
-  dryGrassAlbedo: {fileID: 2800000, guid: b47645ec735cee74b8dc287ec132889b, type: 3}
-  grassAlbedo: {fileID: 2800000, guid: db168e2aa82b2d74187069d61792e568, type: 3}
-  forestGrassAlbedo: {fileID: 2800000, guid: 38df840e9062f9543907232a2ab8d115, type: 3}
-  sandAlbedo: {fileID: 2800000, guid: 23f37632d525afe46b6eb6117bc04e2a, type: 3}
+  dryGrassAlbedo: {fileID: 0}
+  grassAlbedo: {fileID: 0}
+  forestGrassAlbedo: {fileID: 0}
+  sandAlbedo: {fileID: 0}
   propsShader: {fileID: 0}
   propsMaterial: {fileID: 0}
   castShadows: 1
