@@ -191,6 +191,11 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         // Screen-space error: Low 28 px, Medium 20 px, High 12 px, Ultra 8 px.
         float[] pixelErrors = { 28f, 20f, 12f, 8f };
         terrain.terrainHeightmapPixelError = pixelErrors[detailPreset];
+
+        // High and lower tiers cap render geometry at half heightmap resolution (one quarter of max triangles).
+        // Ultra is the only tier that allows the full 65x65 heightmap LOD.
+        int[] maximumLods = { 1, 1, 1, 0 };
+        terrain.terrainHeightmapMaximumLOD = maximumLods[detailPreset];
     }
 
     private static Transform FindChild(Transform root, string childName)

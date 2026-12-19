@@ -40,6 +40,8 @@ namespace KAVS.World
         [Header("Unity Terrain")]
         [Tooltip("Допустимая экранная ошибка рельефа в пикселях. Большее значение позволяет Unity сильнее упрощать Terrain на расстоянии.")]
         [Range(1f, 50f)] public float terrainHeightmapPixelError = 12f;
+        [Tooltip("Ограничивает максимальную детализацию рендера Terrain. 1 = до четверти максимума треугольников; коллайдер и исходная высотная карта не меняются.")]
+        [Range(0, 1)] public int terrainHeightmapMaximumLOD = 0;
         [Tooltip("Радиус прорисовки в чанках по 64 м.")]
         [Range(2, 24)] public int viewRadius = 10;
         [Tooltip("Верхний предел радиуса стриминга Terrain.")]
@@ -221,6 +223,7 @@ namespace KAVS.World
             viewRadius = Mathf.Clamp(viewRadius, 2, 24);
             terrainViewRadiusLimit = Mathf.Clamp(terrainViewRadiusLimit, 2, 24);
             terrainHeightmapPixelError = Mathf.Clamp(terrainHeightmapPixelError, 1f, 50f);
+            terrainHeightmapMaximumLOD = Mathf.Clamp(terrainHeightmapMaximumLOD, 0, 1);
             if (Application.isPlaying && isActiveAndEnabled) requestRebuild = true;
         }
 
@@ -1147,6 +1150,7 @@ namespace KAVS.World
                     ch.terrainGO.SetActive(true);
                     ch.terrainGO.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
                     ch.terrain.heightmapPixelError = terrainHeightmapPixelError;
+                    ch.terrain.heightmapMaximumLOD = terrainHeightmapMaximumLOD;
                     ch.terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 }
 
@@ -1185,6 +1189,7 @@ namespace KAVS.World
 
                 var terrain = surface.GetComponent<Terrain>();
                 terrain.heightmapPixelError = terrainHeightmapPixelError;
+                terrain.heightmapMaximumLOD = terrainHeightmapMaximumLOD;
                 // Switch distant terrain to the pre-baked base map after two 64 m tiles.
                 terrain.basemapDistance = chunkSize * 2f;
                 terrain.drawInstanced = true;

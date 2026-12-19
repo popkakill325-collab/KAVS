@@ -628,6 +628,7 @@ MonoBehaviour:
   liftTargetAboveGround: 1
   chunkSize: 64
   terrainHeightmapPixelError: 12
+  terrainHeightmapMaximumLOD: 1
   viewRadius: 14
   unloadMargin: 2
   maxJobsInFlight: 8

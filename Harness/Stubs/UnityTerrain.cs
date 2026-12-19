@@ -38,6 +38,7 @@ namespace UnityEngine
     public class Terrain : Behaviour
     {
         public float heightmapPixelError, basemapDistance;
+        public int heightmapMaximumLOD;
         public bool drawInstanced, drawTreesAndFoliage;
         public Rendering.ShadowCastingMode shadowCastingMode;
         public Material materialTemplate;
