@@ -57,7 +57,7 @@ namespace KAVS.World
     {
         public int2 coord;
         public int chunkSize;
-        public int sampleStep;
+        public float sampleStep;
         public int resolution;
         public float minHeight;
         public float heightRange;
@@ -68,8 +68,8 @@ namespace KAVS.World
         {
             int x = index % resolution;
             int z = index / resolution;
-            float wx = (float)WorldGrid.SampleCoordinate(coord.x, chunkSize, x, sampleStep);
-            float wz = (float)WorldGrid.SampleCoordinate(coord.y, chunkSize, z, sampleStep);
+            float wx = WorldGrid.SampleCoordinate(coord.x, chunkSize, x, sampleStep);
+            float wz = WorldGrid.SampleCoordinate(coord.y, chunkSize, z, sampleStep);
             float height = WorldField.Height(wx, wz, noiseP);
             heights[index] = math.saturate((height - minHeight) / heightRange);
         }

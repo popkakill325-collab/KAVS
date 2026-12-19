@@ -273,7 +273,7 @@ half4 WaterFrag(Varyings input) : SV_Target
     if (refract)
     {
         // The opaque texture is already fogged: fog only the water's own color, then blend over it.
-        half3 behind = HAW_Refraction(screenUV, normalWS, _RefractionStrength, viewZ) + caustics * ComputeFogIntensity(fogFactor);
+        half3 behind = HAW_Refraction(screenUV, normalWS, _RefractionStrength, viewZ, waterDepth, fresnel) + caustics * ComputeFogIntensity(fogFactor);
         color = lerp(behind, MixFog(color, fogFactor), alpha);
         alpha = 1.0;
     }

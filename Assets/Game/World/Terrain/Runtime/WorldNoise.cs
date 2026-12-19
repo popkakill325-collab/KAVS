@@ -133,11 +133,12 @@ namespace KAVS.World
             float c = math.clamp(Fbm(q / n.continentSize + o, 3, 2f, 0.5f) * Spread + n.landAmount, -1f, 1f);
             float e = math.clamp(Fbm(q / n.erosionSize + o + 71.3f, 3, 2f, 0.5f) * Spread - n.mountainAmount, -1f, 1f);
 
-            float oceanT = math.smoothstep(-0.04f, -0.75f, c);
-            float oceanH = -(1.2f + (n.oceanDepth - 1.2f) * oceanT * (0.6f + 0.4f * oceanT));
+            float oceanT = 1f - math.smoothstep(-0.75f, -0.04f, c);
+            float oceanH = -(2f + (n.oceanDepth - 2f) * oceanT * (0.6f + 0.4f * oceanT));
             float inland = math.smoothstep(0f, 0.85f, c);
-            float landH = n.plainsHeight * (0.3f + 0.85f * inland);
-            float coast = math.smoothstep(-0.14f, 0.09f, c);
+            float landH = n.plainsHeight * (0.3f + 0.85f * inland)
+                        + math.max(n.plainsHeight, 0f) * 0.1f * (1f - inland);
+            float coast = math.smoothstep(-0.13f, 0.07f, c);
             float baseH = math.lerp(oceanH, landH, coast);
 
             float landMask = math.smoothstep(-0.02f, 0.3f, c);
