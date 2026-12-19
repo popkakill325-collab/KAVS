@@ -69,6 +69,7 @@ namespace KAVS.World
         public bool trees = true;
         [Tooltip("Дальность деревьев и камней в чанках")]
         [Range(0, 12)] public int treeRadius = 6;
+        [Tooltip("Желаемый шаг размещения. При превышении бюджета 16-битного меша сетка автоматически ограничивается до 13×13 ячеек на чанк.")]
         [Range(3f, 14f)] public float treeSpacing = 5.5f;
         [Range(0f, 1f)] public float treeDensity = 0.8f;
         [Tooltip("Сила покачивания на ветру")]
@@ -746,8 +747,15 @@ namespace KAVS.World
 
         PendingProps ScheduleProps(Chunk ch)
         {
-            int cells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / treeSpacing));
-            int cap = Mathf.Min(cells * cells * BuildPropsJob.MaxPerCell, 64000);
+            // A single UInt16-indexed Mesh cannot address more than 65,535 vertices.
+            // Reserve the worst-case complete cell, then reduce grid resolution rather than
+            // terminating the job halfway through a chunk when the requested spacing is too small.
+            const int MaxPropMeshVertices = 65000;
+            int requestedCells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / treeSpacing));
+            int maxCellsPerSide = Mathf.Max(1,
+                Mathf.FloorToInt(Mathf.Sqrt(MaxPropMeshVertices / (float)BuildPropsJob.MaxPerCell)));
+            int cells = Mathf.Min(requestedCells, maxCellsPerSide);
+            int cap = cells * cells * BuildPropsJob.MaxPerCell;
             var buf = RentPropBuffers(cap);
             var job = new BuildPropsJob
             {
