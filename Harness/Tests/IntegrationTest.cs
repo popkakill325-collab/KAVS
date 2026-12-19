@@ -74,7 +74,6 @@ public static class Program
         terrain.target = target.transform;
         terrain.viewRadius = 5;
         terrain.unloadMargin = 1;
-        terrain.immediateRadius = 3;
         terrain.treeRadius = 1;
         terrain.maxJobsInFlight = 6;
         terrain.maxApplicationsPerSystemPerFrame = 4;
@@ -127,7 +126,7 @@ public static class Program
                 }
         }
 
-        Check("immediate chunk loading preserves every deferred corner tile",
+        Check("asynchronous terrain streaming preserves every requested tile",
             tileCount == expectedTiles, "expected=" + expectedTiles + " actual=" + tileCount);
         Check("every active tile receives a 65x65 heightmap",
             tileCount > 0 && heightmaps == tileCount, "tiles=" + tileCount + " heightmaps=" + heightmaps);
