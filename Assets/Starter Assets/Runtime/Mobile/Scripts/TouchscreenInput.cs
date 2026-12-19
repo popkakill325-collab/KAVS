@@ -33,8 +33,8 @@ namespace StarterAssets
         private void Awake()
         {
             m_Document = GetComponent<UIDocument>();
-            if (PlayerPrefs.HasKey("kavs.invertY"))
-                InvertLookY = PlayerPrefs.GetInt("kavs.invertY", 0) != 0;
+            // Match the menu's default: inversion is off until the player explicitly enables it.
+            InvertLookY = PlayerPrefs.GetInt("kavs.invertY", 0) != 0;
 
             var safeArea = Screen.safeArea;
 
