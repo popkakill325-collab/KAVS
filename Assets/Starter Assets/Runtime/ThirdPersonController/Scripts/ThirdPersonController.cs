@@ -102,6 +102,7 @@ namespace StarterAssets
         private float _verticalVelocity;
         private bool _isSwimming;
         private float _swimSurfaceY;
+        private float _swimTargetDepthOffset;
         private float _swimVerticalVelocity;
         private bool _swimJumpWasPressed;
         private float _terminalVelocity = -53.0f;
@@ -226,6 +227,7 @@ namespace StarterAssets
 
             if (_isSwimming)
             {
+                _swimTargetDepthOffset = SwimSurfaceOffset;
                 if (_controller != null && _standingHeight > 0f)
                 {
                     _controller.height = _standingHeight;
@@ -252,6 +254,7 @@ namespace StarterAssets
         {
             _isSwimming = false;
             _swimSurfaceY = 0f;
+            _swimTargetDepthOffset = SwimSurfaceOffset;
             _swimVerticalVelocity = 0f;
             _swimJumpWasPressed = false;
             _verticalVelocity = 0f;
@@ -360,43 +363,30 @@ namespace StarterAssets
                 : (_input.sprint ? SwimSprintSpeed : SwimSpeed) * inputMagnitude;
             _speed = Mathf.MoveTowards(_speed, targetSpeed, SwimAcceleration * deltaTime);
 
-            // Space rises, C dives. Looking up/down and swimming forward also adds vertical movement.
+            // Space rises, C dives. Camera pitch also contributes while swimming forward.
             float verticalInput = Mathf.Clamp(
                 (_input.move.y * cameraForward.y) +
                 (_input.jump ? 1f : 0f) -
                 (_input.crouch ? 1f : 0f),
                 -1f, 1f);
 
-            float surfaceTargetY = _swimSurfaceY - SwimSurfaceOffset;
-            float diveLimitY = surfaceTargetY - SwimDiveDepth;
+            // Change the target depth, not velocity directly. Releasing the input holds depth underwater;
+            // the spring only corrects position and follows the moving wave surface.
+            float minDepthOffset = Mathf.Max(0.1f, SwimSurfaceOffset - 0.15f);
+            float maxDepthOffset = SwimSurfaceOffset + SwimDiveDepth;
+            _swimTargetDepthOffset = Mathf.Clamp(
+                _swimTargetDepthOffset - verticalInput * SwimVerticalSpeed * deltaTime,
+                minDepthOffset,
+                maxDepthOffset);
 
-            // Hold the depth limits without fighting the buoyancy spring while the input remains pressed.
-            bool holdingDiveLimit = verticalInput < 0f && transform.position.y <= diveLimitY;
-            bool holdingRiseLimit = verticalInput > 0f && transform.position.y >= surfaceTargetY + 0.15f;
-            if (holdingDiveLimit || holdingRiseLimit)
-                verticalInput = 0f;
-
-            if (holdingDiveLimit || holdingRiseLimit)
-            {
-                _swimVerticalVelocity = 0f;
-            }
-            else if (Mathf.Abs(verticalInput) > 0.05f)
-            {
-                float verticalTargetSpeed = verticalInput * SwimVerticalSpeed;
-                _swimVerticalVelocity = Mathf.MoveTowards(
-                    _swimVerticalVelocity, verticalTargetSpeed, SwimAcceleration * deltaTime);
-            }
-            else
-            {
-                // With no vertical input, buoyancy returns the character smoothly to the surface-swim depth.
-                float heightError = surfaceTargetY - transform.position.y;
-                float verticalAcceleration = Mathf.Clamp(
-                    heightError * SwimBuoyancy - _swimVerticalVelocity * SwimDamping,
-                    -12f, 12f);
-                _swimVerticalVelocity = Mathf.Clamp(
-                    _swimVerticalVelocity + verticalAcceleration * deltaTime,
-                    -SwimVerticalSpeed, SwimVerticalSpeed);
-            }
+            float targetY = _swimSurfaceY - _swimTargetDepthOffset;
+            float heightError = targetY - transform.position.y;
+            float verticalAcceleration = Mathf.Clamp(
+                heightError * SwimBuoyancy - _swimVerticalVelocity * SwimDamping,
+                -12f, 12f);
+            _swimVerticalVelocity = Mathf.Clamp(
+                _swimVerticalVelocity + verticalAcceleration * deltaTime,
+                -SwimVerticalSpeed, SwimVerticalSpeed);
 
             Vector3 motion = direction * _speed + Vector3.up * _swimVerticalVelocity;
             CollisionFlags flags = _controller.Move(motion * deltaTime);
