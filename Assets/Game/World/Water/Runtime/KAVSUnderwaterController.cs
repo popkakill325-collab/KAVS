@@ -479,15 +479,26 @@ namespace KAVS.Water
 
         void OnDisable()
         {
+            // Disabling this component must not permanently destroy its runtime effects:
+            // Unity can re-enable the camera/controller without invoking Awake again.
             RestoreEnvironment();
-            if (targetCamera != null && cameraStateCaptured)
-            {
-                if ((originalDepthTextureMode & DepthTextureMode.Depth) == 0)
-                    targetCamera.depthTextureMode &= ~DepthTextureMode.Depth;
-                else
-                    targetCamera.depthTextureMode |= DepthTextureMode.Depth;
-            }
+            submerged = false;
+            blend = 0f;
 
+            if (underwaterVolume != null)
+                underwaterVolume.weight = 0f;
+            if (causticsOverlay != null)
+                causticsOverlay.SetActive(false);
+            if (suspendedParticles != null)
+                suspendedParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            if (targetCamera != null && cameraStateCaptured)
+                targetCamera.depthTextureMode = originalDepthTextureMode;
+            cameraStateCaptured = false;
+        }
+
+        void OnDestroy()
+        {
             if (underwaterVolume != null)
                 DestroyRuntimeObject(underwaterVolume.gameObject);
             if (runtimeProfile != null)
