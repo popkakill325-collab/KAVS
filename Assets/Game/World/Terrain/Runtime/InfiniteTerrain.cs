@@ -407,12 +407,6 @@ namespace KAVS.World
                     cam.clearFlags = CameraClearFlags.SolidColor;
                     cam.backgroundColor = fogColor;
                 }
-
-                // Bootstrap creates the underwater controller before the first Terrain setup.
-                // Refresh its dry baseline after this world-specific fog/background has been applied.
-                var underwater = cam.GetComponent<KAVS.Water.KAVSUnderwaterController>();
-                if (underwater != null)
-                    underwater.CaptureEnvironmentBaseline();
             }
         }
 
