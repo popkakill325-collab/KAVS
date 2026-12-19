@@ -26,7 +26,7 @@ public class KavsMenu : MonoBehaviour
     private const string RuntimeThemeResourceName = "KavsRuntimeTheme";
 
     PanelSettings runtimePanelSettings;
-    VisualElement root, fade, current;
+    VisualElement root, fade, current, mainPage;
     readonly Dictionary<VisualElement, VisualElement> first = new();
     bool busy;
 
@@ -63,10 +63,17 @@ public class KavsMenu : MonoBehaviour
         root = document.rootVisualElement;
         root.Clear();
         if (style == null) style = Resources.Load<StyleSheet>("KavsMenu");
-        if (style != null) root.styleSheets.Add(style);
+        if (style != null)
+        {
+            // UIDocument keeps its root VisualElement when this component is disabled and re-enabled.
+            // Replace the stylesheet entry instead of accumulating duplicates across menu reopenings.
+            root.styleSheets.Remove(style);
+            root.styleSheets.Add(style);
+        }
         root.AddToClassList("root");
 
         var main = Page();
+        mainPage = main;
         var world = Page();
         var settings = Page();
         var credits = Page();
@@ -94,8 +101,15 @@ public class KavsMenu : MonoBehaviour
         Text(fade, "Создание мира...", "label");
         root.Add(fade);
 
-        root.RegisterCallback<NavigationCancelEvent>(_ => { if (!busy) Show(main); }, TrickleDown.TrickleDown);
+        root.UnregisterCallback<NavigationCancelEvent>(HandleNavigationCancel, TrickleDown.TrickleDown);
+        root.RegisterCallback<NavigationCancelEvent>(HandleNavigationCancel, TrickleDown.TrickleDown);
         Show(main);
+    }
+
+    void HandleNavigationCancel(NavigationCancelEvent evt)
+    {
+        if (!busy && mainPage != null)
+            Show(mainPage);
     }
 
     void BuildWorld(VisualElement page, VisualElement main)
