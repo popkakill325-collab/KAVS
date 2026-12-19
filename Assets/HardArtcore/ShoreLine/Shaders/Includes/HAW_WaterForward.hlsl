@@ -147,7 +147,7 @@ half3 HAW_DetailNormal(float3 positionWS, half3 geometricNormalWS, float2 flowMS
     return normalize(tangentWS * normalTS.x + bitangentWS * normalTS.y + geometricNormalWS * normalTS.z);
 }
 
-half4 WaterFrag(Varyings input) : SV_Target
+half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
 {
     UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
@@ -159,10 +159,11 @@ half4 WaterFrag(Varyings input) : SV_Target
     // Per-fragment view direction: ring triangles can be a kilometer long.
     half3 viewDirWS = SafeNormalize(GetWorldSpaceViewDir(input.positionWS));
 
-    // The ocean is visible from both sides. Flip its geometric normal for the underside so Fresnel,
-    // detail normals and lighting remain camera-facing while the player is submerged.
+    // Cull Off renders both sides. Determine the actual triangle face from the rasterizer:
+    // a wave's shading normal can point away from the camera on a visible top-side slope,
+    // so dot(normal, viewDir) must not be used to classify the water side.
     half3 geometricNormalWS = normalize(input.normalWS);
-    bool viewingUnderside = dot(geometricNormalWS, viewDirWS) < 0.0;
+    bool viewingUnderside = !IS_FRONT_VFACE(face, true, false);
     if (viewingUnderside)
         geometricNormalWS = -geometricNormalWS;
     bool alive = _AliveEnabled > 0.5;
