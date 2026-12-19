@@ -52,7 +52,7 @@ namespace StarterAssets
         [Min(0.1f)] public float SwimAcceleration = 4.5f;
         [Min(0.1f)] public float SwimBuoyancy = 8f;
         [Min(0.1f)] public float SwimDamping = 4.2f;
-        [Min(0.2f)] public float SwimSurfaceOffset = 0.78f;
+        [Min(0.2f)] public float SwimSurfaceOffset = 1.25f;
         [Min(0.1f)] public float SwimDiveDepth = 1.35f;
         [Min(0.5f)] public float SwimVerticalSpeed = 2.2f;
 
