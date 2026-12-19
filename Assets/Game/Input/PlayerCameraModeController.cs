@@ -247,11 +247,20 @@ namespace Kavs.Player
 
         void OnDisable()
         {
-            if (bodyRenderer == null)
-                return;
+            if (bodyRenderer != null)
+            {
+                bodyRenderer.enabled = bodyRendererWasEnabled;
+                bodyRenderer.shadowCastingMode = bodyRendererShadowCastingMode;
+            }
 
-            bodyRenderer.enabled = bodyRendererWasEnabled;
-            bodyRenderer.shadowCastingMode = bodyRendererShadowCastingMode;
+            // Do not leave the camera stack in first-person priority after this controller is disabled.
+            if (thirdPersonCamera != null)
+                thirdPersonCamera.Priority = 20;
+            if (firstPersonCamera != null)
+                firstPersonCamera.Priority = 10;
+
+            currentMode = ViewMode.ThirdPerson;
+            bodyRestoreAt = -1f;
         }
     }
 }
