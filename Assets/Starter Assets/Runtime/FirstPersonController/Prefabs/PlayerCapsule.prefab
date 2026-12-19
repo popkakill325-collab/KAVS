@@ -241,9 +241,6 @@ MonoBehaviour:
   SwimSurfaceOffset: 1.25
   SwimDiveDepth: 1.35
   SwimVerticalSpeed: 2.2
-  CrouchHeight: 1.15
-  CrouchSpeed: 1.45
-  CrouchTransitionSpeed: 4.5
 --- !u!114 &1978471637655604388
 MonoBehaviour:
   m_ObjectHideFlags: 0

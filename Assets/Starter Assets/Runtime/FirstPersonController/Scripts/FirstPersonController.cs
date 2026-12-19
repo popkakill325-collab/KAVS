@@ -52,11 +52,6 @@ namespace StarterAssets
         [Min(0.1f)] public float SwimDiveDepth = 1.35f;
         [Min(0.5f)] public float SwimVerticalSpeed = 2.2f;
 
-        [Header("Crouch")]
-        [Min(0.5f)] public float CrouchHeight = 1.15f;
-        [Min(0.1f)] public float CrouchSpeed = 1.45f;
-        [Min(1f)] public float CrouchTransitionSpeed = 4.5f;
-
         [Header("Player Grounded")]
         [Tooltip("If the character is grounded or not. Not part of the CharacterController built in grounded check")]
         public bool Grounded = true;
@@ -111,12 +106,9 @@ namespace StarterAssets
         private int _animIDJump;
         private int _animIDFreeFall;
         private int _animIDMotionSpeed;
-        private int _animIDCrouch;
 
         private float _standingHeight;
         private Vector3 _standingCenter;
-        private Vector3 _standingCameraTargetLocalPosition;
-        private bool _hasStandingCameraTargetPosition;
 
 #if ENABLE_INPUT_SYSTEM
         private PlayerInput _playerInput;
@@ -130,8 +122,6 @@ namespace StarterAssets
 
         private bool _hasAnimator;
         private bool _animatorSearchCompleted;
-        private bool _hasCrouchParameter;
-        private readonly Collider[] _standUpHits = new Collider[16];
 
 
         private void Awake()
@@ -175,8 +165,6 @@ namespace StarterAssets
 
             _standingHeight = _controller.height;
             _standingCenter = _controller.center;
-            _standingCameraTargetLocalPosition = CinemachineCameraTarget.transform.localPosition;
-            _hasStandingCameraTargetPosition = true;
             _cinemachineTargetPitch = Mathf.DeltaAngle(0f, CinemachineCameraTarget.transform.localEulerAngles.x);
 
             _jumpTimeoutDelta = JumpTimeout;
@@ -195,7 +183,6 @@ namespace StarterAssets
 
             JumpAndGravity();
             GroundedCheck();
-            UpdateCrouch();
             Move();
         }
 
@@ -229,17 +216,11 @@ namespace StarterAssets
                     _controller.center = _standingCenter;
                 }
 
-                // Swimming uses the standing capsule and camera pose; don't carry a crouch transition underwater.
-                if (_hasStandingCameraTargetPosition && CinemachineCameraTarget != null)
-                    CinemachineCameraTarget.transform.localPosition = _standingCameraTargetLocalPosition;
-
                 if (_hasAnimator)
                 {
                     _animator.SetBool(_animIDJump, false);
                     _animator.SetBool(_animIDFreeFall, false);
                     _animator.SetBool(_animIDGrounded, true);
-                    if (_hasCrouchParameter)
-                        _animator.SetBool(_animIDCrouch, false);
                 }
             }
             else
@@ -269,7 +250,6 @@ namespace StarterAssets
                 _input.look = Vector2.zero;
                 _input.jump = false;
                 _input.sprint = false;
-                _input.crouch = false;
             }
         }
 
@@ -280,7 +260,6 @@ namespace StarterAssets
             _animIDJump = Animator.StringToHash("Jump");
             _animIDFreeFall = Animator.StringToHash("FreeFall");
             _animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
-            _animIDCrouch = Animator.StringToHash("Crouch");
         }
 
         private void GroundedCheck()
@@ -396,8 +375,7 @@ namespace StarterAssets
 
         private void Move()
         {
-            bool isCrouched = _standingHeight > 0f && _controller.height < _standingHeight - 0.05f;
-            float targetSpeed = isCrouched ? CrouchSpeed : (_input.sprint ? SprintSpeed : MoveSpeed);
+            float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
             if (_input.move == Vector2.zero)
                 targetSpeed = 0f;
 
@@ -443,85 +421,7 @@ namespace StarterAssets
 
             _animator = GetComponentInChildren<Animator>(true);
             _hasAnimator = _animator != null;
-            _hasCrouchParameter = false;
             _animatorSearchCompleted = true;
-
-            if (!_hasAnimator)
-                return;
-
-            foreach (AnimatorControllerParameter parameter in _animator.parameters)
-            {
-                if (parameter.nameHash == _animIDCrouch &&
-                    parameter.type == AnimatorControllerParameterType.Bool)
-                {
-                    _hasCrouchParameter = true;
-                    break;
-                }
-            }
-        }
-
-        private void UpdateCrouch()
-        {
-            if (_controller == null || _standingHeight <= 0f) return;
-
-            bool wantsCrouch = _input != null && _input.crouch && Grounded;
-            float targetHeight = wantsCrouch
-                ? Mathf.Clamp(CrouchHeight, _controller.radius * 2f, _standingHeight)
-                : _standingHeight;
-
-            if (!wantsCrouch && _controller.height < _standingHeight - 0.05f && !CanStandUp())
-                targetHeight = _controller.height;
-
-            _controller.height = Mathf.MoveTowards(
-                _controller.height,
-                targetHeight,
-                CrouchTransitionSpeed * Time.deltaTime);
-
-            Vector3 center = _standingCenter;
-            center.y -= (_standingHeight - _controller.height) * 0.5f;
-            _controller.center = center;
-
-            bool isCrouched = _controller.height < _standingHeight - 0.05f;
-            if (_hasCrouchParameter) _animator.SetBool(_animIDCrouch, isCrouched);
-
-            if (_hasStandingCameraTargetPosition && CinemachineCameraTarget != null)
-            {
-                float crouchRatio = (_standingHeight - _controller.height) / _standingHeight;
-                CinemachineCameraTarget.transform.localPosition =
-                    _standingCameraTargetLocalPosition + Vector3.down * (0.55f * crouchRatio);
-            }
-        }
-
-        private bool CanStandUp()
-        {
-            float radius = Mathf.Max(0.02f, _controller.radius - _controller.skinWidth);
-            float segment = Mathf.Max(0f, _standingHeight * 0.5f - radius);
-            Vector3 worldCenter = transform.position + _standingCenter;
-            Vector3 bottom = worldCenter - Vector3.up * segment + Vector3.up * 0.025f;
-            Vector3 top = worldCenter + Vector3.up * segment;
-
-            int overlapCount = Physics.OverlapCapsuleNonAlloc(
-                bottom,
-                top,
-                radius,
-                _standUpHits,
-                Physics.AllLayers,
-                QueryTriggerInteraction.Ignore);
-
-            // If the fixed buffer fills, conservatively stay crouched rather than risk clipping through a ceiling.
-            bool blocked = overlapCount >= _standUpHits.Length;
-            for (int i = 0; i < overlapCount; i++)
-            {
-                Collider candidate = _standUpHits[i];
-                _standUpHits[i] = null;
-
-                if (candidate == null || candidate == _controller || !candidate.enabled) continue;
-                if (candidate.transform == transform || candidate.transform.IsChildOf(transform)) continue;
-
-                blocked = true;
-            }
-
-            return !blocked;
         }
 
         private void JumpAndGravity()
@@ -545,8 +445,7 @@ namespace StarterAssets
                 }
 
                 // Jump
-                if (_input.jump && !_input.crouch && _controller.height >= _standingHeight - 0.05f &&
-                    _jumpTimeoutDelta <= 0.0f)
+                if (_input.jump && _jumpTimeoutDelta <= 0.0f)
                 {
                     // the square root of H * -2 * G = how much velocity needed to reach desired height
                     _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
