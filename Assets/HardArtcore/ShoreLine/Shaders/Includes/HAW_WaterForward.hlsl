@@ -12,6 +12,7 @@
 #include "HAW_Refraction.hlsl"
 #include "HAW_Caustics.hlsl"
 #include "HAW_SurfaceEffects.hlsl"
+#include "HAW_Alive.hlsl"
 
 struct Attributes
 {
@@ -27,6 +28,7 @@ struct Varyings
     half3 normalWS    : TEXCOORD1;
     float4 screenPos  : TEXCOORD2;
     half crest        : TEXCOORD3; // 0..1 normalized wave height, for crest foam
+    half waveH        : TEXCOORD4; // KAVS ocean: signed wave height, +-1 = about two sigma (0 on other water)
     UNITY_VERTEX_OUTPUT_STEREO
 };
 
@@ -62,11 +64,12 @@ Varyings WaterVert(Attributes input)
     float3 waveNormal;
 #if defined(_KAVS_NOISE_WAVES)
     float3 waveOffset = HAW_NoiseOceanOffset(positionWS,waves,(int)_WaveCount,_WaveSpeed,_Time.y,
-        _WavePhase,oceanWeights*fade,waveNormal);
+        _WavePhase,oceanWeights*fade,float4(_KavsWind.xy,_KavsDrift,_KavsGust),_KavsNormalBoost,waveNormal);
     positionWS.y += waveOffset.y;
     normalWS = waveNormal;
-    output.crest = saturate(waveOffset.y /
-        max(HAW_NoiseOceanMaxAmplitude(waves,(int)_WaveCount),1e-3));
+    float noiseMaxAmplitude = HAW_NoiseOceanMaxAmplitude(waves,(int)_WaveCount);
+    output.crest = saturate(waveOffset.y / max(noiseMaxAmplitude,1e-3));
+    output.waveH = clamp(waveOffset.y / max(0.35 * noiseMaxAmplitude,1e-3), -1.0, 1.0);
 #else
     UNITY_BRANCH
     if (generated)
@@ -100,10 +103,13 @@ Varyings WaterVert(Attributes input)
 
 // Two scrolling world-space normal map samples, applied on top of the geometric (wave) normal.
 // (A one-sample option was measured on the OnePlus 3T: ~1 fps, within noise, so it isn't offered.)
-half3 HAW_DetailNormal(float3 positionWS, half3 geometricNormalWS)
+// flowMS (m/s, zero = off): the ripples also travel with the wind, the second copy across it at 0.7x.
+half3 HAW_DetailNormal(float3 positionWS, half3 geometricNormalWS, float2 flowMS)
 {
     float2 uv = positionWS.xz * _NormalTiling;
     float t = _Time.y * _NormalSpeed + _ScrollPhase.x;
+    float2 flow1 = flowMS * (_Time.y * _NormalTiling);
+    float2 flow2 = 0.7 * float2(flowMS.x * 0.765 - flowMS.y * 0.644, flowMS.x * 0.644 + flowMS.y * 0.765) * (_Time.y * _NormalTiling);
 
     // Two crossing, non-axis-aligned flows with slow domain warping break the obvious
     // "texture conveyor belt" look without introducing another texture sample.
@@ -111,10 +117,10 @@ half3 HAW_DetailNormal(float3 positionWS, half3 geometricNormalWS)
         sin(dot(uv, float2(0.37, 0.61)) + t * 0.19),
         sin(dot(uv, float2(-0.53, 0.29)) - t * 0.13)) * 0.32;
     half3 n1 = UnpackNormalScale(
-        SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv + warp + t * float2(0.79, 0.61)),
+        SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv - flow1 + warp + t * float2(0.79, 0.61)),
         _NormalStrength);
     half3 n2 = UnpackNormalScale(
-        SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv * 0.77 - warp * 0.72 - t * float2(-0.48, 0.88)),
+        SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv * 0.77 - flow2 * 0.77 - warp * 0.72 - t * float2(-0.48, 0.88)),
         _NormalStrength);
     half3 normalTS = normalize(half3(n1.xy + n2.xy, n1.z * n2.z));
 
@@ -142,7 +148,9 @@ half4 WaterFrag(Varyings input) : SV_Target
     bool viewingUnderside = dot(geometricNormalWS, viewDirWS) < 0.0;
     if (viewingUnderside)
         geometricNormalWS = -geometricNormalWS;
-    half3 normalWS = HAW_DetailNormal(input.positionWS, geometricNormalWS);
+    bool alive = _AliveEnabled > 0.5;
+    float2 windDir = HAW_SafeWind(_KavsWind.xy);
+    half3 normalWS = HAW_DetailNormal(input.positionWS, geometricNormalWS, alive ? windDir * _RippleDrift : float2(0.0, 0.0));
 
     float4 effects = 0.0;
     half effectsNoise = 1.0;
@@ -167,6 +175,13 @@ half4 WaterFrag(Varyings input) : SV_Target
     half4 baseColor = lerp(_ShallowColor, _DeepColor, depthT);
     // Aerated water: under add-on foam the water turns milky turquoise and opaque, also between the bubbles.
     baseColor = lerp(baseColor, half4(lerp(_ShallowColor.rgb, _FoamColor.rgb, 0.3), 1.0), (half)saturate(effects.a * 1.5) * 0.5);
+    UNITY_BRANCH
+    if (alive)
+    {
+        // The body color breathes with the swell: crests turn toward the shallow turquoise, troughs deepen.
+        baseColor.rgb = lerp(baseColor.rgb, _DeepColor.rgb, saturate(-input.waveH) * 0.35h);
+        baseColor.rgb = lerp(baseColor.rgb, _ShallowColor.rgb, saturate(input.waveH) * 0.3h);
+    }
     half fresnel = HAW_Fresnel(normalWS, viewDirWS, _HorizonPower);
     baseColor.rgb = lerp(baseColor.rgb, _HorizonColor.rgb, fresnel * _HorizonColor.a);
 
@@ -177,6 +192,21 @@ half4 WaterFrag(Varyings input) : SV_Target
 #endif
     half3 color = HAW_StylizedDiffuse(baseColor.rgb, normalWS, mainLight);
     color += HAW_StylizedSpecular(normalWS, viewDirWS, mainLight, _Smoothness, _SpecularColor.rgb);
+
+    // Alive water: crest glow and sun glitter. Surface side only (the underwater pass owns the view from below).
+    half steep = 0.0;
+    UNITY_BRANCH
+    if (alive && !viewingUnderside)
+    {
+        steep = HAW_Steepness(geometricNormalWS, 1.0h + (half)_KavsNormalBoost, 0.06h, 0.08h);
+        half3 lightLit = mainLight.color * (mainLight.distanceAttenuation * mainLight.shadowAttenuation);
+        color += HAW_AliveSubsurface(normalWS, viewDirWS, mainLight.direction, lightLit, saturate(input.waveH),
+            _SubsurfaceColor.rgb * _SubsurfaceColor.a);
+        UNITY_BRANCH
+        if (_GlitterStrength > 0.0)
+            color += _SpecularColor.rgb * lightLit * (HAW_Glitter(input.positionWS, normalWS, viewDirWS, mainLight.direction,
+                _Time.y, _GlitterScale, distance(input.positionWS, _WorldSpaceCameraPos), 25.0, 90.0) * _GlitterStrength);
+    }
 
 #if defined(_HAW_REFLECTIONS)
     // Environment reflection (reflection probes / skybox), stronger at grazing angles.
@@ -201,7 +231,7 @@ half4 WaterFrag(Varyings input) : SV_Target
         _IntersectionFoamWidth, _IntersectionFoamSoftness));
 #endif
 #if defined(_HAW_SURFACE_FOAM)
-    foam = max(foam, HAW_SurfaceFoam(foamNoise, input.crest,
+    foam = max(foam, HAW_SurfaceFoam(foamNoise, saturate(input.crest + steep * 0.8h),
         _SurfaceFoamAmount, _SurfaceFoamCrest));
 #endif
 #if defined(_HAW_SHORE_WAVES)
@@ -251,3 +281,4 @@ half4 WaterFrag(Varyings input) : SV_Target
 }
 
 #endif
+

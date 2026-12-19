@@ -58,8 +58,18 @@ float HAW_NoiseOceanMaxAmplitude(float4 layers[4], int layerCount)
     for (int i=0;i<count;i++) maximum += abs(layers[i].z);
     return maximum;
 }
+// Wind-driven travel and gust patches (mirror of KAVSWaveStyle / KAVSNoiseWaves.SampleHeight).
+// style = (windX, windZ, drift, gust). Layer i travels along the wind rotated by a fixed per-layer angle, at drift * the
+// deep-water phase speed of a two-cell wave. All-zero style reproduces the original in-place ocean exactly.
+static const float4 HAW_LayerWindCos = float4(1.0, 0.87758256, 0.79608380, 0.45359612);
+static const float4 HAW_LayerWindSin = float4(0.0, 0.47942554, -0.60518641, 0.89120736);
+#define HAW_DRIFT_SPEED_SCALE 1.77
+#define HAW_MAX_GUST 0.8
+
+// normalBoost exaggerates the SHADING slope only (the displacement, and so buoyancy, is unchanged): the sea's real
+// slopes are ~2 degrees, which light barely sees.
 float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount, float speed, float time,
-                            float4 phases, float4 weights, out float3 normalWS)
+                            float4 phases, float4 weights, float4 style, float normalBoost, out float3 normalWS)
 {
     int count = clamp(layerCount,0,4);
     if (count==0) { normalWS=float3(0,1,0); return 0.0; }
@@ -73,23 +83,41 @@ float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount,
     float2 warp=float2(warpX,warpZ)*warpAmount;
     float2 warpDx=float2(gradX.x,gradZ.x)*(warpScale*warpAmount);
     float2 warpDz=float2(gradX.y,gradZ.y)*(warpScale*warpAmount);
+
+    float drift=max(style.z,0.0);
+    float gust=clamp(style.w,0.0,HAW_MAX_GUST);
+    float gustScale=1.0+gust*warpX;
+    float2 gustGradient=float2(gradX.x,gradX.y)*(gust*warpScale);
+    float windLength=length(style.xy);
+    float2 wind=windLength>1e-4 ? style.xy/windLength : float2(0.0,0.0);
+
     float displacement=0.0;
     float2 slope=0.0;
     for(int i=0;i<count;i++)
     {
         float4 layer=layers[i];
-        float inv=1.0/max(abs(layer.w),0.25);
-        float3 q=float3((positionWS.x+warp.x)*inv+layer.x,
-            (positionWS.z+warp.y)*inv+layer.y,time*speed*inv+phases[i]);
+        float featureSize=max(abs(layer.w),0.25);
+        float inv=1.0/featureSize;
+        float cs=HAW_LayerWindCos[i], sn=HAW_LayerWindSin[i];
+        float travel=drift*speed*HAW_DRIFT_SPEED_SCALE*sqrt(featureSize)*time;
+        float2 advect=float2(wind.x*cs-wind.y*sn, wind.x*sn+wind.y*cs)*travel;
+        float3 q=float3((positionWS.x+warp.x-advect.x)*inv+layer.x,
+            (positionWS.z+warp.y-advect.y)*inv+layer.y,time*speed*inv+phases[i]);
         float n; float3 g;
         HAW_ValueNoise3(q,n,g);
         float amplitude=layer.z*weights[i];
-        displacement+=n*amplitude;
-        slope.x+=amplitude*inv*(g.x*(1.0+warpDx.x)+g.y*warpDx.y);
-        slope.y+=amplitude*inv*(g.x*warpDz.x+g.y*(1.0+warpDz.y));
+        displacement+=n*amplitude*gustScale;
+        slope.x+=amplitude*(gustScale*inv*(g.x*(1.0+warpDx.x)+g.y*warpDx.y)+gustGradient.x*n);
+        slope.y+=amplitude*(gustScale*inv*(g.x*warpDz.x+g.y*(1.0+warpDz.y))+gustGradient.y*n);
     }
-    normalWS=normalize(float3(-slope.x,1.0,-slope.y));
+    float shadeSlope=1.0+max(normalBoost,0.0);
+    normalWS=normalize(float3(-slope.x*shadeSlope,1.0,-slope.y*shadeSlope));
     return float3(0.0,displacement,0.0);
+}
+float3 HAW_NoiseOceanOffset(float3 positionWS, float4 layers[4], int layerCount, float speed, float time,
+                            float4 phases, float4 weights, out float3 normalWS)
+{
+    return HAW_NoiseOceanOffset(positionWS,layers,layerCount,speed,time,phases,weights,0.0,0.0,normalWS);
 }
 
 // Like HAW_GerstnerOffset, with wave i's displacement and slope scaled by weights[i] (generated ocean meshes). The
@@ -248,3 +276,4 @@ float4 HAW_OceanVertex(inout float3 positionOS, float ring, float3 cameraOS, flo
 }
 
 #endif
+

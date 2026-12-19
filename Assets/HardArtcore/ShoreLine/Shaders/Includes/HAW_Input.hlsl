@@ -52,6 +52,16 @@ CBUFFER_START(UnityPerMaterial)
     float _CausticsDepth;
     half _ReflectionStrength;
 
+    float _AliveEnabled;
+    float4 _KavsWind;       // xy = wind direction on XZ (also read by the CPU wave mirror)
+    float _KavsDrift;
+    float _KavsGust;
+    float _KavsNormalBoost;
+    float _RippleDrift;
+    half4 _SubsurfaceColor;
+    float _GlitterStrength;
+    float _GlitterScale;
+
     float _QualityTier;
 CBUFFER_END
 
@@ -75,3 +85,4 @@ TEXTURE2D(_CausticsTexture);
 SAMPLER(sampler_CausticsTexture);
 
 #endif
+

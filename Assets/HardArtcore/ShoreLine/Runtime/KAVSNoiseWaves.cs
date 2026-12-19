@@ -4,6 +4,30 @@ using UnityEngine;
 namespace HardArtcore.ShoreLine
 {
     /// <summary>
+    /// Optional "alive" motion for the KAVS noise ocean: waves travel with the wind (each layer at its own
+    /// deep-water speed and a slightly different heading) and the amplitude breathes in slow gust patches.
+    /// Default(KAVSWaveStyle) is the original, non-travelling ocean. Mirror of the float4 style in HAW_Waves.hlsl:
+    /// (windX, windZ, drift, gust).
+    /// </summary>
+    public readonly struct KAVSWaveStyle
+    {
+        public const float MaxGust = 0.8f;
+
+        public readonly float WindX, WindZ, Drift, Gust;
+
+        public KAVSWaveStyle(float windX, float windZ, float drift, float gust)
+        {
+            WindX = windX;
+            WindZ = windZ;
+            Drift = Mathf.Max(drift, 0f);
+            Gust = Mathf.Clamp(gust, 0f, MaxGust);
+        }
+
+        /// <summary>Largest factor the gust patches can apply to the wave heights (for bounds).</summary>
+        public float MaxHeightScale => 1f + Gust;
+    }
+
+    /// <summary>
     /// CPU mirror of HAW_NoiseOceanOffset. The KAVS ocean uses a time-evolving, domain-warped noise field,
     /// not a sum of directional sine waves. Layer = seedOffsetX, seedOffsetZ, amplitude, feature size.
     /// </summary>
@@ -11,6 +35,14 @@ namespace HardArtcore.ShoreLine
     {
         const float WarpScale = 0.0065f;
         const float WarpAmount = 8f;
+
+        // sqrt(g * 2 / 2pi): deep-water phase speed is DriftSpeedScale * sqrt(feature size) m/s for a wave of two cells.
+        const float DriftSpeedScale = 1.77f;
+
+        // Heading of each layer relative to the wind (radians 0, 0.5, -0.65, 1.1): wind-sea spread, so layers
+        // never slide along one common line. Literals mirror HAW_LayerWindCos/Sin in HAW_Waves.hlsl.
+        internal static readonly float[] LayerWindCos = { 1f, 0.87758256f, 0.79608380f, 0.45359612f };
+        internal static readonly float[] LayerWindSin = { 0f, 0.47942554f, -0.60518641f, 0.89120736f };
 
         public static float MaxAmplitude(ReadOnlySpan<Vector4> layers)
         {
@@ -22,7 +54,8 @@ namespace HardArtcore.ShoreLine
         }
 
         public static float SampleHeight(Vector3 positionWS, ReadOnlySpan<Vector4> layers, float speed, float time,
-            float baseHeight, float damping, out Vector2 slope, Vector4 phases = default)
+            float baseHeight, float damping, out Vector2 slope, Vector4 phases = default,
+            KAVSWaveStyle style = default)
         {
             int count = Mathf.Min(layers.Length, 4);
             if (count == 0)
@@ -41,6 +74,14 @@ namespace HardArtcore.ShoreLine
                 out float warpZ, out Vector3 warpGradZ);
 
             Vector2 warp = new Vector2(warpX, warpZ) * WarpAmount;
+
+            // Gust patches: the (already evaluated) low-frequency warp noise also scales the wave height.
+            float gustScale = 1f + style.Gust * warpX;
+            Vector2 gustGradient = new Vector2(warpGradX.x, warpGradX.y) * (style.Gust * WarpScale);
+
+            float windLength = Mathf.Sqrt(style.WindX * style.WindX + style.WindZ * style.WindZ);
+            float windX = windLength > 1e-4f ? style.WindX / windLength : 0f;
+            float windZ = windLength > 1e-4f ? style.WindZ / windLength : 0f;
             Vector2 warpDx = new Vector2(warpGradX.x, warpGradZ.x) * (WarpScale * WarpAmount);
             Vector2 warpDz = new Vector2(warpGradX.y, warpGradZ.y) * (WarpScale * WarpAmount);
 
@@ -51,17 +92,25 @@ namespace HardArtcore.ShoreLine
                 Vector4 layer = layers[i];
                 float featureSize = Mathf.Max(Mathf.Abs(layer.w), 0.25f);
                 float inverseFeature = 1f / featureSize;
-                Vector3 q = new Vector3((positionWS.x + warp.x) * inverseFeature + layer.x,
-                    (positionWS.z + warp.y) * inverseFeature + layer.y,
+
+                // The layer's pattern travels downwind at a fraction of its deep-water speed, on top of its
+                // in-place evolution along the time axis.
+                float cs = LayerWindCos[i], sn = LayerWindSin[i];
+                float travel = style.Drift * speed * DriftSpeedScale * Mathf.Sqrt(featureSize) * time;
+                float advectX = (windX * cs - windZ * sn) * travel;
+                float advectZ = (windX * sn + windZ * cs) * travel;
+
+                Vector3 q = new Vector3((positionWS.x + warp.x - advectX) * inverseFeature + layer.x,
+                    (positionWS.z + warp.y - advectZ) * inverseFeature + layer.y,
                     time * speed * inverseFeature + phases[i]);
                 ValueNoise3(q, out float noise, out Vector3 noiseGradient);
 
                 float amplitude = layer.z;
-                displacement += noise * amplitude;
-                totalSlope.x += amplitude * inverseFeature *
-                    (noiseGradient.x * (1f + warpDx.x) + noiseGradient.y * warpDx.y);
-                totalSlope.y += amplitude * inverseFeature *
-                    (noiseGradient.x * warpDz.x + noiseGradient.y * (1f + warpDz.y));
+                displacement += noise * amplitude * gustScale;
+                totalSlope.x += amplitude * (gustScale * inverseFeature *
+                    (noiseGradient.x * (1f + warpDx.x) + noiseGradient.y * warpDx.y) + gustGradient.x * noise);
+                totalSlope.y += amplitude * (gustScale * inverseFeature *
+                    (noiseGradient.x * warpDz.x + noiseGradient.y * (1f + warpDz.y)) + gustGradient.y * noise);
             }
 
             slope = totalSlope * damping;
@@ -107,3 +156,4 @@ namespace HardArtcore.ShoreLine
         static float FadeDerivative(float t) => 6f * t * (1f - t);
     }
 }
+

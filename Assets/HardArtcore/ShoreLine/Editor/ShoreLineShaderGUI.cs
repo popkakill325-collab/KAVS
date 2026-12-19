@@ -86,6 +86,15 @@ namespace HardArtcore.ShoreLine.Editor
             ["_ReflectionsEnabled"] = "Reflects the sky / reflection probes at grazing angles. Off = horizon color only (cheaper).",
             ["_ReflectionStrength"] = "Reflection of the sky / reflection probes at grazing angles.",
             ["_ReceiveShadowsEnabled"] = "Shadows from objects fall onto the water surface.",
+            ["_AliveEnabled"] = "1 = on. Lively KAVS shading: swell-tinted color, crest glow, sun glitter, wind-driven ripples, steepness foam. 0 leaves the water as it was.",
+            ["_KavsWind"] = "X, Z = wind direction on the XZ plane (the KAVS world sets it per seed). Used by wave drift and ripple drift; also read by the CPU wave query.",
+            ["_KavsDrift"] = "KAVS noise ocean only. Waves travel downwind at this share of their deep-water speed (bigger swells faster). 0 = waves only evolve in place. Changes the surface, so buoyancy follows it.",
+            ["_KavsGust"] = "KAVS noise ocean only. Slow patches where the wave height swells and calms, 0 = even sea. Changes the surface, so buoyancy follows it.",
+            ["_KavsNormalBoost"] = "Shading only: exaggerates wave slopes so light sees them. The real waves are only about 2 degrees steep. 0 = off.",
+            ["_RippleDrift"] = "Speed (m/s) at which the small ripples travel downwind. 0 = they only scroll with the Normal Speed.",
+            ["_SubsurfaceColor"] = "Light shining through wave crests, strongest looking toward the sun. A = strength.",
+            ["_GlitterStrength"] = "Twinkling sun sparkles on the glint path. 0 = off (cheapest).",
+            ["_GlitterScale"] = "Glitter facets per meter.",
         };
 
         // On-screen names where the shader's display name doesn't fit the tab's sub-heading.
@@ -264,6 +273,13 @@ namespace HardArtcore.ShoreLine.Editor
             Props(me, p, "_NormalMap", "_NormalStrength", "_NormalTiling", "_NormalSpeed");
             WaterInspectorStyles.SubHeading("Sun glint");
             Props(me, p, "_SpecularColor", "_Smoothness");
+            if (FindProperty("_AliveEnabled", p, false) != null)
+            {
+                WaterInspectorStyles.SubHeading("Alive (KAVS)");
+                Props(me, p, "_AliveEnabled");
+                if (IsOn(p, "_AliveEnabled"))
+                    Props(me, p, "_KavsNormalBoost", "_RippleDrift", "_SubsurfaceColor", "_GlitterStrength", "_GlitterScale");
+            }
         }
 
         void DrawWaves(MaterialEditor me, MaterialProperty[] p)
@@ -289,6 +305,8 @@ namespace HardArtcore.ShoreLine.Editor
             for (int i = 0; i < 4; i++) WaveCardDrawer.Draw(targets, FindProperty("_Wave" + "ABCD"[i], p, false), i, i < count);
 
             Props(me, p, "_WaveSpeed");
+            if (FindProperty("_KavsNoiseWaves", p, false) != null && IsOn(p, "_KavsNoiseWaves"))
+                Props(me, p, "_KavsWind", "_KavsDrift", "_KavsGust");
             DrawVisibleTo(p, targets);
             if (IsOn(p, "_WaveDampingEnabled")) Props(me, p, "_WaveDampingDepth");
         }
@@ -481,3 +499,4 @@ namespace HardArtcore.ShoreLine.Editor
             new GUIContent(Labels.TryGetValue(p.name, out var label) ? label : p.displayName, Tooltip(p.name));
     }
 }
+

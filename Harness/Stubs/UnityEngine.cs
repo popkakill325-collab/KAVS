@@ -67,6 +67,7 @@ namespace UnityEngine
     {
         public float x, y, z, w;
         public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public float this[int i] => i == 0 ? x : i == 1 ? y : i == 2 ? z : w;
     }
 
     public struct Quaternion
@@ -235,3 +236,4 @@ namespace UnityEngine.Serialization
         public FormerlySerializedAsAttribute(string oldName) { }
     }
 }
+

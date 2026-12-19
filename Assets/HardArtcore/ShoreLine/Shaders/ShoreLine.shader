@@ -68,6 +68,17 @@ Shader "HardArtcore/ShoreLine"
         _ReflectionStrength ("Reflection Strength", Range(0, 1)) = 0.5
         [Toggle(_HAW_RECEIVE_SHADOWS)] _ReceiveShadowsEnabled ("Receive Shadows", Float) = 0
 
+        [Header(Alive Water KAVS)]
+        [Toggle] _AliveEnabled ("Alive Shading", Float) = 0
+        _KavsWind ("Wind Direction (X, Z)", Vector) = (1, 0, 0, 0)
+        _KavsDrift ("Wave Drift (share of deep-water speed)", Range(0, 1)) = 0
+        _KavsGust ("Gust Patches", Range(0, 0.8)) = 0
+        _KavsNormalBoost ("Wave Normal Boost", Range(0, 6)) = 0
+        _RippleDrift ("Ripple Drift (m/s)", Range(0, 3)) = 0
+        _SubsurfaceColor ("Crest Glow (A = strength)", Color) = (0.2, 0.9, 0.75, 0)
+        _GlitterStrength ("Sun Glitter", Range(0, 3)) = 0
+        _GlitterScale ("Glitter Cells (per m)", Range(0.5, 8)) = 3
+
         [HideInInspector] _QualityTier ("Quality Tier", Float) = 1
     }
 
@@ -134,3 +145,4 @@ Shader "HardArtcore/ShoreLine"
     FallBack Off
     CustomEditor "HardArtcore.ShoreLine.Editor.ShoreLineShaderGUI"
 }
+

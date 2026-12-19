@@ -15,6 +15,25 @@ The CPU mirror in `KAVSNoiseWaves` supplies the same height and slope to ShoreLi
 
 The world generator currently generates the open sea only; it does not invent lakes or ponds. This component is the supported path for authored calm water bodies at independent elevations.
 
+## Alive water
+
+The base ocean surface is gentle: its real slopes are about 2.5 degrees RMS, so light sees almost no wave shape. The "alive" layer keeps the physical surface almost as it was and adds motion and shading on top. All of it is controlled by material properties on the KAVS ocean materials; every default is 0 / off, so other ShoreLine materials render as before.
+
+Surface (CPU mirror in `KAVSNoiseWaves` + `KAVSWaveStyle`, GPU in `HAW_Waves.hlsl`, so buoyancy follows it):
+- `_KavsWind` (X, Z): wind heading. `InfiniteLowPolyTerrain` sets it per world seed, after all the draws that build the layers, so existing seeds keep their layers.
+- `_KavsDrift`: each layer travels downwind at this share of its deep-water speed (`1.77 * sqrt(feature size)` m/s), each at its own fixed heading (0, 0.5, -0.65, 1.1 rad off the wind). Large swells outrun small chop, which is what reads as a moving sea. The in-place evolution stays on top.
+- `_KavsGust`: the low-frequency warp noise also scales the wave height (1 +- gust), giving slow rougher and calmer patches. Bounds use `MaxHeightScale = 1 + gust`.
+
+Shading only (`HAW_Alive.hlsl`, `HAW_WaterForward.hlsl`), enabled by `_AliveEnabled`:
+- `_KavsNormalBoost`: multiplies the vertex-normal slope (geometry and physics untouched).
+- `_RippleDrift`: the detail normal map travels with the wind instead of barely scrolling.
+- Body color follows swell height: crests lean toward Shallow Color, troughs toward Deep Color.
+- `_SubsurfaceColor` (A = strength): light through crests, strongest looking toward the sun.
+- `_GlitterStrength`, `_GlitterScale`: twinkling facets on the sun's glint path, faded out between 25 and 90 m. Off on the mobile material.
+- Steep, gust-roughened slopes add to the surface-foam crest term (needs Surface Foam on).
+
+`Harness/Tests/WaterNoiseTest.cs` checks the CPU side (slope vs finite difference, downwind travel, gust bounds, mean sea level). The HLSL was only syntax-checked with DXC; visual tuning and the CPU/GPU match still need the Unity Editor.
+
 ## Underwater camera
 
 One `KAVSUnderwaterController` is installed on the player camera. It resolves the nearest active `WaterSurface` every frame, uses that surface's CPU wave query, and blends:
@@ -39,7 +58,8 @@ Attach a non-kinematic Rigidbody, a solid Collider and `KAVS/Water/Плавуч�
 
 - KAVS ocean rendering and buoyancy share the same seeded noise field and time source. Other ShoreLine water materials retain the Gerstner fallback.
 - The underwater effect is a lightweight depth-based rendering layer, not a ray-marched volumetric fluid simulation.
-- Splash particles on impact, boat wakes and player swimming are not implemented yet.
+- Splash particles on impact, boat wakes and player swimming are not implemented yet (the ShoreLine effect-source add-on is the place to hook them in).
 - Underwater plants, fish and an authored network of generated lakes/ponds are not implemented yet.
 - The legacy `LowPoly/Water` shader and its SeaQuad are removed.
 - Unity compilation, scene rendering and in-game physics still require verification in the Unity Editor.
+

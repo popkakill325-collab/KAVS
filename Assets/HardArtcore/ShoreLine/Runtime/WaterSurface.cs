@@ -62,6 +62,7 @@ namespace HardArtcore.ShoreLine
         int waveCount;
         float waveSpeed;
         bool noiseWaves;
+        KAVSWaveStyle waveStyle; // KAVS ocean wind drift and gusts, read from the material like the waves
         Vector4 wavePhase;
         float maxAmplitude;
         // ponytail: fixed guess at ripple/wake height; let sources report their max if add-ons go taller.
@@ -261,6 +262,12 @@ namespace HardArtcore.ShoreLine
             wavePhase = Vector4.zero;
             dampingDepth = 0f;
             noiseWaves = m != null && m.IsKeywordEnabled("_KAVS_NOISE_WAVES");
+            waveStyle = default;
+            if (noiseWaves && m.HasProperty("_KavsWind") && m.HasProperty("_KavsDrift") && m.HasProperty("_KavsGust"))
+            {
+                Vector4 wind = m.GetVector("_KavsWind");
+                waveStyle = new KAVSWaveStyle(wind.x, wind.y, m.GetFloat("_KavsDrift"), m.GetFloat("_KavsGust"));
+            }
             if (m != null && m.IsKeywordEnabled("_HAW_WAVES"))
             {
                 waveCount = Mathf.Clamp((int)m.GetFloat("_WaveCount"), 0, 4);
@@ -273,7 +280,7 @@ namespace HardArtcore.ShoreLine
                 if (m.IsKeywordEnabled("_HAW_WAVE_DAMPING") && m.HasProperty("_WaveDampingDepth"))
                     dampingDepth = Mathf.Max(m.GetFloat("_WaveDampingDepth"), 1e-3f);
             }
-            maxAmplitude = noiseWaves ? KAVSNoiseWaves.MaxAmplitude(Waves) : GerstnerWaves.MaxAmplitude(Waves);
+            maxAmplitude = noiseWaves ? KAVSNoiseWaves.MaxAmplitude(Waves) * waveStyle.MaxHeightScale : GerstnerWaves.MaxAmplitude(Waves);
             ReadMeshLayout();
             UpdateBounds();
         }
@@ -284,7 +291,7 @@ namespace HardArtcore.ShoreLine
         /// add-on surface effects (GPU only).
         /// </summary>
         public float SampleHeight(Vector3 positionWS) => noiseWaves
-            ? KAVSNoiseWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y, 1f, out _, wavePhase)
+            ? KAVSNoiseWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y, 1f, out _, wavePhase, waveStyle)
             : GerstnerWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y, 1f, wavePhase);
 
         /// <summary>
@@ -294,7 +301,7 @@ namespace HardArtcore.ShoreLine
         /// </summary>
         public float SampleHeight(Vector3 positionWS, float waterDepth) => noiseWaves
             ? KAVSNoiseWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y,
-                dampingDepth > 0f ? GerstnerWaves.ShallowWaterDamping(waterDepth, dampingDepth) : 1f, out _, wavePhase)
+                dampingDepth > 0f ? GerstnerWaves.ShallowWaterDamping(waterDepth, dampingDepth) : 1f, out _, wavePhase, waveStyle)
             : GerstnerWaves.SampleHeight(positionWS, Waves, waveSpeed, ShaderTime, transform.position.y,
                 dampingDepth > 0f ? GerstnerWaves.ShallowWaterDamping(waterDepth, dampingDepth) : 1f, wavePhase);
 
@@ -345,7 +352,7 @@ namespace HardArtcore.ShoreLine
                 float damping = waterDepths.Length > 0 && dampingDepth > 0f ? GerstnerWaves.ShallowWaterDamping(waterDepths[i], dampingDepth) : 1f;
                 Vector2 slope;
                 float height = noiseWaves
-                    ? KAVSNoiseWaves.SampleHeight(positionsWS[i], Waves, waveSpeed, query.Time, baseHeight, damping, out slope, wavePhase)
+                    ? KAVSNoiseWaves.SampleHeight(positionsWS[i], Waves, waveSpeed, query.Time, baseHeight, damping, out slope, wavePhase, waveStyle)
                     : GerstnerWaves.SampleHeight(positionsWS[i], Waves, waveSpeed, query.Time, baseHeight, damping, out slope, wavePhase);
                 slope += added[i].Slope;
                 results[i] = new WaterSample
@@ -444,3 +451,4 @@ namespace HardArtcore.ShoreLine
         }
     }
 }
+

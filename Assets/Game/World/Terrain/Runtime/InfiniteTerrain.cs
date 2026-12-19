@@ -1048,6 +1048,11 @@ namespace KAVS.World
                 random.NextFloat(-100f, 100f),
                 random.NextFloat(-100f, 100f),
                 random.NextFloat(-100f, 100f)));
+
+            // Drawn last, so existing seeds keep their wave layers and phases exactly.
+            float windAngle = random.NextFloat(0f, 2f * Mathf.PI);
+            if (material.HasProperty("_KavsWind"))
+                material.SetVector("_KavsWind", new Vector4(Mathf.Cos(windAngle), Mathf.Sin(windAngle), 0f, 0f));
         }
 
         void DestroyShorelineWater()
