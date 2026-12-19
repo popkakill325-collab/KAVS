@@ -232,11 +232,17 @@ namespace StarterAssets
                     _controller.center = _standingCenter;
                 }
 
+                // Swimming uses the standing capsule and camera pose; don't carry a crouch transition underwater.
+                if (_hasStandingCameraTargetPosition && CinemachineCameraTarget != null)
+                    CinemachineCameraTarget.transform.localPosition = _standingCameraTargetLocalPosition;
+
                 if (_hasAnimator)
                 {
                     _animator.SetBool(_animIDJump, false);
                     _animator.SetBool(_animIDFreeFall, false);
                     _animator.SetBool(_animIDGrounded, true);
+                    if (_hasCrouchParameter)
+                        _animator.SetBool(_animIDCrouch, false);
                 }
             }
             else
