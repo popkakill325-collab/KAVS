@@ -470,7 +470,7 @@ namespace KAVS.World
 
         void RefreshWanted(int2 center)
         {
-            double unload = (double)EffectiveViewRadius + unloadMargin;
+            double unload = (double)EffectiveViewRadius + Mathf.Clamp(unloadMargin, 0, 4);
             double unload2 = unload * unload;
 
             tmpKeys.Clear();
@@ -577,7 +577,7 @@ namespace KAVS.World
         {
             int scheduleQuota = GetJobQuota(0);
             while (pending.Count < scheduleQuota &&
-                   TotalPendingJobs < maxTotalJobsInFlight &&
+                   TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                    queueHead < queue.Count)
             {
                 int2 coord = queue[queueHead++];
@@ -589,8 +589,8 @@ namespace KAVS.World
 
             int applied = 0;
             for (int i = 0; i < pending.Count &&
-                            applied < maxApplicationsPerSystemPerFrame &&
-                            applicationsThisFrame < maxTotalApplicationsPerFrame;)
+                            applied < Mathf.Clamp(maxApplicationsPerSystemPerFrame, 1, 8) &&
+                            applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24);)
             {
                 PendingJob job = pending[i];
                 if (job.handle.IsCompleted)
@@ -745,7 +745,7 @@ namespace KAVS.World
         {
             int maxProps = GetJobQuota(1);
             while (propPending.Count < maxProps &&
-                   TotalPendingJobs < maxTotalJobsInFlight &&
+                   TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                    propQueueHead < propQueue.Count)
             {
                 int2 c = propQueue[propQueueHead++];
@@ -756,8 +756,8 @@ namespace KAVS.World
 
             int applied = 0;
             for (int i = 0; i < propPending.Count &&
-                            applied < maxApplicationsPerSystemPerFrame &&
-                            applicationsThisFrame < maxTotalApplicationsPerFrame;)
+                            applied < Mathf.Clamp(maxApplicationsPerSystemPerFrame, 1, 8) &&
+                            applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24);)
             {
                 var j = propPending[i];
                 if (j.handle.IsCompleted)
@@ -779,7 +779,8 @@ namespace KAVS.World
             // Reserve the worst-case complete cell, then reduce grid resolution rather than
             // terminating the job halfway through a chunk when the requested spacing is too small.
             const int MaxPropMeshVertices = 65000;
-            int requestedCells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / treeSpacing));
+            float safeTreeSpacing = Mathf.Clamp(treeSpacing, 3f, 14f);
+            int requestedCells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / safeTreeSpacing));
             int maxCellsPerSide = Mathf.Max(1,
                 Mathf.FloorToInt(Mathf.Sqrt(MaxPropMeshVertices / (float)BuildPropsJob.MaxPerCell)));
             int cells = Mathf.Min(requestedCells, maxCellsPerSide);
