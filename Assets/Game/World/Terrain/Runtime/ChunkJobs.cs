@@ -137,7 +137,9 @@ namespace KAVS.World
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast, CompileSynchronously = true)]
     struct BuildPropsJob : IJob
     {
-        public const int MaxPerCell = 300;
+        // Worst case in one cell: a 204-vertex oak plus a 180-vertex three-boulder cluster.
+        // Reserve the full cell budget so capacity limits never cut a tree or boulder in half.
+        public const int MaxPerCell = 384;
 
         public int2 coord;
         public float chunkSize;
