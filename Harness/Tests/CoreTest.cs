@@ -121,54 +121,106 @@ public static class Program
         Check("Terrain layer weights reproduce the palette colour",
             worstColor < 1e-4f, "cases=" + cases + " worst channel error=" + worstColor);
 
-        // 2) Задача alphamap: координаты текселей, нормировка и независимый пересчёт цвета.
-        const int ChunkSize = WorldGrid.DefaultChunkSize;
-        const int Res = 64;
+        // 2) The real alphamap job consumes a generated heightmap. Exercise both supported tile scales
+        // so the slope derivative cannot silently assume one-metre heightmap spacing.
+        TerrainAlphamapChunkSizeTest(np, pal, 64);
+        TerrainAlphamapChunkSizeTest(np, pal, 128);
+    }
+
+    static void TerrainAlphamapChunkSizeTest(NoiseParams np, PaletteParams pal, int chunkSize)
+    {
+        const int HeightRes = 65;
+        const int AlphaRes = 64;
+        const float MinHeight = -256f;
+        const float HeightRange = 512f;
+        int sampleStep = chunkSize / (HeightRes - 1);
         var coord = new int2(3, -2);
-        var a0 = new NativeArray<float4>(Res * Res, Allocator.Temp);
-        var a1 = new NativeArray<float4>(Res * Res, Allocator.Temp);
+
+        var heights = new NativeArray<float>(HeightRes * HeightRes, Allocator.Temp);
+        var heightJob = new BuildTerrainHeightmapJob
+        {
+            coord = coord,
+            chunkSize = chunkSize,
+            sampleStep = sampleStep,
+            resolution = HeightRes,
+            minHeight = MinHeight,
+            heightRange = HeightRange,
+            noiseP = np,
+            heights = heights
+        };
+        for (int i = 0; i < heights.Length; i++)
+            heightJob.Execute(i);
+
+        var a0 = new NativeArray<float4>(AlphaRes * AlphaRes, Allocator.Temp);
+        var a1 = new NativeArray<float4>(AlphaRes * AlphaRes, Allocator.Temp);
         var job = new BuildTerrainAlphamapJob
         {
-            coord = coord, chunkSize = ChunkSize, resolution = Res, noiseP = np, pal = pal, alpha0 = a0, alpha1 = a1
+            coord = coord,
+            chunkSize = chunkSize,
+            resolution = AlphaRes,
+            noiseP = np,
+            pal = pal,
+            terrainHeights = heights,
+            heightmapResolution = HeightRes,
+            heightmapSampleStep = sampleStep,
+            terrainMinHeight = MinHeight,
+            terrainHeightRange = HeightRange,
+            alpha0 = a0,
+            alpha1 = a1
         };
-        float jobWorstSum = 0f, jobWorstColor = 0f;
+
+        float worstSum = 0f;
         for (int i = 0; i < a0.Length; i++)
         {
             job.Execute(i);
             float4 w0 = a0[i], w1 = a1[i];
-            jobWorstSum = math.max(jobWorstSum,
+            worstSum = math.max(worstSum,
                 math.abs(w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w - 1f));
         }
+
         int[] probes = { 0, 1, 31, 32, 62, 63 };
+        float texel = (float)chunkSize / AlphaRes;
+        float worstColor = 0f;
         for (int pi = 0; pi < probes.Length; pi++)
         {
             int tx = probes[pi], tz = probes[(pi + 3) % probes.Length];
-            float wx = coord.x * ChunkSize + (tx + 0.5f);
-            float wz = coord.y * ChunkSize + (tz + 0.5f);
+            float wx = (float)WorldGrid.ChunkOrigin(coord.x, chunkSize) + (tx + 0.5f) * texel;
+            float wz = (float)WorldGrid.ChunkOrigin(coord.y, chunkSize) + (tz + 0.5f) * texel;
+
+            int h00Index = tz * HeightRes + tx;
+            int h10Index = h00Index + 1;
+            int h01Index = h00Index + HeightRes;
+            int h11Index = h01Index + 1;
+            float h00 = MinHeight + heights[h00Index] * HeightRange;
+            float h10 = MinHeight + heights[h10Index] * HeightRange;
+            float h01 = MinHeight + heights[h01Index] * HeightRange;
+            float h11 = MinHeight + heights[h11Index] * HeightRange;
+            float inverseSampleStep = 1f / sampleStep;
+            float gx = 0.5f * ((h10 + h11) - (h00 + h01)) * inverseSampleStep;
+            float gz = 0.5f * ((h01 + h11) - (h00 + h10)) * inverseSampleStep;
+            float ny = math.rsqrt(1f + gx * gx + gz * gz);
             float h = WorldField.Height(wx, wz, np);
-            float gx = (WorldField.Height(wx + 1f, wz, np) - WorldField.Height(wx - 1f, wz, np)) * 0.5f;
-            float gz = (WorldField.Height(wx, wz + 1f, np) - WorldField.Height(wx, wz - 1f, np)) * 0.5f;
-            float ny = 1f / math.sqrt(1f + gx * gx + gz * gz);
             float3 expected = TerrainColor.Evaluate(h, ny, WorldNoise.Moisture(wx, wz, np), pal);
 
-            int k = tz * Res + tx;
+            int k = tz * AlphaRes + tx;
             float4 w0 = a0[k], w1 = a1[k];
             float3 rebuilt =
                 w0.x * TerrainColor.LayerColor(0, pal) + w0.y * TerrainColor.LayerColor(1, pal) +
                 w0.z * TerrainColor.LayerColor(2, pal) + w0.w * TerrainColor.LayerColor(3, pal) +
                 w1.x * TerrainColor.LayerColor(4, pal) + w1.y * TerrainColor.LayerColor(5, pal) +
                 w1.z * TerrainColor.LayerColor(6, pal) + w1.w * TerrainColor.LayerColor(7, pal);
-            jobWorstColor = math.max(jobWorstColor, math.cmax(math.abs(rebuilt - expected)));
+            worstColor = math.max(worstColor, math.cmax(math.abs(rebuilt - expected)));
         }
-        Check("Terrain alphamap job weights are normalised for every texel",
-            jobWorstSum < 1e-5f, Res * Res + " texels, worst |sum-1|=" + jobWorstSum);
-        Check("Terrain alphamap texels map to the world field at texel centres",
-            jobWorstColor < 2e-3f, "probed " + probes.Length + " texels, worst channel error=" + jobWorstColor);
 
+        Check($"Terrain alphamap weights are normalised for {chunkSize}m tiles",
+            worstSum < 1e-5f, AlphaRes * AlphaRes + " texels, worst |sum-1|=" + worstSum);
+        Check($"Terrain alphamap texels use the correct heightmap step for {chunkSize}m tiles",
+            worstColor < 2e-3f, "probed " + probes.Length + " texels, worst channel error=" + worstColor);
+
+        heights.Dispose();
         a0.Dispose();
         a1.Dispose();
     }
-
 
 
     static void TerrainPresetTest()
