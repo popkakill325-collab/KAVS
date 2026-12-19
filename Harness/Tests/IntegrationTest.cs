@@ -91,7 +91,7 @@ public static class Program
             tileCount++;
             var data = Get(entry.Value, "terrainData") as TerrainData;
             if (data == null) continue;
-            if (data.lastHeights != null && data.lastHeights.GetLength(0) == 129) heightmaps++;
+            if (data.lastHeights != null && data.lastHeights.GetLength(0) == 65) heightmaps++;
             if (data.lastAlphamaps == null) continue;
             alphamaps++;
             if (data.alphamapLayers == 8 && data.lastAlphamaps.GetLength(2) == 8) eightLayerMaps++;
@@ -105,7 +105,7 @@ public static class Program
                 }
         }
 
-        Check("every active tile receives a 129x129 heightmap",
+        Check("every active tile receives a 65x65 heightmap",
             tileCount > 0 && heightmaps == tileCount, "tiles=" + tileCount + " heightmaps=" + heightmaps);
         Check("every active tile receives all eight palette layers",
             alphamaps == tileCount && eightLayerMaps == tileCount,

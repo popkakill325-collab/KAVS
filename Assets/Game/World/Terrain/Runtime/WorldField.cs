@@ -16,12 +16,6 @@ namespace KAVS.World
         {
             return ChunkOrigin(chunkCoordinate, chunkSize) + (long)sampleIndex * sampleStep;
         }
-
-        /// <summary>Fractional sample coordinates for half-metre Terrain heightmaps; adjacent tile edges remain identical.</summary>
-        public static float SampleCoordinate(int chunkCoordinate, int chunkSize, int sampleIndex, float sampleStep)
-        {
-            return (float)ChunkOrigin(chunkCoordinate, chunkSize) + sampleIndex * sampleStep;
-        }
     }
 
     /// <summary>

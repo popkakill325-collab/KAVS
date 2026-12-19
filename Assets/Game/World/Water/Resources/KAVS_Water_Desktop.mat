@@ -49,7 +49,7 @@ Material:
     m_Floats:
     - _AliveEnabled: 1
     - _KavsFoamTone: 0.85
-    - _KavsDrift: 0.22
+    - _KavsDrift: 0.18
     - _KavsGust: 0.45
     - _KavsNormalBoost: 3
     - _RippleDrift: 0.7
@@ -76,7 +76,7 @@ Material:
     - _ReflectionStrength: 0.20
     - _ReflectionsEnabled: 1
     - _RefractionEnabled: 1
-    - _RefractionStrength: 0.012
+    - _RefractionStrength: 0.028
     - _ShoreWaveCount: 3
     - _ShoreWaveRange: 1
     - _ShoreWaveSpeed: 0.23

@@ -37,7 +37,7 @@ namespace KAVS.World
         public Texture2D sandAlbedo;
 
         [Header("Unity Terrain")]
-        [Range(1f, 20f)] public float terrainHeightmapPixelError = 2.5f;
+        [Range(1f, 20f)] public float terrainHeightmapPixelError = 4f;
         [Tooltip("Радиус прорисовки в чанках по 64 м.")]
         [Range(2, 24)] public int viewRadius = 10;
         [Tooltip("Верхний предел радиуса стриминга Terrain.")]
@@ -133,7 +133,7 @@ namespace KAVS.World
         readonly List<int2> propQueue = new List<int2>();
         int propQueueHead;
 
-        const int UnityTerrainHeightmapResolution = 129;
+        const int UnityTerrainHeightmapResolution = 65;
         /// <summary>Тексель alphamap на метр: 64 текселя на чанк 64 м. Степень двойки, как требует Unity.</summary>
         const int UnityTerrainAlphamapResolution = 64;
 
@@ -284,7 +284,7 @@ namespace KAVS.World
             float landLow = Mathf.Min(shape.plainsHeight * 0.3f, shape.plainsHeight * 1.15f);
             float landHigh = Mathf.Max(shape.plainsHeight * 0.3f, shape.plainsHeight * 1.15f);
             float baseMin = Mathf.Min(-oceanDepth, landLow);
-            float baseMax = Mathf.Max(-2f, landHigh);
+            float baseMax = Mathf.Max(-1.2f, landHigh);
             float roll = Mathf.Max(Mathf.Abs(shape.plainsRoll), Mathf.Abs(shape.hillHeight));
             float mountainMin = Mathf.Min(0f, shape.mountainHeight);
             float mountainMax = Mathf.Max(0f, shape.mountainHeight);
@@ -568,7 +568,7 @@ namespace KAVS.World
         PendingJob Schedule(int2 coord)
         {
             int resolution = UnityTerrainHeightmapResolution;
-            float terrainStep = chunkSizeUnits / (float)(resolution - 1);
+            int terrainStep = chunkSizeUnits / (resolution - 1);
             var heights = new NativeArray<float>(resolution * resolution, Allocator.Persistent,
                 NativeArrayOptions.UninitializedMemory);
             var heightJob = new BuildTerrainHeightmapJob

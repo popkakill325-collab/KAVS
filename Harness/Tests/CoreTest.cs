@@ -26,39 +26,36 @@ public static class Program
     static void GridBoundaryTest()
     {
         bool aligned = true;
-        const int Resolution = 129;
-        float gridStep = WorldGrid.DefaultChunkSize / (float)(Resolution - 1);
         for (int chunk = -8; chunk <= 8; chunk++)
         {
-            float leftEdge = WorldGrid.SampleCoordinate(chunk, WorldGrid.DefaultChunkSize,
-                Resolution - 1, gridStep);
-            float rightEdge = WorldGrid.SampleCoordinate(chunk + 1, WorldGrid.DefaultChunkSize,
-                0, gridStep);
-            if (Math.Abs(leftEdge - rightEdge) > 1e-6f) aligned = false;
+            long leftEdge = WorldGrid.SampleCoordinate(chunk, WorldGrid.DefaultChunkSize,
+                WorldGrid.DefaultChunkSize, 1);
+            long rightEdge = WorldGrid.SampleCoordinate(chunk + 1, WorldGrid.DefaultChunkSize,
+                0, 1);
+            if (leftEdge != rightEdge) aligned = false;
         }
-        Check("adjacent half-metre Terrain tiles share exact world coordinates",
+        Check("adjacent Terrain tiles share exact integer world coordinates",
             aligned, "checked positive and negative chunk coordinates -8 through +8");
     }
 
     static void TerrainHeightmapTest(NoiseParams np)
     {
         const int ChunkSize = WorldGrid.DefaultChunkSize;
-        const int Resolution = 129;
+        const int Resolution = 65;
         const float MinHeight = -256f;
         const float HeightRange = 512f;
         var left = new NativeArray<float>(Resolution * Resolution, Allocator.Temp);
         var right = new NativeArray<float>(Resolution * Resolution, Allocator.Temp);
 
-        float sampleStep = ChunkSize / (float)(Resolution - 1);
         var leftJob = new BuildTerrainHeightmapJob
         {
-            coord = new int2(-1, 2), chunkSize = ChunkSize, sampleStep = sampleStep,
+            coord = new int2(-1, 2), chunkSize = ChunkSize, sampleStep = 1,
             resolution = Resolution, minHeight = MinHeight, heightRange = HeightRange,
             noiseP = np, heights = left
         };
         var rightJob = new BuildTerrainHeightmapJob
         {
-            coord = new int2(0, 2), chunkSize = ChunkSize, sampleStep = sampleStep,
+            coord = new int2(0, 2), chunkSize = ChunkSize, sampleStep = 1,
             resolution = Resolution, minHeight = MinHeight, heightRange = HeightRange,
             noiseP = np, heights = right
         };
@@ -75,17 +72,17 @@ public static class Program
                 sharedEdge = false;
 
         bool decodedMatchesField = true;
-        int[] sampleIndices = { 0, 1, 32, 64, 96, 128 };
+        int[] sampleIndices = { 0, 1, 16, 32, 48, 64 };
         for (int i = 0; i < sampleIndices.Length; i++)
         {
             int x = sampleIndices[i];
             int z = sampleIndices[(i + 2) % sampleIndices.Length];
             float decoded = right[z * Resolution + x] * HeightRange + MinHeight;
-            float expected = WorldField.Height(x * sampleStep, ChunkSize * 2f + z * sampleStep, np);
+            float expected = WorldField.Height(x, ChunkSize * 2 + z, np);
             if (Math.Abs(decoded - expected) > 1e-4f) decodedMatchesField = false;
         }
 
-        Check("Terrain heightmaps share all 129 edge samples",
+        Check("Terrain heightmaps share all 65 edge samples",
             sharedEdge, "adjacent tiles -1/0 have identical edge heights");
         Check("Terrain heightmap normalization preserves WorldField heights",
             decodedMatchesField, "decoded values match the canonical field");
