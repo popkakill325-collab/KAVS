@@ -609,6 +609,7 @@ namespace KAVS.World
                 pal = paletteParams,
                 terrainHeights = heights,
                 heightmapResolution = resolution,
+                heightmapSampleStep = terrainStep,
                 terrainMinHeight = terrainMinHeight,
                 terrainHeightRange = terrainHeightRange,
                 alpha0 = alpha0,

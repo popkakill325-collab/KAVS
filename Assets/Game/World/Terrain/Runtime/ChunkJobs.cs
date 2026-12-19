@@ -91,6 +91,7 @@ namespace KAVS.World
         public PaletteParams pal;
         [ReadOnly] public NativeArray<float> terrainHeights;
         public int heightmapResolution;
+        public int heightmapSampleStep;
         public float terrainMinHeight;
         public float terrainHeightRange;
         /// <summary>Веса слоёв 0..3 (сухой дёрн, дёрн, лес, грунт).</summary>
@@ -118,8 +119,11 @@ namespace KAVS.World
             float h10 = terrainMinHeight + terrainHeights[h10Index] * terrainHeightRange;
             float h01 = terrainMinHeight + terrainHeights[h01Index] * terrainHeightRange;
             float h11 = terrainMinHeight + terrainHeights[h11Index] * terrainHeightRange;
-            float gx = 0.5f * ((h10 + h11) - (h00 + h01));
-            float gz = 0.5f * ((h01 + h11) - (h00 + h10));
+            // The neighboring heightmap samples are separated by heightmapSampleStep metres.
+            // Normalize the finite difference so palette slope thresholds stay consistent for larger tiles.
+            float inverseSampleStep = 1f / math.max(1, heightmapSampleStep);
+            float gx = 0.5f * ((h10 + h11) - (h00 + h01)) * inverseSampleStep;
+            float gz = 0.5f * ((h01 + h11) - (h00 + h10)) * inverseSampleStep;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
             float moisture = WorldNoise.Moisture(wx, wz, noiseP);
 
