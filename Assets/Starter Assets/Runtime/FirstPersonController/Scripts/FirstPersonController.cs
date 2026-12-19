@@ -1,0 +1,652 @@
+﻿using UnityEngine;
+using UnityEngine.Rendering;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+/* Note: animations are called via the controller for both the character and capsule using animator null checks
+ */
+
+namespace StarterAssets
+{
+    [RequireComponent(typeof(CharacterController))]
+#if ENABLE_INPUT_SYSTEM
+    [RequireComponent(typeof(PlayerInput))]
+#endif
+    public class FirstPersonController : MonoBehaviour
+    {
+        [Header("Player")]
+        [Tooltip("Move speed of the character in m/s")]
+        public float MoveSpeed = 2.0f;
+
+        [Tooltip("Sprint speed of the character in m/s")]
+        public float SprintSpeed = 5.335f;
+
+        [Tooltip("How fast the character turns to face movement direction")]
+        [Tooltip("Acceleration and deceleration")]
+        public float SpeedChangeRate = 10.0f;
+
+        public AudioClip LandingAudioClip;
+        public AudioClip[] FootstepAudioClips;
+        [Range(0, 1)] public float FootstepAudioVolume = 0.5f;
+
+        [Space(10)]
+        [Tooltip("The height the player can jump")]
+        public float JumpHeight = 1.2f;
+
+        [Tooltip("The character uses its own gravity value. The engine default is -9.81f")]
+        public float Gravity = -15.0f;
+
+        [Space(10)]
+        [Tooltip("Time required to pass before being able to jump again. Set to 0f to instantly jump again")]
+        public float JumpTimeout = 0.50f;
+
+        [Tooltip("Time required to pass before entering the fall state. Useful for walking down stairs")]
+        public float FallTimeout = 0.15f;
+
+        [Header("Swimming")]
+        [Min(0.5f)] public float SwimSpeed = 2.1f;
+        [Min(0.5f)] public float SwimSprintSpeed = 3.1f;
+        [Min(0.1f)] public float SwimAcceleration = 4.5f;
+        [Min(0.1f)] public float SwimBuoyancy = 8f;
+        [Min(0.1f)] public float SwimDamping = 4.2f;
+        [Min(0.2f)] public float SwimSurfaceOffset = 1.25f;
+        [Min(0.1f)] public float SwimDiveDepth = 1.35f;
+        [Min(0.5f)] public float SwimVerticalSpeed = 2.2f;
+
+        [Header("Crouch")]
+        [Min(0.5f)] public float CrouchHeight = 1.15f;
+        [Min(0.1f)] public float CrouchSpeed = 1.45f;
+        [Min(1f)] public float CrouchTransitionSpeed = 4.5f;
+
+        [Header("Player Grounded")]
+        [Tooltip("If the character is grounded or not. Not part of the CharacterController built in grounded check")]
+        public bool Grounded = true;
+
+        [Tooltip("Useful for rough ground")]
+        public float GroundedOffset = -0.14f;
+
+        [Tooltip("The radius of the grounded check. Should match the radius of the CharacterController")]
+        public float GroundedRadius = 0.28f;
+
+        [Tooltip("What layers the character uses as ground")]
+        public LayerMask GroundLayers;
+
+        [Header("Cinemachine")]
+        [Tooltip("Sensitivity multiplier for first-person mouse and touch look.")]
+        [Min(0.1f)] public float RotationSpeed = 1.0f;
+        [Tooltip("The follow target set in the Cinemachine Virtual Camera that the camera will follow")]
+        public GameObject CinemachineCameraTarget;
+
+        [Tooltip("How far in degrees can you move the camera up")]
+        public float TopClamp = 70.0f;
+
+        [Tooltip("How far in degrees can you move the camera down")]
+        public float BottomClamp = -30.0f;
+
+        [Tooltip("Additional degress to override the camera. Useful for fine tuning camera position when locked")]
+        public float CameraAngleOverride = 0.0f;
+
+        [Tooltip("For locking the camera position on all axis")]
+        public bool LockCameraPosition = false;
+
+        // cinemachine
+        private float _cinemachineTargetPitch;
+
+        // player
+        private float _speed;
+        private float _animationBlend;
+        private float _verticalVelocity;
+        private bool _isSwimming;
+        private float _swimSurfaceY;
+        private float _swimTargetDepthOffset;
+        private float _swimVerticalVelocity;
+        private float _terminalVelocity = -53.0f;
+
+        // timeout deltatime
+        private float _jumpTimeoutDelta;
+        private float _fallTimeoutDelta;
+
+        // animation IDs
+        private int _animIDSpeed;
+        private int _animIDGrounded;
+        private int _animIDJump;
+        private int _animIDFreeFall;
+        private int _animIDMotionSpeed;
+        private int _animIDCrouch;
+
+        private float _standingHeight;
+        private Vector3 _standingCenter;
+        private Vector3 _standingCameraTargetLocalPosition;
+        private bool _hasStandingCameraTargetPosition;
+
+#if ENABLE_INPUT_SYSTEM
+        private PlayerInput _playerInput;
+#endif
+        private Animator _animator;
+        private CharacterController _controller;
+        private StarterAssetsInputs _input;
+        private GameObject _mainCamera;
+
+        private const float _threshold = 0.01f;
+
+        private bool _hasAnimator;
+        private bool _animatorSearchCompleted;
+        private bool _hasCrouchParameter;
+        private readonly Collider[] _standUpHits = new Collider[16];
+
+        private bool IsCurrentDeviceMouse
+        {
+            get
+            {
+#if ENABLE_INPUT_SYSTEM
+                return _playerInput.currentControlScheme == "KeyboardMouse";
+#else
+				return false;
+#endif
+            }
+        }
+
+
+        private void Awake()
+        {
+            Camera mainCamera = Camera.main;
+            _mainCamera = mainCamera != null ? mainCamera.gameObject : GameObject.FindGameObjectWithTag("MainCamera");
+
+            // The original Starter Assets capsule stays available for shadows, but must not cover the first-person view.
+            MeshRenderer capsuleRenderer = GetComponentInChildren<MeshRenderer>(true);
+            if (capsuleRenderer != null)
+                capsuleRenderer.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+        }
+
+        private void Start()
+        {
+            _controller = GetComponent<CharacterController>();
+            _input = GetComponent<StarterAssetsInputs>();
+
+            if (_controller == null || _input == null || CinemachineCameraTarget == null)
+            {
+                Debug.LogError("[KAVS First Person] Player requires CharacterController, StarterAssetsInputs and PlayerCameraRoot.", this);
+                enabled = false;
+                return;
+            }
+
+#if ENABLE_INPUT_SYSTEM
+            _playerInput = GetComponent<PlayerInput>();
+            if (_playerInput == null)
+            {
+                Debug.LogError("[KAVS First Person] PlayerInput is missing. Restore the Starter Assets input component.", this);
+                enabled = false;
+                return;
+            }
+#else
+            Debug.LogError("Starter Assets package is missing the Input System dependency.", this);
+            enabled = false;
+            return;
+#endif
+            AssignAnimationIDs();
+            CacheAnimator();
+
+            _standingHeight = _controller.height;
+            _standingCenter = _controller.center;
+            _standingCameraTargetLocalPosition = CinemachineCameraTarget.transform.localPosition;
+            _hasStandingCameraTargetPosition = true;
+            _cinemachineTargetPitch = Mathf.DeltaAngle(0f, CinemachineCameraTarget.transform.localEulerAngles.x);
+
+            _jumpTimeoutDelta = JumpTimeout;
+            _fallTimeoutDelta = FallTimeout;
+        }
+
+        private void Update()
+        {
+            if (!_animatorSearchCompleted) CacheAnimator();
+
+            if (_isSwimming)
+            {
+                SwimMove();
+                return;
+            }
+
+            JumpAndGravity();
+            GroundedCheck();
+            UpdateCrouch();
+            Move();
+        }
+
+        private void LateUpdate()
+        {
+            CameraRotation();
+        }
+
+        /// <summary>True while the player is moving in deep water.</summary>
+        public bool IsSwimming => _isSwimming;
+
+        /// <summary>Updates the sampled wave height and switches the existing controller into swim mode.</summary>
+        public void SetSwimming(bool swimming, float waterSurfaceY)
+        {
+            _swimSurfaceY = waterSurfaceY;
+            if (_isSwimming == swimming)
+                return;
+
+            _isSwimming = swimming;
+            _verticalVelocity = 0f;
+            _swimVerticalVelocity = 0f;
+            _speed = 0f;
+            _animationBlend = 0f;
+
+            if (_isSwimming)
+            {
+                _swimTargetDepthOffset = SwimSurfaceOffset;
+                if (_controller != null && _standingHeight > 0f)
+                {
+                    _controller.height = _standingHeight;
+                    _controller.center = _standingCenter;
+                }
+
+                // Swimming uses the standing capsule and camera pose; don't carry a crouch transition underwater.
+                if (_hasStandingCameraTargetPosition && CinemachineCameraTarget != null)
+                    CinemachineCameraTarget.transform.localPosition = _standingCameraTargetLocalPosition;
+
+                if (_hasAnimator)
+                {
+                    _animator.SetBool(_animIDJump, false);
+                    _animator.SetBool(_animIDFreeFall, false);
+                    _animator.SetBool(_animIDGrounded, true);
+                    if (_hasCrouchParameter)
+                        _animator.SetBool(_animIDCrouch, false);
+                }
+            }
+            else
+            {
+                _verticalVelocity = -1.25f;
+                if (_input != null)
+                    _input.jump = false;
+            }
+        }
+
+        /// <summary>Clears residual movement after a recovery or scripted teleport.</summary>
+        public void ResetAfterTeleport()
+        {
+            _isSwimming = false;
+            _swimSurfaceY = 0f;
+            _swimTargetDepthOffset = SwimSurfaceOffset;
+            _swimVerticalVelocity = 0f;
+            _verticalVelocity = 0f;
+            _speed = 0f;
+            _animationBlend = 0f;
+            _jumpTimeoutDelta = JumpTimeout;
+            _fallTimeoutDelta = FallTimeout;
+
+            if (_input != null)
+            {
+                _input.move = Vector2.zero;
+                _input.look = Vector2.zero;
+                _input.jump = false;
+                _input.sprint = false;
+                _input.crouch = false;
+            }
+        }
+
+        private void AssignAnimationIDs()
+        {
+            _animIDSpeed = Animator.StringToHash("Speed");
+            _animIDGrounded = Animator.StringToHash("Grounded");
+            _animIDJump = Animator.StringToHash("Jump");
+            _animIDFreeFall = Animator.StringToHash("FreeFall");
+            _animIDMotionSpeed = Animator.StringToHash("MotionSpeed");
+            _animIDCrouch = Animator.StringToHash("Crouch");
+        }
+
+        private void GroundedCheck()
+        {
+            // set sphere position, with offset
+            Vector3 spherePosition = new Vector3(transform.position.x, transform.position.y - GroundedOffset,
+                transform.position.z);
+            Grounded = Physics.CheckSphere(spherePosition, GroundedRadius, GroundLayers,
+                QueryTriggerInteraction.Ignore);
+
+            // update animator if using character
+            if (_hasAnimator)
+            {
+                _animator.SetBool(_animIDGrounded, Grounded);
+            }
+        }
+
+        private void CameraRotation()
+        {
+            if (_input == null || CinemachineCameraTarget == null || LockCameraPosition)
+                return;
+
+            if (_input.look.sqrMagnitude >= _threshold)
+            {
+                // Mouse delta is already frame-based; touch input is accumulated over time.
+                float deltaTimeMultiplier = _input.lookFromTouch ? Time.deltaTime : 1.0f;
+                float yawDelta = _input.look.x * RotationSpeed * deltaTimeMultiplier;
+                _cinemachineTargetPitch += _input.look.y * RotationSpeed * deltaTimeMultiplier;
+
+                // In first person, yaw belongs to the player capsule; pitch belongs to the camera target.
+                if (Mathf.Abs(yawDelta) > 0.0001f)
+                    transform.Rotate(Vector3.up * yawDelta, Space.World);
+            }
+
+            _cinemachineTargetPitch = ClampAngle(_cinemachineTargetPitch, BottomClamp, TopClamp);
+            CinemachineCameraTarget.transform.localRotation =
+                Quaternion.Euler(_cinemachineTargetPitch + CameraAngleOverride, 0f, 0f);
+        }
+
+        private void SwimMove()
+        {
+            if (_controller == null || _input == null)
+                return;
+
+            float deltaTime = Time.deltaTime;
+            if (deltaTime <= 0f)
+                return;
+
+            // Swimming always uses the standing capsule; C is a dive input, not a crouch pose.
+            if (_standingHeight > 0f && Mathf.Abs(_controller.height - _standingHeight) > 0.01f)
+            {
+                _controller.height = _standingHeight;
+                _controller.center = _standingCenter;
+            }
+
+            Transform cameraTransform = _mainCamera != null ? _mainCamera.transform : transform;
+            Vector3 cameraForward = cameraTransform.forward.normalized;
+            Vector3 planarForward = Vector3.ProjectOnPlane(cameraForward, Vector3.up);
+            if (planarForward.sqrMagnitude < 0.0001f)
+                planarForward = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+            planarForward.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, planarForward).normalized;
+
+            Vector3 direction = planarForward * _input.move.y + right * _input.move.x;
+            direction = Vector3.ClampMagnitude(direction, 1f);
+
+            float inputMagnitude = _input.analogMovement ? Mathf.Clamp01(_input.move.magnitude) : 1f;
+            float targetSpeed = _input.move == Vector2.zero
+                ? 0f
+                : (_input.sprint ? SwimSprintSpeed : SwimSpeed) * inputMagnitude;
+            _speed = Mathf.MoveTowards(_speed, targetSpeed, SwimAcceleration * deltaTime);
+
+            // Space rises, C dives. Camera pitch also contributes while swimming forward.
+            float verticalInput = Mathf.Clamp(
+                (_input.move.y * cameraForward.y) +
+                (_input.jump ? 1f : 0f) -
+                (_input.crouch ? 1f : 0f),
+                -1f, 1f);
+
+            float minDepthOffset = Mathf.Max(0.1f, SwimSurfaceOffset - 0.15f);
+            float maxDepthOffset = SwimSurfaceOffset + SwimDiveDepth;
+            _swimTargetDepthOffset = Mathf.Clamp(
+                _swimTargetDepthOffset - verticalInput * SwimVerticalSpeed * deltaTime,
+                minDepthOffset,
+                maxDepthOffset);
+
+            float targetY = _swimSurfaceY - _swimTargetDepthOffset;
+            float heightError = targetY - transform.position.y;
+            float verticalAcceleration = Mathf.Clamp(
+                heightError * SwimBuoyancy - _swimVerticalVelocity * SwimDamping,
+                -12f, 12f);
+            _swimVerticalVelocity = Mathf.Clamp(
+                _swimVerticalVelocity + verticalAcceleration * deltaTime,
+                -SwimVerticalSpeed, SwimVerticalSpeed);
+
+            Vector3 motion = direction * _speed + Vector3.up * _swimVerticalVelocity;
+            CollisionFlags flags = _controller.Move(motion * deltaTime);
+            if ((flags & CollisionFlags.Above) != 0 && _swimVerticalVelocity > 0f)
+                _swimVerticalVelocity = 0f;
+            if ((flags & CollisionFlags.Below) != 0 && _swimVerticalVelocity < 0f)
+                _swimVerticalVelocity = 0f;
+
+            // No authored swim clip is present; prevent land locomotion from playing while in water.
+            if (_hasAnimator)
+            {
+                _animator.SetBool(_animIDGrounded, true);
+                _animator.SetBool(_animIDJump, false);
+                _animator.SetBool(_animIDFreeFall, false);
+                _animator.SetFloat(_animIDSpeed, 0f);
+                _animator.SetFloat(_animIDMotionSpeed, 0f);
+            }
+        }
+
+        private void Move()
+        {
+            bool isCrouched = _standingHeight > 0f && _controller.height < _standingHeight - 0.05f;
+            float targetSpeed = isCrouched ? CrouchSpeed : (_input.sprint ? SprintSpeed : MoveSpeed);
+            if (_input.move == Vector2.zero)
+                targetSpeed = 0f;
+
+            float currentHorizontalSpeed = new Vector3(_controller.velocity.x, 0.0f, _controller.velocity.z).magnitude;
+            float inputMagnitude = _input.analogMovement ? _input.move.magnitude : 1f;
+            const float speedOffset = 0.1f;
+
+            if (currentHorizontalSpeed < targetSpeed - speedOffset ||
+                currentHorizontalSpeed > targetSpeed + speedOffset)
+            {
+                _speed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed * inputMagnitude,
+                    Time.deltaTime * SpeedChangeRate);
+                _speed = Mathf.Round(_speed * 1000f) / 1000f;
+            }
+            else
+            {
+                _speed = targetSpeed;
+            }
+
+            _animationBlend = Mathf.Lerp(_animationBlend, targetSpeed, Time.deltaTime * SpeedChangeRate);
+            if (_animationBlend < 0.01f)
+                _animationBlend = 0f;
+
+            // Mouse controls yaw; WASD moves relative to that heading without turning the capsule.
+            Vector3 direction = transform.right * _input.move.x + transform.forward * _input.move.y;
+            if (direction.sqrMagnitude > 1f)
+                direction.Normalize();
+
+            _controller.Move(direction * (_speed * Time.deltaTime) +
+                             Vector3.up * (_verticalVelocity * Time.deltaTime));
+
+            if (_hasAnimator)
+            {
+                _animator.SetFloat(_animIDSpeed, _animationBlend);
+                _animator.SetFloat(_animIDMotionSpeed, inputMagnitude);
+            }
+        }
+
+        private void CacheAnimator()
+        {
+            if (_animatorSearchCompleted)
+                return;
+
+            _animator = GetComponentInChildren<Animator>(true);
+            _hasAnimator = _animator != null;
+            _hasCrouchParameter = false;
+            _animatorSearchCompleted = true;
+
+            if (!_hasAnimator)
+                return;
+
+            foreach (AnimatorControllerParameter parameter in _animator.parameters)
+            {
+                if (parameter.nameHash == _animIDCrouch &&
+                    parameter.type == AnimatorControllerParameterType.Bool)
+                {
+                    _hasCrouchParameter = true;
+                    break;
+                }
+            }
+        }
+
+        private void UpdateCrouch()
+        {
+            if (_controller == null || _standingHeight <= 0f) return;
+
+            bool wantsCrouch = _input != null && _input.crouch && Grounded;
+            float targetHeight = wantsCrouch
+                ? Mathf.Clamp(CrouchHeight, _controller.radius * 2f, _standingHeight)
+                : _standingHeight;
+
+            if (!wantsCrouch && _controller.height < _standingHeight - 0.05f && !CanStandUp())
+                targetHeight = _controller.height;
+
+            _controller.height = Mathf.MoveTowards(
+                _controller.height,
+                targetHeight,
+                CrouchTransitionSpeed * Time.deltaTime);
+
+            Vector3 center = _standingCenter;
+            center.y -= (_standingHeight - _controller.height) * 0.5f;
+            _controller.center = center;
+
+            bool isCrouched = _controller.height < _standingHeight - 0.05f;
+            if (_hasCrouchParameter) _animator.SetBool(_animIDCrouch, isCrouched);
+
+            if (_hasStandingCameraTargetPosition && CinemachineCameraTarget != null)
+            {
+                float crouchRatio = (_standingHeight - _controller.height) / _standingHeight;
+                CinemachineCameraTarget.transform.localPosition =
+                    _standingCameraTargetLocalPosition + Vector3.down * (0.55f * crouchRatio);
+            }
+        }
+
+        private bool CanStandUp()
+        {
+            float radius = Mathf.Max(0.02f, _controller.radius - _controller.skinWidth);
+            float segment = Mathf.Max(0f, _standingHeight * 0.5f - radius);
+            Vector3 worldCenter = transform.position + _standingCenter;
+            Vector3 bottom = worldCenter - Vector3.up * segment + Vector3.up * 0.025f;
+            Vector3 top = worldCenter + Vector3.up * segment;
+
+            int overlapCount = Physics.OverlapCapsuleNonAlloc(
+                bottom,
+                top,
+                radius,
+                _standUpHits,
+                Physics.AllLayers,
+                QueryTriggerInteraction.Ignore);
+
+            // If the fixed buffer fills, conservatively stay crouched rather than risk clipping through a ceiling.
+            bool blocked = overlapCount >= _standUpHits.Length;
+            for (int i = 0; i < overlapCount; i++)
+            {
+                Collider candidate = _standUpHits[i];
+                _standUpHits[i] = null;
+
+                if (candidate == null || candidate == _controller || !candidate.enabled) continue;
+                if (candidate.transform == transform || candidate.transform.IsChildOf(transform)) continue;
+
+                blocked = true;
+            }
+
+            return !blocked;
+        }
+
+        private void JumpAndGravity()
+        {
+            if (Grounded)
+            {
+                // reset the fall timeout timer
+                _fallTimeoutDelta = FallTimeout;
+
+                // update animator if using character
+                if (_hasAnimator)
+                {
+                    _animator.SetBool(_animIDJump, false);
+                    _animator.SetBool(_animIDFreeFall, false);
+                }
+
+                // stop our velocity dropping infinitely when grounded
+                if (_verticalVelocity < 0.0f)
+                {
+                    _verticalVelocity = -2f;
+                }
+
+                // Jump
+                if (_input.jump && !_input.crouch && _controller.height >= _standingHeight - 0.05f &&
+                    _jumpTimeoutDelta <= 0.0f)
+                {
+                    // the square root of H * -2 * G = how much velocity needed to reach desired height
+                    _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+
+                    // update animator if using character
+                    if (_hasAnimator)
+                    {
+                        _animator.SetBool(_animIDJump, true);
+                    }
+                }
+
+                // jump timeout
+                if (_jumpTimeoutDelta >= 0.0f)
+                {
+                    _jumpTimeoutDelta -= Time.deltaTime;
+                }
+            }
+            else
+            {
+                // reset the jump timeout timer
+                _jumpTimeoutDelta = JumpTimeout;
+
+                // fall timeout
+                if (_fallTimeoutDelta >= 0.0f)
+                {
+                    _fallTimeoutDelta -= Time.deltaTime;
+                }
+                else
+                {
+                    // update animator if using character
+                    if (_hasAnimator)
+                    {
+                        _animator.SetBool(_animIDFreeFall, true);
+                    }
+                }
+
+                // if we are not grounded, do not jump
+                _input.jump = false;
+            }
+
+            // apply gravity over time if above terminal (multiply by delta time twice to linearly speed up over time)
+            if (_verticalVelocity > _terminalVelocity)
+            {
+                _verticalVelocity += Gravity * Time.deltaTime;
+            }
+        }
+
+        private static float ClampAngle(float lfAngle, float lfMin, float lfMax)
+        {
+            if (lfAngle < -360f) lfAngle += 360f;
+            if (lfAngle > 360f) lfAngle -= 360f;
+            return Mathf.Clamp(lfAngle, lfMin, lfMax);
+        }
+
+        private void OnDrawGizmosSelected()
+        {
+            Color transparentGreen = new Color(0.0f, 1.0f, 0.0f, 0.35f);
+            Color transparentRed = new Color(1.0f, 0.0f, 0.0f, 0.35f);
+
+            if (Grounded) Gizmos.color = transparentGreen;
+            else Gizmos.color = transparentRed;
+
+            // when selected, draw a gizmo in the position of, and matching radius of, the grounded collider
+            Gizmos.DrawSphere(
+                new Vector3(transform.position.x, transform.position.y - GroundedOffset, transform.position.z),
+                GroundedRadius);
+        }
+
+        private void OnFootstep(AnimationEvent animationEvent)
+        {
+            if (animationEvent.animatorClipInfo.weight > 0.5f)
+            {
+                if (FootstepAudioClips.Length > 0)
+                {
+                    var index = Random.Range(0, FootstepAudioClips.Length);
+                    AudioSource.PlayClipAtPoint(FootstepAudioClips[index], transform.TransformPoint(_controller.center), FootstepAudioVolume);
+                }
+            }
+        }
+
+        private void OnLand(AnimationEvent animationEvent)
+        {
+            if (animationEvent.animatorClipInfo.weight > 0.5f)
+            {
+                AudioSource.PlayClipAtPoint(LandingAudioClip, transform.TransformPoint(_controller.center), FootstepAudioVolume);
+            }
+        }
+    }
+}
