@@ -104,7 +104,6 @@ namespace StarterAssets
         private float _swimSurfaceY;
         private float _swimTargetDepthOffset;
         private float _swimVerticalVelocity;
-        private bool _swimJumpWasPressed;
         private float _terminalVelocity = -53.0f;
 
         // timeout deltatime
@@ -221,7 +220,6 @@ namespace StarterAssets
             _isSwimming = swimming;
             _verticalVelocity = 0f;
             _swimVerticalVelocity = 0f;
-            _swimJumpWasPressed = false;
             _speed = 0f;
             _animationBlend = 0f;
 
@@ -256,7 +254,6 @@ namespace StarterAssets
             _swimSurfaceY = 0f;
             _swimTargetDepthOffset = SwimSurfaceOffset;
             _swimVerticalVelocity = 0f;
-            _swimJumpWasPressed = false;
             _verticalVelocity = 0f;
             _speed = 0f;
             _animationBlend = 0f;
