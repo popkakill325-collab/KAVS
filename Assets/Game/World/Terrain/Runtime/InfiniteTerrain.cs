@@ -1095,7 +1095,6 @@ namespace KAVS.World
             if (chunkPool.Count > 0)
             {
                 ch = chunkPool.Pop();
-                ch.go.SetActive(true);
             }
             else
             {
@@ -1105,56 +1104,77 @@ namespace KAVS.World
                 ch = new Chunk { go = go };
             }
 
-            if (ch.terrain == null)
+            try
             {
-                CreateUnityTerrainSurface(ch);
-            }
-            else
-            {
-                ch.terrainGO.SetActive(true);
-                ch.terrainGO.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
-                ch.terrain.heightmapPixelError = terrainHeightmapPixelError;
-                ch.terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            }
+                ch.go.SetActive(true);
+                if (ch.terrain == null)
+                {
+                    CreateUnityTerrainSurface(ch);
+                }
+                else
+                {
+                    ch.terrainGO.SetActive(true);
+                    ch.terrainGO.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
+                    ch.terrain.heightmapPixelError = terrainHeightmapPixelError;
+                    ch.terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                }
 
-            ch.coord = c;
-            ch.version++;
-            ch.hasProps = false;
-            ch.go.name = "Chunk " + c.x + "," + c.y;
-            ch.go.transform.localPosition = new Vector3(c.x * chunkSize, 0f, c.y * chunkSize);
-            return ch;
+                ch.coord = c;
+                ch.version++;
+                ch.hasProps = false;
+                ch.go.name = "Chunk " + c.x + "," + c.y;
+                ch.go.transform.localPosition = new Vector3(c.x * chunkSize, 0f, c.y * chunkSize);
+                return ch;
+            }
+            catch
+            {
+                // A failed pooled/new chunk must not disappear from the pool while retaining
+                // a partially-created GameObject, TerrainData or collider.
+                DestroyChunk(ch);
+                throw;
+            }
         }
 
         void CreateUnityTerrainSurface(Chunk ch)
         {
             var data = new TerrainData();
-            data.heightmapResolution = UnityTerrainHeightmapResolution;
-            data.alphamapResolution = UnityTerrainAlphamapResolution;
-            data.baseMapResolution = 32;
-            data.size = new Vector3(chunkSize, terrainHeightRange, chunkSize);
-            data.terrainLayers = runtimeTerrainLayers;
+            GameObject surface = null;
+            try
+            {
+                data.heightmapResolution = UnityTerrainHeightmapResolution;
+                data.alphamapResolution = UnityTerrainAlphamapResolution;
+                data.baseMapResolution = 32;
+                data.size = new Vector3(chunkSize, terrainHeightRange, chunkSize);
+                data.terrainLayers = runtimeTerrainLayers;
 
-            GameObject surface = Terrain.CreateTerrainGameObject(data);
-            surface.name = "Terrain";
-            surface.transform.SetParent(ch.go.transform, false);
-            surface.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
+                surface = Terrain.CreateTerrainGameObject(data);
+                surface.name = "Terrain";
+                surface.transform.SetParent(ch.go.transform, false);
+                surface.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
 
-            var terrain = surface.GetComponent<Terrain>();
-            terrain.heightmapPixelError = terrainHeightmapPixelError;
-            terrain.basemapDistance = chunkSize * 4f;
-            terrain.drawInstanced = true;
-            terrain.drawTreesAndFoliage = false;
-            terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            if (runtimeUnityTerrainMaterial != null)
-                terrain.materialTemplate = runtimeUnityTerrainMaterial;
+                var terrain = surface.GetComponent<Terrain>();
+                terrain.heightmapPixelError = terrainHeightmapPixelError;
+                terrain.basemapDistance = chunkSize * 4f;
+                terrain.drawInstanced = true;
+                terrain.drawTreesAndFoliage = false;
+                terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                if (runtimeUnityTerrainMaterial != null)
+                    terrain.materialTemplate = runtimeUnityTerrainMaterial;
 
-            var terrainCollider = surface.GetComponent<TerrainCollider>();
-            terrainCollider.terrainData = data;
+                var terrainCollider = surface.GetComponent<TerrainCollider>();
+                terrainCollider.terrainData = data;
 
-            ch.terrainGO = surface;
-            ch.terrain = terrain;
-            ch.terrainCollider = terrainCollider;
-            ch.terrainData = data;
+                ch.terrainGO = surface;
+                ch.terrain = terrain;
+                ch.terrainCollider = terrainCollider;
+                ch.terrainData = data;
+            }
+            catch
+            {
+                if (surface != null) DestroyRuntimeObject(surface);
+                DestroyRuntimeObject(data);
+                throw;
+            }
         }
 
         void Recycle(int2 c)
