@@ -1,0 +1,91 @@
+diff --git a/Assets/Game/World/Water/Resources/KAVS_Water_Desktop.mat b/Assets/Game/World/Water/Resources/KAVS_Water_Desktop.mat
+index eac1524..2029718 100644
+--- a/Assets/Game/World/Water/Resources/KAVS_Water_Desktop.mat
++++ b/Assets/Game/World/Water/Resources/KAVS_Water_Desktop.mat
+@@ -48,6 +48,7 @@ Material:
+     m_Ints: []
+     m_Floats:
+     - _AliveEnabled: 1
++    - _KavsFoamTone: 0.85
+     - _KavsDrift: 0.18
+     - _KavsGust: 0.45
+     - _KavsNormalBoost: 3
+diff --git a/Assets/Game/World/Water/Resources/KAVS_Water_Mobile.mat b/Assets/Game/World/Water/Resources/KAVS_Water_Mobile.mat
+index 26d6c15..667f8b9 100644
+--- a/Assets/Game/World/Water/Resources/KAVS_Water_Mobile.mat
++++ b/Assets/Game/World/Water/Resources/KAVS_Water_Mobile.mat
+@@ -43,6 +43,7 @@ Material:
+     m_Ints: []
+     m_Floats:
+     - _AliveEnabled: 1
++    - _KavsFoamTone: 0.85
+     - _KavsDrift: 0.18
+     - _KavsGust: 0.45
+     - _KavsNormalBoost: 2.5
+diff --git a/Assets/HardArtcore/ShoreLine/Editor/ShoreLineShaderGUI.cs b/Assets/HardArtcore/ShoreLine/Editor/ShoreLineShaderGUI.cs
+index 716d7c7..32d3d31 100644
+--- a/Assets/HardArtcore/ShoreLine/Editor/ShoreLineShaderGUI.cs
++++ b/Assets/HardArtcore/ShoreLine/Editor/ShoreLineShaderGUI.cs
+@@ -91,6 +91,7 @@ namespace HardArtcore.ShoreLine.Editor
+             ["_KavsDrift"] = "KAVS noise ocean only. Waves travel downwind at this share of their deep-water speed (bigger swells faster). 0 = waves only evolve in place. Changes the surface, so buoyancy follows it.",
+             ["_KavsGust"] = "KAVS noise ocean only. Slow patches where the wave height swells and calms, 0 = even sea. Changes the surface, so buoyancy follows it.",
+             ["_KavsNormalBoost"] = "Shading only: exaggerates wave slopes so light sees them. The real waves are only about 2 degrees steep. 0 = off.",
++            ["_KavsFoamTone"] = "Softens foam: 0 = stock bright white (1.6x), 1 = near-white without overexposure, a little water showing through, flatter lighting. Needs Alive Shading on.",
+             ["_RippleDrift"] = "Speed (m/s) at which the small ripples travel downwind. 0 = they only scroll with the Normal Speed.",
+             ["_SubsurfaceColor"] = "Light shining through wave crests, strongest looking toward the sun. A = strength.",
+             ["_GlitterStrength"] = "Twinkling sun sparkles on the glint path. 0 = off (cheapest).",
+@@ -278,7 +279,7 @@ namespace HardArtcore.ShoreLine.Editor
+                 WaterInspectorStyles.SubHeading("Alive (KAVS)");
+                 Props(me, p, "_AliveEnabled");
+                 if (IsOn(p, "_AliveEnabled"))
+-                    Props(me, p, "_KavsNormalBoost", "_RippleDrift", "_SubsurfaceColor", "_GlitterStrength", "_GlitterScale");
++                    Props(me, p, "_KavsNormalBoost", "_KavsFoamTone", "_RippleDrift", "_SubsurfaceColor", "_GlitterStrength", "_GlitterScale");
+             }
+         }
+ 
+diff --git a/Assets/HardArtcore/ShoreLine/Shaders/Includes/HAW_Input.hlsl b/Assets/HardArtcore/ShoreLine/Shaders/Includes/HAW_Input.hlsl
+index 7d89d7e..5a0de3a 100644
+--- a/Assets/HardArtcore/ShoreLine/Shaders/Includes/HAW_Input.hlsl
++++ b/Assets/HardArtcore/ShoreLine/Shaders/Includes/HAW_Input.hlsl
+@@ -57,6 +57,7 @@ CBUFFER_START(UnityPerMaterial)
+     float _KavsDrift;
+     float _KavsGust;
+     float _KavsNormalBoost;
++    float _KavsFoamTone;
+     float _RippleDrift;
+     half4 _SubsurfaceColor;
+     float _GlitterStrength;
+diff --git a/Assets/HardArtcore/ShoreLine/Shaders/Includes/HAW_WaterForward.hlsl b/Assets/HardArtcore/ShoreLine/Shaders/Includes/HAW_WaterForward.hlsl
+index afda0fc..c5598df 100644
+--- a/Assets/HardArtcore/ShoreLine/Shaders/Includes/HAW_WaterForward.hlsl
++++ b/Assets/HardArtcore/ShoreLine/Shaders/Includes/HAW_WaterForward.hlsl
+@@ -241,8 +241,15 @@ half4 WaterFrag(Varyings input) : SV_Target
+ #endif
+     foam = max(foam, HAW_EffectsFoam((half)saturate(effects.a), effectsNoise));
+     foam *= _FoamColor.a;
+-    color = lerp(color, HAW_StylizedDiffuse(_FoamColor.rgb, normalWS, mainLight) * 1.6, foam);
+-    alpha = lerp(alpha, 1.0, foam);
++    // Foam Tone softens the shore foam: the stock look is pure white at 1.6x, which blows out under bright sun.
++    // Tone > 0 lights the foam with a flatter normal (the boosted wave normal makes it flicker), keeps it near
++    // white without overexposing, tints it slightly toward the water and lets a little of the water show through.
++    half foamTone = alive ? (half)saturate(_KavsFoamTone) : 0.0h;
++    half3 foamNormal = normalize(lerp(half3(0.0h, 1.0h, 0.0h), normalWS, lerp(1.0h, 0.3h, foamTone)));
++    half3 foamAlbedo = lerp(_FoamColor.rgb, _ShallowColor.rgb, 0.18h * foamTone);
++    half foamCover = foam * lerp(1.0h, 0.8h, foamTone);
++    color = lerp(color, HAW_StylizedDiffuse(foamAlbedo, foamNormal, mainLight) * lerp(1.6h, 1.0h, foamTone), foamCover);
++    alpha = lerp(alpha, 1.0, foamCover);
+ 
+     // What is seen through the water: caustic light on the scene below, optionally refracted.
+     half3 caustics = 0.0;
+diff --git a/Assets/HardArtcore/ShoreLine/Shaders/ShoreLine.shader b/Assets/HardArtcore/ShoreLine/Shaders/ShoreLine.shader
+index 37a89e4..1058220 100644
+--- a/Assets/HardArtcore/ShoreLine/Shaders/ShoreLine.shader
++++ b/Assets/HardArtcore/ShoreLine/Shaders/ShoreLine.shader
+@@ -74,6 +74,7 @@ Shader "HardArtcore/ShoreLine"
+         _KavsDrift ("Wave Drift (share of deep-water speed)", Range(0, 1)) = 0
+         _KavsGust ("Gust Patches", Range(0, 0.8)) = 0
+         _KavsNormalBoost ("Wave Normal Boost", Range(0, 6)) = 0
++        _KavsFoamTone ("Foam Tone (0 = bright, 1 = soft)", Range(0, 1)) = 0
+         _RippleDrift ("Ripple Drift (m/s)", Range(0, 3)) = 0
+         _SubsurfaceColor ("Crest Glow (A = strength)", Color) = (0.2, 0.9, 0.75, 0)
+         _GlitterStrength ("Sun Glitter", Range(0, 3)) = 0
