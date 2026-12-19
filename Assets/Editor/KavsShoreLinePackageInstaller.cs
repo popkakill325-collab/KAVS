@@ -20,11 +20,23 @@ internal static class KavsShoreLinePackageInstaller
     private const string ImportStateRelativePath =
         "Library/KAVS/ShoreLineImport.sha256";
 
+    private const string PendingImportStateRelativePath =
+        "Library/KAVS/ShoreLineImport.pending";
+
+    private static readonly TimeSpan PendingImportTimeout = TimeSpan.FromMinutes(30);
+
     private const string LfsPointerHeader =
         "version https://git-lfs.github.com/spec/v1";
 
     static KavsShoreLinePackageInstaller()
     {
+        AssetDatabase.importPackageCompleted -= OnImportPackageCompleted;
+        AssetDatabase.importPackageCompleted += OnImportPackageCompleted;
+        AssetDatabase.importPackageCancelled -= OnImportPackageCancelled;
+        AssetDatabase.importPackageCancelled += OnImportPackageCancelled;
+        AssetDatabase.importPackageFailed -= OnImportPackageFailed;
+        AssetDatabase.importPackageFailed += OnImportPackageFailed;
+
         EditorApplication.delayCall += TryAutomaticImport;
     }
 
@@ -64,11 +76,24 @@ internal static class KavsShoreLinePackageInstaller
         }
 
         string statePath = GetImportStatePath();
-        if (File.Exists(statePath))
+        try
         {
-            string previousHash = File.ReadAllText(statePath).Trim();
-            if (string.Equals(previousHash, packageHash, StringComparison.OrdinalIgnoreCase))
+            if (File.Exists(statePath))
+            {
+                string previousHash = File.ReadAllText(statePath).Trim();
+                if (string.Equals(previousHash, packageHash, StringComparison.OrdinalIgnoreCase))
+                    return;
+            }
+
+            // An import can trigger a domain reload. Keep a short-lived pending marker so the
+            // reloaded editor does not launch a second interactive importer before the first ends.
+            if (HasRecentPendingImport())
                 return;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            return;
         }
 
         ImportPackage(packageHash);
@@ -100,19 +125,21 @@ internal static class KavsShoreLinePackageInstaller
             if (string.IsNullOrEmpty(packageHash))
                 packageHash = CalculateSha256(packagePath);
 
-            string statePath = GetImportStatePath();
-            string stateDirectory = Path.GetDirectoryName(statePath);
-            if (!string.IsNullOrEmpty(stateDirectory))
-                Directory.CreateDirectory(stateDirectory);
+            string pendingPath = GetPendingImportStatePath();
+            string pendingDirectory = Path.GetDirectoryName(pendingPath);
+            if (!string.IsNullOrEmpty(pendingDirectory))
+                Directory.CreateDirectory(pendingDirectory);
 
-            // Write before opening Unity's importer so a domain reload cannot open it twice.
-            File.WriteAllText(statePath, packageHash);
+            // The completed hash is committed only by importPackageCompleted.
+            // If the user cancels or Unity reports a failure, the pending marker is removed.
+            File.WriteAllText(pendingPath, packageHash);
 
             Debug.Log("[KAVS Water] Opening ShoreLine package importer: " + packagePath);
             AssetDatabase.ImportPackage(packagePath, interactive: true);
         }
         catch (Exception exception)
         {
+            DeletePendingImportState();
             Debug.LogError("[KAVS Water] Failed to start ShoreLine package import.");
             Debug.LogException(exception);
             EditorUtility.DisplayDialog(
@@ -120,6 +147,92 @@ internal static class KavsShoreLinePackageInstaller
                 "Не удалось открыть импорт ShoreLine. Подробности смотри в Console.",
                 "OK");
         }
+    }
+
+    private static bool IsOurPackage(string packageName)
+    {
+        if (string.IsNullOrEmpty(packageName))
+            return false;
+
+        string normalized = packageName.Replace('\\', '/');
+        return normalized.EndsWith(PackageFileName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HasRecentPendingImport()
+    {
+        string path = GetPendingImportStatePath();
+        if (!File.Exists(path))
+            return false;
+
+        DateTime age = DateTime.UtcNow - File.GetLastWriteTimeUtc(path);
+        if (age >= TimeSpan.Zero && age < PendingImportTimeout)
+            return true;
+
+        // Recover from an Editor crash that prevented a completion/cancel/failure callback.
+        File.Delete(path);
+        return false;
+    }
+
+    private static void OnImportPackageCompleted(string packageName)
+    {
+        if (!IsOurPackage(packageName))
+            return;
+
+        try
+        {
+            string pendingPath = GetPendingImportStatePath();
+            if (!File.Exists(pendingPath))
+                return;
+
+            string packageHash = File.ReadAllText(pendingPath).Trim();
+            if (string.IsNullOrEmpty(packageHash))
+                throw new InvalidDataException("Pending ShoreLine import hash is empty.");
+
+            string statePath = GetImportStatePath();
+            string stateDirectory = Path.GetDirectoryName(statePath);
+            if (!string.IsNullOrEmpty(stateDirectory))
+                Directory.CreateDirectory(stateDirectory);
+
+            File.WriteAllText(statePath, packageHash);
+            File.Delete(pendingPath);
+            Debug.Log("[KAVS Water] ShoreLine package import completed.");
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("[KAVS Water] Could not persist successful ShoreLine import state.");
+            Debug.LogException(exception);
+        }
+    }
+
+    private static void OnImportPackageCancelled(string packageName)
+    {
+        if (!IsOurPackage(packageName))
+            return;
+
+        DeletePendingImportState();
+        Debug.LogWarning("[KAVS Water] ShoreLine package import was cancelled; it will be offered again.");
+    }
+
+    private static void OnImportPackageFailed(string packageName, string errorMessage)
+    {
+        if (!IsOurPackage(packageName))
+            return;
+
+        DeletePendingImportState();
+        Debug.LogError("[KAVS Water] ShoreLine package import failed: " + errorMessage);
+    }
+
+    private static void DeletePendingImportState()
+    {
+        string path = GetPendingImportStatePath();
+        if (File.Exists(path))
+            File.Delete(path);
+    }
+
+    private static string GetPendingImportStatePath()
+    {
+        string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+        return Path.Combine(projectRoot, PendingImportStateRelativePath);
     }
 
     private static string GetPackagePath()
