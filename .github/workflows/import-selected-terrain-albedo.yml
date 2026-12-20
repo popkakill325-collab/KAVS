@@ -235,13 +235,13 @@ jobs:
 
           cs_path = project / "Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs"
           cs = cs_path.read_text(encoding="utf-8")
-          header = '        [Header("Фактуры острова (только albedo)")]'
+          old_header = '        [Header("Фактуры острова (только albedo)")]'
+          new_header = '        [Header("Фактуры рельефа (только Albedo)")]'
           terrain_header = '        [Header("Unity Terrain")]'
-          if cs.count(header) != 1 or cs.count(terrain_header) != 1:
-              raise SystemExit("InfiniteTerrain Albedo header markers are not unique")
-          start = cs.index(header)
-          end = cs.index(terrain_header, start)
-          new_fields = """        [Header("Фактуры рельефа (только Albedo)")]
+          if cs.count(old_header) == 1:
+              start = cs.index(old_header)
+              end = cs.index(terrain_header, start)
+              new_fields = """        [Header("Фактуры рельефа (только Albedo)")]
                   [Tooltip("Albedo сухой травы. Использует ту же карту, что и основная трава.")]
                   public Texture2D dryGrassAlbedo;
                   [Tooltip("Albedo основной травы.")]
@@ -256,23 +256,59 @@ jobs:
                   public Texture2D rockAlbedo;
 
           """
-          cs = cs[:start] + new_fields + cs[end:]
-
-          array_start_marker = "            Texture2D[] terrainAlbedos ="
-          array_end_marker = "            };"
-          if cs.count(array_start_marker) != 1:
-              raise SystemExit("TerrainLayer array start marker is not unique")
-          array_start = cs.index(array_start_marker)
-          array_end = cs.index(array_end_marker, array_start) + len(array_end_marker)
-          old_array_block = cs[array_start:array_end]
-          if "dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, null" not in old_array_block:
-              raise SystemExit("TerrainLayer array contents do not match expected source")
-          new_array_block = """            Texture2D[] terrainAlbedos =
+              cs = cs[:start] + new_fields + cs[end:]
+              array_start_marker = "            Texture2D[] terrainAlbedos ="
+              array_end_marker = "            };"
+              if cs.count(array_start_marker) != 1:
+                  raise SystemExit("TerrainLayer array start marker is not unique")
+              array_start = cs.index(array_start_marker)
+              array_end = cs.index(array_end_marker, array_start) + len(array_end_marker)
+              old_array_block = cs[array_start:array_end]
+              if "dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, null" not in old_array_block:
+                  raise SystemExit("TerrainLayer array contents do not match expected source")
+              new_array_block = """            Texture2D[] terrainAlbedos =
                       {
                           dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, dirtAlbedo,
                           sandAlbedo, null, rockAlbedo, null
                       };"""
-          cs = cs[:array_start] + new_array_block + cs[array_end:]
+              cs = cs[:array_start] + new_array_block + cs[array_end:]
+          elif cs.count(new_header) == 1:
+              required_runtime = (
+                  "public Texture2D dirtAlbedo;",
+                  "public Texture2D rockAlbedo;",
+                  "sandAlbedo, null, rockAlbedo, null"
+              )
+              if not all(token in cs for token in required_runtime):
+                  raise SystemExit("Existing Terrain Albedo integration is incomplete")
+          else:
+              raise SystemExit("InfiniteTerrain Albedo header is missing or ambiguous")
+
+          cs_path.write_text(cs, encoding="utf-8")
+
+          scene_path = project / "Assets/Game/Scenes/GameWorld.unity"
+          scene = scene_path.read_text(encoding="utf-8")
+          old_scene = '''  dryGrassAlbedo: {fileID: 0}
+            grassAlbedo: {fileID: 0}
+            forestGrassAlbedo: {fileID: 0}
+            sandAlbedo: {fileID: 0}'''
+          new_scene = '''  dryGrassAlbedo: {fileID: 2800000, guid: 75d22d009a115183949868c53caec280, type: 3}
+            grassAlbedo: {fileID: 2800000, guid: 75d22d009a115183949868c53caec280, type: 3}
+            forestGrassAlbedo: {fileID: 2800000, guid: 53d7f4dd2a105ed8a9995408b2cf1f0b, type: 3}
+            dirtAlbedo: {fileID: 2800000, guid: 9d9ea6e69be75dd7a86acc5425fd8576, type: 3}
+            sandAlbedo: {fileID: 2800000, guid: 5d3b6c3a6f5d56fb81136a72139c80bf, type: 3}
+            rockAlbedo: {fileID: 2800000, guid: e132f83d292555c8989d273953454bbf, type: 3}'''
+          if scene.count(old_scene) == 1:
+              scene = scene.replace(old_scene, new_scene)
+          elif all(guid in scene for guid in (
+              "75d22d009a115183949868c53caec280",
+              "53d7f4dd2a105ed8a9995408b2cf1f0b",
+              "9d9ea6e69be75dd7a86acc5425fd8576",
+              "5d3b6c3a6f5d56fb81136a72139c80bf",
+              "e132f83d292555c8989d273953454bbf")):
+              pass  # Scene already has the selected TerrainLayer slots.
+          else:
+              raise SystemExit("GameWorld scene has neither the old nor the expected Albedo references")
+          scene_path.write_text(scene, encoding="utf-8")
           cs_path.write_text(cs, encoding="utf-8")
 
           scene_path = project / "Assets/Game/Scenes/GameWorld.unity"
