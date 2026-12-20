@@ -22,6 +22,22 @@ namespace UnityEngine
         public bool usedDelayedSetHeights;
         public bool heightmapSynchronized;
 
+        public float GetInterpolatedHeight(float x, float y)
+        {
+            if (lastHeights == null)
+                throw new InvalidOperationException("Terrain heightmap has not been populated.");
+
+            float fx = Math.Max(0f, Math.Min(1f, x)) * (lastHeights.GetLength(1) - 1);
+            float fy = Math.Max(0f, Math.Min(1f, y)) * (lastHeights.GetLength(0) - 1);
+            int x0 = (int)Math.Floor(fx), y0 = (int)Math.Floor(fy);
+            int x1 = Math.Min(x0 + 1, lastHeights.GetLength(1) - 1);
+            int y1 = Math.Min(y0 + 1, lastHeights.GetLength(0) - 1);
+            float tx = fx - x0, ty = fy - y0;
+            float a = lastHeights[y0, x0] + (lastHeights[y0, x1] - lastHeights[y0, x0]) * tx;
+            float b = lastHeights[y1, x0] + (lastHeights[y1, x1] - lastHeights[y1, x0]) * tx;
+            return (a + (b - a) * ty) * size.y;
+        }
+
         public void SetHeights(int xBase, int yBase, float[,] heights)
         {
             lastHeights = (float[,])heights.Clone();

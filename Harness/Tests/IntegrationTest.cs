@@ -163,6 +163,24 @@ public static class Program
 
         Check("asynchronous terrain streaming preserves every requested tile",
             tileCount == expectedTiles, "expected=" + expectedTiles + " actual=" + tileCount);
+
+        var centerData = (TerrainData)Get(active[new Unity.Mathematics.int2(0, 0)], "terrainData");
+        const float sampleX = 40.375f;
+        const float sampleZ = 45.625f;
+        float expectedTerrainSample = (float)Get(terrain, "terrainMinHeight") +
+            centerData.GetInterpolatedHeight(sampleX / 64f, sampleZ / 64f);
+        float actualTerrainSample = terrain.SampleHeight(sampleX, sampleZ);
+        Check("active Terrain height queries use the synchronized heightmap",
+            Math.Abs(actualTerrainSample - expectedTerrainSample) < 1e-4f,
+            "sampled from chunk (0,0) TerrainData");
+
+        float fallbackX = 100000.375f, fallbackZ = -100000.625f;
+        float expectedFallback = KAVS.World.WorldField.Height(
+            fallbackX, fallbackZ, (KAVS.World.NoiseParams)Get(terrain, "noiseParams"));
+        float actualFallback = terrain.SampleHeight(fallbackX, fallbackZ);
+        Check("height queries outside active chunks retain the canonical WorldField fallback",
+            Math.Abs(actualFallback - expectedFallback) < 1e-4f,
+            "sampled outside the streamed radius");
         Check("every active tile receives a 65x65 heightmap",
             tileCount > 0 && heightmaps == tileCount, "tiles=" + tileCount + " heightmaps=" + heightmaps);
         Check("every active heightmap uses delayed upload and completes LOD synchronization",

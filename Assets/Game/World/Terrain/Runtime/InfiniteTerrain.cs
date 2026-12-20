@@ -202,8 +202,24 @@ namespace KAVS.World
         {
             // Terrain tiles and the canonical grid live in this component's local frame.
             Vector3 local = transform.InverseTransformPoint(new Vector3(worldX, transform.position.y, worldZ));
-            float localHeight = WorldField.Height(local.x, local.z, noiseParams);
-            return transform.TransformPoint(new Vector3(local.x, localHeight, local.z)).y;
+            int2 coord = new int2(Mathf.FloorToInt(local.x / chunkSize), Mathf.FloorToInt(local.z / chunkSize));
+
+            // Active chunks have already completed SyncHeightmap. Sample their canonical heightmap
+            // instead of evaluating the full procedural noise stack again for every physics probe.
+            if (active.TryGetValue(coord, out Chunk chunk) && chunk.terrainData != null)
+            {
+                float originX = (float)WorldGrid.ChunkOrigin(coord.x, chunkSizeUnits);
+                float originZ = (float)WorldGrid.ChunkOrigin(coord.y, chunkSizeUnits);
+                float normalizedX = (local.x - originX) / chunkSize;
+                float normalizedZ = (local.z - originZ) / chunkSize;
+                float localHeight = terrainMinHeight +
+                    chunk.terrainData.GetInterpolatedHeight(normalizedX, normalizedZ);
+                return transform.TransformPoint(new Vector3(local.x, localHeight, local.z)).y;
+            }
+
+            // Keep the canonical field available outside the streamed/active Terrain radius.
+            float generatedHeight = WorldField.Height(local.x, local.z, noiseParams);
+            return transform.TransformPoint(new Vector3(local.x, generatedHeight, local.z)).y;
         }
 
         /// <summary>True when the streamed Terrain chunk under this point has finished building its physics collider.</summary>
