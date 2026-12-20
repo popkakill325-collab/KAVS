@@ -562,8 +562,16 @@ namespace KAVS.World
             // by PumpActiveChunkMaintenance instead of unloading/updating every tile in one frame.
             activeMaintenanceQueue.Clear();
             activeMaintenanceHead = 0;
+            double unload = (double)EffectiveViewRadius + Mathf.Clamp(unloadMargin, 0, 4);
+            double unload2 = unload * unload;
+            // Recycle departing tiles first, so their Terrain objects enter the pool
+            // before newly requested chunks finish and need a reusable object.
             foreach (var kv in active)
-                activeMaintenanceQueue.Add(kv.Key);
+                if (D2(kv.Key, center) > unload2)
+                    activeMaintenanceQueue.Add(kv.Key);
+            foreach (var kv in active)
+                if (D2(kv.Key, center) <= unload2)
+                    activeMaintenanceQueue.Add(kv.Key);
 
             queue.Clear();
             queueHead = 0;
