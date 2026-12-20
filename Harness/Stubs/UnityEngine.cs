@@ -227,7 +227,12 @@ namespace UnityEngine
     }
 
     public static class Application { public static bool isPlaying = true; public static bool isMobilePlatform = false; }
-    public static class Time { public static float unscaledTime; public static float deltaTime; }
+    public static class Time
+    {
+        public static float unscaledTime;
+        public static float deltaTime;
+        public static double realtimeSinceStartupAsDouble => unscaledTime;
+    }
     public static class Debug { public static void LogError(string s) { Console.Error.WriteLine(s); } public static void LogWarning(string s) { Console.Error.WriteLine(s); } public static void Log(string s) { Console.WriteLine(s); } }
     public static class Random { public static int Range(int a, int b) => a; }
     public class Physics { }
