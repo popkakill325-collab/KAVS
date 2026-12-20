@@ -49,11 +49,11 @@ jobs:
           project = Path("project")
 
           selected = [
-              ("variant_05/materials/grass/grass_v1_albedo_1024_s7.png",
-               "Assets/Game/Art/Terrain/Library/Grass/Grass_Albedo_Seed07.png",
+              ("variant_07/materials/grass/grass_v1_albedo_1024_s9.png",
+               "Assets/Game/Art/Terrain/Library/Grass/Grass_Albedo_Seed09.png",
                "75d22d009a115183949868c53caec280"),
-              ("variant_07/materials/flowering_grass/flowering_grass_albedo_1024_s4009.png",
-               "Assets/Game/Art/Terrain/Library/FloweringGrass/FloweringGrass_Albedo_Seed4009.png",
+              ("variant_10/materials/flowering_grass/flowering_grass_albedo_1024_s4012.png",
+               "Assets/Game/Art/Terrain/Library/FloweringGrass/FloweringGrass_Albedo_Seed4012.png",
                "53d7f4dd2a105ed8a9995408b2cf1f0b"),
               ("variant_04/materials/sand/sand_albedo_1024_s2006.png",
                "Assets/Game/Art/Terrain/Island/Sand/Sand_Albedo_Seed2006.png",
@@ -204,6 +204,14 @@ jobs:
               if not meta_path.exists():
                   meta_path.write_text(folder_meta(guid), encoding="utf-8")
 
+          # Remove the previous grass files after copying the corrected seeds.
+          obsolete_assets = [
+              "Assets/Game/Art/Terrain/Library/Grass/Grass_Albedo_Seed07.png",
+              "Assets/Game/Art/Terrain/Library/Grass/Grass_Albedo_Seed07.png.meta",
+              "Assets/Game/Art/Terrain/Library/FloweringGrass/FloweringGrass_Albedo_Seed4009.png",
+              "Assets/Game/Art/Terrain/Library/FloweringGrass/FloweringGrass_Albedo_Seed4009.png.meta",
+          ]
+
           copied = {}
           for source_rel, target_rel, guid in selected:
               source = root / source_rel
@@ -219,6 +227,11 @@ jobs:
               shutil.copyfile(source, target)
               (project / (target_rel + ".meta")).write_text(texture_meta(guid), encoding="utf-8")
               copied[target_rel] = guid
+
+          for rel in obsolete_assets:
+              old_path = project / rel
+              if old_path.exists():
+                  old_path.unlink()
 
           cs_path = project / "Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs"
           cs = cs_path.read_text(encoding="utf-8")
@@ -287,8 +300,8 @@ jobs:
 
           | Слой | Файл | Seed |
           |---|---|---:|
-          | Сухая трава и основная трава | Grass_Albedo_Seed07.png | 7 |
-          | Цветущая трава (лесной слой) | FloweringGrass_Albedo_Seed4009.png | 4009 |
+          | Сухая трава и основная трава | Grass_Albedo_Seed09.png | 9 |
+          | Цветущая трава (лесной слой) | FloweringGrass_Albedo_Seed4012.png | 4012 |
           | Песок | Sand_Albedo_Seed2006.png | 2006 |
           | Почва | Soil_Albedo_Seed1007.png | 1007 |
           | Камень | Rock_Albedo_Seed3008.png | 3008 |
