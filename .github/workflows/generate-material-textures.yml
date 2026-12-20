@@ -14,13 +14,14 @@ on:
       variants:
         description: "Number of seed variants per selected material"
         required: true
-        default: "4"
+        default: "10"
         type: choice
         options:
           - "1"
           - "2"
           - "4"
           - "8"
+          - "10"
       size:
         description: "Output texture dimensions"
         required: true
@@ -31,7 +32,7 @@ on:
           - "1024"
           - "2048"
       seed_start:
-        description: "Base seed (3 reproduces the established default seed set in variant 1)"
+        description: "Starting seed; each material receives its own non-overlapping seed range"
         required: true
         default: "3"
         type: string
@@ -50,7 +51,7 @@ jobs:
     timeout-minutes: 90
     env:
       MATERIALS_INPUT: ${{ github.event.inputs.materials || 'all' }}
-      VARIANTS_INPUT: ${{ github.event.inputs.variants || '1' }}
+      VARIANTS_INPUT: ${{ github.event.inputs.variants || '10' }}
       SIZE_INPUT: ${{ github.event.inputs.size || '1024' }}
       SEED_START_INPUT: ${{ github.event.inputs.seed_start || '3' }}
       PYTHONUNBUFFERED: "1"
@@ -85,7 +86,7 @@ jobs:
           set -euo pipefail
 
           case "$VARIANTS_INPUT" in
-            1|2|4|8) VARIANTS="$VARIANTS_INPUT" ;;
+            1|2|4|8|10) VARIANTS="$VARIANTS_INPUT" ;;
             *) echo "Invalid variants: $VARIANTS_INPUT" >&2; exit 2 ;;
           esac
           case "$SIZE_INPUT" in
@@ -94,6 +95,10 @@ jobs:
           esac
           if ! [[ "$SEED_START_INPUT" =~ ^[0-9]+$ ]] || (( SEED_START_INPUT > 2000000000 )); then
             echo "seed_start must be an integer from 0 to 2000000000" >&2
+            exit 2
+          fi
+          if (( SEED_START_INPUT + 4000 + VARIANTS - 1 > 2147483647 )); then
+            echo "Seed range exceeds supported integer range" >&2
             exit 2
           fi
 
@@ -127,15 +132,16 @@ jobs:
           mkdir -p "$OUTPUT_ROOT"
 
           for ((variant=0; variant<VARIANTS; variant++)); do
-            base_seed=$((SEED_START_INPUT + variant))
-            soil_seed=$((base_seed + 8))
-            sand_seed=$((base_seed + 18))
-            rock_seed=$((base_seed + 28))
-            flower_seed=$((base_seed + 38))
-            seed_map="grass=${base_seed},soil=${soil_seed},flowering_grass=${flower_seed},sand=${sand_seed},rock=${rock_seed}"
-            label=$(printf 'variant_%02d_base_%d' "$((variant + 1))" "$base_seed")
+            grass_seed=$((SEED_START_INPUT + variant))
+            soil_seed=$((SEED_START_INPUT + 1000 + variant))
+            sand_seed=$((SEED_START_INPUT + 2000 + variant))
+            rock_seed=$((SEED_START_INPUT + 3000 + variant))
+            flower_seed=$((SEED_START_INPUT + 4000 + variant))
+            seed_map="grass=${grass_seed},soil=${soil_seed},flowering_grass=${flower_seed},sand=${sand_seed},rock=${rock_seed}"
+            label=$(printf 'variant_%02d' "$((variant + 1))")
             variant_dir="$OUTPUT_ROOT/$label"
             echo "Generating $label (size=$SIZE, materials=$MATERIALS_INPUT)"
+            echo "Seeds: $seed_map"
             python "$RUNNER_TEMP/kavs-generator/kavs_materials.py" \
               "${MATERIAL_ARGS[@]}" \
               --size "$SIZE" \
@@ -154,7 +160,7 @@ jobs:
           expected_size = int(os.environ["SIZE"])
           expected_materials = int(os.environ["EXPECTED_MATERIALS"])
           variants = int(os.environ["VARIANTS"])
-          variant_dirs = sorted(p for p in root.glob("variant_*_base_*") if p.is_dir())
+          variant_dirs = sorted(p for p in root.glob("variant_*") if p.is_dir())
           if len(variant_dirs) != variants:
               raise SystemExit(f"Expected {variants} variant folders, found {len(variant_dirs)}")
           total = 0
