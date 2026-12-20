@@ -58,8 +58,8 @@ namespace KAVS.World
         [FormerlySerializedAs("maxMeshApplicationsPerFrame")]
         [Tooltip("Общий лимит применения готовых результатов Terrain и объектов за кадр.")]
         [Range(1, 24)] public int maxTotalApplicationsPerFrame = 8;
-        [Tooltip("Общее время применения Terrain/props и SyncHeightmap за кадр. Один вызов Unity API прервать нельзя.")]
-        [Range(0.25f, 4f)] public float mainThreadApplyBudgetMilliseconds = 1.5f;
+        [Tooltip("Общее время планирования/применения Terrain и props, включая SyncHeightmap. Один вызов Unity API прервать нельзя.")]
+        [Range(0.25f, 4f)] public float mainThreadWorkBudgetMilliseconds = 1.5f;
         public bool hideChunksInHierarchy = true;
 
         [Header("Физика")]
@@ -152,7 +152,7 @@ namespace KAVS.World
         int jobBudgetRotation;
         float nextScheduleRetryTime;
         float nextPropsApplyRetryTime;
-        double mainThreadApplyStartTime;
+        double mainThreadWorkStartTime;
 
         readonly List<PendingProps> propPending = new List<PendingProps>();
         readonly HashSet<int2> propPendingSet = new HashSet<int2>();
@@ -250,7 +250,7 @@ namespace KAVS.World
             terrainViewRadiusLimit = Mathf.Clamp(terrainViewRadiusLimit, 2, 24);
             terrainHeightmapPixelError = Mathf.Clamp(terrainHeightmapPixelError, 1f, 50f);
             terrainHeightmapMaximumLOD = Mathf.Clamp(terrainHeightmapMaximumLOD, 0, 1);
-            mainThreadApplyBudgetMilliseconds = Mathf.Clamp(mainThreadApplyBudgetMilliseconds, 0.25f, 4f);
+            mainThreadWorkBudgetMilliseconds = Mathf.Clamp(mainThreadWorkBudgetMilliseconds, 0.25f, 4f);
             if (Application.isPlaying && isActiveAndEnabled) requestRebuild = true;
         }
 
@@ -284,7 +284,7 @@ namespace KAVS.World
             }
 
             applicationsThisFrame = 0;
-            mainThreadApplyStartTime = Time.realtimeSinceStartupAsDouble;
+            mainThreadWorkStartTime = Time.realtimeSinceStartupAsDouble;
             switch (pumpRotation)
             {
                 case 0:
@@ -623,17 +623,18 @@ namespace KAVS.World
             return baseQuota;
         }
 
-        bool HasMainThreadApplyBudget()
+        bool HasMainThreadWorkBudget()
         {
             double elapsedMilliseconds =
-                (Time.realtimeSinceStartupAsDouble - mainThreadApplyStartTime) * 1000.0;
-            return elapsedMilliseconds < mainThreadApplyBudgetMilliseconds;
+                (Time.realtimeSinceStartupAsDouble - mainThreadWorkStartTime) * 1000.0;
+            return elapsedMilliseconds < mainThreadWorkBudgetMilliseconds;
         }
 
         void PumpJobs()
         {
             int scheduleQuota = GetJobQuota(0);
             while (Time.unscaledTime >= nextScheduleRetryTime &&
+                   HasMainThreadWorkBudget() &&
                    pending.Count < scheduleQuota &&
                    TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                    queueHead < queue.Count)
@@ -666,7 +667,7 @@ namespace KAVS.World
             for (int i = 0; i < pending.Count &&
                             applied < Mathf.Clamp(maxApplicationsPerSystemPerFrame, 1, 8) &&
                             applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24) &&
-                            HasMainThreadApplyBudget();)
+                            HasMainThreadWorkBudget();)
             {
                 PendingJob job = pending[i];
                 if (job.handle.IsCompleted)
@@ -832,7 +833,7 @@ namespace KAVS.World
             int radiusSquared = EffectiveViewRadius * EffectiveViewRadius;
 
             while (terrainHeightmapSyncHead < terrainHeightmapSyncQueue.Count &&
-                   synced < syncBudget && HasMainThreadApplyBudget())
+                   synced < syncBudget && HasMainThreadWorkBudget())
             {
                 Chunk ch = terrainHeightmapSyncQueue[terrainHeightmapSyncHead++];
                 if (ch == null)
@@ -981,6 +982,7 @@ namespace KAVS.World
             int maxProps = GetJobQuota(1);
             while (Time.unscaledTime >= nextScheduleRetryTime &&
                    Time.unscaledTime >= nextPropsApplyRetryTime &&
+                   HasMainThreadWorkBudget() &&
                    propPending.Count < maxProps &&
                    TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                    propQueueHead < propQueue.Count)
@@ -1012,7 +1014,7 @@ namespace KAVS.World
             for (int i = 0; i < propPending.Count &&
                             applied < Mathf.Clamp(maxApplicationsPerSystemPerFrame, 1, 8) &&
                             applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24) &&
-                            HasMainThreadApplyBudget();)
+                            HasMainThreadWorkBudget();)
             {
                 var j = propPending[i];
                 if (j.handle.IsCompleted)
