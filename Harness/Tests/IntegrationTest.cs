@@ -23,11 +23,11 @@ public static class Program
         return field.GetValue(instance);
     }
 
-    static object Call(string method)
+    static object Call(string method, params object[] args)
     {
         var info = typeof(InfiniteTerrain).GetMethod(method, Flags);
         if (info == null) throw new Exception("Missing method: " + method);
-        return info.Invoke(terrain, null);
+        return info.Invoke(terrain, args);
     }
 
     static int Count(object value)
@@ -191,6 +191,33 @@ public static class Program
         Check("shutdown releases every pooled Terrain staging buffer",
             Count(Get(terrain, "terrainBufferPool")) == 0,
             "pooled before shutdown=" + pooledBeforeShutdown);
+
+        // A mismatched top entry must not evict a compatible buffer deeper in the pool.
+        terrain.maxJobsInFlight = 10;
+        terrain.maxTotalJobsInFlight = 9;
+        var reusable = new PropBuffers(96);
+        var mismatched = new PropBuffers(192);
+        Call("ReturnPropBuffers", reusable);
+        Call("ReturnPropBuffers", mismatched);
+
+        var rented = (PropBuffers)Call("RentPropBuffers", 96);
+        Check("Props buffer pool finds matching capacity below a mismatched entry",
+            ReferenceEquals(rented, reusable) && Count(Get(terrain, "propBufferPool")) == 1,
+            "reused 96-capacity buffer; retained 192-capacity buffer");
+        Call("ReturnPropBuffers", rented);
+
+        int propsPoolLimit = Math.Min(terrain.maxTotalJobsInFlight, Math.Max(1, terrain.maxJobsInFlight / 2));
+        for (int i = 0; i < 6; i++)
+            Call("ReturnPropBuffers", new PropBuffers(300 + i));
+        int propsPoolCount = Count(Get(terrain, "propBufferPool"));
+        Check("Props buffer pool respects the props job concurrency ceiling",
+            propsPoolCount <= propsPoolLimit,
+            "pooled=" + propsPoolCount + " limit=" + propsPoolLimit);
+
+        var propsPool = (IList)Get(terrain, "propBufferPool");
+        for (int i = 0; i < propsPool.Count; i++)
+            ((PropBuffers)propsPool[i]).Dispose();
+        propsPool.Clear();
     }
 
     public static void Main()

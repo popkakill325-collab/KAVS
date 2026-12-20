@@ -156,7 +156,7 @@ namespace KAVS.World
 
         readonly List<PendingProps> propPending = new List<PendingProps>();
         readonly HashSet<int2> propPendingSet = new HashSet<int2>();
-        readonly Stack<PropBuffers> propBufferPool = new Stack<PropBuffers>();
+        readonly List<PropBuffers> propBufferPool = new List<PropBuffers>();
         readonly List<int2> propQueue = new List<int2>();
         int propQueueHead;
 
@@ -1218,19 +1218,43 @@ namespace KAVS.World
 
         PropBuffers RentPropBuffers(int cap)
         {
-            if (propBufferPool.Count > 0)
+            // Prop buffers can have different capacities after density/spacing changes.
+            // Search the small pool instead of disposing a mismatched top entry.
+            for (int i = propBufferPool.Count - 1; i >= 0; i--)
             {
-                var b = propBufferPool.Pop();
-                if (b.capacity == cap) return b;
-                b.Dispose();
+                PropBuffers buffer = propBufferPool[i];
+                if (buffer.capacity != cap) continue;
+
+                propBufferPool.RemoveAt(i);
+                return buffer;
             }
+
             return new PropBuffers(cap);
         }
 
-        void ReturnPropBuffers(PropBuffers b)
+        void ReturnPropBuffers(PropBuffers buffer)
         {
-            if (propBufferPool.Count >= 8) b.Dispose();
-            else propBufferPool.Push(b);
+            if (buffer == null) return;
+
+            // Props have a smaller per-system concurrency ceiling than total Terrain + props jobs.
+            int poolCapacity = Mathf.Min(
+                Mathf.Clamp(maxTotalJobsInFlight, 1, 24),
+                Mathf.Max(1, maxJobsInFlight / 2));
+
+            while (propBufferPool.Count > poolCapacity)
+            {
+                int last = propBufferPool.Count - 1;
+                propBufferPool[last].Dispose();
+                propBufferPool.RemoveAt(last);
+            }
+
+            if (propBufferPool.Count >= poolCapacity)
+            {
+                buffer.Dispose();
+                return;
+            }
+
+            propBufferPool.Add(buffer);
         }
 
         // ---------- чанки Unity Terrain ----------
@@ -1404,7 +1428,9 @@ namespace KAVS.World
             foreach (var kv in active) DestroyChunk(kv.Value);
             active.Clear();
             while (chunkPool.Count > 0) DestroyChunk(chunkPool.Pop());
-            while (propBufferPool.Count > 0) propBufferPool.Pop().Dispose();
+            for (int i = 0; i < propBufferPool.Count; i++)
+                propBufferPool[i].Dispose();
+            propBufferPool.Clear();
             if (releaseTerrainBuffers)
                 while (terrainBufferPool.Count > 0) terrainBufferPool.Pop().Dispose();
 
