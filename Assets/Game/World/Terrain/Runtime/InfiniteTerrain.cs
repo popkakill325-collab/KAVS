@@ -28,17 +28,19 @@ namespace KAVS.World
         [Min(64f)] public float chunkSize = 64f;
 
         [Header("Фактуры рельефа (только Albedo)")]
-        [Tooltip("Albedo сухой травы. Использует ту же карту, что и основная трава.")]
+        [Tooltip("Albedo яркой травы для сухих участков.")]
         public Texture2D dryGrassAlbedo;
-        [Tooltip("Albedo основной травы.")]
+        [Tooltip("Albedo тёмной травы для влажных и лесных участков.")]
         public Texture2D grassAlbedo;
-        [Tooltip("Albedo цветущей травы для лесных и влажных зон.")]
-        public Texture2D forestGrassAlbedo;
-        [Tooltip("Albedo почвы для грунтового слоя.")]
+        [Tooltip("Albedo известняка для части обнажённых скальных участков.")]
+        public Texture2D limestoneAlbedo;
+        [Tooltip("Albedo сухой почвы для грунтового слоя.")]
         public Texture2D dirtAlbedo;
-        [Tooltip("Albedo песка пляжей.")]
+        [Tooltip("Albedo прибрежного песка.")]
         public Texture2D sandAlbedo;
-        [Tooltip("Albedo открытого камня.")]
+        [Tooltip("Albedo подводного песка и морского дна.")]
+        public Texture2D underwaterSandAlbedo;
+        [Tooltip("Albedo гранита для обнажённых скальных участков.")]
         public Texture2D rockAlbedo;
 
         [Header("Unity Terrain")]
@@ -395,8 +397,8 @@ namespace KAVS.World
             float terrainMaxHeight = baseMax + roll + mountainMax + bump + 1f;
             terrainHeightRange = Mathf.Max(1f, terrainMaxHeight - terrainMinHeight);
 
-            // Восемь слоёв палитры, каждый однотонный. Веса по тексельно задаёт BuildTerrainAlphamapJob.
-            // paletteParams уже переведена в рабочее цветовое пространство, поэтому текстуры линейные (без sRGB).
+            // Восемь слоёв: яркая трава, тёмная трава, известняк, почва, прибрежный песок,
+            // подводный песок, гранит и процедурный снежный fallback. Веса задаёт BuildTerrainAlphamapJob.
             if (runtimeTerrainLayers == null)
             {
                 runtimeTerrainLayers = new TerrainLayer[TerrainColor.LayerCount];
@@ -404,8 +406,8 @@ namespace KAVS.World
             }
             Texture2D[] terrainAlbedos =
             {
-                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, dirtAlbedo,
-                sandAlbedo, null, rockAlbedo, null
+                dryGrassAlbedo, grassAlbedo, limestoneAlbedo, dirtAlbedo,
+                sandAlbedo, underwaterSandAlbedo, rockAlbedo, null
             };
 
             for (int i = 0; i < TerrainColor.LayerCount; i++)

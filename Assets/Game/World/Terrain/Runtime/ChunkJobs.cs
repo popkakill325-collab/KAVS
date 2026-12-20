@@ -102,9 +102,9 @@ namespace KAVS.World
         public int heightmapSampleStep;
         public float terrainMinHeight;
         public float terrainHeightRange;
-        /// <summary>Веса слоёв 0..3 (сухой дёрн, дёрн, лес, грунт).</summary>
+        /// <summary>Веса слоёв 0..3 (яркая трава, тёмная трава, известняк, грунт).</summary>
         public NativeArray<float4> alpha0;
-        /// <summary>Веса слоёв 4..7 (песок, дно, камень, снег).</summary>
+        /// <summary>Веса слоёв 4..7 (прибрежный песок, подводный песок, гранит, снег).</summary>
         public NativeArray<float4> alpha1;
 
         public void Execute(int index)

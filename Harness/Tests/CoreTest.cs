@@ -97,6 +97,7 @@ public static class Program
         // 1) Веса слоёв: неотрицательны, в сумме 1 и дают ровно тот цвет, что и Evaluate.
         int cases = 0;
         float worstSum = 0f, worstColor = 0f, worstNegative = 0f;
+        float maxLimestoneWeight = 0f, maxGraniteWeight = 0f;
         for (float h = -40f; h <= 120f; h += 2.5f)
             for (float ny = 0.30f; ny <= 1.0001f; ny += 0.05f)
                 for (float m = -1f; m <= 1.0001f; m += 0.2f)
@@ -105,6 +106,8 @@ public static class Program
                     TerrainColor.Weights(blend, out float4 w0, out float4 w1);
                     float sum = w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w;
                     worstSum = math.max(worstSum, math.abs(sum - 1f));
+                    maxLimestoneWeight = math.max(maxLimestoneWeight, w0.z);
+                    maxGraniteWeight = math.max(maxGraniteWeight, w1.z);
                     worstNegative = math.max(worstNegative, -math.min(math.cmin(w0), math.cmin(w1)));
 
                     float3 rebuilt =
@@ -120,6 +123,9 @@ public static class Program
             worstSum < 1e-5f && worstNegative < 1e-6f, "cases=" + cases + " worst |sum-1|=" + worstSum);
         Check("Terrain layer weights reproduce the palette colour",
             worstColor < 1e-4f, "cases=" + cases + " worst channel error=" + worstColor);
+        Check("rock coverage reaches both limestone and granite layers",
+            maxLimestoneWeight > 1e-4f && maxGraniteWeight > 1e-4f,
+            "limestone max=" + maxLimestoneWeight + " granite max=" + maxGraniteWeight);
 
         // 2) The real alphamap job consumes a generated heightmap. Exercise both supported tile scales
         // so the slope derivative cannot silently assume one-metre heightmap spacing.
