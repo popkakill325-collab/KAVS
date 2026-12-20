@@ -246,9 +246,9 @@ jobs:
           cs = cs[:start] + new_fields + cs[end:]
 
           array_pattern = re.compile(
-              r"Texture2D\\[\\]\\s+terrainAlbedos\\s*=\\s*\\{\\s*"
-              r"dryGrassAlbedo,\\s*grassAlbedo,\\s*forestGrassAlbedo,\\s*null,\\s*"
-              r"sandAlbedo,\\s*null,\\s*null,\\s*null\\s*\\};"
+              r"Texture2D\[\]\s+terrainAlbedos\s*=\s*\{\s*"
+              r"dryGrassAlbedo,\s*grassAlbedo,\s*forestGrassAlbedo,\s*null,\s*"
+              r"sandAlbedo,\s*null,\s*null,\s*null\s*\};"
           )
           new_array = """Texture2D[] terrainAlbedos =
                       {
