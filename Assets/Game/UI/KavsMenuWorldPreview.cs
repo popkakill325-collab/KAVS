@@ -18,6 +18,8 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
 {
     private const string GameplayScenePath = "Assets/Game/Scenes/GameWorld.unity";
     private const string GameplaySceneName = "GameWorld";
+    private const string GeneratorLabScenePath = "Assets/Game/Scenes/GeneratorLab.unity";
+    private const string GeneratorLabSceneName = "GeneratorLab";
 
     [Header("Menu preview")]
     [SerializeField] private bool previewOnStart = true;
@@ -119,6 +121,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     private void OnEnable()
     {
         KavsMenu.StartWorld += HandleStartWorld;
+        KavsMenu.OpenGeneratorLab += HandleOpenGeneratorLab;
 
         // Start runs only once per component lifetime. If the preview was disabled mid-search,
         // resume selection when it is enabled again.
@@ -136,6 +139,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     private void OnDisable()
     {
         KavsMenu.StartWorld -= HandleStartWorld;
+        KavsMenu.OpenGeneratorLab -= HandleOpenGeneratorLab;
 
         if (searchRoutine != null)
         {
@@ -278,6 +282,25 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         inMenuPreview = true;
         SetSeedLabel("ПОИСК МИРА");
         searchRoutine = StartCoroutine(ChooseRandomWorld());
+    }
+
+    private bool HandleOpenGeneratorLab()
+    {
+        if (!Application.CanStreamedLevelBeLoaded(GeneratorLabSceneName))
+        {
+            Debug.LogError($"[KAVS Menu Preview] Generator Lab scene is not enabled in Build Settings: {GeneratorLabScenePath}");
+            RestoreMenuAfterStartFailure("ЛАБОРАТОРИЯ НЕ НАЙДЕНА");
+            return false;
+        }
+
+        if (searchRoutine != null)
+        {
+            StopCoroutine(searchRoutine);
+            searchRoutine = null;
+        }
+
+        SceneManager.LoadScene(GeneratorLabScenePath, LoadSceneMode.Single);
+        return true;
     }
 
     private void HandleStartWorld(WorldSettings settings, bool isNew)

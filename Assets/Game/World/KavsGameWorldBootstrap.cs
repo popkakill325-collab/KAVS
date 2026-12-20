@@ -2,6 +2,7 @@ using UnityEngine;
 using KAVS.World;
 using StarterAssets;
 using KAVS.Water;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Applies the selected menu world to the dedicated gameplay scene before terrain streaming starts.
@@ -28,6 +29,12 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
 
     private void Start()
     {
+        if (SceneManager.GetActiveScene().name == KAVSGeneratorLab.SceneName)
+        {
+            InitializeGeneratorLab();
+            return;
+        }
+
         if (terrain == null)
             terrain = FindAnyObjectByType<InfiniteTerrain>();
 
@@ -102,6 +109,37 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         terrain.Rebuild();
 
         Debug.Log($"[KAVS World Bootstrap] Loaded seed {terrain.seed} at {requestedSpawnPosition}.");
+    }
+
+    private void InitializeGeneratorLab()
+    {
+        if (terrain == null)
+            terrain = FindAnyObjectByType<InfiniteTerrain>();
+
+        if (terrain == null || playerRoot == null)
+        {
+            Debug.LogError("[KAVS Generator Lab] Terrain or Player reference is missing.");
+            return;
+        }
+
+        terrain.enabled = false;
+        TerrainRuntimePanel runtimePanel = terrain.GetComponent<TerrainRuntimePanel>();
+        if (runtimePanel != null)
+            runtimePanel.enabled = false;
+
+        characterController = playerRoot.GetComponent<CharacterController>();
+        movementController = playerRoot.GetComponent<FirstPersonController>();
+        if (characterController == null || movementController == null)
+        {
+            Debug.LogError("[KAVS Generator Lab] Player requires CharacterController and FirstPersonController.");
+            return;
+        }
+
+        KAVSGeneratorLab lab = terrain.GetComponent<KAVSGeneratorLab>();
+        if (lab == null)
+            lab = terrain.gameObject.AddComponent<KAVSGeneratorLab>();
+        lab.Initialize(playerRoot, characterController, movementController);
+        Debug.Log("[KAVS Generator Lab] Dedicated test world initialized.");
     }
 
     private void Update()

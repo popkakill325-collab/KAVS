@@ -23,6 +23,7 @@ public partial class KavsMenu : MonoBehaviour
 
     // Подключи сюда генератор мира. bool = true для новой игры.
     public static event Action<WorldSettings, bool> StartWorld;
+    public static event Func<bool> OpenGeneratorLab;
 
     public const string SaveKey = "kavs.world";
     private const string RuntimeThemeResourceName = "KavsRuntimeTheme";
@@ -134,6 +135,7 @@ public partial class KavsMenu : MonoBehaviour
             w.resources = res.value;
             Load(w, true);
         });
+        Btn(page, "Лаборатория генератора", EnterGeneratorLab);
         Btn(page, "Назад", () => Show(main));
     }
 
@@ -217,6 +219,35 @@ public partial class KavsMenu : MonoBehaviour
         current = page;
         foreach (var p in first.Keys) p.EnableInClassList("on", p == page);
         root.schedule.Execute(() => { if (!busy && current == page) first[page]?.Focus(); }).ExecuteLater(50);
+    }
+
+    void EnterGeneratorLab()
+    {
+        if (busy) return;
+        if (OpenGeneratorLab == null)
+        {
+            Debug.LogError("[KAVS Menu] The Generator Lab scene loader is not available.");
+            return;
+        }
+
+        busy = true;
+        (root.focusController.focusedElement as VisualElement)?.Blur();
+        fade.style.visibility = Visibility.Visible;
+        fade.AddToClassList("on");
+        root.schedule.Execute(() =>
+        {
+            bool loadingStarted = OpenGeneratorLab != null && OpenGeneratorLab.Invoke();
+            if (loadingStarted)
+            {
+                if (this != null)
+                    gameObject.SetActive(false);
+                return;
+            }
+
+            busy = false;
+            fade.style.visibility = Visibility.Hidden;
+            fade.RemoveFromClassList("on");
+        }).ExecuteLater(300);
     }
 
     void ContinueSavedWorld(Button sourceButton)

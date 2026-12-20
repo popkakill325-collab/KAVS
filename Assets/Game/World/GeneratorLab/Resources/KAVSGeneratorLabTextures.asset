@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2c5e0d9a1f64c2e8b3f7d6a5c4e9012, type: 3}
+  m_Name: KAVSGeneratorLabTextures
+  m_EditorClassIdentifier:
+  entries:
+  - displayName: "Текстура 01"
+    albedo: {fileID: 2800000, guid: 9bc2e1a526c4df0418e4a7462d4e5f73, type: 3}
+    normal: {fileID: 2800000, guid: beade2db67a73de47b1b3c726e240983, type: 3}
+  - displayName: "Текстура 02"
+    albedo: {fileID: 2800000, guid: ea9f844da844c9646bae2887f6fd3f6f, type: 3}
+    normal: {fileID: 2800000, guid: a5edacafce310a548877cde58d1330a5, type: 3}
+  - displayName: "Текстура 03"
+    albedo: {fileID: 2800000, guid: fa8f1f65e8ff2504c90fcc992e6d8247, type: 3}
+    normal: {fileID: 2800000, guid: 2c51b1f5b50a6784bad6d38e819b1ef6, type: 3}
+  - displayName: "Текстура 04"
+    albedo: {fileID: 2800000, guid: beea2e68a8587844c831e525f291b815, type: 3}
+    normal: {fileID: 2800000, guid: 630c95ae422ed6b4c8c7be622febde6e, type: 3}
+  - displayName: "Текстура 05"
+    albedo: {fileID: 2800000, guid: 4ae875c772761b444ac68db042f2e743, type: 3}
+    normal: {fileID: 2800000, guid: 87489879e0d52a242bef4ce35cf00b3b, type: 3}
+  - displayName: "Текстура 06"
+    albedo: {fileID: 2800000, guid: 571093c954253bd49b72545cb8864307, type: 3}
+    normal: {fileID: 2800000, guid: 82a38cdba97775948a84af0918fcb2e4, type: 3}
+  - displayName: "Текстура 07"
+    albedo: {fileID: 2800000, guid: 8d8780eb6165821468af8fbd92cbbc52, type: 3}
+    normal: {fileID: 2800000, guid: b80254a62f980854da35b350d68cef5d, type: 3}
+  - displayName: "Текстура 08"
+    albedo: {fileID: 2800000, guid: c9ea54ee1ee58ba45b1a5d7c5aa4a562, type: 3}
+    normal: {fileID: 2800000, guid: 831394de8a6bc2e4598d96e4c467be10, type: 3}
+  - displayName: "Текстура 09"
+    albedo: {fileID: 2800000, guid: 26d501818ffbf7040b482eeb8abd6fa9, type: 3}
+    normal: {fileID: 2800000, guid: 9004b894099f6554fb61d500a1db35b7, type: 3}
+  - displayName: "Текстура 10"
+    albedo: {fileID: 2800000, guid: 9bc7d80222852db449b7cd6af92963ff, type: 3}
+    normal: {fileID: 2800000, guid: fd6797c5a1b6bb748926191c8242f2ea, type: 3}
+  - displayName: "Текстура 11"
+    albedo: {fileID: 2800000, guid: eeb0cda6382775341b1f215f344b2afd, type: 3}
+    normal: {fileID: 2800000, guid: ac63a9faf9e000940a06933899b4e4e3, type: 3}
+  - displayName: "Текстура 12"
+    albedo: {fileID: 2800000, guid: c77c45d217e25694babe3c25c54e7bc4, type: 3}
+    normal: {fileID: 2800000, guid: 0718e6e0ee01a2d49b88f54e16d40525, type: 3}
+  - displayName: "Текстура 13"
+    albedo: {fileID: 2800000, guid: bde2dacf53deb2a4fbca1732fc923e3b, type: 3}
+    normal: {fileID: 2800000, guid: edb50c3657c8e4c4db7fc44ee4c5a1af, type: 3}
+  - displayName: "Текстура 14"
+    albedo: {fileID: 2800000, guid: b9ceb518a05680b4cbd357dc28c50ab9, type: 3}
+    normal: {fileID: 2800000, guid: 84b7c141f7e0c0149b6b9ca66509a8bc, type: 3}
+  - displayName: "Текстура 15"
+    albedo: {fileID: 2800000, guid: dc68d315194df474a89b040118339ca2, type: 3}
+    normal: {fileID: 2800000, guid: be0b58c15763f724093297a3cb40c0ef, type: 3}
+  - displayName: "Текстура 16"
+    albedo: {fileID: 2800000, guid: d3b092556529d734399cd8a84aa95131, type: 3}
+    normal: {fileID: 2800000, guid: 4968f3a2946688f42898c608ae769180, type: 3}
+  - displayName: "Текстура 17"
+    albedo: {fileID: 2800000, guid: 721c662f744b20943b084c10df142115, type: 3}
+    normal: {fileID: 2800000, guid: 2fd44dc4b6ef3524fb5c3f2fbfbb79da, type: 3}
+  - displayName: "Текстура 18"
+    albedo: {fileID: 2800000, guid: f008265c79b873d43aa80bb260204ee7, type: 3}
+    normal: {fileID: 2800000, guid: 77c48d1dad9977a438b55135c2e176ce, type: 3}
