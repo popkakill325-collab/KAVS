@@ -15,24 +15,24 @@ public static class KavsGraphicsSettings
         int index = Mathf.Clamp(presetIndex, 0, 3);
         PlayerPrefs.SetInt(PresetKey, index);
         float renderScale, shadowDistance;
-        int shadowCascades;
+        int shadowCascades, shadowMapResolution;
         SoftShadowQuality softShadowQuality;
         switch (index)
         {
             case 0:
-                renderScale = 0.75f; shadowDistance = 22f; shadowCascades = 1;
+                renderScale = 0.75f; shadowDistance = 22f; shadowCascades = 1; shadowMapResolution = 512;
                 softShadowQuality = SoftShadowQuality.Low;
                 break;
             case 1:
-                renderScale = 0.88f; shadowDistance = 35f; shadowCascades = 2;
+                renderScale = 0.88f; shadowDistance = 35f; shadowCascades = 2; shadowMapResolution = 1024;
                 softShadowQuality = SoftShadowQuality.Medium;
                 break;
             case 3:
-                renderScale = 1.10f; shadowDistance = 60f; shadowCascades = 4;
+                renderScale = 1.10f; shadowDistance = 60f; shadowCascades = 4; shadowMapResolution = 4096;
                 softShadowQuality = SoftShadowQuality.High;
                 break;
             default:
-                renderScale = 1f; shadowDistance = 50f; shadowCascades = 4;
+                renderScale = 1f; shadowDistance = 50f; shadowCascades = 4; shadowMapResolution = 2048;
                 softShadowQuality = SoftShadowQuality.High;
                 break;
         }
@@ -42,6 +42,7 @@ public static class KavsGraphicsSettings
             pipeline.renderScale = renderScale;
             pipeline.shadowDistance = shadowDistance;
             pipeline.shadowCascadeCount = shadowCascades;
+            pipeline.mainLightShadowmapResolution = shadowMapResolution;
         }
         ApplyDirectionalLightShadowQuality(softShadowQuality);
         PresetChanged?.Invoke(index);
@@ -55,7 +56,7 @@ public static class KavsGraphicsSettings
             if (light == null || light.type != LightType.Directional) continue;
             UniversalAdditionalLightData data = light.GetComponent<UniversalAdditionalLightData>();
             if (data == null) continue;
-            data.usePipelineSettings = false;
+            // Keep the Light's shadow-bias mode intact; this property controls filtering quality only.
             data.softShadowQuality = quality;
         }
     }
