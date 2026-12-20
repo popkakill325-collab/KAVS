@@ -6,8 +6,8 @@
 
 | Слой | Файл | Seed |
 |---|---|---:|
-| Сухая трава и основная трава | Grass_Albedo_Seed07.png | 7 |
-| Цветущая трава (лесной слой) | FloweringGrass_Albedo_Seed4009.png | 4009 |
+| Сухая трава и основная трава | Grass_Albedo_Seed09.png | 9 |
+| Цветущая трава (лесной слой) | FloweringGrass_Albedo_Seed4012.png | 4012 |
 | Песок | Sand_Albedo_Seed2006.png | 2006 |
 | Почва | Soil_Albedo_Seed1007.png | 1007 |
 | Камень | Rock_Albedo_Seed3008.png | 3008 |
