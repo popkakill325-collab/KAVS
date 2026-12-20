@@ -40,7 +40,12 @@ public static class Program
         int syncQueueCount = Count(Get(terrain, "terrainHeightmapSyncQueue"));
         int syncHead = (int)Get(terrain, "terrainHeightmapSyncHead");
         int pendingSyncs = Math.Max(0, syncQueueCount - syncHead);
-        return Count(Get(terrain, "pending")) + Count(Get(terrain, "propPending")) + pendingSyncs;
+        int maintenanceCount = Count(Get(terrain, "activeMaintenanceQueue"));
+        int maintenanceHead = (int)Get(terrain, "activeMaintenanceHead");
+        int neighborCount = Count(Get(terrain, "terrainNeighborRefreshQueue"));
+        int neighborHead = (int)Get(terrain, "terrainNeighborRefreshHead");
+        return Count(Get(terrain, "pending")) + Count(Get(terrain, "propPending")) + pendingSyncs +
+            Math.Max(0, maintenanceCount - maintenanceHead) + Math.Max(0, neighborCount - neighborHead);
     }
 
     static void Frames(int count)
@@ -104,7 +109,21 @@ public static class Program
             pooledTerrainBuffers <= terrain.maxTotalJobsInFlight,
             "pooled=" + pooledTerrainBuffers + " max jobs=" + terrain.maxTotalJobsInFlight);
         target.transform.position = new Vector3(104f, 60f, 40f);
+        Call("LateUpdate");
+        int maintenanceCount = Count(Get(terrain, "activeMaintenanceQueue"));
+        int maintenanceHead = (int)Get(terrain, "activeMaintenanceHead");
+        int maintenanceLimit = (int)typeof(InfiniteTerrain).GetField(
+            "MaxActiveChunkMaintenancePerFrame", BindingFlags.Static | BindingFlags.NonPublic).GetRawConstantValue();
+        Check("moving the player spreads active chunk maintenance across frames",
+            maintenanceHead > 0 && maintenanceCount > maintenanceHead && maintenanceHead <= maintenanceLimit,
+            "processed=" + maintenanceHead + " remaining=" + Math.Max(0, maintenanceCount - maintenanceHead) +
+            " per-frame limit=" + maintenanceLimit);
         bool movedAndSettled = Settle(900);
+        Check("active chunk and Terrain neighbor maintenance queues drain",
+            Count(Get(terrain, "activeMaintenanceQueue")) == 0 &&
+            Count(Get(terrain, "terrainNeighborRefreshQueue")) == 0 &&
+            Count(Get(terrain, "terrainNeighborRefreshSet")) == 0,
+            "maintenance and neighbor queues are empty after streaming settles");
         int allocationsAfterMove = Unity.Collections.NativeArray<float>.TotalAllocations;
         Check("Terrain staging buffers are reused while streaming to a new chunk origin",
             movedAndSettled && pooledTerrainBuffers > 0 &&

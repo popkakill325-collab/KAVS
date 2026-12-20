@@ -145,7 +145,11 @@ namespace KAVS.World
         readonly Stack<TerrainJobBuffers> terrainBufferPool = new Stack<TerrainJobBuffers>();
         readonly List<int2> ringOffsets = new List<int2>();
         readonly List<int2> queue = new List<int2>();
-        readonly List<int2> tmpKeys = new List<int2>();
+        readonly List<int2> activeMaintenanceQueue = new List<int2>();
+        int activeMaintenanceHead;
+        readonly List<int2> terrainNeighborRefreshQueue = new List<int2>();
+        readonly HashSet<int2> terrainNeighborRefreshSet = new HashSet<int2>();
+        int terrainNeighborRefreshHead;
         int queueHead;
         int applicationsThisFrame;
         int pumpRotation;
@@ -161,6 +165,9 @@ namespace KAVS.World
         int propQueueHead;
 
         const int UnityTerrainHeightmapResolution = 65;
+        /// <summary>Количество активных чанков, обслуживаемых за один кадр.</summary>
+        const int MaxActiveChunkMaintenancePerFrame = 24;
+        const int MaxTerrainNeighborRefreshesPerFrame = 16;
         /// <summary>Тексель alphamap на метр: 64 текселя на чанк 64 м. Степень двойки, как требует Unity.</summary>
         const int UnityTerrainAlphamapResolution = 64;
 
@@ -179,6 +186,8 @@ namespace KAVS.World
         float[,,] alphamapScratch;
         float[,] heightsScratch;
         static readonly ProfilerMarker RefreshWantedMarker = new ProfilerMarker("KAVS.Terrain.RefreshWanted");
+        static readonly ProfilerMarker ActiveChunkMaintenanceMarker = new ProfilerMarker("KAVS.Terrain.MaintainChunks");
+        static readonly ProfilerMarker TerrainNeighborRefreshMarker = new ProfilerMarker("KAVS.Terrain.RefreshNeighbors");
         static readonly ProfilerMarker ScheduleTerrainMarker = new ProfilerMarker("KAVS.Terrain.Schedule");
         static readonly ProfilerMarker SchedulePropsMarker = new ProfilerMarker("KAVS.Props.Schedule");
         static readonly ProfilerMarker FinishTerrainMarker = new ProfilerMarker("KAVS.Terrain.FinishTerrain");
@@ -305,6 +314,7 @@ namespace KAVS.World
             }
 
             applicationsThisFrame = 0;
+            PumpActiveChunkMaintenance();
             switch (pumpRotation)
             {
                 case 0:
@@ -318,6 +328,7 @@ namespace KAVS.World
             }
 
             PumpTerrainHeightmapSync();
+            PumpTerrainNeighborRefresh();
 
             pumpRotation = (pumpRotation + 1) % 2;
             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
@@ -441,13 +452,19 @@ namespace KAVS.World
         }
 
         /// <summary>Обновляет связи Terrain у чанка и четырёх соседей.</summary>
-        void RefreshTerrainNeighborsAround(int2 c)
+        void QueueTerrainNeighborRefreshAround(int2 c)
         {
-            RefreshTerrainNeighbors(c);
-            RefreshTerrainNeighbors(new int2(c.x - 1, c.y));
-            RefreshTerrainNeighbors(new int2(c.x + 1, c.y));
-            RefreshTerrainNeighbors(new int2(c.x, c.y - 1));
-            RefreshTerrainNeighbors(new int2(c.x, c.y + 1));
+            EnqueueTerrainNeighborRefresh(c);
+            EnqueueTerrainNeighborRefresh(new int2(c.x - 1, c.y));
+            EnqueueTerrainNeighborRefresh(new int2(c.x + 1, c.y));
+            EnqueueTerrainNeighborRefresh(new int2(c.x, c.y - 1));
+            EnqueueTerrainNeighborRefresh(new int2(c.x, c.y + 1));
+        }
+
+        void EnqueueTerrainNeighborRefresh(int2 coord)
+        {
+            if (terrainNeighborRefreshSet.Add(coord))
+                terrainNeighborRefreshQueue.Add(coord);
         }
 
         void RefreshTerrainNeighbors(int2 c)
@@ -540,13 +557,13 @@ namespace KAVS.World
         void RefreshWanted(int2 center)
         {
             using var refreshSample = RefreshWantedMarker.Auto();
-            double unload = (double)EffectiveViewRadius + Mathf.Clamp(unloadMargin, 0, 4);
-            double unload2 = unload * unload;
 
-            tmpKeys.Clear();
+            // Snapshot active keys only. Unity object work is processed in bounded slices
+            // by PumpActiveChunkMaintenance instead of unloading/updating every tile in one frame.
+            activeMaintenanceQueue.Clear();
+            activeMaintenanceHead = 0;
             foreach (var kv in active)
-                if (D2(kv.Key, center) > unload2) tmpKeys.Add(kv.Key);
-            for (int i = 0; i < tmpKeys.Count; i++) Recycle(tmpKeys[i]);
+                activeMaintenanceQueue.Add(kv.Key);
 
             queue.Clear();
             queueHead = 0;
@@ -557,36 +574,21 @@ namespace KAVS.World
                     queue.Add(c);
             }
 
-            foreach (var kv in active)
-            {
-                Chunk ch = kv.Value;
-                if (colliders) UpdateCollider(ch, center);
-
-                if (ch.terrain != null)
-                {
-                    float pixelError = GetTerrainPixelError(kv.Key, center);
-                    if (!Mathf.Approximately(ch.terrain.heightmapPixelError, pixelError))
-                        ch.terrain.heightmapPixelError = pixelError;
-                }
-            }
-
             propQueue.Clear();
             propQueueHead = 0;
             if (trees || rocks)
             {
                 int tr2 = treeRadius * treeRadius;
-                int drop2 = (treeRadius + 1) * (treeRadius + 1);
                 foreach (var kv in active)
                 {
-                    double dd = D2(kv.Key, center);
-                    Chunk ch = kv.Value;
-                    if (dd <= tr2)
+                    if (D2(kv.Key, center) <= tr2)
                     {
-                        if (!ch.hasProps && !propPendingSet.Contains(kv.Key)) propQueue.Add(kv.Key);
+                        Chunk ch = kv.Value;
+                        if (!ch.hasProps && !propPendingSet.Contains(kv.Key))
+                            propQueue.Add(kv.Key);
                     }
-                    else if (dd > drop2 && ch.hasProps) ClearProps(ch);
                 }
-                propQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
+                propQueue.Sort((a, b) => D2(a, center).CompareTo(D2(b, center)));
             }
         }
 
@@ -649,6 +651,77 @@ namespace KAVS.World
             double elapsedMilliseconds =
                 (Time.realtimeSinceStartupAsDouble - mainThreadWorkStartTime) * 1000.0;
             return elapsedMilliseconds < mainThreadWorkBudgetMilliseconds;
+        }
+
+        void PumpActiveChunkMaintenance()
+        {
+            using var sample = ActiveChunkMaintenanceMarker.Auto();
+            if (activeMaintenanceHead >= activeMaintenanceQueue.Count)
+            {
+                activeMaintenanceQueue.Clear();
+                activeMaintenanceHead = 0;
+                return;
+            }
+
+            double unload = (double)EffectiveViewRadius + Mathf.Clamp(unloadMargin, 0, 4);
+            double unload2 = unload * unload;
+            int drop2 = (treeRadius + 1) * (treeRadius + 1);
+            int processed = 0;
+
+            while (activeMaintenanceHead < activeMaintenanceQueue.Count &&
+                   processed < MaxActiveChunkMaintenancePerFrame &&
+                   HasMainThreadWorkBudget())
+            {
+                int2 coord = activeMaintenanceQueue[activeMaintenanceHead++];
+                processed++;
+                if (!active.TryGetValue(coord, out Chunk ch))
+                    continue;
+
+                double distanceSquared = D2(coord, lastCenter);
+                if (distanceSquared > unload2)
+                {
+                    Recycle(coord);
+                    continue;
+                }
+
+                UpdateCollider(ch, lastCenter);
+                if (ch.terrain != null)
+                {
+                    float pixelError = GetTerrainPixelError(coord, lastCenter);
+                    if (!Mathf.Approximately(ch.terrain.heightmapPixelError, pixelError))
+                        ch.terrain.heightmapPixelError = pixelError;
+                }
+
+                if (distanceSquared > drop2 && ch.hasProps)
+                    ClearProps(ch);
+            }
+
+            if (activeMaintenanceHead >= activeMaintenanceQueue.Count)
+            {
+                activeMaintenanceQueue.Clear();
+                activeMaintenanceHead = 0;
+            }
+        }
+
+        void PumpTerrainNeighborRefresh()
+        {
+            using var sample = TerrainNeighborRefreshMarker.Auto();
+            int processed = 0;
+            while (terrainNeighborRefreshHead < terrainNeighborRefreshQueue.Count &&
+                   processed < MaxTerrainNeighborRefreshesPerFrame &&
+                   HasMainThreadWorkBudget())
+            {
+                int2 coord = terrainNeighborRefreshQueue[terrainNeighborRefreshHead++];
+                processed++;
+                if (terrainNeighborRefreshSet.Remove(coord))
+                    RefreshTerrainNeighbors(coord);
+            }
+
+            if (terrainNeighborRefreshHead >= terrainNeighborRefreshQueue.Count)
+            {
+                terrainNeighborRefreshQueue.Clear();
+                terrainNeighborRefreshHead = 0;
+            }
         }
 
         void PumpJobs()
@@ -908,7 +981,7 @@ namespace KAVS.World
 
                 active[coord] = ch;
                 UpdateCollider(ch, lastCenter);
-                RefreshTerrainNeighborsAround(coord);
+                QueueTerrainNeighborRefreshAround(coord);
                 if (trees || rocks)
                     QueueProps(coord);
                 synced++;
@@ -1377,7 +1450,7 @@ namespace KAVS.World
             if (chunk.terrainCollider != null) chunk.terrainCollider.enabled = false;
             chunk.go.SetActive(false);
             chunkPool.Push(chunk);
-            RefreshTerrainNeighborsAround(c);
+            QueueTerrainNeighborRefreshAround(c);
         }
 
         void UpdateCollider(Chunk ch, int2 center)
@@ -1452,6 +1525,9 @@ namespace KAVS.World
 
             queue.Clear(); queueHead = 0;
             propQueue.Clear(); propQueueHead = 0;
+            activeMaintenanceQueue.Clear(); activeMaintenanceHead = 0;
+            terrainNeighborRefreshQueue.Clear(); terrainNeighborRefreshSet.Clear();
+            terrainNeighborRefreshHead = 0;
         }
 
         void DestroyChunk(Chunk c)
