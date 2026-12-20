@@ -73,9 +73,9 @@ jobs:
                   "folderAsset: yes\n"
                   "DefaultImporter:\n"
                   "  externalObjects: {}\n"
-                  "  userData: \n"
-                  "  assetBundleName: \n"
-                  "  assetBundleVariant: \n"
+                  "  userData:\n"
+                  "  assetBundleName:\n"
+                  "  assetBundleVariant:\n"
               )
 
           def texture_meta(guid):
@@ -171,24 +171,24 @@ jobs:
                   "    serializedVersion: 2",
                   "    sprites: []",
                   "    outline: []",
-                  "    customData: ",
+                  "    customData:",
                   "    physicsShape: []",
                   "    bones: []",
-                  "    spriteID: ",
+                  "    spriteID:",
                   "    internalID: 0",
                   "    vertices: []",
-                  "    indices: ",
+                  "    indices:",
                   "    edges: []",
                   "    weights: []",
                   "    secondaryTextures: []",
                   "    spriteCustomMetadata:",
                   "      entries: []",
                   "    nameFileIdTable: {}",
-                  "  mipmapLimitGroupName: ",
+                  "  mipmapLimitGroupName:",
                   "  pSDRemoveMatte: 0",
-                  "  userData: ",
-                  "  assetBundleName: ",
-                  "  assetBundleVariant: ",
+                  "  userData:",
+                  "  assetBundleName:",
+                  "  assetBundleVariant:",
               ])
               return "\n".join(lines) + "\n"
 
