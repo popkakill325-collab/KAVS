@@ -27,15 +27,19 @@ namespace KAVS.World
         [Tooltip("Размер родительского чанка рельефа.")]
         [Min(64f)] public float chunkSize = 64f;
 
-        [Header("Фактуры острова (только albedo)")]
-        [Tooltip("Albedo сухой травы. Normal/specular карты намеренно не используются.")]
+        [Header("Фактуры рельефа (только Albedo)")]
+        [Tooltip("Albedo сухой травы. Использует ту же карту, что и основная трава.")]
         public Texture2D dryGrassAlbedo;
         [Tooltip("Albedo основной травы.")]
         public Texture2D grassAlbedo;
-        [Tooltip("Albedo травы лесной зоны.")]
+        [Tooltip("Albedo цветущей травы для лесных и влажных зон.")]
         public Texture2D forestGrassAlbedo;
+        [Tooltip("Albedo почвы для грунтового слоя.")]
+        public Texture2D dirtAlbedo;
         [Tooltip("Albedo песка пляжей.")]
         public Texture2D sandAlbedo;
+        [Tooltip("Albedo открытого камня.")]
+        public Texture2D rockAlbedo;
 
         [Header("Unity Terrain")]
         [Tooltip("Допустимая экранная ошибка рельефа в пикселях. Большее значение позволяет Unity сильнее упрощать Terrain на расстоянии.")]
@@ -400,8 +404,8 @@ namespace KAVS.World
             }
             Texture2D[] terrainAlbedos =
             {
-                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, null,
-                sandAlbedo, null, null, null
+                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, dirtAlbedo,
+                sandAlbedo, null, rockAlbedo, null
             };
 
             for (int i = 0; i < TerrainColor.LayerCount; i++)
