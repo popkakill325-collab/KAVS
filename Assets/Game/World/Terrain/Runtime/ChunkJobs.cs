@@ -36,6 +36,11 @@ namespace KAVS.World
                 colors = new NativeArray<Color32>(cap, A, U);
                 uvs = new NativeArray<float2>(cap, A, U);
                 indices = new NativeArray<ushort>(cap, A, U);
+                // The mesh uses a non-indexed triangle stream: every vertex references itself.
+                // Build this identity index buffer once per pooled buffer, not in every Burst Put().
+                for (int i = 0; i < cap; i++)
+                    indices[i] = (ushort)i;
+
                 info = new NativeArray<float3>(1, A);
             }
             catch
@@ -465,7 +470,6 @@ namespace KAVS.World
             normals[vi] = n;
             colors[vi] = new Color32((byte)(c.x * 255f + 0.5f), (byte)(c.y * 255f + 0.5f), (byte)(c.z * 255f + 0.5f), 255);
             uvs[vi] = new float2(curMat, w);
-            indices[vi] = (ushort)vi;
             vi++;
             minY = math.min(minY, p.y);
             maxY = math.max(maxY, p.y);

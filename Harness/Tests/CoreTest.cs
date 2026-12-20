@@ -12,9 +12,29 @@ public static class Program
         if (!ok) fails++;
     }
 
+    static void PropIndexBufferTest()
+    {
+        const int Capacity = 257;
+        var buffers = new PropBuffers(Capacity);
+        bool sequential = true;
+        for (int i = 0; i < Capacity; i++)
+        {
+            if (buffers.indices[i] != (ushort)i)
+            {
+                sequential = false;
+                break;
+            }
+        }
+
+        Check("Props identity index buffer is initialized once and remains sequential",
+            sequential, "checked all " + Capacity + " indices");
+        buffers.Dispose();
+    }
+
     public static void Main()
     {
         var noise = new TerrainNoise().ToParams(1337);
+        PropIndexBufferTest();
         GridBoundaryTest();
         TerrainHeightmapTest(noise);
         TerrainPaletteTest(noise);
