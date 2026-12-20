@@ -37,6 +37,7 @@ jobs:
           test -f artifact/KAVS_Materials.zip
           mkdir -p generated
           unzip -q artifact/KAVS_Materials.zip -d generated
+          python -m pip install --disable-pip-version-check pillow
 
           python - <<'PY'
           from pathlib import Path
@@ -246,9 +247,9 @@ jobs:
               raise SystemExit("InfiniteTerrain Albedo field block did not match exactly once")
           cs = cs.replace(old_fields, new_fields)
           old_array = '''                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, null,
-                  sandAlbedo, null, null, null'''
+                sandAlbedo, null, null, null'''
           new_array = '''                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, dirtAlbedo,
-                  sandAlbedo, null, rockAlbedo, null'''
+                sandAlbedo, null, rockAlbedo, null'''
           if cs.count(old_array) != 1:
               raise SystemExit("InfiniteTerrain TerrainLayer Albedo array did not match exactly once")
           cs = cs.replace(old_array, new_array)
@@ -321,7 +322,7 @@ jobs:
           for field in ("dirtAlbedo", "rockAlbedo"):
               assert f"public Texture2D {field};" in cs
               assert f"{field}:" in scene
-          assert "dirtAlbedo,\n                  sandAlbedo, null, rockAlbedo, null" in cs
+          assert "dirtAlbedo,\n                sandAlbedo, null, rockAlbedo, null" in cs
           print("Validated 5 selected RGB Albedo textures, Unity metadata, runtime layer slots, and GameWorld references.")
           PY
 
