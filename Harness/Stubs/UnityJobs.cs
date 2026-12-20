@@ -25,7 +25,14 @@ namespace Unity.Collections
     public struct NativeArray<T> : IDisposable where T : struct
     {
         T[] data;
-        public NativeArray(int length, Allocator a, NativeArrayOptions o = NativeArrayOptions.ClearMemory) { data = new T[length]; }
+        public static int TotalAllocations { get; private set; }
+
+        public NativeArray(int length, Allocator a, NativeArrayOptions o = NativeArrayOptions.ClearMemory)
+        {
+            data = new T[length];
+            TotalAllocations++;
+        }
+
         public int Length => data.Length;
         public bool IsCreated => data != null;
         public T this[int i] { get => data[i]; set => data[i] = value; }

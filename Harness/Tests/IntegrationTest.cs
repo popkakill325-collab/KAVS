@@ -87,6 +87,21 @@ public static class Program
         bool settled = Settle(900);
         Check("Terrain streaming settles with no queued work", settled, "pending jobs=" + Pending());
 
+        int allocationsAfterInitialStream = Unity.Collections.NativeArray<float>.TotalAllocations;
+        int pooledTerrainBuffers = Count(Get(terrain, "terrainBufferPool"));
+        target.transform.position = new Vector3(104f, 60f, 40f);
+        bool movedAndSettled = Settle(900);
+        int allocationsAfterMove = Unity.Collections.NativeArray<float>.TotalAllocations;
+        Check("Terrain staging buffers are reused while streaming to a new chunk origin",
+            movedAndSettled && pooledTerrainBuffers > 0 &&
+            allocationsAfterMove == allocationsAfterInitialStream,
+            "pool before move=" + pooledTerrainBuffers +
+            " height buffer allocations before=" + allocationsAfterInitialStream +
+            " after=" + allocationsAfterMove);
+
+        target.transform.position = new Vector3(40f, 60f, 40f);
+        Settle(900);
+
         var active = (IDictionary)Get(terrain, "active");
         int expectedTiles = 0;
         for (int z = -terrain.viewRadius; z <= terrain.viewRadius; z++)
@@ -155,9 +170,13 @@ public static class Program
             terrain.EffectiveViewRadius == terrain.terrainViewRadiusLimit && terrain.viewRadius == 22,
             "effective=" + terrain.EffectiveViewRadius + " limit=" + terrain.terrainViewRadiusLimit);
 
+        int pooledBeforeShutdown = Count(Get(terrain, "terrainBufferPool"));
         Call("OnDisable");
         Check("shutdown completes and releases pending generation jobs",
             Pending() == 0, "pending jobs=" + Pending());
+        Check("shutdown releases every pooled Terrain staging buffer",
+            Count(Get(terrain, "terrainBufferPool")) == 0,
+            "pooled before shutdown=" + pooledBeforeShutdown);
     }
 
     public static void Main()

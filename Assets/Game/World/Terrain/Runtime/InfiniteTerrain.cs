@@ -111,12 +111,24 @@ namespace KAVS.World
             public TerrainCollider terrainCollider;
             public TerrainData terrainData;
         }
+        sealed class TerrainJobBuffers
+        {
+            public NativeArray<float> heights;
+            public NativeArray<float4> alpha0, alpha1;
+
+            public void Dispose()
+            {
+                if (heights.IsCreated) heights.Dispose();
+                if (alpha0.IsCreated) alpha0.Dispose();
+                if (alpha1.IsCreated) alpha1.Dispose();
+            }
+        }
+
         sealed class PendingJob
         {
             public int2 coord;
             public JobHandle handle;
-            public NativeArray<float> terrainHeights;
-            public NativeArray<float4> terrainAlpha0, terrainAlpha1;
+            public TerrainJobBuffers buffers;
         }
         sealed class PendingProps { public int2 coord; public int version; public JobHandle handle; public PropBuffers buffers; }
 
@@ -128,6 +140,7 @@ namespace KAVS.World
         readonly HashSet<int2> terrainHeightmapSyncSet = new HashSet<int2>();
         int terrainHeightmapSyncHead;
         readonly Stack<Chunk> chunkPool = new Stack<Chunk>();
+        readonly Stack<TerrainJobBuffers> terrainBufferPool = new Stack<TerrainJobBuffers>();
         readonly List<int2> ringOffsets = new List<int2>();
         readonly List<int2> queue = new List<int2>();
         readonly List<int2> tmpKeys = new List<int2>();
@@ -147,6 +160,7 @@ namespace KAVS.World
         const int UnityTerrainHeightmapResolution = 65;
         /// <summary>Тексель alphamap на метр: 64 текселя на чанк 64 м. Степень двойки, как требует Unity.</summary>
         const int UnityTerrainAlphamapResolution = 64;
+        const int MaxPooledTerrainJobBuffers = 8;
 
         NoiseParams noiseParams;
         PaletteParams paletteParams;
@@ -213,7 +227,7 @@ namespace KAVS.World
         void OnDisable()
         {
             KavsGraphicsSettings.PresetChanged -= ApplyGraphicsPresetToWater;
-            ClearAll();
+            ClearAll(true);
             DestroyShorelineWater();
             DestroyRuntimeObject(runtimePropsMat);
             runtimePropsMat = null;
@@ -249,7 +263,7 @@ namespace KAVS.World
             if (requestRebuild)
             {
                 requestRebuild = false;
-                ClearAll();
+                ClearAll(false);
                 Setup();
                 first = true;
             }
@@ -655,7 +669,7 @@ namespace KAVS.World
                     }
                     catch (Exception exception)
                     {
-                        DisposeTerrainJobData(job);
+                        ReturnTerrainJobBuffers(job.buffers);
                         nextScheduleRetryTime = Time.unscaledTime + 1f;
                         QueueTerrain(job.coord);
                         Debug.LogError($"[KAVS] Terrain job failed for chunk {job.coord.x},{job.coord.y}; retrying.", this);
@@ -673,10 +687,10 @@ namespace KAVS.World
         {
             int resolution = UnityTerrainHeightmapResolution;
             int terrainStep = chunkSizeUnits / (resolution - 1);
-
-            NativeArray<float> heights = default;
-            NativeArray<float4> alpha0 = default;
-            NativeArray<float4> alpha1 = default;
+            TerrainJobBuffers buffers = RentTerrainJobBuffers();
+            NativeArray<float> heights = buffers.heights;
+            NativeArray<float4> alpha0 = buffers.alpha0;
+            NativeArray<float4> alpha1 = buffers.alpha1;
             JobHandle heightHandle = default;
             JobHandle alphaHandle = default;
             bool heightScheduled = false;
@@ -684,14 +698,6 @@ namespace KAVS.World
 
             try
             {
-                heights = new NativeArray<float>(resolution * resolution, Allocator.Persistent,
-                    NativeArrayOptions.UninitializedMemory);
-                int alphaRes = UnityTerrainAlphamapResolution;
-                alpha0 = new NativeArray<float4>(alphaRes * alphaRes, Allocator.Persistent,
-                    NativeArrayOptions.UninitializedMemory);
-                alpha1 = new NativeArray<float4>(alphaRes * alphaRes, Allocator.Persistent,
-                    NativeArrayOptions.UninitializedMemory);
-
                 var heightJob = new BuildTerrainHeightmapJob
                 {
                     coord = coord,
@@ -729,9 +735,7 @@ namespace KAVS.World
                 return new PendingJob
                 {
                     coord = coord,
-                    terrainHeights = heights,
-                    terrainAlpha0 = alpha0,
-                    terrainAlpha1 = alpha1,
+                    buffers = buffers,
                     handle = alphaHandle
                 };
             }
@@ -748,9 +752,7 @@ namespace KAVS.World
                 }
                 finally
                 {
-                    if (heights.IsCreated) heights.Dispose();
-                    if (alpha0.IsCreated) alpha0.Dispose();
-                    if (alpha1.IsCreated) alpha1.Dispose();
+                    ReturnTerrainJobBuffers(buffers);
                 }
                 throw;
             }
@@ -763,7 +765,7 @@ namespace KAVS.World
                          !active.ContainsKey(j.coord);
             if (!valid)
             {
-                DisposeTerrainJobData(j);
+                ReturnTerrainJobBuffers(j.buffers);
                 return;
             }
 
@@ -780,7 +782,7 @@ namespace KAVS.World
                     heightsScratch = new float[UnityTerrainHeightmapResolution, UnityTerrainHeightmapResolution];
                 for (int z = 0; z < UnityTerrainHeightmapResolution; z++)
                     for (int x = 0; x < UnityTerrainHeightmapResolution; x++)
-                        heightsScratch[z, x] = j.terrainHeights[z * UnityTerrainHeightmapResolution + x];
+                        heightsScratch[z, x] = j.buffers.heights[z * UnityTerrainHeightmapResolution + x];
 
                 // Do not expose an incompletely synchronized heightmap to physics.
                 if (ch.terrainCollider != null)
@@ -801,7 +803,7 @@ namespace KAVS.World
             }
             finally
             {
-                DisposeTerrainJobData(j);
+                ReturnTerrainJobBuffers(j.buffers);
             }
 
             // SyncHeightmap performs the deferred LOD work. Keep this chunk out of the
@@ -887,7 +889,7 @@ namespace KAVS.World
             using var sample = SetAlphamapsMarker.Auto();
             int res = UnityTerrainAlphamapResolution;
             int layers = TerrainColor.LayerCount;
-            if (!j.terrainAlpha0.IsCreated || !j.terrainAlpha1.IsCreated) return;
+            if (j.buffers == null || !j.buffers.alpha0.IsCreated || !j.buffers.alpha1.IsCreated) return;
             if (alphamapScratch == null) alphamapScratch = new float[res, res, layers];
 
             for (int z = 0; z < res; z++)
@@ -895,8 +897,8 @@ namespace KAVS.World
                 for (int x = 0; x < res; x++)
                 {
                     int k = z * res + x;
-                    float4 a = j.terrainAlpha0[k];
-                    float4 b = j.terrainAlpha1[k];
+                    float4 a = j.buffers.alpha0[k];
+                    float4 b = j.buffers.alpha1[k];
                     alphamapScratch[z, x, 0] = a.x; alphamapScratch[z, x, 1] = a.y;
                     alphamapScratch[z, x, 2] = a.z; alphamapScratch[z, x, 3] = a.w;
                     alphamapScratch[z, x, 4] = b.x; alphamapScratch[z, x, 5] = b.y;
@@ -906,11 +908,40 @@ namespace KAVS.World
             data.SetAlphamaps(0, 0, alphamapScratch);
         }
 
-        static void DisposeTerrainJobData(PendingJob j)
+        TerrainJobBuffers RentTerrainJobBuffers()
         {
-            if (j.terrainHeights.IsCreated) j.terrainHeights.Dispose();
-            if (j.terrainAlpha0.IsCreated) j.terrainAlpha0.Dispose();
-            if (j.terrainAlpha1.IsCreated) j.terrainAlpha1.Dispose();
+            if (terrainBufferPool.Count > 0)
+                return terrainBufferPool.Pop();
+
+            var buffers = new TerrainJobBuffers();
+            try
+            {
+                buffers.heights = new NativeArray<float>(
+                    UnityTerrainHeightmapResolution * UnityTerrainHeightmapResolution,
+                    Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+
+                int alphaLength = UnityTerrainAlphamapResolution * UnityTerrainAlphamapResolution;
+                buffers.alpha0 = new NativeArray<float4>(
+                    alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                buffers.alpha1 = new NativeArray<float4>(
+                    alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                return buffers;
+            }
+            catch
+            {
+                buffers.Dispose();
+                throw;
+            }
+        }
+
+        void ReturnTerrainJobBuffers(TerrainJobBuffers buffers)
+        {
+            if (buffers == null) return;
+
+            if (terrainBufferPool.Count < MaxPooledTerrainJobBuffers)
+                terrainBufferPool.Push(buffers);
+            else
+                buffers.Dispose();
         }
 
         void DestroyTerrainLayers()
@@ -1289,7 +1320,7 @@ namespace KAVS.World
                 ch.terrainCollider.enabled = terrainWanted;
         }
 
-        void ClearAll()
+        void ClearAll(bool releaseTerrainBuffers)
         {
             for (int i = 0; i < pending.Count; i++)
             {
@@ -1305,7 +1336,7 @@ namespace KAVS.World
                 }
                 finally
                 {
-                    DisposeTerrainJobData(job);
+                    ReturnTerrainJobBuffers(job.buffers);
                 }
             }
             pending.Clear();
@@ -1346,6 +1377,8 @@ namespace KAVS.World
             active.Clear();
             while (chunkPool.Count > 0) DestroyChunk(chunkPool.Pop());
             while (propBufferPool.Count > 0) propBufferPool.Pop().Dispose();
+            if (releaseTerrainBuffers)
+                while (terrainBufferPool.Count > 0) terrainBufferPool.Pop().Dispose();
 
             queue.Clear(); queueHead = 0;
             propQueue.Clear(); propQueueHead = 0;
