@@ -87,6 +87,17 @@ public static class Program
         bool settled = Settle(900);
         Check("Terrain streaming settles with no queued work", settled, "pending jobs=" + Pending());
 
+        var budgetStartField = typeof(InfiniteTerrain).GetField("mainThreadApplyStartTime", Flags);
+        var budgetCheckMethod = typeof(InfiniteTerrain).GetMethod("HasMainThreadApplyBudget", Flags);
+        float previousBudget = terrain.mainThreadApplyBudgetMilliseconds;
+        terrain.mainThreadApplyBudgetMilliseconds = 1f;
+        budgetStartField.SetValue(terrain, Time.realtimeSinceStartupAsDouble - 0.002);
+        bool budgetStopsAdditionalApply = !(bool)budgetCheckMethod.Invoke(terrain, null);
+        Check("Terrain apply budget blocks another operation after its time slice",
+            budgetStopsAdditionalApply, "simulated elapsed time=2 ms, budget=1 ms");
+        budgetStartField.SetValue(terrain, Time.realtimeSinceStartupAsDouble);
+        terrain.mainThreadApplyBudgetMilliseconds = previousBudget;
+
         int allocationsAfterInitialStream = Unity.Collections.NativeArray<float>.TotalAllocations;
         int pooledTerrainBuffers = Count(Get(terrain, "terrainBufferPool"));
         target.transform.position = new Vector3(104f, 60f, 40f);
