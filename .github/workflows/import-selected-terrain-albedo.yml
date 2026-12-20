@@ -282,7 +282,6 @@ jobs:
                   raise SystemExit("Existing Terrain Albedo integration is incomplete")
           else:
               raise SystemExit("InfiniteTerrain Albedo header is missing or ambiguous")
-
           cs_path.write_text(cs, encoding="utf-8")
 
           scene_path = project / "Assets/Game/Scenes/GameWorld.unity"
@@ -305,27 +304,9 @@ jobs:
               "9d9ea6e69be75dd7a86acc5425fd8576",
               "5d3b6c3a6f5d56fb81136a72139c80bf",
               "e132f83d292555c8989d273953454bbf")):
-              pass  # Scene already has the selected TerrainLayer slots.
+              pass
           else:
               raise SystemExit("GameWorld scene has neither the old nor the expected Albedo references")
-          scene_path.write_text(scene, encoding="utf-8")
-          cs_path.write_text(cs, encoding="utf-8")
-
-          scene_path = project / "Assets/Game/Scenes/GameWorld.unity"
-          scene = scene_path.read_text(encoding="utf-8")
-          old_scene = '''  dryGrassAlbedo: {fileID: 0}
-            grassAlbedo: {fileID: 0}
-            forestGrassAlbedo: {fileID: 0}
-            sandAlbedo: {fileID: 0}'''
-          new_scene = '''  dryGrassAlbedo: {fileID: 2800000, guid: 75d22d009a115183949868c53caec280, type: 3}
-            grassAlbedo: {fileID: 2800000, guid: 75d22d009a115183949868c53caec280, type: 3}
-            forestGrassAlbedo: {fileID: 2800000, guid: 53d7f4dd2a105ed8a9995408b2cf1f0b, type: 3}
-            dirtAlbedo: {fileID: 2800000, guid: 9d9ea6e69be75dd7a86acc5425fd8576, type: 3}
-            sandAlbedo: {fileID: 2800000, guid: 5d3b6c3a6f5d56fb81136a72139c80bf, type: 3}
-            rockAlbedo: {fileID: 2800000, guid: e132f83d292555c8989d273953454bbf, type: 3}'''
-          if scene.count(old_scene) != 1:
-              raise SystemExit("GameWorld scene texture reference block did not match exactly once")
-          scene = scene.replace(old_scene, new_scene)
           scene_path.write_text(scene, encoding="utf-8")
 
           docs = '''# KAVS — материалы рельефа
