@@ -686,6 +686,7 @@ namespace KAVS.World
         PendingJob Schedule(int2 coord)
         {
             int resolution = UnityTerrainHeightmapResolution;
+            int alphaRes = UnityTerrainAlphamapResolution;
             int terrainStep = chunkSizeUnits / (resolution - 1);
             TerrainJobBuffers buffers = RentTerrainJobBuffers();
             NativeArray<float> heights = buffers.heights;
