@@ -178,6 +178,9 @@ namespace KAVS.World
         TerrainLayer[] runtimeTerrainLayers;
         float[,,] alphamapScratch;
         float[,] heightsScratch;
+        static readonly ProfilerMarker RefreshWantedMarker = new ProfilerMarker("KAVS.Terrain.RefreshWanted");
+        static readonly ProfilerMarker ScheduleTerrainMarker = new ProfilerMarker("KAVS.Terrain.Schedule");
+        static readonly ProfilerMarker SchedulePropsMarker = new ProfilerMarker("KAVS.Props.Schedule");
         static readonly ProfilerMarker FinishTerrainMarker = new ProfilerMarker("KAVS.Terrain.FinishTerrain");
         static readonly ProfilerMarker SetHeightsMarker = new ProfilerMarker("KAVS.Terrain.SetHeightsDelayLOD");
         static readonly ProfilerMarker SyncHeightmapMarker = new ProfilerMarker("KAVS.Terrain.SyncHeightmap");
@@ -263,6 +266,8 @@ namespace KAVS.World
                 target = cam.transform;
             }
 
+            mainThreadWorkStartTime = Time.realtimeSinceStartupAsDouble;
+
             if (requestRebuild)
             {
                 requestRebuild = false;
@@ -284,7 +289,6 @@ namespace KAVS.World
             }
 
             applicationsThisFrame = 0;
-            mainThreadWorkStartTime = Time.realtimeSinceStartupAsDouble;
             switch (pumpRotation)
             {
                 case 0:
@@ -519,6 +523,7 @@ namespace KAVS.World
 
         void RefreshWanted(int2 center)
         {
+            using var refreshSample = RefreshWantedMarker.Auto();
             double unload = (double)EffectiveViewRadius + Mathf.Clamp(unloadMargin, 0, 4);
             double unload2 = unload * unload;
 
@@ -698,6 +703,7 @@ namespace KAVS.World
 
         PendingJob Schedule(int2 coord)
         {
+            using var scheduleSample = ScheduleTerrainMarker.Auto();
             int resolution = UnityTerrainHeightmapResolution;
             int alphaRes = UnityTerrainAlphamapResolution;
             int terrainStep = chunkSizeUnits / (resolution - 1);
@@ -1045,6 +1051,7 @@ namespace KAVS.World
 
         PendingProps ScheduleProps(Chunk ch)
         {
+            using var scheduleSample = SchedulePropsMarker.Auto();
             // A single UInt16-indexed Mesh cannot address more than 65,535 vertices.
             // Reserve the worst-case complete cell, then reduce grid resolution rather than
             // terminating the job halfway through a chunk when the requested spacing is too small.
