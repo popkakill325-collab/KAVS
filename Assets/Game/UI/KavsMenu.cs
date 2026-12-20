@@ -164,23 +164,18 @@ public partial class KavsMenu : MonoBehaviour
         Choice(graphics, "Режим окна", new[] { "Без рамки", "В окне" }, Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0,
             i => Screen.fullScreenMode = modes[i]);
 
-        Saved(graphics, "Качество", "kavs.quality", QualitySettings.names.Select(LocalizeQualityName).ToArray(), QualitySettings.GetQualityLevel(), i =>
-        {
-            QualitySettings.SetQualityLevel(i, true);
-            QualitySettings.vSyncCount = PlayerPrefs.GetInt("kavs.vsync", 0);
-        });
-        Saved(graphics, "Вертикальная синхронизация", "kavs.vsync", new[] { "Выкл.", "Вкл." }, 0, i => QualitySettings.vSyncCount = i);
-        Saved(graphics, "Дальность прорисовки", "kavs.viewDistance", new[]
-        {
-            "2 чанка (128 м)", "4 чанка (256 м)", "6 чанков (384 м)",
-            "8 чанков (512 м)", "10 чанков (640 м)"
-        }, 1, _ => { });
-        Saved(graphics, "Детализация рельефа", "kavs.terrainDetail", new[]
-        {
-            "Низкая", "Средняя", "Высокая", "Ультра"
-        }, 2, _ => { });
+        Saved(graphics, "Пресет графики", KavsGraphicsSettings.PresetKey,
+            new[] { "Низкая", "Средняя", "Высокая", "Ультра" },
+            KavsGraphicsSettings.DefaultPreset, KavsGraphicsSettings.Apply);
+        Text(graphics,
+            "Низкая — масштаб 75%, мягкость теней низкая, дальность 22 м, 1 каскад, облегчённая вода.\\n" +
+            "Средняя — масштаб 88%, мягкость средняя, дальность 35 м, 2 каскада, средняя вода.\\n" +
+            "Высокая — масштаб 100%, мягкость высокая, дальность 50 м, 4 каскада, исходная вода.\\n" +
+            "Ультра — масштаб 110%, мягкость высокая, дальность 60 м, 4 каскада, исходная вода.",
+            "hint");
 
-        var percent = Enumerable.Range(0, 11).Select(i => $"{i * 10}%").ToArray();
+        Saved(graphics, "Вертикальная синхронизация", "kavs.vsync", new[] { "Выкл.", "Вкл." }, 0, i => QualitySettings.vSyncCount = i);
+
         Saved(audio, "Общая громкость", "kavs.master", percent, 8, i => AudioListener.volume = i / 10f);
 
         var sens = new[] { "0.4", "0.8", "1.2", "1.6", "2.0" };
@@ -189,20 +184,6 @@ public partial class KavsMenu : MonoBehaviour
         Saved(controls, "Режим бега", "kavs.sprint", new[] { "Удерживать", "Переключение" }, 0, _ => { });
 
         Btn(page, "Назад", () => { PlayerPrefs.Save(); Show(main); });
-    }
-
-    static string LocalizeQualityName(string name)
-    {
-        switch (name)
-        {
-            case "Mobile": return "Мобильная";
-            case "PC": return "ПК";
-            case "Low": return "Низкая";
-            case "Medium": return "Средняя";
-            case "High": return "Высокая";
-            case "Ultra": return "Ультра";
-            default: return name;
-        }
     }
 
     void Saved(VisualElement parent, string label, string key, string[] options, int fallback, Action<int> apply)

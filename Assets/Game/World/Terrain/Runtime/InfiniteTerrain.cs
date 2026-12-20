@@ -204,10 +204,15 @@ namespace KAVS.World
         [ContextMenu("Random Seed")]
         public void RandomSeed() { seed = UnityEngine.Random.Range(1, 1000000); Rebuild(); }
 
-        void OnEnable() { requestRebuild = true; }
+        void OnEnable()
+        {
+            KavsGraphicsSettings.PresetChanged += ApplyGraphicsPresetToWater;
+            requestRebuild = true;
+        }
 
         void OnDisable()
         {
+            KavsGraphicsSettings.PresetChanged -= ApplyGraphicsPresetToWater;
             ClearAll();
             DestroyShorelineWater();
             DestroyRuntimeObject(runtimePropsMat);
@@ -1367,11 +1372,33 @@ namespace KAVS.World
 
         // ---------- ShoreLine ocean ----------
 
+        void ApplyGraphicsPresetToWater(int presetIndex)
+        {
+            if (Application.isMobilePlatform || shorelineWaterGO == null)
+                return;
+            SetupShorelineWater();
+        }
+
         void SetupShorelineWater()
         {
-            Material sourceMaterial = Application.isMobilePlatform
-                ? (mobileWaterMaterial != null ? mobileWaterMaterial : Resources.Load<Material>("KAVS_Water_Mobile"))
-                : (desktopWaterMaterial != null ? desktopWaterMaterial : Resources.Load<Material>("KAVS_Water_Desktop"));
+            Material sourceMaterial;
+            if (Application.isMobilePlatform)
+            {
+                sourceMaterial = mobileWaterMaterial != null
+                    ? mobileWaterMaterial
+                    : Resources.Load<Material>("KAVS_Water_Mobile");
+            }
+            else
+            {
+                Material desktopDefault = desktopWaterMaterial != null
+                    ? desktopWaterMaterial
+                    : Resources.Load<Material>("KAVS_Water_Desktop");
+                string presetName = KavsGraphicsSettings.GetDesktopWaterResourceName();
+                Material desktopPreset = string.IsNullOrEmpty(presetName)
+                    ? null
+                    : Resources.Load<Material>(presetName);
+                sourceMaterial = desktopPreset != null ? desktopPreset : desktopDefault;
+            }
 
             if (sourceMaterial == null)
             {
@@ -1468,7 +1495,11 @@ namespace KAVS.World
             material.SetVector("_WaveB", layers[1]);
             material.SetVector("_WaveC", layers[2]);
             material.SetVector("_WaveD", layers[3]);
-            material.SetFloat("_WaveCount", Application.isMobilePlatform ? 3f : 4f);
+            float waveCountLimit = Application.isMobilePlatform ? 3f : 4f;
+            float authoredWaveCount = material.HasProperty("_WaveCount")
+                ? material.GetFloat("_WaveCount")
+                : waveCountLimit;
+            material.SetFloat("_WaveCount", Mathf.Clamp(authoredWaveCount, 1f, waveCountLimit));
             material.SetFloat("_WaveSpeed", 1.4f);
             material.SetVector("_WavePhase", new Vector4(
                 random.NextFloat(-100f, 100f),

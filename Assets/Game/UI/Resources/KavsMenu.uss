@@ -18,3 +18,5 @@
 .fade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: black; align-items: center; justify-content: center;
   opacity: 0; transition-property: opacity; transition-duration: 0.5s; }
 .fade.on { opacity: 1; }
+
+.hint { width: 900px; margin-top: 12px; font-size: 19px; color: rgba(255, 245, 238, 0.78); }

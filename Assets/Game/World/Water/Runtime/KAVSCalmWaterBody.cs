@@ -20,10 +20,34 @@ namespace KAVS.Water
         bool initialized;
         bool missingMeshWarningLogged;
 
+        bool usesGraphicsPreset;
+
         void OnEnable()
         {
+            usesGraphicsPreset = stillMaterial == null;
+            KavsGraphicsSettings.PresetChanged += ApplyGraphicsPreset;
             initialized = false;
             TryInitializeSurface();
+        }
+
+        void OnDisable()
+        {
+            KavsGraphicsSettings.PresetChanged -= ApplyGraphicsPreset;
+        }
+
+        void ApplyGraphicsPreset(int presetIndex)
+        {
+            if (!usesGraphicsPreset || Application.isMobilePlatform)
+                return;
+            string resourceName = KavsGraphicsSettings.GetStillWaterResourceName();
+            if (string.IsNullOrEmpty(resourceName))
+                resourceName = "KAVS_Water_Still";
+            Material preset = Resources.Load<Material>(resourceName);
+            if (preset == null)
+                return;
+            var meshRenderer = GetComponent<MeshRenderer>();
+            if (meshRenderer != null)
+                meshRenderer.sharedMaterial = preset;
         }
 
         void Update()
@@ -47,13 +71,21 @@ namespace KAVS.Water
                 return;
             }
 
-            if (stillMaterial == null)
-                stillMaterial = Resources.Load<Material>(
-                    Application.isMobilePlatform ? "KAVS_Water_Still_Mobile" : "KAVS_Water_Still");
-
+            Material selectedMaterial = stillMaterial;
+            if (selectedMaterial == null)
+            {
+                string resourceName = Application.isMobilePlatform
+                    ? "KAVS_Water_Still_Mobile"
+                    : KavsGraphicsSettings.GetStillWaterResourceName();
+                if (!string.IsNullOrEmpty(resourceName))
+                    selectedMaterial = Resources.Load<Material>(resourceName);
+                if (selectedMaterial == null)
+                    selectedMaterial = Resources.Load<Material>(
+                        Application.isMobilePlatform ? "KAVS_Water_Still_Mobile" : "KAVS_Water_Still");
+            }
             var meshRenderer = GetComponent<MeshRenderer>();
-            if (stillMaterial != null)
-                meshRenderer.sharedMaterial = stillMaterial;
+            if (selectedMaterial != null)
+                meshRenderer.sharedMaterial = selectedMaterial;
 
             waterSurface = GetComponent<WaterSurface>();
             if (waterSurface == null)
