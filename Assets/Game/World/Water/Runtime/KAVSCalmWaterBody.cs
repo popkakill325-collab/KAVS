@@ -47,7 +47,11 @@ namespace KAVS.Water
                 return;
             var meshRenderer = GetComponent<MeshRenderer>();
             if (meshRenderer != null)
+            {
                 meshRenderer.sharedMaterial = preset;
+                if (waterSurface != null)
+                    waterSurface.RefreshWaveCache();
+            }
         }
 
         void Update()
