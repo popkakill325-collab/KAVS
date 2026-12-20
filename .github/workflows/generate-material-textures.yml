@@ -1,0 +1,215 @@
+name: Generate KAVS Material Textures
+
+on:
+  push:
+    branches:
+      - tools/material-generation-ci
+  workflow_dispatch:
+    inputs:
+      materials:
+        description: "all or comma-separated: grass,soil,flowering_grass,sand,rock"
+        required: true
+        default: "all"
+        type: string
+      variants:
+        description: "Number of seed variants per selected material"
+        required: true
+        default: "4"
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "4"
+          - "8"
+      size:
+        description: "Output texture dimensions"
+        required: true
+        default: "1024"
+        type: choice
+        options:
+          - "512"
+          - "1024"
+          - "2048"
+      seed_start:
+        description: "Base seed (3 reproduces the established default seed set in variant 1)"
+        required: true
+        default: "3"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kavs-material-generation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: Generate Albedo variants on GitHub runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MATERIALS_INPUT: ${{ github.event.inputs.materials || 'all' }}
+      VARIANTS_INPUT: ${{ github.event.inputs.variants || '1' }}
+      SIZE_INPUT: ${{ github.event.inputs.size || '1024' }}
+      SEED_START_INPUT: ${{ github.event.inputs.seed_start || '3' }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout generator
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: Tools/MaterialGeneration/requirements.txt
+
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r Tools/MaterialGeneration/requirements.txt
+
+      - name: Prepare generator source
+        run: |
+          mkdir -p "$RUNNER_TEMP/kavs-generator"
+          base64 --decode Tools/MaterialGeneration/kavs_materials.py.gz.b64 | gzip -dc > "$RUNNER_TEMP/kavs-generator/kavs_materials.py"
+          python -m py_compile "$RUNNER_TEMP/kavs-generator/kavs_materials.py"
+
+      - name: Verify frozen Grass_v1
+        run: python "$RUNNER_TEMP/kavs-generator/kavs_materials.py" --verify
+
+      - name: Generate variants
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          case "$VARIANTS_INPUT" in
+            1|2|4|8) VARIANTS="$VARIANTS_INPUT" ;;
+            *) echo "Invalid variants: $VARIANTS_INPUT" >&2; exit 2 ;;
+          esac
+          case "$SIZE_INPUT" in
+            512|1024|2048) SIZE="$SIZE_INPUT" ;;
+            *) echo "Invalid texture size: $SIZE_INPUT" >&2; exit 2 ;;
+          esac
+          if ! [[ "$SEED_START_INPUT" =~ ^[0-9]+$ ]] || (( SEED_START_INPUT > 2000000000 )); then
+            echo "seed_start must be an integer from 0 to 2000000000" >&2
+            exit 2
+          fi
+
+          if [[ "$MATERIALS_INPUT" == "all" ]]; then
+            MATERIAL_ARGS=(all)
+            EXPECTED_MATERIALS=5
+          else
+            IFS=',' read -r -a MATERIAL_ARGS <<< "$MATERIALS_INPUT"
+            declare -A SEEN=()
+            for i in "${!MATERIAL_ARGS[@]}"; do
+              material="${MATERIAL_ARGS[$i]//[[:space:]]/}"
+              case "$material" in
+                grass|soil|flowering_grass|sand|rock) ;;
+                *) echo "Unknown material: $material" >&2; exit 2 ;;
+              esac
+              if [[ -n "${SEEN[$material]:-}" ]]; then
+                echo "Duplicate material: $material" >&2
+                exit 2
+              fi
+              SEEN[$material]=1
+              MATERIAL_ARGS[$i]="$material"
+            done
+            EXPECTED_MATERIALS="${#MATERIAL_ARGS[@]}"
+          fi
+          if (( EXPECTED_MATERIALS < 1 )); then
+            echo "No materials selected" >&2
+            exit 2
+          fi
+
+          OUTPUT_ROOT="$RUNNER_TEMP/KAVS_Materials"
+          mkdir -p "$OUTPUT_ROOT"
+
+          for ((variant=0; variant<VARIANTS; variant++)); do
+            base_seed=$((SEED_START_INPUT + variant))
+            soil_seed=$((base_seed + 8))
+            sand_seed=$((base_seed + 18))
+            rock_seed=$((base_seed + 28))
+            flower_seed=$((base_seed + 38))
+            seed_map="grass=${base_seed},soil=${soil_seed},flowering_grass=${flower_seed},sand=${sand_seed},rock=${rock_seed}"
+            label=$(printf 'variant_%02d_base_%d' "$((variant + 1))" "$base_seed")
+            variant_dir="$OUTPUT_ROOT/$label"
+            echo "Generating $label (size=$SIZE, materials=$MATERIALS_INPUT)"
+            python "$RUNNER_TEMP/kavs-generator/kavs_materials.py" \
+              "${MATERIAL_ARGS[@]}" \
+              --size "$SIZE" \
+              --seeds "$seed_map" \
+              --out "$variant_dir/materials" \
+              --report
+          done
+
+          export OUTPUT_ROOT SIZE VARIANTS EXPECTED_MATERIALS
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from PIL import Image
+
+          root = Path(os.environ["OUTPUT_ROOT"])
+          expected_size = int(os.environ["SIZE"])
+          expected_materials = int(os.environ["EXPECTED_MATERIALS"])
+          variants = int(os.environ["VARIANTS"])
+          variant_dirs = sorted(p for p in root.glob("variant_*_base_*") if p.is_dir())
+          if len(variant_dirs) != variants:
+              raise SystemExit(f"Expected {variants} variant folders, found {len(variant_dirs)}")
+          total = 0
+          for variant_dir in variant_dirs:
+              materials_dir = variant_dir / "materials"
+              report_path = materials_dir / "material_report.json"
+              if not report_path.is_file():
+                  raise SystemExit(f"Missing report: {report_path}")
+              report = json.loads(report_path.read_text(encoding="utf-8"))
+              pngs = sorted(p for p in materials_dir.glob("*/*.png") if p.is_file())
+              if len(pngs) != expected_materials:
+                  raise SystemExit(f"{variant_dir.name}: expected {expected_materials} PNGs, found {len(pngs)}")
+              for png in pngs:
+                  with Image.open(png) as image:
+                      image.verify()
+                  with Image.open(png) as image:
+                      if image.size != (expected_size, expected_size):
+                          raise SystemExit(f"Wrong dimensions: {png} -> {image.size}")
+                      if image.mode != "RGB":
+                          raise SystemExit(f"Expected RGB Albedo: {png} -> {image.mode}")
+              for name, metrics in report.items():
+                  sx = metrics["seams"]["ratio_x"]
+                  sy = metrics["seams"]["ratio_y"]
+                  if not (0 <= sx < 10 and 0 <= sy < 10):
+                      raise SystemExit(f"Invalid seam metrics for {name}: {sx}, {sy}")
+                  print(f"{variant_dir.name}/{name}: seam ratio X={sx:.3f}, Y={sy:.3f}")
+              total += len(pngs)
+          if total != variants * expected_materials:
+              raise SystemExit(f"Unexpected PNG count: {total}")
+          print(f"Validated {total} RGB PNG files at {expected_size}x{expected_size}.")
+          PY
+
+      - name: Package result
+        run: |
+          cp "$RUNNER_TEMP/kavs-generator/kavs_materials.py" "$RUNNER_TEMP/KAVS_Materials/kavs_materials.py"
+          cp Tools/MaterialGeneration/requirements.txt "$RUNNER_TEMP/KAVS_Materials/requirements.txt"
+          cp Tools/MaterialGeneration/README.md "$RUNNER_TEMP/KAVS_Materials/README.md"
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+          import os
+          root = Path(os.environ["RUNNER_TEMP"]) / "KAVS_Materials"
+          archive = Path(os.environ["RUNNER_TEMP"]) / "KAVS_Materials.zip"
+          with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as zf:
+              for path in sorted(root.rglob("*")):
+                  if path.is_file():
+                      zf.write(path, path.relative_to(root.parent))
+          print(f"Created {archive} ({archive.stat().st_size} bytes)")
+          PY
+
+      - name: Upload downloadable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: KAVS-Materials-${{ github.run_number }}
+          path: ${{ runner.temp }}/KAVS_Materials.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
