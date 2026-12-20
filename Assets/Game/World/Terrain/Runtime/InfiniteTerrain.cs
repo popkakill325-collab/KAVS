@@ -163,7 +163,6 @@ namespace KAVS.World
         const int UnityTerrainHeightmapResolution = 65;
         /// <summary>Тексель alphamap на метр: 64 текселя на чанк 64 м. Степень двойки, как требует Unity.</summary>
         const int UnityTerrainAlphamapResolution = 64;
-        const int MaxPooledTerrainJobBuffers = 8;
 
         NoiseParams noiseParams;
         PaletteParams paletteParams;
@@ -953,7 +952,11 @@ namespace KAVS.World
         {
             if (buffers == null) return;
 
-            if (terrainBufferPool.Count < MaxPooledTerrainJobBuffers)
+            int poolCapacity = Mathf.Clamp(maxTotalJobsInFlight, 1, 24);
+            while (terrainBufferPool.Count > poolCapacity)
+                terrainBufferPool.Pop().Dispose();
+
+            if (terrainBufferPool.Count < poolCapacity)
                 terrainBufferPool.Push(buffers);
             else
                 buffers.Dispose();

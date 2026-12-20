@@ -100,6 +100,9 @@ public static class Program
 
         int allocationsAfterInitialStream = Unity.Collections.NativeArray<float>.TotalAllocations;
         int pooledTerrainBuffers = Count(Get(terrain, "terrainBufferPool"));
+        Check("Terrain staging pool respects the in-flight job limit",
+            pooledTerrainBuffers <= terrain.maxTotalJobsInFlight,
+            "pooled=" + pooledTerrainBuffers + " max jobs=" + terrain.maxTotalJobsInFlight);
         target.transform.position = new Vector3(104f, 60f, 40f);
         bool movedAndSettled = Settle(900);
         int allocationsAfterMove = Unity.Collections.NativeArray<float>.TotalAllocations;
