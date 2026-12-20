@@ -1,0 +1,166 @@
+name: Restore original terrain PNGs
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/restore-original-terrain-pngs.yml
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          lfs: true
+
+      - name: Download original selected material batch
+        uses: actions/download-artifact@v4
+        with:
+          name: KAVS-Materials-2
+          run-id: 50651677378
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: source
+
+      - name: Restore five original PNGs without replacing approved additions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f source/KAVS_Materials.zip
+          mkdir -p extracted
+          unzip -q source/KAVS_Materials.zip -d extracted
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import re
+          import shutil
+          import uuid
+
+          root = Path("extracted/KAVS_Materials")
+          project = Path(".")
+          selected = [
+              (
+                  "variant_07/materials/grass/grass_v1_albedo_1024_s9.png",
+                  "Assets/Game/Art/Terrain/Library/Grass/Grass_Albedo_Seed09.png",
+                  "fc6257f28dffc08fe6a44cd74e9cc254c8fd29f94e60277fe69e5a46a5a89235",
+                  "Assets/Game/Art/Terrain/Library/Grass/GrassBright_Albedo_Seed25011.png.meta",
+              ),
+              (
+                  "variant_10/materials/flowering_grass/flowering_grass_albedo_1024_s4012.png",
+                  "Assets/Game/Art/Terrain/Library/FloweringGrass/FloweringGrass_Albedo_Seed4012.png",
+                  "c1401a7dcf77432ed11ec4349bf4f102edb95f1fcb9fe3eacd2a64f412c1ed84",
+                  "Assets/Game/Art/Terrain/Library/Grass/GrassDark_Albedo_Seed25015.png.meta",
+              ),
+              (
+                  "variant_04/materials/sand/sand_albedo_1024_s2006.png",
+                  "Assets/Game/Art/Terrain/Island/Sand/Sand_Albedo_Seed2006.png",
+                  "dce141538776bad4a23712fa66dc3c2b52b4a4967ace2c3c651bc927f57dd93c",
+                  "Assets/Game/Art/Terrain/Island/Sand/CoastalSand_Albedo_Seed22009.png.meta",
+              ),
+              (
+                  "variant_06/materials/rock/rock_albedo_1024_s3008.png",
+                  "Assets/Game/Art/Terrain/Library/Rocks/Rock_Albedo_Seed3008.png",
+                  "8bd07b2fb597c69edbb0488d580e8dc19c292cb88c78f8354bcf270898d29433",
+                  "Assets/Game/Art/Terrain/Library/Rocks/Granite_Albedo_Seed23015.png.meta",
+              ),
+              (
+                  "variant_05/materials/soil/soil_albedo_1024_s1007.png",
+                  "Assets/Game/Art/Terrain/Library/Soil/Soil_Albedo_Seed1007.png",
+                  "7bbd8c50ab124b4cbee14b849311a5c0d632204dcd698bd9424cc6040e7d7588",
+                  "Assets/Game/Art/Terrain/Library/Soil/DrySoil_Albedo_Seed21010.png.meta",
+              ),
+          ]
+
+          existing_guids = set()
+          for meta in project.rglob("*.meta"):
+              try:
+                  match = re.search(r"^guid: ([0-9a-f]{32})$", meta.read_text(encoding="utf-8"), re.M)
+                  if match:
+                      existing_guids.add(match.group(1))
+              except (OSError, UnicodeDecodeError):
+                  pass
+
+          restored = []
+          for source_rel, target_rel, expected_sha, template_rel in selected:
+              src = root / source_rel
+              if not src.is_file():
+                  raise SystemExit(f"Missing original PNG in artifact: {src}")
+              data = src.read_bytes()
+              actual_sha = hashlib.sha256(data).hexdigest()
+              if actual_sha != expected_sha:
+                  raise SystemExit(f"SHA256 mismatch for {src}: {actual_sha}")
+              if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+                  raise SystemExit(f"Not a PNG: {src}")
+
+              target = project / target_rel
+              if target.exists():
+                  raise SystemExit(f"Refusing to overwrite an existing file: {target}")
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_bytes(data)
+
+              template = project / template_rel
+              meta_text = template.read_text(encoding="utf-8")
+              match = re.search(r"^guid: ([0-9a-f]{32})$", meta_text, re.M)
+              if not match:
+                  raise SystemExit(f"Template GUID missing: {template}")
+              new_guid = uuid.uuid4().hex
+              while new_guid in existing_guids:
+                  new_guid = uuid.uuid4().hex
+              existing_guids.add(new_guid)
+              meta_text = re.sub(r"^guid: [0-9a-f]{32}$", f"guid: {new_guid}", meta_text, count=1, flags=re.M)
+              (project / (target_rel + ".meta")).write_text(meta_text, encoding="utf-8")
+              restored.append((target_rel, actual_sha, new_guid))
+
+          flower_folder = project / "Assets/Game/Art/Terrain/Library/FloweringGrass"
+          flower_folder.mkdir(parents=True, exist_ok=True)
+          folder_meta = project / "Assets/Game/Art/Terrain/Library/FloweringGrass.meta"
+          if not folder_meta.exists():
+              folder_guid = uuid.uuid4().hex
+              while folder_guid in existing_guids:
+                  folder_guid = uuid.uuid4().hex
+              folder_meta.write_text(
+                  "fileFormatVersion: 2\\n"
+                  f"guid: {folder_guid}\\n"
+                  "folderAsset: yes\\n"
+                  "DefaultImporter:\\n"
+                  "  externalObjects: {}\\n"
+                  "  userData:\\n"
+                  "  assetBundleName:\\n"
+                  "  assetBundleVariant:\\n",
+                  encoding="utf-8",
+              )
+
+          print(f"Restored and SHA-verified {len(restored)} original PNGs:")
+          for path, digest, guid in restored:
+              print(f"{path} sha256={digest} guid={guid}")
+          PY
+
+      - name: Commit only preserved original PNGs and their fresh Unity metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          git lfs install
+          git rm .github/workflows/restore-original-terrain-pngs.yml
+          git add Assets/Game/Art/Terrain/Library/Grass/Grass_Albedo_Seed09.png \
+                  Assets/Game/Art/Terrain/Library/Grass/Grass_Albedo_Seed09.png.meta \
+                  Assets/Game/Art/Terrain/Library/FloweringGrass \
+                  Assets/Game/Art/Terrain/Library/FloweringGrass.meta \
+                  Assets/Game/Art/Terrain/Island/Sand/Sand_Albedo_Seed2006.png \
+                  Assets/Game/Art/Terrain/Island/Sand/Sand_Albedo_Seed2006.png.meta \
+                  Assets/Game/Art/Terrain/Library/Rocks/Rock_Albedo_Seed3008.png \
+                  Assets/Game/Art/Terrain/Library/Rocks/Rock_Albedo_Seed3008.png.meta \
+                  Assets/Game/Art/Terrain/Library/Soil/Soil_Albedo_Seed1007.png \
+                  Assets/Game/Art/Terrain/Library/Soil/Soil_Albedo_Seed1007.png.meta
+          git diff --cached --check
+          git lfs status
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Preserve original terrain textures alongside approved additions"
+          git push origin HEAD:main
