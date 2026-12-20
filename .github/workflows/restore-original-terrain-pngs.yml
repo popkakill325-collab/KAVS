@@ -96,7 +96,7 @@ jobs:
               actual_sha = hashlib.sha256(data).hexdigest()
               if actual_sha != expected_sha:
                   raise SystemExit(f"SHA256 mismatch for {src}: {actual_sha}")
-              if not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+              if data[:8] != bytes.fromhex("89504e470d0a1a0a"):
                   raise SystemExit(f"Not a PNG: {src}")
 
               target = project / target_rel
