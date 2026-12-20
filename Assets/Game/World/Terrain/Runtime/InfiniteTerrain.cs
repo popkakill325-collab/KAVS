@@ -30,7 +30,7 @@ namespace KAVS.World
         [Header("Фактуры рельефа (только Albedo)")]
         [Tooltip("Albedo яркой травы для сухих участков.")]
         public Texture2D dryGrassAlbedo;
-        [Tooltip("Albedo тёмной травы для влажных и лесных участков.")]
+        [Tooltip("Albedo тёмной травы для небольших теневых пятен рядом с деревьями и кустами.")]
         public Texture2D grassAlbedo;
         [Tooltip("Albedo известняка для части обнажённых скальных участков.")]
         public Texture2D limestoneAlbedo;
@@ -767,6 +767,11 @@ namespace KAVS.World
                     heightmapSampleStep = terrainStep,
                     terrainMinHeight = terrainMinHeight,
                     terrainHeightRange = terrainHeightRange,
+                    treeCellSize = chunkSizeUnits / (float)WorldNoise.PropCellsPerChunk(chunkSizeUnits, treeSpacing),
+                    treeDensity = treeDensity,
+                    makeTrees = trees,
+                    rockDensity = rockDensity,
+                    makeRocks = rocks,
                     alpha0 = alpha0,
                     alpha1 = alpha1
                 };
@@ -1077,15 +1082,8 @@ namespace KAVS.World
         PendingProps ScheduleProps(Chunk ch)
         {
             using var scheduleSample = SchedulePropsMarker.Auto();
-            // A single UInt16-indexed Mesh cannot address more than 65,535 vertices.
-            // Reserve the worst-case complete cell, then reduce grid resolution rather than
-            // terminating the job halfway through a chunk when the requested spacing is too small.
-            const int MaxPropMeshVertices = 65000;
-            float safeTreeSpacing = Mathf.Clamp(treeSpacing, 3f, 14f);
-            int requestedCells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / safeTreeSpacing));
-            int maxCellsPerSide = Mathf.Max(1,
-                Mathf.FloorToInt(Mathf.Sqrt(MaxPropMeshVertices / (float)BuildPropsJob.MaxPerCell)));
-            int cells = Mathf.Min(requestedCells, maxCellsPerSide);
+            // Keep the vegetation and shade-mask grids identical at every supported spacing.
+            int cells = WorldNoise.PropCellsPerChunk(chunkSize, treeSpacing);
             int cap = cells * cells * BuildPropsJob.MaxPerCell;
             var buf = RentPropBuffers(cap);
             var job = new BuildPropsJob

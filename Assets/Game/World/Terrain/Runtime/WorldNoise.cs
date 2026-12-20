@@ -119,6 +119,102 @@ namespace KAVS.World
             return math.clamp(Fbm(p, 2, 2f, 0.5f) * 2.2f, -1f, 1f);
         }
 
+        /// <summary>
+        /// Возвращает число ячеек сетки растительности на чанк. Формула должна совпадать
+        /// с BuildPropsJob, иначе теневые пятна разойдутся с детерминированными точками спавна.
+        /// </summary>
+        public static int PropCellsPerChunk(float chunkSize, float treeSpacing)
+        {
+            const int MaxPropMeshVertices = 65000;
+            float safeTreeSpacing = Mathf.Clamp(treeSpacing, 3f, 14f);
+            int requestedCells = Mathf.Max(1, Mathf.RoundToInt(chunkSize / safeTreeSpacing));
+            int maxCellsPerSide = Mathf.Max(1,
+                Mathf.FloorToInt(Mathf.Sqrt(MaxPropMeshVertices / (float)BuildPropsJob.MaxPerCell)));
+            return Mathf.Min(requestedCells, maxCellsPerSide);
+        }
+
+        /// <summary>
+        /// Детерминированная маска затенённой травы. Использует тот же хеш ячеек и те же
+        /// случайные смещения, что BuildPropsJob, чтобы пятна были согласованы с сеткой спавна.
+        /// Оценка пригодности берётся из текущего texel, без повторного сэмплирования высот для каждой ячейки.
+        /// Редкие дополнительные пятна ограничены пологими лугами и зонами вероятного спавна камней.
+        /// </summary>
+        public static float GrassShadeMask(
+            float x, float z, float height, float normalY, float moisture,
+            in NoiseParams n, in PaletteParams pal, float treeCellSize,
+            float treeDensity, bool treesEnabled, float rockDensity, bool rocksEnabled)
+        {
+            float slope = math.sqrt(math.max(0f, 1f / math.max(1e-4f, normalY * normalY) - 1f));
+            float minTreeHeight = pal.waterLevel + pal.sandWidth * 1.6f;
+            float treeLine = pal.rockFrom * 0.9f;
+
+            float treeSuitability = math.saturate(
+                math.smoothstep(minTreeHeight - 2f, minTreeHeight + 1.25f, height)
+                * (1f - math.smoothstep(treeLine - 2.5f, treeLine + 2f, height))
+                * (1f - math.smoothstep(0.42f, 0.68f, slope)));
+
+            float canopyShade = 0f;
+            if (treesEnabled && treeDensity > 0f && treeCellSize > 0f && treeSuitability > 0.001f)
+            {
+                float treeProbability = treeDensity * (
+                    math.smoothstep(-0.15f, 0.45f, moisture) * 0.92f
+                    + 0.08f * math.smoothstep(-0.75f, -0.05f, moisture));
+                float bushProbability = treeDensity * 0.22f * math.smoothstep(-0.5f, 0.2f, moisture);
+                int cellX = (int)math.floor(x / treeCellSize);
+                int cellZ = (int)math.floor(z / treeCellSize);
+                int searchCells = math.min(3, (int)math.ceil(5.35f / treeCellSize) + 1);
+
+                for (int dz = -searchCells; dz <= searchCells; dz++)
+                    for (int dx = -searchCells; dx <= searchCells; dx++)
+                    {
+                        int gx = cellX + dx;
+                        int gz = cellZ + dz;
+                        uint state = math.hash(new int3(gx, gz, 7919)) | 1u;
+                        LPRand.Next(ref state);
+                        float r0 = LPRand.Next(ref state);
+                        float r1 = LPRand.Next(ref state);
+                        float r2 = LPRand.Next(ref state);
+                        float r3 = LPRand.Next(ref state);
+                        LPRand.Next(ref state);
+                        LPRand.Next(ref state);
+                        float r6 = LPRand.Next(ref state);
+                        float r7 = LPRand.Next(ref state);
+
+                        bool hasTree = r2 < treeProbability;
+                        bool hasBush = !hasTree && r6 < bushProbability;
+                        if (!hasTree && !hasBush) continue;
+
+                        float candidateX = (gx + 0.15f + 0.7f * r0) * treeCellSize;
+                        float candidateZ = (gz + 0.15f + 0.7f * r1) * treeCellSize;
+                        float distance = math.distance(new float2(x, z), new float2(candidateX, candidateZ));
+                        float size = hasTree ? 0.8f + 0.7f * r3 : 0.6f + 0.5f * r7;
+                        float radius = hasTree ? 2.6f + 1.55f * size : 1.7f + 0.75f * size;
+                        float fade = 1f - math.smoothstep(radius * 0.35f, radius, distance);
+                        float strength = hasTree ? 0.88f : 0.66f;
+                        canopyShade = math.max(canopyShade, fade * treeSuitability * strength);
+                    }
+            }
+
+            // Sparse meadow accents: prefer moist, low-slope ground and the same broad rock field
+            // that BuildPropsJob uses for stones. This remains subtle and is excluded from high slopes.
+            float meadowSuitability = math.saturate(
+                math.smoothstep(minTreeHeight - 0.5f, minTreeHeight + 3f, height)
+                * (1f - math.smoothstep(treeLine * 0.70f, treeLine * 0.88f, height))
+                * (1f - math.smoothstep(0.16f, 0.36f, slope)));
+            float moistureBias = math.lerp(0.72f, 1f, math.smoothstep(-0.45f, 0.35f, moisture));
+            float meadowNoise = noise.snoise(new float2(x, z) / 23f + n.offset + 613.7f);
+            float rareMeadowPatch = math.smoothstep(0.54f, 0.82f, meadowNoise) * 0.075f;
+            float rockPatch = 0f;
+            if (rocksEnabled && rockDensity > 0f)
+            {
+                float rockField = noise.snoise(new float2(x, z) / 70f + n.offset + 300f);
+                rockPatch = math.smoothstep(0.35f, 0.7f, rockField) * math.saturate(rockDensity) * 0.12f;
+            }
+
+            float meadowAccent = meadowSuitability * moistureBias * math.max(rareMeadowPatch, rockPatch);
+            return math.saturate(math.max(canopyShade, meadowAccent));
+        }
+
         /// <summary>Базовая высота процедурного рельефа.</summary>
         public static float NaturalHeight(float x, float z, in NoiseParams n)
         {

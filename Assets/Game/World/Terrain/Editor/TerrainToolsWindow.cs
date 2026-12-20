@@ -168,6 +168,7 @@ namespace KAVS.World.EditorTools
             NoiseParams np = gen.shape.ToParams(gen.seed);
             PaletteParams pp = gen.palette.ToParams();
             float cell = area / n;
+            float treeCellSize = gen.chunkSize / WorldNoise.PropCellsPerChunk(gen.chunkSize, gen.treeSpacing);
 
             var h = new float[m * m];
             for (int j = 0; j < m; j++)
@@ -199,7 +200,10 @@ namespace KAVS.World.EditorTools
                     float wx = center.x + (i - n * 0.5f + 0.5f) * cell;
                     float wz = center.y + (j - n * 0.5f + 0.5f) * cell;
                     float moist = WorldNoise.Moisture(wx, wz, np);
-                    float3 c = TerrainColor.Evaluate(hh, nrm.y, moist, pp);
+                    float darkGrass = WorldNoise.GrassShadeMask(
+                        wx, wz, hh, nrm.y, moist, np, pp, treeCellSize,
+                        gen.treeDensity, gen.trees, gen.rockDensity, gen.rocks);
+                    float3 c = TerrainColor.Evaluate(hh, nrm.y, moist, darkGrass, pp);
                     if (linear)
                         c = new float3(Mathf.LinearToGammaSpace(c.x), Mathf.LinearToGammaSpace(c.y), Mathf.LinearToGammaSpace(c.z));
 

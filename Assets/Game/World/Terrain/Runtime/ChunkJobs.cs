@@ -85,7 +85,8 @@ namespace KAVS.World
 
     /// <summary>
     /// Раскраска Unity Terrain: для каждого текселя alphamap считает веса восьми слоёв палитры
-    /// (<see cref="TerrainColor.Weights"/>) по общей высотной модели, уклону и влажности мира.
+    /// (<see cref="TerrainColor.Weights"/>) по общей высотной модели, уклону, влажности
+    /// и детерминированной маске затенённой травы, согласованной с сеткой растительности.
     /// Центры текселей лежат внутри тайла, все значения берутся из общего мирового поля,
     /// поэтому цвет на стыках тайлов непрерывен.
     /// </summary>
@@ -102,6 +103,9 @@ namespace KAVS.World
         public int heightmapSampleStep;
         public float terrainMinHeight;
         public float terrainHeightRange;
+        public float treeCellSize;
+        public float treeDensity, rockDensity;
+        public bool makeTrees, makeRocks;
         /// <summary>Веса слоёв 0..3 (яркая трава, тёмная трава, известняк, грунт).</summary>
         public NativeArray<float4> alpha0;
         /// <summary>Веса слоёв 4..7 (прибрежный песок, подводный песок, гранит, снег).</summary>
@@ -134,8 +138,11 @@ namespace KAVS.World
             float gz = 0.5f * ((h01 + h11) - (h00 + h10)) * inverseSampleStep;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
             float moisture = WorldNoise.Moisture(wx, wz, noiseP);
+            float darkGrass = WorldNoise.GrassShadeMask(
+                wx, wz, h, ny, moisture, noiseP, pal,
+                treeCellSize, treeDensity, makeTrees, rockDensity, makeRocks);
 
-            PaletteBlend blend = TerrainColor.Blend(h, ny, moisture, pal);
+            PaletteBlend blend = TerrainColor.Blend(h, ny, moisture, darkGrass, pal);
             TerrainColor.Weights(blend, out float4 w0, out float4 w1);
             alpha0[index] = w0;
             alpha1[index] = w1;

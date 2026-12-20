@@ -69,12 +69,12 @@ namespace KAVS.World
     }
 
     /// <summary>
-    /// Коэффициенты lerp-цепочки палитры: влажность дёрна, лес, грунт, пляж, дно, камень, снег.
-    /// Один и тот же набор формирует цвет предпросмотра и веса слоёв Unity Terrain.
+    /// Веса слоёв палитры. darkGrass — локальная маска затенённой травы,
+    /// остальные коэффициенты отвечают за грунт, берег, дно, камень и снег.
     /// </summary>
     public struct PaletteBlend
     {
-        public float wet, forest, dirt, beach, under, rock, limestone, snow;
+        public float darkGrass, dirt, beach, under, rock, limestone, snow;
     }
 
     /// <summary>Палитра Terrain и предпросмотра; отдельные mesh-пропы используют только свои цвета материалов.</summary>
@@ -102,12 +102,14 @@ namespace KAVS.World
 
         public static PaletteBlend Blend(float h, float ny, float moisture, in PaletteParams pal)
         {
+            return Blend(h, ny, moisture, 0f, pal);
+        }
+
+        public static PaletteBlend Blend(float h, float ny, float moisture, float darkGrass, in PaletteParams pal)
+        {
             float slope = 1f - ny;
             PaletteBlend b;
-            b.wet = math.smoothstep(-0.25f, 0.35f, moisture);
-            b.forest = math.smoothstep(pal.forestFrom, pal.forestTo, h)
-                     * math.smoothstep(0f, 0.5f, moisture)
-                     * (1f - math.smoothstep(pal.rockFrom * 0.75f, pal.rockFrom, h));
+            b.darkGrass = math.saturate(darkGrass);
             b.dirt = math.smoothstep(0.07f, 0.17f, slope);
             b.beach = 1f - math.smoothstep(pal.waterLevel + pal.sandWidth * 0.5f, pal.waterLevel + pal.sandWidth * 1.5f, h);
             b.under = math.saturate((pal.waterLevel - h) / 6f);
@@ -128,8 +130,7 @@ namespace KAVS.World
         /// </summary>
         public static void Weights(in PaletteBlend b, out float4 w0, out float4 w1)
         {
-            // Wet and forest masks now share the selected dark-grass Albedo.
-            float darkGrass = math.saturate(b.wet + (1f - b.wet) * b.forest);
+            float darkGrass = math.saturate(b.darkGrass);
             float4 a = new float4(1f - darkGrass, darkGrass, 0f, 0f);
             float4 r = float4.zero;
 
@@ -148,10 +149,13 @@ namespace KAVS.World
 
         public static float3 Evaluate(float h, float ny, float moisture, in PaletteParams pal)
         {
-            PaletteBlend b = Blend(h, ny, moisture, pal);
+            return Evaluate(h, ny, moisture, 0f, pal);
+        }
 
-            float darkGrass = math.saturate(b.wet + (1f - b.wet) * b.forest);
-            float3 turf = math.lerp(pal.grassDry, pal.grass, darkGrass);
+        public static float3 Evaluate(float h, float ny, float moisture, float darkGrass, in PaletteParams pal)
+        {
+            PaletteBlend b = Blend(h, ny, moisture, darkGrass, pal);
+            float3 turf = math.lerp(pal.grassDry, pal.grass, b.darkGrass);
 
             float3 c = math.lerp(turf, pal.dirt, b.dirt);
             c = math.lerp(c, pal.sand, b.beach);

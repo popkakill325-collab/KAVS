@@ -127,6 +127,29 @@ public static class Program
             maxLimestoneWeight > 1e-4f && maxGraniteWeight > 1e-4f,
             "limestone max=" + maxLimestoneWeight + " granite max=" + maxGraniteWeight);
 
+        PaletteBlend openGrass = TerrainColor.Blend(10f, 1f, 0f, 0f, pal);
+        PaletteBlend shadedGrass = TerrainColor.Blend(10f, 1f, 0f, 0.8f, pal);
+        TerrainColor.Weights(openGrass, out float4 open0, out float4 open1);
+        TerrainColor.Weights(shadedGrass, out float4 shaded0, out float4 shaded1);
+        float openSum = open0.x + open0.y + open0.z + open0.w + open1.x + open1.y + open1.z + open1.w;
+        float shadedSum = shaded0.x + shaded0.y + shaded0.z + shaded0.w + shaded1.x + shaded1.y + shaded1.z + shaded1.w;
+        Check("local shade shifts grass from bright to dark without changing total weight",
+            open0.y < 1e-6f && shaded0.y > open0.y && shaded0.x < open0.x &&
+            Math.Abs(openSum - 1f) < 1e-5f && Math.Abs(shadedSum - 1f) < 1e-5f,
+            "bright open=" + open0.x + " dark open=" + open0.y +
+            " bright shade=" + shaded0.x + " dark shade=" + shaded0.y);
+
+        float treeCellSize = 64f / WorldNoise.PropCellsPerChunk(64f, 5.5f);
+        float shadeA = WorldNoise.GrassShadeMask(27f, 39f, 10f, 1f, 0.25f,
+            np, pal, treeCellSize, 0.8f, true, 0.6f, true);
+        float shadeB = WorldNoise.GrassShadeMask(27f, 39f, 10f, 1f, 0.25f,
+            np, pal, treeCellSize, 0.8f, true, 0.6f, true);
+        float mountainShade = WorldNoise.GrassShadeMask(27f, 39f, pal.rockFrom + 20f, 1f, 0.25f,
+            np, pal, treeCellSize, 0.8f, true, 0.6f, true);
+        Check("grass shade mask is deterministic and excludes high mountain surfaces",
+            shadeA == shadeB && shadeA >= 0f && shadeA <= 1f && mountainShade == 0f,
+            "repeat=" + shadeA + " high-altitude=" + mountainShade);
+
         // 2) The real alphamap job consumes a generated heightmap. Exercise both supported tile scales
         // so the slope derivative cannot silently assume one-metre heightmap spacing.
         TerrainAlphamapChunkSizeTest(np, pal, 64);
@@ -171,6 +194,11 @@ public static class Program
             heightmapSampleStep = sampleStep,
             terrainMinHeight = MinHeight,
             terrainHeightRange = HeightRange,
+            treeCellSize = chunkSize / (float)WorldNoise.PropCellsPerChunk(chunkSize, 5.5f),
+            treeDensity = 0.8f,
+            makeTrees = true,
+            rockDensity = 0.6f,
+            makeRocks = true,
             alpha0 = a0,
             alpha1 = a1
         };
@@ -205,8 +233,12 @@ public static class Program
             float gx = 0.5f * ((h10 + h11) - (h00 + h01)) * inverseSampleStep;
             float gz = 0.5f * ((h01 + h11) - (h00 + h10)) * inverseSampleStep;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
-            float h = WorldField.Height(wx, wz, np);
-            float3 expected = TerrainColor.Evaluate(h, ny, WorldNoise.Moisture(wx, wz, np), pal);
+            float h = 0.25f * (h00 + h10 + h01 + h11);
+            float moisture = WorldNoise.Moisture(wx, wz, np);
+            float darkGrass = WorldNoise.GrassShadeMask(
+                wx, wz, h, ny, moisture, np, pal, job.treeCellSize,
+                job.treeDensity, job.makeTrees, job.rockDensity, job.makeRocks);
+            float3 expected = TerrainColor.Evaluate(h, ny, moisture, darkGrass, pal);
 
             int k = tz * AlphaRes + tx;
             float4 w0 = a0[k], w1 = a1[k];
