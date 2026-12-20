@@ -1,0 +1,25 @@
+{
+  "set": "KAVS_Painted_Materials_01",
+  "purpose": "single candidate Albedo set for visual review; not imported or assigned in Unity",
+  "size": [1024, 1024],
+  "format": "PNG RGB, 8-bit, Albedo only",
+  "art_direction": "shared KAVS hand-painted language: soft flattened irregular dabs, short brush strokes, restrained value transitions, fine grain",
+  "generator": "generate_kavs_painted_materials.py",
+  "numba_acceleration_available": true,
+  "materials": {
+    "granite": {"label":"Granite","seed":23008,"file":"textures/granite_albedo_1024.png","sha256":"62bae8cf95a2ca5964ddd34fbd72cb8c8044908387eabfe79f14cbf417cf9cd2","size":[1024,1024],"mode":"RGB","mean_rgb":[143.93,128.29,117.4],"std_rgb":[10.11,8.14,6.2],"luminance_std":8.402,"seams":{"wrap_x":1.0263671875,"wrap_y":1.0794271230697632,"inner_x":1.0586456060409546,"inner_y":1.1091783046722412,"ratio_x":0.9695097208023071,"ratio_y":0.9731772541999817}},
+    "limestone": {"label":"Limestone","seed":23009,"file":"textures/limestone_albedo_1024.png","sha256":"723a492bb0d5c110a96d1cf0a436209667b0636452c42f69d92028af8c8a16d3","size":[1024,1024],"mode":"RGB","mean_rgb":[194.92,186.07,168.87],"std_rgb":[7.37,6.68,6.18],"luminance_std":6.778,"seams":{"wrap_x":0.9098307490348816,"wrap_y":0.8421223759651184,"inner_x":0.9022555947303772,"inner_y":0.9381736516952515,"ratio_x":1.008395791053772,"ratio_y":0.8976188898086548}},
+    "coastal_sand": {"label":"Coastal sand","seed":22006,"file":"textures/coastal_sand_albedo_1024.png","sha256":"199248682a72a96bf0af32f4a30e608c053b540293e058e8ad82a8b4493bed2d","size":[1024,1024],"mode":"RGB","mean_rgb":[213.18,192.93,153.33],"std_rgb":[5.11,5.57,6.88],"luminance_std":5.557,"seams":{"wrap_x":0.701171875,"wrap_y":0.8294270634651184,"inner_x":0.7551007866859436,"inner_y":0.8065158724784851,"ratio_x":0.9285805225372314,"ratio_y":1.0284075736999512}},
+    "grass_bright": {"label":"Bright grass","seed":25007,"file":"textures/grass_bright_albedo_1024.png","sha256":"318a58807971c9ad4f3d905e477f499354395e6e6254883e42acec933a40126a","size":[1024,1024],"mode":"RGB","mean_rgb":[148.15,168.85,75.85],"std_rgb":[10.98,9.88,6.08],"luminance_std":8.559,"seams":{"wrap_x":0.9283854365348816,"wrap_y":1.0423177480697632,"inner_x":0.9822430610656738,"inner_y":1.0661046504974365,"ratio_x":0.9451687335968018,"ratio_y":0.9776880145072937}},
+    "grass_dark": {"label":"Dark grass","seed":25008,"file":"textures/grass_dark_albedo_1024.png","sha256":"11bba0325fab005d732be28c45d5995e627f87c250c99e54e17c6cd93f9fb4d4","size":[1024,1024],"mode":"RGB","mean_rgb":[120.7,137.78,68.01],"std_rgb":[8.35,7.04,5.35],"luminance_std":6.418,"seams":{"wrap_x":0.9065755009658816,"wrap_y":0.9967448115348816,"inner_x":0.9145681262016296,"inner_y":0.9536016583442688,"ratio_x":0.9912607669830322,"ratio_y":1.0452423095703125}},
+    "underwater_sand": {"label":"Underwater sand","seed":28008,"file":"textures/underwater_sand_albedo_1024.png","sha256":"373b7bd3c84fa6082f809d59de5adbf14fe650294b72ce16ecc3b92e93ebe107","size":[1024,1024],"mode":"RGB","mean_rgb":[167.7,166.46,143.19],"std_rgb":[7.71,6.4,6.23],"luminance_std":6.646,"seams":{"wrap_x":0.7431640625,"wrap_y":0.7005208134651184,"inner_x":0.7080205678939819,"inner_y":0.7745110988616943,"ratio_x":1.0496362447738647,"ratio_y":0.9044684171676636}},
+    "dry_soil": {"label":"Dry soil","seed":21007,"file":"textures/dry_soil_albedo_1024.png","sha256":"4723402d5ce96f233e34be199ca629f8188543b5ea19c64616f74ec88ec5312d","size":[1024,1024],"mode":"RGB","mean_rgb":[109.96,96.2,77.39],"std_rgb":[7.74,7.09,5.36],"luminance_std":7.092,"seams":{"wrap_x":0.9768880009651184,"wrap_y":0.9554036259651184,"inner_x":0.9769166707992554,"inner_y":1.0725624561309814,"ratio_x":0.9999706745147705,"ratio_y":0.8907673358917236}}
+  },
+  "protected_originals": {
+    "grass_v1_albedo_1024_s7.png":"3d3250e9b5e8bcaeefd20d0baf5964e77b68ffee7fc918f02861b2bfe2113b95",
+    "flowering_grass_albedo_1024_s4009.png":"efa974846d9254d751e9241f123f68b18e5b824a70a534312ad07c74ef276822",
+    "sand_albedo_1024_s2006.png":"dce141538776bad4a23712fa66dc3c2b52b4a4967ace2c3c651bc927f57dd93c",
+    "soil_albedo_1024_s1007.png":"7bbd8c50ab124b4cbee14b849311a5c0d632204dcd698bd9424cc6040e7d7588",
+    "rock_albedo_1024_s3008.png":"8bd07b2fb597c69edbb0488d580e8dc19c292cb88c78f8354bcf270898d29433"
+  }
+}
