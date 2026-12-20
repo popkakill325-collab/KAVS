@@ -176,6 +176,8 @@ public partial class KavsMenu : MonoBehaviour
 
         Saved(graphics, "Вертикальная синхронизация", "kavs.vsync", new[] { "Выкл.", "Вкл." }, 0, i => QualitySettings.vSyncCount = i);
 
+        // 11 значений: от 0 до 100% с шагом 10%; индекс 8 сохраняет прежние 80%.
+        var percent = Enumerable.Range(0, 11).Select(i => $"{i * 10}%").ToArray();
         Saved(audio, "Общая громкость", "kavs.master", percent, 8, i => AudioListener.volume = i / 10f);
 
         var sens = new[] { "0.4", "0.8", "1.2", "1.6", "2.0" };
