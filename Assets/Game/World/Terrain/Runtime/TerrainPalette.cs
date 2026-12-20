@@ -74,16 +74,16 @@ namespace KAVS.World
     /// </summary>
     public struct PaletteBlend
     {
-        public float wet, forest, dirt, beach, under, rock, snow;
+        public float wet, forest, dirt, beach, under, rock, limestone, snow;
     }
 
     /// <summary>Палитра Terrain и предпросмотра; отдельные mesh-пропы используют только свои цвета материалов.</summary>
     public static class TerrainColor
     {
-        /// <summary>Порядок слоёв Unity Terrain: сухой дёрн, дёрн, лес, грунт, песок, дно, камень, снег.</summary>
+        /// <summary>Порядок слоёв Unity Terrain: яркая трава, тёмная трава, известняк, грунт, прибрежный песок, подводный песок, гранит, снег.</summary>
         public const int LayerCount = 8;
-        public const int LayerGrassDry = 0, LayerGrass = 1, LayerForest = 2, LayerDirt = 3,
-                         LayerSand = 4, LayerSeabed = 5, LayerRock = 6, LayerSnow = 7;
+        public const int LayerGrassDry = 0, LayerGrass = 1, LayerLimestone = 2, LayerDirt = 3,
+                         LayerSand = 4, LayerSeabed = 5, LayerGranite = 6, LayerSnow = 7;
 
         public static float3 LayerColor(int layer, in PaletteParams pal)
         {
@@ -91,11 +91,11 @@ namespace KAVS.World
             {
                 case LayerGrassDry: return pal.grassDry;
                 case LayerGrass: return pal.grass;
-                case LayerForest: return pal.forest;
+                case LayerLimestone: return pal.rock;
                 case LayerDirt: return pal.dirt;
                 case LayerSand: return pal.sand;
                 case LayerSeabed: return pal.seabed;
-                case LayerRock: return pal.rock;
+                case LayerGranite: return pal.rock;
                 default: return pal.snow;
             }
         }
@@ -114,23 +114,32 @@ namespace KAVS.World
             b.rock = math.max(
                 math.smoothstep(pal.rockSlope, pal.rockSlope + 0.10f, slope),
                 math.smoothstep(pal.rockFrom, pal.rockFrom + 12f, h));
+            // Flat/weathered exposures lean limestone; steep and drier faces lean granite.
+            b.limestone = math.saturate(
+                0.72f * (1f - math.smoothstep(0.14f, 0.42f, slope))
+                + 0.28f * math.smoothstep(-0.15f, 0.65f, moisture));
             b.snow = math.smoothstep(pal.snowFrom, pal.snowFrom + 10f, h) * math.smoothstep(0.45f, 0.7f, ny);
             return b;
         }
 
         /// <summary>
         /// Цвет палитры — цепочка lerp, значит он точно раскладывается в выпуклую комбинацию восьми базовых цветов.
-        /// w0 = (сухой дёрн, дёрн, лес, грунт), w1 = (песок, дно, камень, снег); сумма весов равна 1.
+        /// w0 = (яркая трава, тёмная трава, известняк, грунт), w1 = (песок, дно, гранит, снег).
         /// </summary>
         public static void Weights(in PaletteBlend b, out float4 w0, out float4 w1)
         {
-            float4 a = new float4((1f - b.wet) * (1f - b.forest), b.wet * (1f - b.forest), b.forest, 0f);
+            // Wet and forest masks now share the selected dark-grass Albedo.
+            float darkGrass = math.saturate(b.wet + (1f - b.wet) * b.forest);
+            float4 a = new float4(1f - darkGrass, darkGrass, 0f, 0f);
             float4 r = float4.zero;
 
             a *= 1f - b.dirt; a.w += b.dirt;
             float k = 1f - b.beach; a *= k; r *= k; r.x += b.beach;
             k = 1f - b.under; a *= k; r *= k; r.y += b.under;
-            k = 1f - b.rock; a *= k; r *= k; r.z += b.rock;
+            k = 1f - b.rock; a *= k; r *= k;
+            float limestone = math.saturate(b.limestone);
+            a.z += b.rock * limestone;
+            r.z += b.rock * (1f - limestone);
             k = 1f - b.snow; a *= k; r *= k; r.w += b.snow;
 
             w0 = a;
@@ -141,8 +150,8 @@ namespace KAVS.World
         {
             PaletteBlend b = Blend(h, ny, moisture, pal);
 
-            float3 turf = math.lerp(pal.grassDry, pal.grass, b.wet);
-            turf = math.lerp(turf, pal.forest, b.forest);
+            float darkGrass = math.saturate(b.wet + (1f - b.wet) * b.forest);
+            float3 turf = math.lerp(pal.grassDry, pal.grass, darkGrass);
 
             float3 c = math.lerp(turf, pal.dirt, b.dirt);
             c = math.lerp(c, pal.sand, b.beach);
