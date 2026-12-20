@@ -1,0 +1,340 @@
+name: Import Selected KAVS Terrain Albedo
+
+on:
+  push:
+    branches:
+      - tools/material-generation-ci
+    paths:
+      - .github/workflows/import-selected-terrain-albedo.yml
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  import-selected:
+    name: Import five approved Albedo maps into KAVS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout KAVS main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: project
+
+      - name: Download the completed 50-variant generation artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: KAVS-Materials-2
+          run-id: 50651677378
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact
+
+      - name: Import selected PNGs and wire Terrain layers
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f artifact/KAVS_Materials.zip
+          mkdir -p generated
+          unzip -q artifact/KAVS_Materials.zip -d generated
+
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import shutil
+
+          root = Path("generated/KAVS_Materials")
+          project = Path("project")
+
+          selected = [
+              ("variant_05/materials/grass/grass_v1_albedo_1024_s7.png",
+               "Assets/Game/Art/Terrain/Library/Grass/Grass_Albedo_Seed07.png",
+               "75d22d009a115183949868c53caec280"),
+              ("variant_07/materials/flowering_grass/flowering_grass_albedo_1024_s4009.png",
+               "Assets/Game/Art/Terrain/Library/FloweringGrass/FloweringGrass_Albedo_Seed4009.png",
+               "53d7f4dd2a105ed8a9995408b2cf1f0b"),
+              ("variant_04/materials/sand/sand_albedo_1024_s2006.png",
+               "Assets/Game/Art/Terrain/Island/Sand/Sand_Albedo_Seed2006.png",
+               "5d3b6c3a6f5d56fb81136a72139c80bf"),
+              ("variant_05/materials/soil/soil_albedo_1024_s1007.png",
+               "Assets/Game/Art/Terrain/Library/Soil/Soil_Albedo_Seed1007.png",
+               "9d9ea6e69be75dd7a86acc5425fd8576"),
+              ("variant_06/materials/rock/rock_albedo_1024_s3008.png",
+               "Assets/Game/Art/Terrain/Library/Rocks/Rock_Albedo_Seed3008.png",
+               "e132f83d292555c8989d273953454bbf"),
+          ]
+
+          def folder_meta(guid):
+              return (
+                  "fileFormatVersion: 2\n"
+                  f"guid: {guid}\n"
+                  "folderAsset: yes\n"
+                  "DefaultImporter:\n"
+                  "  externalObjects: {}\n"
+                  "  userData: \n"
+                  "  assetBundleName: \n"
+                  "  assetBundleVariant: \n"
+              )
+
+          def texture_meta(guid):
+              lines = [
+                  "fileFormatVersion: 2",
+                  f"guid: {guid}",
+                  "TextureImporter:",
+                  "  internalIDToNameTable: []",
+                  "  externalObjects: {}",
+                  "  serializedVersion: 13",
+                  "  mipmaps:",
+                  "    mipMapMode: 0",
+                  "    enableMipMap: 1",
+                  "    sRGBTexture: 1",
+                  "    linearTexture: 0",
+                  "    fadeOut: 0",
+                  "    borderMipMap: 0",
+                  "    mipMapsPreserveCoverage: 0",
+                  "    alphaTestReferenceValue: 0.5",
+                  "    mipMapFadeDistanceStart: 1",
+                  "    mipMapFadeDistanceEnd: 3",
+                  "  bumpmap:",
+                  "    convertToNormalMap: 0",
+                  "    externalNormalMap: 0",
+                  "    heightScale: 0.25",
+                  "    normalMapFilter: 0",
+                  "    flipGreenChannel: 0",
+                  "  isReadable: 0",
+                  "  streamingMipmaps: 0",
+                  "  streamingMipmapsPriority: 0",
+                  "  vTOnly: 0",
+                  "  ignoreMipmapLimit: 0",
+                  "  grayScaleToAlpha: 0",
+                  "  generateCubemap: 6",
+                  "  cubemapConvolution: 0",
+                  "  seamlessCubemap: 0",
+                  "  textureFormat: 1",
+                  "  maxTextureSize: 1024",
+                  "  textureSettings:",
+                  "    serializedVersion: 2",
+                  "    filterMode: 2",
+                  "    aniso: 4",
+                  "    mipBias: 0",
+                  "    wrapU: 0",
+                  "    wrapV: 0",
+                  "    wrapW: 0",
+                  "  nPOTScale: 1",
+                  "  lightmap: 0",
+                  "  compressionQuality: 50",
+                  "  spriteMode: 0",
+                  "  spriteExtrude: 1",
+                  "  spriteMeshType: 1",
+                  "  alignment: 0",
+                  "  spritePivot: {x: 0.5, y: 0.5}",
+                  "  spritePixelsToUnits: 100",
+                  "  spriteBorder: {x: 0, y: 0, z: 0, w: 0}",
+                  "  spriteGenerateFallbackPhysicsShape: 1",
+                  "  alphaUsage: 1",
+                  "  alphaIsTransparency: 0",
+                  "  spriteTessellationDetail: -1",
+                  "  textureType: 0",
+                  "  textureShape: 1",
+                  "  singleChannelComponent: 0",
+                  "  flipbookRows: 1",
+                  "  flipbookColumns: 1",
+                  "  maxTextureSizeSet: 0",
+                  "  compressionQualitySet: 0",
+                  "  textureFormatSet: 0",
+                  "  ignorePngGamma: 0",
+                  "  applyGammaDecoding: 0",
+                  "  swizzle: 50462976",
+                  "  cookieLightType: 0",
+                  "  platformSettings:",
+              ]
+              for target in ("DefaultTexturePlatform", "Standalone", "Android"):
+                  lines.extend([
+                      "  - serializedVersion: 4",
+                      f"    buildTarget: {target}",
+                      "    maxTextureSize: 1024",
+                      "    resizeAlgorithm: 0",
+                      "    textureFormat: -1",
+                      "    textureCompression: 1",
+                      "    compressionQuality: 50",
+                      "    crunchedCompression: 0",
+                      "    allowsAlphaSplitting: 0",
+                      "    overridden: 0",
+                      "    ignorePlatformSupport: 0",
+                      "    androidETC2FallbackOverride: 0",
+                      "    forceMaximumCompressionQuality_BC6H_BC7: 0",
+                  ])
+              lines.extend([
+                  "  spriteSheet:",
+                  "    serializedVersion: 2",
+                  "    sprites: []",
+                  "    outline: []",
+                  "    customData: ",
+                  "    physicsShape: []",
+                  "    bones: []",
+                  "    spriteID: ",
+                  "    internalID: 0",
+                  "    vertices: []",
+                  "    indices: ",
+                  "    edges: []",
+                  "    weights: []",
+                  "    secondaryTextures: []",
+                  "    spriteCustomMetadata:",
+                  "      entries: []",
+                  "    nameFileIdTable: {}",
+                  "  mipmapLimitGroupName: ",
+                  "  pSDRemoveMatte: 0",
+                  "  userData: ",
+                  "  assetBundleName: ",
+                  "  assetBundleVariant: ",
+              ])
+              return "\n".join(lines) + "\n"
+
+          # Keep folder GUIDs stable; these are new Unity folders.
+          folders = [
+              ("Assets/Game/Art/Terrain/Library/Grass", "9b03380a357a5cbb96ec74681d064063"),
+              ("Assets/Game/Art/Terrain/Library/FloweringGrass", "dccdaee58dc15dee918115a336e6b169"),
+          ]
+          for rel, guid in folders:
+              folder = project / rel
+              folder.mkdir(parents=True, exist_ok=True)
+              meta_path = project / (rel + ".meta")
+              if not meta_path.exists():
+                  meta_path.write_text(folder_meta(guid), encoding="utf-8")
+
+          copied = {}
+          for source_rel, target_rel, guid in selected:
+              source = root / source_rel
+              target = project / target_rel
+              if not source.is_file():
+                  raise SystemExit(f"Missing selected seed source: {source}")
+              with Image.open(source) as image:
+                  image.verify()
+              with Image.open(source) as image:
+                  if image.size != (1024, 1024) or image.mode != "RGB":
+                      raise SystemExit(f"Unexpected texture format for {source}: {image.size} {image.mode}")
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(source, target)
+              (project / (target_rel + ".meta")).write_text(texture_meta(guid), encoding="utf-8")
+              copied[target_rel] = guid
+
+          cs_path = project / "Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs"
+          cs = cs_path.read_text(encoding="utf-8")
+          old_fields = '''        [Header("Фактуры острова (только albedo)")]
+          [Tooltip("Albedo сухой травы. Normal/specular карты намеренно не используются.")]
+          public Texture2D dryGrassAlbedo;
+          [Tooltip("Albedo основной травы.")]
+          public Texture2D grassAlbedo;
+          [Tooltip("Albedo травы лесной зоны.")]
+          public Texture2D forestGrassAlbedo;
+          [Tooltip("Albedo песка пляжей.")]
+          public Texture2D sandAlbedo;'''
+          new_fields = '''        [Header("Фактуры рельефа (только Albedo)")]
+          [Tooltip("Albedo сухой травы. Может использовать ту же карту, что и основная трава.")]
+          public Texture2D dryGrassAlbedo;
+          [Tooltip("Albedo основной травы.")]
+          public Texture2D grassAlbedo;
+          [Tooltip("Albedo цветущей травы для лесных и влажных зон.")]
+          public Texture2D forestGrassAlbedo;
+          [Tooltip("Albedo почвы для грунтового слоя.")]
+          public Texture2D dirtAlbedo;
+          [Tooltip("Albedo песка пляжей.")]
+          public Texture2D sandAlbedo;
+          [Tooltip("Albedo открытого камня.")]
+          public Texture2D rockAlbedo;'''
+          if cs.count(old_fields) != 1:
+              raise SystemExit("InfiniteTerrain Albedo field block did not match exactly once")
+          cs = cs.replace(old_fields, new_fields)
+          old_array = '''                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, null,
+                  sandAlbedo, null, null, null'''
+          new_array = '''                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, dirtAlbedo,
+                  sandAlbedo, null, rockAlbedo, null'''
+          if cs.count(old_array) != 1:
+              raise SystemExit("InfiniteTerrain TerrainLayer Albedo array did not match exactly once")
+          cs = cs.replace(old_array, new_array)
+          cs_path.write_text(cs, encoding="utf-8")
+
+          scene_path = project / "Assets/Game/Scenes/GameWorld.unity"
+          scene = scene_path.read_text(encoding="utf-8")
+          old_scene = '''  dryGrassAlbedo: {fileID: 0}
+            grassAlbedo: {fileID: 0}
+            forestGrassAlbedo: {fileID: 0}
+            sandAlbedo: {fileID: 0}'''
+          new_scene = '''  dryGrassAlbedo: {fileID: 2800000, guid: 75d22d009a115183949868c53caec280, type: 3}
+            grassAlbedo: {fileID: 2800000, guid: 75d22d009a115183949868c53caec280, type: 3}
+            forestGrassAlbedo: {fileID: 2800000, guid: 53d7f4dd2a105ed8a9995408b2cf1f0b, type: 3}
+            dirtAlbedo: {fileID: 2800000, guid: 9d9ea6e69be75dd7a86acc5425fd8576, type: 3}
+            sandAlbedo: {fileID: 2800000, guid: 5d3b6c3a6f5d56fb81136a72139c80bf, type: 3}
+            rockAlbedo: {fileID: 2800000, guid: e132f83d292555c8989d273953454bbf, type: 3}'''
+          if scene.count(old_scene) != 1:
+              raise SystemExit("GameWorld scene texture reference block did not match exactly once")
+          scene_path.write_text(scene.replace(old_scene, new_scene), encoding="utf-8")
+
+          docs = '''# KAVS — материалы рельефа
+
+          ## Подключённые Albedo-карты
+
+          В GameWorld назначены пять выбранных материалов размером 1024×1024 RGB:
+
+          | Слой | Файл | Seed |
+          |---|---|---:|
+          | Сухая трава и основная трава | Grass_Albedo_Seed07.png | 7 |
+          | Цветущая трава (лесной слой) | FloweringGrass_Albedo_Seed4009.png | 4009 |
+          | Песок | Sand_Albedo_Seed2006.png | 2006 |
+          | Почва | Soil_Albedo_Seed1007.png | 1007 |
+          | Камень | Rock_Albedo_Seed3008.png | 3008 |
+
+          Основная карта травы повторно назначена сухому слою; это одна ссылка на один Texture2D, не дубликат ресурса. Цветущая трава используется как отдельная карта лесного слоя.
+
+          ## Импорт
+
+          - Albedo импортируется в sRGB.
+          - Mipmaps включены.
+          - Повторение UV: Repeat.
+          - Фильтрация: Trilinear; Aniso Level: 4.
+          - Максимальный размер: 1024.
+          - Текстуры хранятся через Git LFS.
+          - Normal и Specular карты намеренно пока не создаются: цветовые пятна Albedo не являются картой высот, поэтому выводить из них нормали некорректно.
+
+          ## Ограничения текущей интеграции
+
+          - Все пять карт подключены к соответствующим runtime TerrainLayer.
+          - Seabed и snow пока используют цветовые fallback-слои TerrainPalette.
+          - Отдельные сезонные варианты и дополнительные цветовые подварианты не подключались.
+          - Собственный URP-шейдер, макровариация и растительность остаются отдельными задачами.
+
+          ## Что не затрагивалось
+
+          - Генерация высот и alphamap.
+          - Процедурная геометрия деревьев, кустов, камней и валунов.
+          - Настройки URP, освещения и качества графики.
+          - Вода и материалы ShoreLine.
+          '''
+          (project / "Docs/Terrain-Materials.md").write_text(docs, encoding="utf-8")
+
+          # Static validation of the scene-to-script references and imported files.
+          for _, rel, guid in selected:
+              assert (project / rel).is_file()
+              meta = (project / (rel + ".meta")).read_text(encoding="utf-8")
+              assert f"guid: {guid}" in meta
+              assert guid in scene
+          for field in ("dirtAlbedo", "rockAlbedo"):
+              assert f"public Texture2D {field};" in cs
+              assert f"{field}:" in scene
+          assert "dirtAlbedo,\n                  sandAlbedo, null, rockAlbedo, null" in cs
+          print("Validated 5 selected RGB Albedo textures, Unity metadata, runtime layer slots, and GameWorld references.")
+          PY
+
+      - name: Commit selected textures and Terrain assignments to main
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd project
+          git lfs install
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Assets/Game/Art/Terrain/Library/Grass                   Assets/Game/Art/Terrain/Library/FloweringGrass                   Assets/Game/Art/Terrain/Library/Soil                   Assets/Game/Art/Terrain/Library/Rocks                   Assets/Game/Art/Terrain/Island/Sand                   Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs                   Assets/Game/Scenes/GameWorld.unity                   Docs/Terrain-Materials.md
+          git lfs ls-files
+          git diff --cached --check
+          git commit -m "Import selected terrain Albedo textures"
+          git push origin HEAD:main
