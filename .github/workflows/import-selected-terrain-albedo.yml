@@ -42,6 +42,7 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           from PIL import Image
+          import re
           import shutil
 
           root = Path("generated/KAVS_Materials")
@@ -221,38 +222,42 @@ jobs:
 
           cs_path = project / "Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs"
           cs = cs_path.read_text(encoding="utf-8")
-          old_fields = '''        [Header("Фактуры острова (только albedo)")]
-          [Tooltip("Albedo сухой травы. Normal/specular карты намеренно не используются.")]
-          public Texture2D dryGrassAlbedo;
-          [Tooltip("Albedo основной травы.")]
-          public Texture2D grassAlbedo;
-          [Tooltip("Albedo травы лесной зоны.")]
-          public Texture2D forestGrassAlbedo;
-          [Tooltip("Albedo песка пляжей.")]
-          public Texture2D sandAlbedo;'''
-          new_fields = '''        [Header("Фактуры рельефа (только Albedo)")]
-          [Tooltip("Albedo сухой травы. Может использовать ту же карту, что и основная трава.")]
-          public Texture2D dryGrassAlbedo;
-          [Tooltip("Albedo основной травы.")]
-          public Texture2D grassAlbedo;
-          [Tooltip("Albedo цветущей травы для лесных и влажных зон.")]
-          public Texture2D forestGrassAlbedo;
-          [Tooltip("Albedo почвы для грунтового слоя.")]
-          public Texture2D dirtAlbedo;
-          [Tooltip("Albedo песка пляжей.")]
-          public Texture2D sandAlbedo;
-          [Tooltip("Albedo открытого камня.")]
-          public Texture2D rockAlbedo;'''
-          if cs.count(old_fields) != 1:
-              raise SystemExit("InfiniteTerrain Albedo field block did not match exactly once")
-          cs = cs.replace(old_fields, new_fields)
-          old_array = '''                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, null,
-                sandAlbedo, null, null, null'''
-          new_array = '''                dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, dirtAlbedo,
-                sandAlbedo, null, rockAlbedo, null'''
-          if cs.count(old_array) != 1:
-              raise SystemExit("InfiniteTerrain TerrainLayer Albedo array did not match exactly once")
-          cs = cs.replace(old_array, new_array)
+          header = '        [Header("Фактуры острова (только albedo)")]'
+          terrain_header = '        [Header("Unity Terrain")]'
+          if cs.count(header) != 1 or cs.count(terrain_header) != 1:
+              raise SystemExit("InfiniteTerrain Albedo header markers are not unique")
+          start = cs.index(header)
+          end = cs.index(terrain_header, start)
+          new_fields = """        [Header("Фактуры рельефа (только Albedo)")]
+                  [Tooltip("Albedo сухой травы. Использует ту же карту, что и основная трава.")]
+                  public Texture2D dryGrassAlbedo;
+                  [Tooltip("Albedo основной травы.")]
+                  public Texture2D grassAlbedo;
+                  [Tooltip("Albedo цветущей травы для лесных и влажных зон.")]
+                  public Texture2D forestGrassAlbedo;
+                  [Tooltip("Albedo почвы для грунтового слоя.")]
+                  public Texture2D dirtAlbedo;
+                  [Tooltip("Albedo песка пляжей.")]
+                  public Texture2D sandAlbedo;
+                  [Tooltip("Albedo открытого камня.")]
+                  public Texture2D rockAlbedo;
+
+          """
+          cs = cs[:start] + new_fields + cs[end:]
+
+          array_pattern = re.compile(
+              r"Texture2D\\[\\]\\s+terrainAlbedos\\s*=\\s*\\{\\s*"
+              r"dryGrassAlbedo,\\s*grassAlbedo,\\s*forestGrassAlbedo,\\s*null,\\s*"
+              r"sandAlbedo,\\s*null,\\s*null,\\s*null\\s*\\};"
+          )
+          new_array = """Texture2D[] terrainAlbedos =
+                      {
+                          dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, dirtAlbedo,
+                          sandAlbedo, null, rockAlbedo, null
+                      };"""
+          cs, array_replacements = array_pattern.subn(new_array, cs)
+          if array_replacements != 1:
+              raise SystemExit(f"Expected one TerrainLayer Albedo array, replaced {array_replacements}")
           cs_path.write_text(cs, encoding="utf-8")
 
           scene_path = project / "Assets/Game/Scenes/GameWorld.unity"
@@ -322,7 +327,7 @@ jobs:
           for field in ("dirtAlbedo", "rockAlbedo"):
               assert f"public Texture2D {field};" in cs
               assert f"{field}:" in scene
-          assert "dirtAlbedo,\n                sandAlbedo, null, rockAlbedo, null" in cs
+          assert "sandAlbedo, null, rockAlbedo, null" in cs
           print("Validated 5 selected RGB Albedo textures, Unity metadata, runtime layer slots, and GameWorld references.")
           PY
 
