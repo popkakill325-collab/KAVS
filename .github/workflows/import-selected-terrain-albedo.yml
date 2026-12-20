@@ -276,7 +276,8 @@ jobs:
             rockAlbedo: {fileID: 2800000, guid: e132f83d292555c8989d273953454bbf, type: 3}'''
           if scene.count(old_scene) != 1:
               raise SystemExit("GameWorld scene texture reference block did not match exactly once")
-          scene_path.write_text(scene.replace(old_scene, new_scene), encoding="utf-8")
+          scene = scene.replace(old_scene, new_scene)
+          scene_path.write_text(scene, encoding="utf-8")
 
           docs = '''# KAVS — материалы рельефа
 
