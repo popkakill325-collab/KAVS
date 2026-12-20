@@ -179,6 +179,8 @@ namespace KAVS.World
         float[,,] alphamapScratch;
         float[,] heightsScratch;
         static readonly ProfilerMarker RefreshWantedMarker = new ProfilerMarker("KAVS.Terrain.RefreshWanted");
+        static readonly ProfilerMarker RecycleChunkMarker = new ProfilerMarker("KAVS.Terrain.RecycleChunk");
+        static readonly ProfilerMarker RefreshNeighborsMarker = new ProfilerMarker("KAVS.Terrain.RefreshNeighbors");
         static readonly ProfilerMarker ScheduleTerrainMarker = new ProfilerMarker("KAVS.Terrain.Schedule");
         static readonly ProfilerMarker SchedulePropsMarker = new ProfilerMarker("KAVS.Props.Schedule");
         static readonly ProfilerMarker FinishTerrainMarker = new ProfilerMarker("KAVS.Terrain.FinishTerrain");
@@ -443,6 +445,7 @@ namespace KAVS.World
         /// <summary>Обновляет связи Terrain у чанка и четырёх соседей.</summary>
         void RefreshTerrainNeighborsAround(int2 c)
         {
+            using var sample = RefreshNeighborsMarker.Auto();
             RefreshTerrainNeighbors(c);
             RefreshTerrainNeighbors(new int2(c.x - 1, c.y));
             RefreshTerrainNeighbors(new int2(c.x + 1, c.y));
@@ -1369,6 +1372,7 @@ namespace KAVS.World
 
         void Recycle(int2 c)
         {
+            using var sample = RecycleChunkMarker.Auto();
             if (!active.TryGetValue(c, out var chunk)) return;
             active.Remove(c);
             chunk.version++;
