@@ -245,19 +245,21 @@ jobs:
           """
           cs = cs[:start] + new_fields + cs[end:]
 
-          array_pattern = re.compile(
-              r"Texture2D\[\]\s+terrainAlbedos\s*=\s*\{\s*"
-              r"dryGrassAlbedo,\s*grassAlbedo,\s*forestGrassAlbedo,\s*null,\s*"
-              r"sandAlbedo,\s*null,\s*null,\s*null\s*\};"
-          )
-          new_array = """Texture2D[] terrainAlbedos =
+          array_start_marker = "            Texture2D[] terrainAlbedos ="
+          array_end_marker = "            };"
+          if cs.count(array_start_marker) != 1:
+              raise SystemExit("TerrainLayer array start marker is not unique")
+          array_start = cs.index(array_start_marker)
+          array_end = cs.index(array_end_marker, array_start) + len(array_end_marker)
+          old_array_block = cs[array_start:array_end]
+          if "dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, null" not in old_array_block:
+              raise SystemExit("TerrainLayer array contents do not match expected source")
+          new_array_block = """            Texture2D[] terrainAlbedos =
                       {
                           dryGrassAlbedo, grassAlbedo, forestGrassAlbedo, dirtAlbedo,
                           sandAlbedo, null, rockAlbedo, null
                       };"""
-          cs, array_replacements = array_pattern.subn(new_array, cs)
-          if array_replacements != 1:
-              raise SystemExit(f"Expected one TerrainLayer Albedo array, replaced {array_replacements}")
+          cs = cs[:array_start] + new_array_block + cs[array_end:]
           cs_path.write_text(cs, encoding="utf-8")
 
           scene_path = project / "Assets/Game/Scenes/GameWorld.unity"
