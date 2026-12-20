@@ -325,7 +325,9 @@ jobs:
               assert (project / rel).is_file()
               meta = (project / (rel + ".meta")).read_text(encoding="utf-8")
               assert f"guid: {guid}" in meta
-              assert guid in scene
+              if guid not in scene:
+                  print("Scene Albedo fields:", [line.strip() for line in scene.splitlines() if "Albedo:" in line])
+                  raise SystemExit(f"Scene does not reference {rel} with GUID {guid}")
           for field in ("dirtAlbedo", "rockAlbedo"):
               assert f"public Texture2D {field};" in cs
               assert f"{field}:" in scene
