@@ -51,8 +51,8 @@ namespace KAVS.World
         public Shader terrainMaskPackShader;
 
         [Header("Unity Terrain")]
-        [Tooltip("Допустимая экранная ошибка рельефа в пикселях. Большее значение позволяет Unity сильнее упрощать Terrain на расстоянии.")]
-        [Range(1f, 50f)] public float terrainHeightmapPixelError = 12f;
+        [Tooltip("Экранная ошибка ближнего Terrain в пикселях. Дальняя детализация плавно снижается по радиусу стриминга.")]
+        [Range(1f, 50f)] public float terrainHeightmapPixelError = 4f;
         [Tooltip("Ограничивает максимальную детализацию рендера Terrain. 1 = до четверти максимума треугольников; коллайдер и исходная высотная карта не меняются.")]
         [Range(0, 1)] public int terrainHeightmapMaximumLOD = 0;
         [Tooltip("Радиус прорисовки в чанках по 64 м.")]
@@ -794,13 +794,18 @@ namespace KAVS.World
             return new int2(Mathf.FloorToInt(l.x / chunkSize), Mathf.FloorToInt(l.z / chunkSize));
         }
 
-        // Keep the selected terrain quality near the player. Beyond three chunks,
-        // allow a larger screen-space error so Unity can render distant tiles with fewer polygons.
+        // Increase terrain LOD error gradually with distance. A hard ring threshold
+        // makes the terrain silhouette visibly change when the player crosses a tile.
         float GetTerrainPixelError(int2 coord, int2 center)
         {
-            return D2(coord, center) > 9.0
-                ? Mathf.Max(terrainHeightmapPixelError, 24f)
-                : terrainHeightmapPixelError;
+            float distance = Mathf.Sqrt((float)D2(coord, center));
+            float radius = EffectiveViewRadius;
+            float start = Mathf.Min(4f, radius * 0.25f);
+            float end = Mathf.Max(start + 1f, radius * 0.9f);
+            float t = Mathf.Clamp01((distance - start) / (end - start));
+            t = t * t * (3f - 2f * t);
+            float farError = Mathf.Max(terrainHeightmapPixelError, 16f);
+            return Mathf.Lerp(terrainHeightmapPixelError, farError, t);
         }
 
         void RefreshWanted(int2 center)
@@ -1174,6 +1179,9 @@ namespace KAVS.World
                     continue;
                 }
 
+                // Publish the chunk only after its complete heightmap/LOD state is ready.
+                // RentChunk keeps its GameObject inactive while heights and alphamaps are applied.
+                ch.go.SetActive(true);
                 active[coord] = ch;
                 UpdateCollider(ch, lastCenter);
                 if (syncBudget == 1 && terrainNeighborRefreshQueue.Count == 0)
@@ -1563,7 +1571,8 @@ namespace KAVS.World
 
             try
             {
-                ch.go.SetActive(true);
+                // Do not display a blank/reused Terrain while its new heightmap is pending.
+                ch.go.SetActive(false);
                 float pixelError = GetTerrainPixelError(c, lastCenter);
                 if (ch.terrain == null)
                 {

@@ -143,8 +143,24 @@ public static class Program
         terrain.treeRadius = 1;
         terrain.maxJobsInFlight = 6;
         terrain.maxApplicationsPerSystemPerFrame = 4;
-        terrain.terrainHeightmapPixelError = 12f;
-        terrain.terrainHeightmapMaximumLOD = 1;
+        terrain.terrainHeightmapPixelError = 4f;
+        terrain.terrainHeightmapMaximumLOD = 0;
+
+        float nearPixelError = (float)Call("GetTerrainPixelError", new Unity.Mathematics.int2(0, 0), new Unity.Mathematics.int2(0, 0));
+        float middlePixelError = (float)Call("GetTerrainPixelError", new Unity.Mathematics.int2(10, 0), new Unity.Mathematics.int2(0, 0));
+        float farPixelError = (float)Call("GetTerrainPixelError", new Unity.Mathematics.int2(22, 0), new Unity.Mathematics.int2(0, 0));
+        Check("Terrain LOD error increases gradually with distance",
+            Math.Abs(nearPixelError - 4f) < 1e-4f &&
+            middlePixelError > nearPixelError && middlePixelError < farPixelError &&
+            Math.Abs(farPixelError - 16f) < 1e-4f,
+            "near=" + nearPixelError + " middle=" + middlePixelError + " far=" + farPixelError);
+
+        object stagingChunk = Call("RentChunk", new Unity.Mathematics.int2(3, -2));
+        var stagingObject = Get(stagingChunk, "go") as GameObject;
+        Check("Terrain staging chunks stay hidden before heightmap synchronization",
+            stagingObject != null && !stagingObject.activeSelf,
+            "new/reused tile remains inactive until PumpTerrainHeightmapSync publishes it");
+        Call("DestroyChunk", stagingChunk);
 
         Call("OnEnable");
         bool settled = Settle(900);
@@ -190,7 +206,7 @@ public static class Program
         int expectedBaseMapResolution = Application.isMobilePlatform ? 64 : 128;
         float expectedBaseMapDistance = terrain.chunkSize * (Application.isMobilePlatform ? 2f : 3f);
         int baseMapConfiguredTiles = 0, alignedTextureTiles = 0;
-        int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0;
+        int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0, visibleSynchronizedChunks = 0;
         int nearLodTiles = 0, farLodTiles = 0;
         float worstWeightSum = 0f;
         foreach (DictionaryEntry entry in active)
@@ -199,13 +215,14 @@ public static class Program
             int cx = (int)Get(entry.Key, "x");
             int cz = (int)Get(entry.Key, "y");
             bool distant = cx * cx + cz * cz > 9;
-            float expectedPixelError = distant ? 24f : 12f;
+            float expectedPixelError = (float)Call("GetTerrainPixelError",
+                new Unity.Mathematics.int2(cx, cz), new Unity.Mathematics.int2(0, 0));
             var terrainComponent = Get(entry.Value, "terrain") as Terrain;
             if (distant) farLodTiles++;
             else nearLodTiles++;
             if (terrainComponent != null &&
                 Math.Abs(terrainComponent.heightmapPixelError - expectedPixelError) < 1e-4f &&
-                terrainComponent.heightmapMaximumLOD == 1 &&
+                terrainComponent.heightmapMaximumLOD == 0 &&
                 Math.Abs(terrainComponent.basemapDistance - expectedBaseMapDistance) < 1e-4f &&
                 terrainComponent.drawInstanced)
                 configuredRenderTiles++;
@@ -232,6 +249,9 @@ public static class Program
             if (data.lastHeights != null && data.lastHeights.GetLength(0) == 65) heightmaps++;
             if (data.usedDelayedSetHeights) delayedHeightmapUploads++;
             if (data.heightmapSynchronized) synchronizedHeightmaps++;
+            var chunkObject = Get(entry.Value, "go") as GameObject;
+            if (chunkObject != null && chunkObject.activeSelf && data.heightmapSynchronized)
+                visibleSynchronizedChunks++;
             if (data.lastAlphamaps == null) continue;
             alphamaps++;
             if (data.alphamapLayers == 8 && data.lastAlphamaps.GetLength(2) == 8) eightLayerMaps++;
@@ -271,6 +291,9 @@ public static class Program
             synchronizedHeightmaps == tileCount && delayedHeightmapUploads == tileCount,
             "tiles=" + tileCount + " delayed uploads=" + delayedHeightmapUploads +
             " synchronized=" + synchronizedHeightmaps);
+        Check("only fully synchronized Terrain chunks are visible",
+            visibleSynchronizedChunks == tileCount,
+            "visible and synchronized=" + visibleSynchronizedChunks + "/" + tileCount);
         Check("every active tile receives all eight palette layers",
             alphamaps == tileCount && eightLayerMaps == tileCount,
             "tiles=" + tileCount + " alphamaps=" + alphamaps);
@@ -283,7 +306,7 @@ public static class Program
             "tiles=" + tileCount + " phase-aligned texture sets=" + alignedTextureTiles);
         Check("Terrain alphamap weights are normalized",
             worstWeightSum < 1e-4f, "worst |sum-1|=" + worstWeightSum);
-        Check("near Terrain keeps selected pixel error and distant Terrain uses 24 px",
+        Check("near and far Terrain use the smooth distance-based LOD policy",
             nearLodTiles > 0 && farLodTiles > 0 && configuredRenderTiles == tileCount,
             "tiles=" + tileCount + " near=" + nearLodTiles +
             " far=" + farLodTiles + " correctly configured=" + configuredRenderTiles);

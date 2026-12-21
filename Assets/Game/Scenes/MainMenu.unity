@@ -540,8 +540,8 @@ MonoBehaviour:
   target: {fileID: 700051399}
   liftTargetAboveGround: 1
   chunkSize: 64
-  terrainHeightmapPixelError: 12
-  terrainHeightmapMaximumLOD: 1
+  terrainHeightmapPixelError: 4
+  terrainHeightmapMaximumLOD: 0
   viewRadius: 14
   unloadMargin: 2
   maxJobsInFlight: 8
