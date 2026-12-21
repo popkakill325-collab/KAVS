@@ -7,8 +7,8 @@ Shader "KAVS/UnderwaterCaustics"
         _UnderwaterBlend ("Underwater Blend", Range(0,1)) = 0
         _WaterHeight ("Water Mean Height", Float) = 0
         _MaxDepth ("Maximum Projection Depth", Float) = 22
-        _CausticsIntensity ("Intensity", Range(0,1)) = 0.62
-        _CausticsTiling ("Tiling (per metre)", Float) = 0.36
+        _CausticsIntensity ("Intensity", Range(0,1)) = 0.44
+        _CausticsTiling ("Tiling (per metre)", Float) = 0.31
         _CausticsSpeed ("Animation Speed", Float) = 0.055
         _CausticsTint ("Tint", Color) = (0.20, 0.86, 1.00, 1)
     }
@@ -126,23 +126,17 @@ Shader "KAVS/UnderwaterCaustics"
                 float2 worldUV = (sceneWS.xz - lightShift) * _CausticsTiling;
                 float time = _Time.y * _CausticsSpeed;
 
-                // Two crossed flow-noise samples deform the light field. Two differently oriented caustic
-                // samples then form a dense vein network instead of one soft, repeating projected texture.
+                // One caustic image, warped by the separate flow-noise texture.
+                // A crisp threshold keeps the light veins defined without layering a second ghost pattern.
                 float warpA = SAMPLE_TEXTURE2D(_WarpTexture, sampler_WarpTexture,
-                    worldUV * 0.19 + time * float2(0.13, -0.09) + float2(0.13, 0.71)).r;
+                    worldUV * 0.17 + time * float2(0.11, -0.07) + float2(0.13, 0.71)).r;
                 float warpB = SAMPLE_TEXTURE2D(_WarpTexture, sampler_WarpTexture,
-                    float2(worldUV.y, -worldUV.x) * 0.23 + time * float2(-0.08, 0.12) + float2(0.63, 0.27)).r;
-                float2 domainWarp = (float2(warpA, warpB) * 2.0 - 1.0) * 0.20;
-                float causticA = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
+                    float2(worldUV.y, -worldUV.x) * 0.20 + time * float2(-0.06, 0.09) + float2(0.63, 0.27)).r;
+                float2 domainWarp = (float2(warpA, warpB) * 2.0 - 1.0) * 0.11;
+                float caustic = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
                     worldUV + domainWarp + time * float2(0.025, -0.018)).r;
-                float causticB = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
-                    float2(worldUV.y, -worldUV.x) * 0.86 - domainWarp * 0.72 +
-                    time * float2(-0.016, 0.023) + 0.37).r;
-                float causticCore = min(causticA, causticB);
-                float causticSupport = max(causticA, causticB);
-                float pattern = smoothstep(0.27, 0.69, causticCore) * 0.84 +
-                    smoothstep(0.52, 0.83, causticSupport) * 0.16;
-                pattern = pow(saturate(pattern), 0.72);
+                float pattern = smoothstep(0.34, 0.70, caustic);
+                pattern = pow(saturate(pattern), 1.18);
 
                 // Reconstructed depth derivatives provide a screen-space surface normal.
                 // Caustics should light the seabed and upward-facing surfaces, not paint equally onto every vertical wall.
@@ -165,7 +159,7 @@ Shader "KAVS/UnderwaterCaustics"
                 // sunlight on the first metres of water where the sand and shallow terrain should light up.
                 float depthFade = 1.0 - saturate(depthBelowSurface / _MaxDepth);
                 float shallowTransmission = 1.0 - smoothstep(1.5, 9.0, depthBelowSurface);
-                float shallowEnergy = 0.82 + 0.88 * shallowTransmission;
+                float shallowEnergy = 0.88 + 0.30 * shallowTransmission;
                 half3 sunlight = mainLight.color *
                     (mainLight.distanceAttenuation * mainLight.shadowAttenuation);
                 float amount = pattern * depthFade * surfaceLighting * sunElevation * shallowEnergy *

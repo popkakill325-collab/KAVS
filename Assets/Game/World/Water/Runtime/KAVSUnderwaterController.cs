@@ -41,8 +41,8 @@ namespace KAVS.Water
         [Range(-0.1f, 0.1f)] public float underwaterLensDistortion = -0.025f;
 
         [Header("Каустики под водой")]
-        [Range(0f, 1f)] public float causticsIntensity = 0.62f;
-        [Min(0.01f)] public float causticsTiling = 0.36f;
+        [Range(0f, 1f)] public float causticsIntensity = 0.44f;
+        [Min(0.01f)] public float causticsTiling = 0.31f;
         [Min(0f)] public float causticsSpeed = 0.055f;
         [Min(0.1f)] public float causticsMaxDepth = 22f;
         public Color causticsTint = new Color(0.20f, 0.86f, 1.00f, 1f);

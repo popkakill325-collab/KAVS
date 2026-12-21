@@ -226,8 +226,8 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
         half shallowTransmission = 1.0h - smoothstep(0.6h, 7.0h, (half)max(waterDepth, 0.0));
         half sunFacing = saturate(dot(geometricNormalWS, half3(mainLight.direction)) * 0.5h + 0.5h);
         half forwardScatter = pow(saturate(dot(viewDirWS, -half3(mainLight.direction))), 3.0h);
-        half transmissionAmount = shallowTransmission * (0.08h + 0.18h * forwardScatter) *
-            (0.65h + 0.35h * sunFacing) * _SubsurfaceColor.a;
+        half transmissionAmount = shallowTransmission * (0.04h + 0.10h * forwardScatter) *
+            (0.72h + 0.28h * sunFacing) * _SubsurfaceColor.a;
         color += _SubsurfaceColor.rgb * lightLit * transmissionAmount;
 
         UNITY_BRANCH
@@ -289,8 +289,11 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     // The full-screen underwater pass owns caustics while the camera is submerged.
     // Avoid drawing a second caustic layer on the back of the water surface.
     if (!viewingUnderside)
-        caustics = HAW_Caustics(sceneWS, waterDepth, TEXTURE2D_ARGS(_CausticsTexture, sampler_CausticsTexture),
-            _CausticsTiling, 1.0, _CausticsStrength, _CausticsDepth, _Time.y * _CausticsSpeed + _ScrollPhase.w) *
+        caustics = HAW_Caustics(sceneWS, waterDepth,
+            TEXTURE2D_ARGS(_CausticsTexture, sampler_CausticsTexture),
+            TEXTURE2D_ARGS(_FoamTexture, sampler_FoamTexture),
+            _CausticsTiling, 1.0, _CausticsStrength, _CausticsDepth,
+            _Time.y * _CausticsSpeed + _ScrollPhase.w) *
             mainLight.color * (mainLight.distanceAttenuation * mainLight.shadowAttenuation);
 #endif
     // Fog per fragment: linear fog saturates per vertex, which is wrong across kilometer-long ring triangles.
