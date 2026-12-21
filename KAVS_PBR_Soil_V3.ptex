@@ -1,0 +1,270 @@
+{
+	"connections": [
+		{
+			"from": "image",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 0
+		},
+		{
+			"from": "fbm_macro",
+			"from_port": 0,
+			"to": "macro_weight",
+			"to_port": 0
+		},
+		{
+			"from": "fbm_micro",
+			"from_port": 0,
+			"to": "micro_weight",
+			"to_port": 0
+		},
+		{
+			"from": "macro_weight",
+			"from_port": 0,
+			"to": "surface_mix",
+			"to_port": 0
+		},
+		{
+			"from": "micro_weight",
+			"from_port": 0,
+			"to": "surface_mix",
+			"to_port": 1
+		},
+		{
+			"from": "surface_mix",
+			"from_port": 0,
+			"to": "normal_surface",
+			"to_port": 0
+		},
+		{
+			"from": "normal_surface",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 4
+		},
+		{
+			"from": "surface_mix",
+			"from_port": 0,
+			"to": "height_range",
+			"to_port": 0
+		},
+		{
+			"from": "height_range",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 6
+		},
+		{
+			"from": "fbm_roughness",
+			"from_port": 0,
+			"to": "roughness_range",
+			"to_port": 0
+		},
+		{
+			"from": "roughness_range",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 2
+		}
+	],
+	"label": "KAVS PBR V3 — Soil",
+	"longdesc": "Earthy soil: rounded clump-scale variation with a soft micro-grain. No Voronoi cells, crack networks or brick-like plates.",
+	"name": "KAVS_PBR_Soil_V3",
+	"node_position": {
+		"x": 0,
+		"y": 0
+	},
+	"nodes": [
+		{
+			"name": "Material",
+			"node_position": {
+				"x": 720,
+				"y": -80
+			},
+			"parameters": {
+				"albedo_color": {
+					"a": 1,
+					"b": 1,
+					"g": 1,
+					"r": 1,
+					"type": "Color"
+				},
+				"ao": 1,
+				"depth_scale": 0.16,
+				"emission_energy": 0,
+				"flags_transparent": false,
+				"metallic": 0,
+				"normal": 1,
+				"roughness": 1,
+				"size": 10,
+				"sss": 0
+			},
+			"seed_int": 1007,
+			"type": "material"
+		},
+		{
+			"name": "image",
+			"node_position": {
+				"x": -1160,
+				"y": -250
+			},
+			"parameters": {
+				"clamp": false,
+				"filter": true,
+				"fix_ar": true,
+				"image": "%PROJECT_PATH%/Assets/Game/Art/Terrain/Library/Soil/Soil_Albedo_Seed1007.png"
+			},
+			"seed_int": 1007,
+			"type": "image"
+		},
+		{
+			"name": "fbm_macro",
+			"node_position": {
+				"x": -1120,
+				"y": 40
+			},
+			"parameters": {
+				"folds": 0,
+				"iterations": 4,
+				"lacunarity": 2,
+				"noise": 1,
+				"offset": 0,
+				"persistence": 0.46,
+				"scale_x": 5.6,
+				"scale_y": 5.6
+			},
+			"seed_int": 1018,
+			"type": "fbm4"
+		},
+		{
+			"name": "fbm_micro",
+			"node_position": {
+				"x": -1120,
+				"y": 270
+			},
+			"parameters": {
+				"folds": 0,
+				"iterations": 3,
+				"lacunarity": 2,
+				"noise": 0,
+				"offset": 0,
+				"persistence": 0.3,
+				"scale_x": 17,
+				"scale_y": 17
+			},
+			"seed_int": 1030,
+			"type": "fbm4"
+		},
+		{
+			"name": "macro_weight",
+			"node_position": {
+				"x": -790,
+				"y": 35
+			},
+			"parameters": {
+				"clamp": false,
+				"default_in1": 0,
+				"default_in2": 0.82,
+				"op": 2
+			},
+			"seed_int": 1038,
+			"type": "math"
+		},
+		{
+			"name": "micro_weight",
+			"node_position": {
+				"x": -790,
+				"y": 260
+			},
+			"parameters": {
+				"clamp": false,
+				"default_in1": 0,
+				"default_in2": 0.18,
+				"op": 2
+			},
+			"seed_int": 1044,
+			"type": "math"
+		},
+		{
+			"name": "surface_mix",
+			"node_position": {
+				"x": -520,
+				"y": 135
+			},
+			"parameters": {
+				"clamp": true,
+				"default_in1": 0,
+				"default_in2": 0,
+				"op": 0
+			},
+			"seed_int": 1048,
+			"type": "math"
+		},
+		{
+			"name": "normal_surface",
+			"node_position": {
+				"x": -230,
+				"y": -20
+			},
+			"parameters": {
+				"buffer": 0,
+				"param2": 0,
+				"size": 10,
+				"strength": 0.18
+			},
+			"seed_int": 1054,
+			"type": "normal_map2"
+		},
+		{
+			"name": "height_range",
+			"node_position": {
+				"x": -230,
+				"y": 215
+			},
+			"parameters": {
+				"min": 0.67,
+				"max": 0.33,
+				"step": 0
+			},
+			"seed_int": 1060,
+			"type": "remap"
+		},
+		{
+			"name": "fbm_roughness",
+			"node_position": {
+				"x": -1120,
+				"y": 560
+			},
+			"parameters": {
+				"folds": 0,
+				"iterations": 3,
+				"lacunarity": 2,
+				"noise": 0,
+				"offset": 0,
+				"persistence": 0.29,
+				"scale_x": 16,
+				"scale_y": 16
+			},
+			"seed_int": 1066,
+			"type": "fbm4"
+		},
+		{
+			"name": "roughness_range",
+			"node_position": {
+				"x": -790,
+				"y": 560
+			},
+			"parameters": {
+				"min": 0.84,
+				"max": 0.93,
+				"step": 0
+			},
+			"seed_int": 1068,
+			"type": "remap"
+		}
+	],
+	"parameters": {},
+	"seed_int": 1007,
+	"shortdesc": "KAVS stylized painted soil material",
+	"type": "graph"
+}

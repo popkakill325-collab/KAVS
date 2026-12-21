@@ -1,0 +1,270 @@
+{
+	"connections": [
+		{
+			"from": "image",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 0
+		},
+		{
+			"from": "fbm_macro",
+			"from_port": 0,
+			"to": "macro_weight",
+			"to_port": 0
+		},
+		{
+			"from": "fbm_micro",
+			"from_port": 0,
+			"to": "micro_weight",
+			"to_port": 0
+		},
+		{
+			"from": "macro_weight",
+			"from_port": 0,
+			"to": "surface_mix",
+			"to_port": 0
+		},
+		{
+			"from": "micro_weight",
+			"from_port": 0,
+			"to": "surface_mix",
+			"to_port": 1
+		},
+		{
+			"from": "surface_mix",
+			"from_port": 0,
+			"to": "normal_surface",
+			"to_port": 0
+		},
+		{
+			"from": "normal_surface",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 4
+		},
+		{
+			"from": "surface_mix",
+			"from_port": 0,
+			"to": "height_range",
+			"to_port": 0
+		},
+		{
+			"from": "height_range",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 6
+		},
+		{
+			"from": "fbm_roughness",
+			"from_port": 0,
+			"to": "roughness_range",
+			"to_port": 0
+		},
+		{
+			"from": "roughness_range",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 2
+		}
+	],
+	"label": "KAVS PBR V3 — Limestone",
+	"longdesc": "Layered painted limestone: large calm mineral dabs, soft porous relief, moderately stronger normal. No deep canyons or hard fracture geometry.",
+	"name": "KAVS_PBR_Limestone_V3",
+	"node_position": {
+		"x": 0,
+		"y": 0
+	},
+	"nodes": [
+		{
+			"name": "Material",
+			"node_position": {
+				"x": 720,
+				"y": -80
+			},
+			"parameters": {
+				"albedo_color": {
+					"a": 1,
+					"b": 1,
+					"g": 1,
+					"r": 1,
+					"type": "Color"
+				},
+				"ao": 1,
+				"depth_scale": 0.16,
+				"emission_energy": 0,
+				"flags_transparent": false,
+				"metallic": 0,
+				"normal": 1,
+				"roughness": 1,
+				"size": 10,
+				"sss": 0
+			},
+			"seed_int": 23016,
+			"type": "material"
+		},
+		{
+			"name": "image",
+			"node_position": {
+				"x": -1160,
+				"y": -250
+			},
+			"parameters": {
+				"clamp": false,
+				"filter": true,
+				"fix_ar": true,
+				"image": "%PROJECT_PATH%/Assets/Game/Art/Terrain/Library/Rocks/Limestone_Albedo_Seed23016.png"
+			},
+			"seed_int": 23016,
+			"type": "image"
+		},
+		{
+			"name": "fbm_macro",
+			"node_position": {
+				"x": -1120,
+				"y": 40
+			},
+			"parameters": {
+				"folds": 0,
+				"iterations": 4,
+				"lacunarity": 2,
+				"noise": 1,
+				"offset": 0,
+				"persistence": 0.47,
+				"scale_x": 3.8,
+				"scale_y": 3.8
+			},
+			"seed_int": 23027,
+			"type": "fbm4"
+		},
+		{
+			"name": "fbm_micro",
+			"node_position": {
+				"x": -1120,
+				"y": 270
+			},
+			"parameters": {
+				"folds": 0,
+				"iterations": 3,
+				"lacunarity": 2,
+				"noise": 0,
+				"offset": 0,
+				"persistence": 0.31,
+				"scale_x": 15.5,
+				"scale_y": 15.5
+			},
+			"seed_int": 23039,
+			"type": "fbm4"
+		},
+		{
+			"name": "macro_weight",
+			"node_position": {
+				"x": -790,
+				"y": 35
+			},
+			"parameters": {
+				"clamp": false,
+				"default_in1": 0,
+				"default_in2": 0.84,
+				"op": 2
+			},
+			"seed_int": 23047,
+			"type": "math"
+		},
+		{
+			"name": "micro_weight",
+			"node_position": {
+				"x": -790,
+				"y": 260
+			},
+			"parameters": {
+				"clamp": false,
+				"default_in1": 0,
+				"default_in2": 0.16,
+				"op": 2
+			},
+			"seed_int": 23053,
+			"type": "math"
+		},
+		{
+			"name": "surface_mix",
+			"node_position": {
+				"x": -520,
+				"y": 135
+			},
+			"parameters": {
+				"clamp": true,
+				"default_in1": 0,
+				"default_in2": 0,
+				"op": 0
+			},
+			"seed_int": 23057,
+			"type": "math"
+		},
+		{
+			"name": "normal_surface",
+			"node_position": {
+				"x": -230,
+				"y": -20
+			},
+			"parameters": {
+				"buffer": 0,
+				"param2": 0,
+				"size": 10,
+				"strength": 0.23
+			},
+			"seed_int": 23063,
+			"type": "normal_map2"
+		},
+		{
+			"name": "height_range",
+			"node_position": {
+				"x": -230,
+				"y": 215
+			},
+			"parameters": {
+				"min": 0.73,
+				"max": 0.27,
+				"step": 0
+			},
+			"seed_int": 23069,
+			"type": "remap"
+		},
+		{
+			"name": "fbm_roughness",
+			"node_position": {
+				"x": -1120,
+				"y": 560
+			},
+			"parameters": {
+				"folds": 0,
+				"iterations": 3,
+				"lacunarity": 2,
+				"noise": 0,
+				"offset": 0,
+				"persistence": 0.3,
+				"scale_x": 15,
+				"scale_y": 15
+			},
+			"seed_int": 23075,
+			"type": "fbm4"
+		},
+		{
+			"name": "roughness_range",
+			"node_position": {
+				"x": -790,
+				"y": 560
+			},
+			"parameters": {
+				"min": 0.82,
+				"max": 0.92,
+				"step": 0
+			},
+			"seed_int": 23077,
+			"type": "remap"
+		}
+	],
+	"parameters": {},
+	"seed_int": 23016,
+	"shortdesc": "KAVS stylized painted limestone material",
+	"type": "graph"
+}
