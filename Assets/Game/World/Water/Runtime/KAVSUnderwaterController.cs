@@ -16,6 +16,7 @@ namespace KAVS.Water
         static readonly int UnderwaterBlendId = Shader.PropertyToID("_UnderwaterBlend");
         static readonly int WaterHeightId = Shader.PropertyToID("_WaterHeight");
         static readonly int MaxDepthId = Shader.PropertyToID("_MaxDepth");
+        static readonly int ViewDistanceId = Shader.PropertyToID("_ViewDistance");
         static readonly int CausticsIntensityId = Shader.PropertyToID("_CausticsIntensity");
         static readonly int CausticsTilingId = Shader.PropertyToID("_CausticsTiling");
         static readonly int CausticsSpeedId = Shader.PropertyToID("_CausticsSpeed");
@@ -41,10 +42,11 @@ namespace KAVS.Water
         [Range(-0.1f, 0.1f)] public float underwaterLensDistortion = -0.025f;
 
         [Header("Каустики под водой")]
-        [Range(0f, 1f)] public float causticsIntensity = 0.30f;
+        [Range(0f, 1f)] public float causticsIntensity = 0.56f;
         [Min(0.01f)] public float causticsTiling = 0.31f;
         [Min(0f)] public float causticsSpeed = 0.055f;
         [Min(0.1f)] public float causticsMaxDepth = 22f;
+        [Min(1f)] public float causticsViewDistance = 16f;
         public Color causticsTint = new Color(0.42f, 0.86f, 0.88f, 1f);
 
         [Header("Частицы в толще воды")]
@@ -370,6 +372,7 @@ namespace KAVS.Water
                 causticsMaterial.SetFloat(UnderwaterBlendId, blend);
                 causticsMaterial.SetFloat(WaterHeightId, water != null ? water.transform.position.y : 0f);
                 causticsMaterial.SetFloat(MaxDepthId, causticsMaxDepth);
+                causticsMaterial.SetFloat(ViewDistanceId, causticsViewDistance);
                 causticsMaterial.SetFloat(CausticsIntensityId, causticsIntensity);
                 causticsMaterial.SetFloat(CausticsTilingId, causticsTiling);
                 causticsMaterial.SetFloat(CausticsSpeedId, causticsSpeed);
@@ -535,6 +538,7 @@ namespace KAVS.Water
             deepFogDensity = Mathf.Max(0f, deepFogDensity);
             fullFogDepth = Mathf.Max(1f, fullFogDepth);
             causticsIntensity = Mathf.Clamp01(causticsIntensity);
+            causticsViewDistance = Mathf.Max(1f, causticsViewDistance);
             causticsTiling = Mathf.Max(0.01f, causticsTiling);
             causticsSpeed = Mathf.Max(0f, causticsSpeed);
             causticsMaxDepth = Mathf.Max(0.1f, causticsMaxDepth);
