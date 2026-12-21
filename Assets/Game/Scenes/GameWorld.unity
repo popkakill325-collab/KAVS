@@ -612,6 +612,7 @@ MonoBehaviour:
   terrainDrySoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000006, type: 2}
   terrainLowlandSoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000007, type: 2}
   terrainMaskPackShader: {fileID: 4800000, guid: 2c4fa8b6f3d54b42a2e96e7f1b1a3308, type: 3}
+  terrainLitShader: {fileID: 4800000, guid: a13c6b93c1e14f27b8a64d019e93a610, type: 3}
   propsShader: {fileID: 0}
   propsMaterial: {fileID: 2100000, guid: 9e5b18f9f7e6d5a44b05652adc3f67b5, type: 2}
   castShadows: 1

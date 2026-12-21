@@ -49,6 +49,8 @@ namespace KAVS.World
         [Header("Terrain Mask Packing")]
         [Tooltip("Shader used once at world setup to pack each material's Metallic, AO, Height and Smoothness maps for Unity Terrain.")]
         public Shader terrainMaskPackShader;
+        [Tooltip("URP Terrain Lit shader with world-space triplanar projection for the limestone/cliff layer.")]
+        public Shader terrainLitShader;
 
         [Header("Unity Terrain")]
         [Tooltip("Экранная ошибка ближнего Terrain в пикселях. Дальняя детализация плавно снижается по радиусу стриминга.")]
@@ -507,12 +509,24 @@ namespace KAVS.World
                 layer.smoothnessSource = TerrainLayerSmoothnessSource.ConstantOnly;
             }
 
-            if (runtimeUnityTerrainMaterial == null)
+            Shader terrainShader = terrainLitShader != null
+                ? terrainLitShader
+                : Shader.Find("KAVS/Terrain Lit Triplanar");
+            if (terrainShader == null)
             {
-                Shader terrainShader = Shader.Find("Universal Render Pipeline/Terrain/Lit");
-                if (terrainShader != null)
-                    runtimeUnityTerrainMaterial = new Material(terrainShader) { name = "KAVS Unity Terrain" };
+                Debug.LogError("[KAVS Terrain] Triplanar Terrain Lit shader is missing. Falling back to URP Terrain Lit.", this);
+                terrainShader = Shader.Find("Universal Render Pipeline/Terrain/Lit");
             }
+
+            if (terrainShader != null &&
+                (runtimeUnityTerrainMaterial == null || runtimeUnityTerrainMaterial.shader != terrainShader))
+            {
+                DestroyRuntimeObject(runtimeUnityTerrainMaterial);
+                runtimeUnityTerrainMaterial = new Material(terrainShader) { name = "KAVS Unity Terrain" };
+            }
+            if (runtimeUnityTerrainMaterial != null &&
+                runtimeUnityTerrainMaterial.HasProperty("_KAVSTerrainWorldSize"))
+                runtimeUnityTerrainMaterial.SetFloat("_KAVSTerrainWorldSize", chunkSize);
         }
 
         Texture2D CreateTerrainMaskMap(Material sourceMaterial, int layerIndex)
