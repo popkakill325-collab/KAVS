@@ -124,6 +124,8 @@ public static class Program
                     expectedTiles++;
 
         int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
+        int expectedBaseMapResolution = Application.isMobilePlatform ? 64 : 128;
+        float expectedBaseMapDistance = terrain.chunkSize * (Application.isMobilePlatform ? 2f : 3f);
         int baseMapConfiguredTiles = 0, alignedTextureTiles = 0;
         int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0;
         int nearLodTiles = 0, farLodTiles = 0;
@@ -141,12 +143,12 @@ public static class Program
             if (terrainComponent != null &&
                 Math.Abs(terrainComponent.heightmapPixelError - expectedPixelError) < 1e-4f &&
                 terrainComponent.heightmapMaximumLOD == 1 &&
-                Math.Abs(terrainComponent.basemapDistance - 128f) < 1e-4f &&
+                Math.Abs(terrainComponent.basemapDistance - expectedBaseMapDistance) < 1e-4f &&
                 terrainComponent.drawInstanced)
                 configuredRenderTiles++;
             var data = Get(entry.Value, "terrainData") as TerrainData;
             if (data == null) continue;
-            if (data.baseMapResolution == 64) baseMapConfiguredTiles++;
+            if (data.baseMapResolution == expectedBaseMapResolution) baseMapConfiguredTiles++;
             bool tilePeriodsAligned = data.terrainLayers != null && data.terrainLayers.Length > 0;
             if (tilePeriodsAligned)
             {
@@ -209,9 +211,10 @@ public static class Program
         Check("every active tile receives all eight palette layers",
             alphamaps == tileCount && eightLayerMaps == tileCount,
             "tiles=" + tileCount + " alphamaps=" + alphamaps);
-        Check("every Terrain chunk uses a readable 64 px distant base map",
+        Check("every Terrain chunk uses the platform-appropriate distant base map resolution",
             baseMapConfiguredTiles == tileCount,
-            "tiles=" + tileCount + " base maps at 64 px=" + baseMapConfiguredTiles);
+            "tiles=" + tileCount + " expected base-map resolution=" + expectedBaseMapResolution +
+            " configured=" + baseMapConfiguredTiles);
         Check("Every Terrain texture repeat is phase-aligned to its chunk size",
             alignedTextureTiles == tileCount,
             "tiles=" + tileCount + " phase-aligned texture sets=" + alignedTextureTiles);

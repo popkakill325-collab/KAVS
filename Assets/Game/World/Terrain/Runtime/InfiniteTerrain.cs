@@ -1601,8 +1601,8 @@ namespace KAVS.World
             {
                 data.heightmapResolution = UnityTerrainHeightmapResolution;
                 data.alphamapResolution = UnityTerrainAlphamapResolution;
-                // Keep distant Terrain base maps readable; 32 px per 64 m tile blurred too early.
-                data.baseMapResolution = 64;
+                // Desktop uses 2 px per metre for distant terrain; mobile keeps the lower-memory 1 px per metre map.
+                data.baseMapResolution = Application.isMobilePlatform ? 64 : 128;
                 data.size = new Vector3(chunkSize, terrainHeightRange, chunkSize);
                 data.terrainLayers = runtimeTerrainLayers;
 
@@ -1614,8 +1614,8 @@ namespace KAVS.World
                 var terrain = surface.GetComponent<Terrain>();
                 terrain.heightmapPixelError = pixelError;
                 terrain.heightmapMaximumLOD = terrainHeightmapMaximumLOD;
-                // Switch distant terrain to the pre-baked base map after two 64 m tiles.
-                terrain.basemapDistance = chunkSize * 2f;
+                // Keep full splat materials visible farther on desktop; retain the shorter mobile cutoff.
+                terrain.basemapDistance = chunkSize * (Application.isMobilePlatform ? 2f : 3f);
                 terrain.drawInstanced = true;
                 terrain.drawTreesAndFoliage = false;
                 terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
