@@ -71,7 +71,6 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
     inputData.normalWS = IN.normal.xyz;
     half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
     half3 SH = 0;
-    half3 geometricNormalWS = IN.normal.xyz;
 
     #if defined(REQUIRES_WORLD_SPACE_TANGENT_INTERPOLATOR)
         if (UseNormalMap())
@@ -92,7 +91,6 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
         #if defined(ENABLE_TERRAIN_PERPIXEL_NORMAL)
             float2 sampleCoords = (IN.uvMainAndLM.xy / _TerrainHeightmapRecipSize.zw + 0.5f) * _TerrainHeightmapRecipSize.xy;
             half3 normalWS = TransformObjectToWorldNormal(normalize(SAMPLE_TEXTURE2D(_TerrainNormalmapTexture, sampler_TerrainNormalmapTexture, sampleCoords).rgb * 2 - 1));
-            geometricNormalWS = normalWS;
             half3 tangentWS = cross(GetObjectToWorldMatrix()._13_23_33, normalWS);
             inputData.normalWS = TransformTangentToWorld(normalTS, half3x3(-tangentWS, cross(normalWS, tangentWS), normalWS));
         #endif
@@ -102,9 +100,9 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
     inputData.viewDirectionWS = viewDirWS;
 
     #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
-        inputData.shadowCoord = ShadowCoordInterpolatorAvailable() ? IN.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent(), geometricNormalWS);
+        inputData.shadowCoord = ShadowCoordInterpolatorAvailable() ? IN.shadowCoord : TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent());
     #else
-        inputData.shadowCoord = MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent(), geometricNormalWS) : float4(0, 0, 0, 0);
+        inputData.shadowCoord = MainLightShadowsAvailable() ? TransformWorldToShadowCoord(inputData.positionWS, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0);
     #endif
 
     #ifdef _ADDITIONAL_LIGHTS_VERTEX
@@ -476,7 +474,7 @@ Varyings SplatmapVert(Attributes v)
     o.clipPos = Attributes.positionCS;
 
     #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
-        o.shadowCoord = ShadowCoordInterpolatorAvailable() ? GetShadowCoord(Attributes, IsSurfaceTypeTransparent(), o.normal.xyz) : float4(0, 0, 0, 0);
+        o.shadowCoord = ShadowCoordInterpolatorAvailable() ? GetShadowCoord(Attributes, IsSurfaceTypeTransparent()) : float4(0, 0, 0, 0);
     #endif
 
     return o;
@@ -679,7 +677,11 @@ VaryingsLean ShadowPassVertex(AttributesLean v)
 #endif
 
     float4 clipPos = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
-    clipPos = ApplyShadowClamping(clipPos);
+#if UNITY_REVERSED_Z
+    clipPos.z = min(clipPos.z, UNITY_NEAR_CLIP_VALUE);
+#else
+    clipPos.z = max(clipPos.z, UNITY_NEAR_CLIP_VALUE);
+#endif
 
     o.clipPos = clipPos;
 
