@@ -16,6 +16,8 @@ namespace KAVS.Water
         static readonly int UnderwaterBlendId = Shader.PropertyToID("_UnderwaterBlend");
         static readonly int WaterHeightId = Shader.PropertyToID("_WaterHeight");
         static readonly int MaxDepthId = Shader.PropertyToID("_MaxDepth");
+        static readonly int UnderwaterFogColorId = Shader.PropertyToID("_UnderwaterFogColor");
+        static readonly int UnderwaterFogDensityId = Shader.PropertyToID("_UnderwaterFogDensity");
         static readonly int CausticsIntensityId = Shader.PropertyToID("_CausticsIntensity");
         static readonly int CausticsTilingId = Shader.PropertyToID("_CausticsTiling");
         static readonly int CausticsSpeedId = Shader.PropertyToID("_CausticsSpeed");
@@ -24,9 +26,9 @@ namespace KAVS.Water
         [SerializeField] Camera targetCamera;
 
         [Header("Определение погружения")]
-        [Min(0f)] public float enterDepth = 0.08f;
-        [Min(0f)] public float exitDepth = 0.16f;
-        [Min(0.01f)] public float transitionSpeed = 4f;
+        [Min(0f)] public float enterDepth = 0.025f;
+        [Min(0f)] public float exitDepth = 0.10f;
+        [Min(0.01f)] public float transitionSpeed = 6f;
 
         [Header("Подводная атмосфера")]
         public Color underwaterFogColor = new Color(0.035f, 0.30f, 0.38f, 1f);
@@ -156,7 +158,7 @@ namespace KAVS.Water
                 submerged = false;
                 blend = Mathf.MoveTowards(blend, 0f, transitionSpeed * Time.unscaledDeltaTime);
                 ApplyUnderwaterEnvironment(0f);
-                UpdateUnderwaterVisuals(null);
+                UpdateUnderwaterVisuals(null, 0f);
                 return;
             }
 
@@ -167,8 +169,9 @@ namespace KAVS.Water
                 submerged = false;
 
             blend = Mathf.MoveTowards(blend, submerged ? 1f : 0f, transitionSpeed * Time.unscaledDeltaTime);
-            ApplyUnderwaterEnvironment(Mathf.Max(0f, signedDepth));
-            UpdateUnderwaterVisuals(water);
+            float underwaterDepth = Mathf.Max(0f, signedDepth);
+            ApplyUnderwaterEnvironment(underwaterDepth);
+            UpdateUnderwaterVisuals(water, underwaterDepth);
         }
 
         void CaptureCameraState()
@@ -367,13 +370,17 @@ namespace KAVS.Water
             UpdateCausticsOverlayGeometry();
         }
 
-        void UpdateUnderwaterVisuals(WaterSurface water)
+        void UpdateUnderwaterVisuals(WaterSurface water, float depth)
         {
             if (causticsMaterial != null)
             {
+                float depthFactor = Mathf.Clamp01(depth / Mathf.Max(fullFogDepth, 1f));
+                float fogDensity = Mathf.Lerp(shallowFogDensity, deepFogDensity, depthFactor);
                 causticsMaterial.SetFloat(UnderwaterBlendId, blend);
                 causticsMaterial.SetFloat(WaterHeightId, water != null ? water.transform.position.y : 0f);
                 causticsMaterial.SetFloat(MaxDepthId, causticsMaxDepth);
+                causticsMaterial.SetColor(UnderwaterFogColorId, underwaterFogColor);
+                causticsMaterial.SetFloat(UnderwaterFogDensityId, fogDensity);
                 causticsMaterial.SetFloat(CausticsIntensityId, causticsIntensity);
                 causticsMaterial.SetFloat(CausticsTilingId, causticsTiling);
                 causticsMaterial.SetFloat(CausticsSpeedId, causticsSpeed);
@@ -437,13 +444,9 @@ namespace KAVS.Water
                 return;
             }
 
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.ExponentialSquared;
-
-            float depthFactor = Mathf.Clamp01(depth / Mathf.Max(fullFogDepth, 1f));
-            float targetDensity = Mathf.Lerp(shallowFogDensity, deepFogDensity, depthFactor);
-            RenderSettings.fogDensity = Mathf.Lerp(originalFogDensity, targetDensity, blend);
-            RenderSettings.fogColor = Color.Lerp(originalFogColor, underwaterFogColor, blend);
+            // The camera-facing underwater pass performs depth-based Beer-Lambert attenuation after
+            // transparent water has rendered. Disable global scene fog here to avoid applying it twice.
+            RenderSettings.fog = false;
 
             if (targetCamera != null)
             {
