@@ -166,10 +166,14 @@ Shader "KAVS/UnderwaterCaustics"
                 float depthFade = 1.0 - saturate(depthBelowSurface / _MaxDepth);
                 float shallowTransmission = 1.0 - smoothstep(1.5, 9.0, depthBelowSurface);
                 float shallowEnergy = 0.82 + 0.88 * shallowTransmission;
+                half3 sunlight = mainLight.color *
+                    (mainLight.distanceAttenuation * mainLight.shadowAttenuation);
                 float amount = pattern * depthFade * surfaceLighting * sunElevation * shallowEnergy *
                     _UnderwaterBlend * _CausticsIntensity;
 
-                return half4(_CausticsTint.rgb * amount, 1);
+                // Caustics carry the main light's colour and energy: they should fade with the sun,
+                // rather than remain a self-lit cyan overlay under every lighting condition.
+                return half4(_CausticsTint.rgb * sunlight * amount, 1);
             }
             ENDHLSL
         }
