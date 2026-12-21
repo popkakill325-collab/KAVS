@@ -7,8 +7,8 @@ Shader "KAVS/UnderwaterCaustics"
         _UnderwaterBlend ("Underwater Blend", Range(0,1)) = 0
         _WaterHeight ("Water Mean Height", Float) = 0
         _MaxDepth ("Maximum Projection Depth", Float) = 22
-        _CausticsIntensity ("Intensity", Range(0,1)) = 0.30
-        _CausticsTiling ("Tiling (per metre)", Float) = 0.28
+        _CausticsIntensity ("Intensity", Range(0,1)) = 0.62
+        _CausticsTiling ("Tiling (per metre)", Float) = 0.36
         _CausticsSpeed ("Animation Speed", Float) = 0.055
         _CausticsTint ("Tint", Color) = (0.28, 0.85, 0.86, 1)
     }
@@ -115,20 +115,34 @@ Shader "KAVS/UnderwaterCaustics"
                 if (depthBelowSurface <= 0.02 || depthBelowSurface >= _MaxDepth)
                     return half4(0, 0, 0, 0);
 
-                float2 worldUV = sceneWS.xz * _CausticsTiling;
+                Light mainLight = GetMainLight();
+                float3 lightDirection = normalize(mainLight.direction);
+                float sunElevation = smoothstep(0.015, 0.24, lightDirection.y);
+
+                // A shallow seabed is lit from a slightly shifted point on the moving water surface.
+                // Clamping the projection prevents low sun angles from sending the pattern far off-screen.
+                float projectedDepth = min(depthBelowSurface, 6.0);
+                float2 lightShift = lightDirection.xz * (projectedDepth * 0.22 / max(lightDirection.y, 0.35));
+                float2 worldUV = (sceneWS.xz - lightShift) * _CausticsTiling;
                 float time = _Time.y * _CausticsSpeed;
 
-                // Warp one caustic image with a slow, crossed flow-noise field.
-                // There is one final caustic lookup: no stacked rotated grids or duplicated diamond cells.
+                // Two crossed flow-noise samples deform the light field. Two differently oriented caustic
+                // samples then form a dense vein network instead of one soft, repeating projected texture.
                 float warpA = SAMPLE_TEXTURE2D(_WarpTexture, sampler_WarpTexture,
                     worldUV * 0.19 + time * float2(0.13, -0.09) + float2(0.13, 0.71)).r;
                 float warpB = SAMPLE_TEXTURE2D(_WarpTexture, sampler_WarpTexture,
                     float2(worldUV.y, -worldUV.x) * 0.23 + time * float2(-0.08, 0.12) + float2(0.63, 0.27)).r;
-                float2 domainWarp = (float2(warpA, warpB) * 2.0 - 1.0) * 0.16;
-                float caustic = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
+                float2 domainWarp = (float2(warpA, warpB) * 2.0 - 1.0) * 0.20;
+                float causticA = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
                     worldUV + domainWarp + time * float2(0.025, -0.018)).r;
-                float pattern = smoothstep(0.30, 0.76, caustic);
-                pattern = pow(pattern, 1.35);
+                float causticB = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
+                    float2(worldUV.y, -worldUV.x) * 0.86 - domainWarp * 0.72 +
+                    time * float2(-0.016, 0.023) + 0.37).r;
+                float causticCore = min(causticA, causticB);
+                float causticSupport = max(causticA, causticB);
+                float pattern = smoothstep(0.27, 0.69, causticCore) * 0.84 +
+                    smoothstep(0.52, 0.83, causticSupport) * 0.16;
+                pattern = pow(saturate(pattern), 0.72);
 
                 // Reconstructed depth derivatives provide a screen-space surface normal.
                 // Caustics should light the seabed and upward-facing surfaces, not paint equally onto every vertical wall.
@@ -143,16 +157,16 @@ Shader "KAVS/UnderwaterCaustics"
                 if (dot(sceneNormal, viewDirection) < 0.0)
                     sceneNormal = -sceneNormal;
 
-                Light mainLight = GetMainLight();
                 float upwardFacing = smoothstep(-0.12, 0.62, sceneNormal.y);
-                float lightFacing = saturate(dot(sceneNormal, normalize(mainLight.direction)));
-                float surfaceLighting = lerp(0.07, 1.0, upwardFacing * lightFacing);
+                float lightFacing = pow(saturate(dot(sceneNormal, lightDirection)), 0.68);
+                float surfaceLighting = lerp(0.055, 1.0, upwardFacing * lightFacing);
 
-                // Keep the projection attached to the underwater world, not to the moving camera.
-                // A camera-distance fade made the caustics visibly disappear behind a walking first-person player.
-                // Vertical water depth remains the physical range limit for the effect.
+                // Preserve visible caustics at depth, but deliberately concentrate the strongest transmitted
+                // sunlight on the first metres of water where the sand and shallow terrain should light up.
                 float depthFade = 1.0 - saturate(depthBelowSurface / _MaxDepth);
-                float amount = pattern * depthFade * surfaceLighting *
+                float shallowTransmission = 1.0 - smoothstep(1.5, 9.0, depthBelowSurface);
+                float shallowEnergy = 0.82 + 0.88 * shallowTransmission;
+                float amount = pattern * depthFade * surfaceLighting * sunElevation * shallowEnergy *
                     _UnderwaterBlend * _CausticsIntensity;
 
                 return half4(_CausticsTint.rgb * amount, 1);
