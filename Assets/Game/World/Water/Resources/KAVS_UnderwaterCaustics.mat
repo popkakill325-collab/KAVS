@@ -36,10 +36,10 @@ Material:
     - _UnderwaterBlend: 0
     - _WaterHeight: 0
     - _MaxDepth: 22
-    - _CausticsIntensity: 0.30
+    - _CausticsIntensity: 0.42
     - _CausticsTiling: 0.28
     - _CausticsSpeed: 0.055
     m_Colors:
-    - _CausticsTint: {r: 0.28, g: 0.85, b: 0.86, a: 1}
+    - _CausticsTint: {r: 0.24, g: 0.88, b: 0.96, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
