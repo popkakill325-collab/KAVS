@@ -1,24 +1,35 @@
-# KAVS PBR V3 — Material Maker 1.8
+# KAVS PBR V3.1 — Material Maker 1.8
 
-Four editable `.ptex` source graphs for the approved KAVS painted Terrain Albedo set.
+Four editable .ptex graphs based on the approved KAVS painted Albedo textures and the material-output structure from KAVS_PBR_Master.ptex.
 
-## Files
+## Material profiles
 
-- `KAVS_PBR_Sand_V3.ptex` — `CoastalSand_Albedo_Seed22009.png`
-- `KAVS_PBR_Soil_V3.ptex` — `Soil_Albedo_Seed1007.png`
-- `KAVS_PBR_Grass_V3.ptex` — `GrassBright_Albedo_Seed25011.png`
-- `KAVS_PBR_Limestone_V3.ptex` — `Limestone_Albedo_Seed23016.png`
+| Material | Visual response | Procedural profile |
+|---|---|---|
+| Sand | Warm coastal sand | Broad simplex drift, compressed Perlin ripples, fine value grain; moderate normal |
+| Soil | Loose dark earth | Rounded simplex masses, cellular aggregate breakup, smaller granular detail; strongest relief |
+| Grass | Painted grass carpet | Broad Perlin colour fields, soft simplex variation, restrained fine flecks; almost-flat relief |
+| Limestone | Pale layered stone | Wide mineral dabs, cellular pore variation, fine chalk grain; medium relief |
 
-## Graph design
+## Graph architecture
 
-The original Albedo image connects directly to `Material.albedo_tex`; it is not recolored, blended, converted to height, or used to derive a normal. The surface field is independent procedural noise: Perlin macro variation weighted with low-amplitude value-noise micro variation. A separate low-contrast noise field drives roughness. The material is opaque, non-metallic, non-emissive, and deliberately matte.
+Each graph keeps its source Albedo as the colour foundation. The Albedo passes through a Soft Light blend with a material-specific Colorize ramp driven by a separate FBM field. This adds restrained colour structure without replacing the painted source texture.
 
-The height branch uses `remap` with reversed input range because Material Maker's `Unity/3D` exporter writes `1 - depth` to `_height.png`. The exported height map therefore has the requested polarity: white means higher. The mapped ranges are deliberately restrained and are intended as Terrain Layer blend-height data, not geometric displacement.
+The surface is generated independently from three weighted FBM layers (macro / mid / fine). The weighted field feeds both Normal Map and Depth. Each material has its own noise algorithms, scale distribution, layer weights, normal strength, and height range. Roughness uses a separate field and a correctly ordered low-variation range.
 
-## Opening and exporting
+All materials are opaque, non-metallic, non-emissive and matte. Grass is intentionally nearly flat; soil carries the strongest clump relief; sand gets compressed ripples and grain; limestone gets broad mineral breakup and porous detail. No hard Voronoi-cell borders, cracks, grass blades or high-gloss wet look are introduced.
 
-Open each `.ptex` directly in Material Maker 1.8 from the repository root. Image paths use `%PROJECT_PATH%`, so they resolve relative to the graph file when opened from this repository. Export with **Unity/3D**, 1024 texture size. The exporter also writes a built-in Unity Standard `.mat`; for KAVS Unity 6 URP, use the exported Albedo, Normal, Height, and Metal/Smoothness textures to configure the URP/Lit Terrain Layer rather than using that generated Standard material as the production URP material.
+## Source textures
 
-## Verification status
+- Sand: Assets/Game/Art/Terrain/Island/Sand/CoastalSand_Albedo_Seed22009.png
+- Soil: Assets/Game/Art/Terrain/Library/Soil/Soil_Albedo_Seed1007.png
+- Grass: Assets/Game/Art/Terrain/Library/Grass/GrassBright_Albedo_Seed25011.png
+- Limestone: Assets/Game/Art/Terrain/Library/Rocks/Limestone_Albedo_Seed23016.png
 
-The graph JSON, node types, port indices, parameter names, source texture paths, and internal connections have been statically checked against Material Maker's node definitions. Material Maker rendering/export and Unity 6 URP/Terrain visual validation still need to be run in the project editor; no claim of in-editor validation is made here.
+## Open and export
+
+Open each graph from the repository root in Material Maker 1.8. Source images use %PROJECT_PATH% paths. Export with Unity/3D at 1024 px. For KAVS Unity 6 URP, use the generated maps to configure URP/Lit Terrain Layers; do not use the generated built-in Unity Standard material as the production URP material.
+
+## Validation
+
+The graph structures, node types, Material Maker 1.8 parameter names, port indices, source image paths, gradient data, and internal connections have been statically checked. The updated graphs have not yet been rendered in the Material Maker editor or verified in Unity 6 URP. Visual judgement and final parameter tuning still require an editor preview.

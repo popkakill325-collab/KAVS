@@ -3,6 +3,30 @@
 		{
 			"from": "image",
 			"from_port": 0,
+			"to": "color_blend",
+			"to_port": 0
+		},
+		{
+			"from": "color_noise",
+			"from_port": 0,
+			"to": "colorize",
+			"to_port": 0
+		},
+		{
+			"from": "colorize",
+			"from_port": 0,
+			"to": "color_blend",
+			"to_port": 1
+		},
+		{
+			"from": "color_noise",
+			"from_port": 0,
+			"to": "color_blend",
+			"to_port": 2
+		},
+		{
+			"from": "color_blend",
+			"from_port": 0,
 			"to": "Material",
 			"to_port": 0
 		},
@@ -13,25 +37,43 @@
 			"to_port": 0
 		},
 		{
-			"from": "fbm_micro",
+			"from": "fbm_mid",
 			"from_port": 0,
-			"to": "micro_weight",
+			"to": "mid_weight",
+			"to_port": 0
+		},
+		{
+			"from": "fbm_detail",
+			"from_port": 0,
+			"to": "detail_weight",
 			"to_port": 0
 		},
 		{
 			"from": "macro_weight",
 			"from_port": 0,
-			"to": "surface_mix",
+			"to": "surface_broad",
 			"to_port": 0
 		},
 		{
-			"from": "micro_weight",
+			"from": "mid_weight",
 			"from_port": 0,
-			"to": "surface_mix",
+			"to": "surface_broad",
 			"to_port": 1
 		},
 		{
-			"from": "surface_mix",
+			"from": "surface_broad",
+			"from_port": 0,
+			"to": "surface_final",
+			"to_port": 0
+		},
+		{
+			"from": "detail_weight",
+			"from_port": 0,
+			"to": "surface_final",
+			"to_port": 1
+		},
+		{
+			"from": "surface_final",
 			"from_port": 0,
 			"to": "normal_surface",
 			"to_port": 0
@@ -43,7 +85,7 @@
 			"to_port": 4
 		},
 		{
-			"from": "surface_mix",
+			"from": "surface_final",
 			"from_port": 0,
 			"to": "height_range",
 			"to_port": 0
@@ -67,8 +109,8 @@
 			"to_port": 2
 		}
 	],
-	"label": "KAVS PBR V3 — Grass",
-	"longdesc": "Calm painted grass carpet: broad density drift, very low relief, subtle fine variation. No procedural blades or directional strokes.",
+	"label": "KAVS PBR V3.1 — Grass",
+	"longdesc": "Soft painted grass carpet: broad organic color islands, fine tonal flecks and almost no geometric relief.",
 	"name": "KAVS_PBR_Grass_V3",
 	"node_position": {
 		"x": 0,
@@ -78,8 +120,8 @@
 		{
 			"name": "Material",
 			"node_position": {
-				"x": 720,
-				"y": -80
+				"x": 760,
+				"y": -60
 			},
 			"parameters": {
 				"albedo_color": {
@@ -90,7 +132,7 @@
 					"type": "Color"
 				},
 				"ao": 1,
-				"depth_scale": 0.16,
+				"depth_scale": 0.13,
 				"emission_energy": 0,
 				"flags_transparent": false,
 				"metallic": 0,
@@ -105,8 +147,8 @@
 		{
 			"name": "image",
 			"node_position": {
-				"x": -1160,
-				"y": -250
+				"x": -1450,
+				"y": -420
 			},
 			"parameters": {
 				"clamp": false,
@@ -118,10 +160,87 @@
 			"type": "image"
 		},
 		{
+			"name": "color_noise",
+			"node_position": {
+				"x": -1450,
+				"y": -150
+			},
+			"parameters": {
+				"folds": 0,
+				"iterations": 4,
+				"lacunarity": 2,
+				"noise": 2,
+				"offset": 0,
+				"persistence": 0.46,
+				"scale_x": 5.4,
+				"scale_y": 5.4
+			},
+			"seed_int": 25056,
+			"type": "fbm4"
+		},
+		{
+			"name": "colorize",
+			"node_position": {
+				"x": -1110,
+				"y": -155
+			},
+			"parameters": {
+				"gradient": {
+					"interpolation": 1,
+					"points": [
+						{
+							"a": 1,
+							"r": 0.30980392156862746,
+							"g": 0.403921568627451,
+							"b": 0.26666666666666666,
+							"pos": 0
+						},
+						{
+							"a": 1,
+							"r": 0.43137254901960786,
+							"g": 0.5254901960784314,
+							"b": 0.3137254901960784,
+							"pos": 0.35
+						},
+						{
+							"a": 1,
+							"r": 0.5686274509803921,
+							"g": 0.6549019607843137,
+							"b": 0.396078431372549,
+							"pos": 0.7
+						},
+						{
+							"a": 1,
+							"r": 0.6745098039215687,
+							"g": 0.7176470588235294,
+							"b": 0.47843137254901963,
+							"pos": 1
+						}
+					],
+					"type": "Gradient"
+				}
+			},
+			"seed_int": 25056,
+			"type": "colorize"
+		},
+		{
+			"name": "color_blend",
+			"node_position": {
+				"x": -760,
+				"y": -410
+			},
+			"parameters": {
+				"amount1": 0.53,
+				"blend_type1": 6
+			},
+			"seed_int": 25057,
+			"type": "blend2"
+		},
+		{
 			"name": "fbm_macro",
 			"node_position": {
-				"x": -1120,
-				"y": 40
+				"x": -1450,
+				"y": 180
 			},
 			"parameters": {
 				"folds": 0,
@@ -129,67 +248,101 @@
 				"lacunarity": 2,
 				"noise": 1,
 				"offset": 0,
-				"persistence": 0.45,
-				"scale_x": 4.1,
-				"scale_y": 4.1
+				"persistence": 0.43,
+				"scale_x": 3.5,
+				"scale_y": 3.5
 			},
 			"seed_int": 25022,
 			"type": "fbm4"
 		},
 		{
-			"name": "fbm_micro",
+			"name": "fbm_mid",
 			"node_position": {
-				"x": -1120,
-				"y": 270
+				"x": -1450,
+				"y": 420
 			},
 			"parameters": {
 				"folds": 0,
 				"iterations": 3,
 				"lacunarity": 2,
+				"noise": 2,
+				"offset": 0,
+				"persistence": 0.35,
+				"scale_x": 8.2,
+				"scale_y": 8.2
+			},
+			"seed_int": 25033,
+			"type": "fbm4"
+		},
+		{
+			"name": "fbm_detail",
+			"node_position": {
+				"x": -1450,
+				"y": 660
+			},
+			"parameters": {
+				"folds": 0,
+				"iterations": 2,
+				"lacunarity": 2,
 				"noise": 0,
 				"offset": 0,
-				"persistence": 0.27,
-				"scale_x": 21,
-				"scale_y": 21
+				"persistence": 0.25,
+				"scale_x": 29,
+				"scale_y": 29
 			},
-			"seed_int": 25034,
+			"seed_int": 25044,
 			"type": "fbm4"
 		},
 		{
 			"name": "macro_weight",
 			"node_position": {
-				"x": -790,
-				"y": 35
+				"x": -1120,
+				"y": 180
 			},
 			"parameters": {
 				"clamp": false,
 				"default_in1": 0,
-				"default_in2": 0.84,
+				"default_in2": 0.66,
 				"op": 2
 			},
-			"seed_int": 25042,
+			"seed_int": 25022,
 			"type": "math"
 		},
 		{
-			"name": "micro_weight",
+			"name": "mid_weight",
 			"node_position": {
-				"x": -790,
-				"y": 260
+				"x": -1120,
+				"y": 420
 			},
 			"parameters": {
 				"clamp": false,
 				"default_in1": 0,
-				"default_in2": 0.16,
+				"default_in2": 0.26,
 				"op": 2
 			},
-			"seed_int": 25048,
+			"seed_int": 25023,
 			"type": "math"
 		},
 		{
-			"name": "surface_mix",
+			"name": "detail_weight",
 			"node_position": {
-				"x": -520,
-				"y": 135
+				"x": -1120,
+				"y": 660
+			},
+			"parameters": {
+				"clamp": false,
+				"default_in1": 0,
+				"default_in2": 0.08,
+				"op": 2
+			},
+			"seed_int": 25024,
+			"type": "math"
+		},
+		{
+			"name": "surface_broad",
+			"node_position": {
+				"x": -850,
+				"y": 245
 			},
 			"parameters": {
 				"clamp": true,
@@ -197,74 +350,89 @@
 				"default_in2": 0,
 				"op": 0
 			},
-			"seed_int": 25052,
+			"seed_int": 25032,
+			"type": "math"
+		},
+		{
+			"name": "surface_final",
+			"node_position": {
+				"x": -585,
+				"y": 330
+			},
+			"parameters": {
+				"clamp": true,
+				"default_in1": 0,
+				"default_in2": 0,
+				"op": 0
+			},
+			"seed_int": 25033,
 			"type": "math"
 		},
 		{
 			"name": "normal_surface",
 			"node_position": {
-				"x": -230,
-				"y": -20
+				"x": -300,
+				"y": 150
 			},
 			"parameters": {
-				"buffer": 0,
+				"buffer": 1,
 				"param2": 0,
 				"size": 10,
-				"strength": 0.09
+				"strength": 0.095
 			},
-			"seed_int": 25058,
+			"seed_int": 25042,
 			"type": "normal_map2"
 		},
 		{
 			"name": "height_range",
 			"node_position": {
-				"x": -230,
-				"y": 215
+				"x": -300,
+				"y": 410
 			},
 			"parameters": {
-				"min": 0.56,
-				"max": 0.44,
+				"min": 0.55,
+				"max": 0.45,
 				"step": 0
 			},
-			"seed_int": 25064,
+			"seed_int": 25043,
 			"type": "remap"
 		},
 		{
 			"name": "fbm_roughness",
 			"node_position": {
-				"x": -1120,
-				"y": 560
+				"x": -850,
+				"y": 760
 			},
 			"parameters": {
 				"folds": 0,
 				"iterations": 3,
 				"lacunarity": 2,
-				"noise": 0,
+				"noise": 1,
 				"offset": 0,
-				"persistence": 0.26,
-				"scale_x": 20,
-				"scale_y": 20
+				"persistence": 0.3,
+				"scale_x": 14,
+				"scale_y": 14
 			},
-			"seed_int": 25070,
+			"seed_int": 25066,
 			"type": "fbm4"
 		},
 		{
 			"name": "roughness_range",
 			"node_position": {
-				"x": -790,
-				"y": 560
+				"x": -545,
+				"y": 760
 			},
 			"parameters": {
-				"min": 0.9,
-				"max": 0.96,
+				"min": 0.92,
+				"max": 0.98,
 				"step": 0
 			},
-			"seed_int": 25072,
+			"seed_int": 25052,
 			"type": "remap"
 		}
 	],
 	"parameters": {},
 	"seed_int": 25011,
-	"shortdesc": "KAVS stylized painted grass material",
+	"shortdesc": "KAVS stylized painted grass material — distinct color and relief profile",
 	"type": "graph"
 }
