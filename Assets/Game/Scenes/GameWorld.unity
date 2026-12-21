@@ -606,8 +606,8 @@ MonoBehaviour:
   terrainBrightGrassMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000001, type: 2}
   terrainDarkGrassMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000002, type: 2}
   terrainLimestoneMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000003, type: 2}
-  terrainCoastalSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000004, type: 2}
-  terrainOceanSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000005, type: 2}
+  terrainCoastalSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000005, type: 2}
+  terrainOceanSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000004, type: 2}
   terrainDrySoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000006, type: 2}
   terrainLowlandSoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000007, type: 2}
   propsShader: {fileID: 0}
