@@ -140,16 +140,43 @@ public static class Program
             "bright open=" + open0.x + " dark open=" + open0.y +
             " bright shade=" + shaded0.x + " dark shade=" + shaded0.y);
 
-        float treeCellSize = 64f / WorldNoise.PropCellsPerChunk(64f, 5.5f);
-        float shadeA = WorldNoise.GrassShadeMask(27f, 39f, 10f, 1f, 0.25f,
-            np, pal, treeCellSize, 0.8f, true, 0.6f, true);
-        float shadeB = WorldNoise.GrassShadeMask(27f, 39f, 10f, 1f, 0.25f,
-            np, pal, treeCellSize, 0.8f, true, 0.6f, true);
-        float mountainShade = WorldNoise.GrassShadeMask(27f, 39f, pal.rockFrom + 20f, 1f, 0.25f,
-            np, pal, treeCellSize, 0.8f, true, 0.6f, true);
-        Check("grass shade mask is deterministic and excludes high mountain surfaces",
-            shadeA == shadeB && shadeA >= 0f && shadeA <= 1f && mountainShade == 0f,
-            "repeat=" + shadeA + " high-altitude=" + mountainShade);
+        float surfaceNoise = WorldNoise.SurfaceBlendNoise(27f, 39f, np);
+        float shadeA = WorldNoise.GrassShadeMask(10f, 1f, 0.25f,
+            surfaceNoise, pal, 0.8f, true);
+        float shadeB = WorldNoise.GrassShadeMask(10f, 1f, 0.25f,
+            WorldNoise.SurfaceBlendNoise(27f, 39f, np), pal, 0.8f, true);
+        float mountainShade = WorldNoise.GrassShadeMask(pal.rockFrom + 20f, 1f, 0.25f,
+            surfaceNoise, pal, 0.8f, true);
+        float disabledShade = WorldNoise.GrassShadeMask(10f, 1f, 0.25f,
+            surfaceNoise, pal, 0.8f, false);
+
+        int shadedSamples = 0;
+        const int MaskGrid = 96;
+        for (int z = -96; z < 96; z += 2)
+            for (int x = -96; x < 96; x += 2)
+            {
+                float n = WorldNoise.SurfaceBlendNoise(x, z, np);
+                float mask = WorldNoise.GrassShadeMask(10f, 1f, 0.65f, n, pal, 0.8f, true);
+                if (mask > 0.05f) shadedSamples++;
+            }
+        float shadeCoverage = shadedSamples / (float)(MaskGrid * MaskGrid);
+
+        PaletteBlend edgeLow = TerrainColor.Blend(10f, 0.93f, 0f, 0f, -1f, pal);
+        PaletteBlend edgeHigh = TerrainColor.Blend(10f, 0.93f, 0f, 0f, 1f, pal);
+        TerrainColor.Weights(edgeLow, out float4 edgeLow0, out float4 edgeLow1);
+        TerrainColor.Weights(edgeHigh, out float4 edgeHigh0, out float4 edgeHigh1);
+        float transitionDifference = math.cmax(math.abs(edgeLow0 - edgeHigh0)) +
+                                     math.cmax(math.abs(edgeLow1 - edgeHigh1));
+
+        Check("forest floor uses deterministic broad patches, stays sparse and respects tree toggle",
+            shadeA == shadeB && shadeA >= 0f && shadeA <= 1f &&
+            mountainShade == 0f && disabledShade == 0f &&
+            shadeCoverage > 0.01f && shadeCoverage < 0.30f,
+            "repeat=" + shadeA + " high-altitude=" + mountainShade +
+            " disabled=" + disabledShade + " patch coverage=" + shadeCoverage);
+        Check("world-space surface breakup gently varies material transition edges",
+            transitionDifference > 1e-4f,
+            "weight difference between opposite field extremes=" + transitionDifference);
 
         // 2) The real alphamap job consumes a generated heightmap. Exercise both supported tile scales
         // so the slope derivative cannot silently assume one-metre heightmap spacing.
@@ -195,11 +222,8 @@ public static class Program
             heightmapSampleStep = sampleStep,
             terrainMinHeight = MinHeight,
             terrainHeightRange = HeightRange,
-            treeCellSize = chunkSize / (float)WorldNoise.PropCellsPerChunk(chunkSize, 5.5f),
             treeDensity = 0.8f,
             makeTrees = true,
-            rockDensity = 0.6f,
-            makeRocks = true,
             alpha0 = a0,
             alpha1 = a1
         };
@@ -236,10 +260,10 @@ public static class Program
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
             float h = 0.25f * (h00 + h10 + h01 + h11);
             float moisture = WorldNoise.Moisture(wx, wz, h, np, pal);
+            float surfaceNoise = WorldNoise.SurfaceBlendNoise(wx, wz, np);
             float darkGrass = WorldNoise.GrassShadeMask(
-                wx, wz, h, ny, moisture, np, pal, job.treeCellSize,
-                job.treeDensity, job.makeTrees, job.rockDensity, job.makeRocks);
-            float3 expected = TerrainColor.Evaluate(h, ny, moisture, darkGrass, pal);
+                h, ny, moisture, surfaceNoise, pal, job.treeDensity, job.makeTrees);
+            float3 expected = TerrainColor.Evaluate(h, ny, moisture, darkGrass, surfaceNoise, pal);
 
             int k = tz * AlphaRes + tx;
             float4 w0 = a0[k], w1 = a1[k];

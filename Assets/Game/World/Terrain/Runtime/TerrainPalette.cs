@@ -105,25 +105,48 @@ namespace KAVS.World
 
         public static PaletteBlend Blend(float h, float ny, float moisture, in PaletteParams pal)
         {
-            return Blend(h, ny, moisture, 0f, pal);
+            return Blend(h, ny, moisture, 0f, 0f, pal);
         }
 
         public static PaletteBlend Blend(float h, float ny, float moisture, float darkGrass, in PaletteParams pal)
         {
+            return Blend(h, ny, moisture, darkGrass, 0f, pal);
+        }
+
+        public static PaletteBlend Blend(
+            float h, float ny, float moisture, float darkGrass, float surfaceNoise, in PaletteParams pal)
+        {
+            float breakup = math.clamp(surfaceNoise, -1f, 1f);
             float slope = 1f - ny;
             PaletteBlend b;
             b.darkGrass = math.saturate(darkGrass);
-            b.dirt = math.smoothstep(0.07f, 0.17f, slope);
-            // Split existing dirt coverage by moisture and elevation without changing its total weight.
+
+            // Slightly wider transitions with restrained world-space edge breakup.
+            float dirtShift = breakup * 0.018f;
+            b.dirt = math.smoothstep(0.055f + dirtShift, 0.215f + dirtShift, slope);
+
+            float moistureShift = breakup * 0.075f;
             b.lowlandSoil = math.saturate(
-                math.smoothstep(-0.15f, 0.55f, moisture) *
+                math.smoothstep(-0.15f + moistureShift, 0.55f + moistureShift, moisture) *
                 (1f - math.smoothstep(pal.forestTo, pal.forestTo + 16f, h)));
-            b.beach = 1f - math.smoothstep(pal.waterLevel + pal.sandWidth * 0.5f, pal.waterLevel + pal.sandWidth * 1.5f, h);
+
+            // Keep the shoreline envelope stable, but avoid ruler-straight material borders.
+            float beachShift = breakup * 0.16f;
+            b.beach = 1f - math.smoothstep(
+                pal.waterLevel + pal.sandWidth * 0.5f + beachShift,
+                pal.waterLevel + pal.sandWidth * 1.5f + beachShift,
+                h);
             b.under = math.saturate((pal.waterLevel - h) / 6f);
+
+            float rockSlopeShift = breakup * 0.022f;
+            float rockHeightShift = breakup * 1.5f;
             b.rock = math.max(
-                math.smoothstep(pal.rockSlope, pal.rockSlope + 0.10f, slope),
-                math.smoothstep(pal.rockFrom, pal.rockFrom + 12f, h));
-            b.snow = math.smoothstep(pal.snowFrom, pal.snowFrom + 10f, h) * math.smoothstep(0.45f, 0.7f, ny);
+                math.smoothstep(pal.rockSlope + rockSlopeShift, pal.rockSlope + 0.14f + rockSlopeShift, slope),
+                math.smoothstep(pal.rockFrom + rockHeightShift, pal.rockFrom + 14f + rockHeightShift, h));
+
+            float snowShift = breakup * 1.25f;
+            b.snow = math.smoothstep(pal.snowFrom + snowShift, pal.snowFrom + 12f + snowShift, h)
+                   * math.smoothstep(0.45f, 0.7f, ny);
             return b;
         }
 
@@ -154,12 +177,18 @@ namespace KAVS.World
 
         public static float3 Evaluate(float h, float ny, float moisture, in PaletteParams pal)
         {
-            return Evaluate(h, ny, moisture, 0f, pal);
+            return Evaluate(h, ny, moisture, 0f, 0f, pal);
         }
 
         public static float3 Evaluate(float h, float ny, float moisture, float darkGrass, in PaletteParams pal)
         {
-            PaletteBlend b = Blend(h, ny, moisture, darkGrass, pal);
+            return Evaluate(h, ny, moisture, darkGrass, 0f, pal);
+        }
+
+        public static float3 Evaluate(
+            float h, float ny, float moisture, float darkGrass, float surfaceNoise, in PaletteParams pal)
+        {
+            PaletteBlend b = Blend(h, ny, moisture, darkGrass, surfaceNoise, pal);
             float3 turf = math.lerp(pal.grassDry, pal.grass, b.darkGrass);
 
             float3 soil = math.lerp(pal.dirt, pal.lowlandSoil, b.lowlandSoil);

@@ -124,6 +124,7 @@ public static class Program
                     expectedTiles++;
 
         int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
+        int baseMapConfiguredTiles = 0, alignedTextureTiles = 0;
         int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0;
         int nearLodTiles = 0, farLodTiles = 0;
         float worstWeightSum = 0f;
@@ -145,6 +146,11 @@ public static class Program
                 configuredRenderTiles++;
             var data = Get(entry.Value, "terrainData") as TerrainData;
             if (data == null) continue;
+            if (data.baseMapResolution == 64) baseMapConfiguredTiles++;
+            if (data.terrainLayers != null && data.terrainLayers.Length > 0 &&
+                Math.Abs(data.terrainLayers[0].tileSize.x - 32f) < 1e-4f &&
+                Math.Abs(data.terrainLayers[0].tileSize.y - 32f) < 1e-4f)
+                alignedTextureTiles++;
             if (data.lastHeights != null && data.lastHeights.GetLength(0) == 65) heightmaps++;
             if (data.usedDelayedSetHeights) delayedHeightmapUploads++;
             if (data.heightmapSynchronized) synchronizedHeightmaps++;
@@ -190,6 +196,12 @@ public static class Program
         Check("every active tile receives all eight palette layers",
             alphamaps == tileCount && eightLayerMaps == tileCount,
             "tiles=" + tileCount + " alphamaps=" + alphamaps);
+        Check("every Terrain chunk uses a readable 64 px distant base map",
+            baseMapConfiguredTiles == tileCount,
+            "tiles=" + tileCount + " base maps at 64 px=" + baseMapConfiguredTiles);
+        Check("Terrain texture repeat stays phase-aligned on the 64 m chunk grid",
+            alignedTextureTiles == tileCount,
+            "tiles=" + tileCount + " phase-aligned texture sets=" + alignedTextureTiles);
         Check("Terrain alphamap weights are normalized",
             worstWeightSum < 1e-4f, "worst |sum-1|=" + worstWeightSum);
         Check("near Terrain keeps selected pixel error and distant Terrain uses 24 px",

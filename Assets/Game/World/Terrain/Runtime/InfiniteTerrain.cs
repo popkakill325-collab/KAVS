@@ -472,7 +472,9 @@ namespace KAVS.World
                 layer.maskMapTexture = runtimeTerrainMaskMaps != null ? runtimeTerrainMaskMaps[i] : null;
                 layer.maskMapRemapMin = Vector4.zero;
                 layer.maskMapRemapMax = Vector4.one;
-                layer.tileSize = albedo != null ? new Vector2(16f, 16f) : new Vector2(chunkSize, chunkSize);
+                // 32 m repeat divides the 64 m Terrain tile exactly, so texture phase remains
+                // continuous across chunks while halving the obvious 16 m repetition frequency.
+                layer.tileSize = albedo != null ? new Vector2(32f, 32f) : new Vector2(chunkSize, chunkSize);
 
                 // Mask data already includes the source material's metallic/smoothness
                 // multipliers. Keep neutral scalar fallbacks if a pack cannot be created.
@@ -973,11 +975,8 @@ namespace KAVS.World
                     heightmapSampleStep = terrainStep,
                     terrainMinHeight = terrainMinHeight,
                     terrainHeightRange = terrainHeightRange,
-                    treeCellSize = chunkSizeUnits / (float)WorldNoise.PropCellsPerChunk(chunkSizeUnits, treeSpacing),
                     treeDensity = treeDensity,
                     makeTrees = trees,
-                    rockDensity = rockDensity,
-                    makeRocks = rocks,
                     alpha0 = alpha0,
                     alpha1 = alpha1
                 };
@@ -1554,7 +1553,8 @@ namespace KAVS.World
             {
                 data.heightmapResolution = UnityTerrainHeightmapResolution;
                 data.alphamapResolution = UnityTerrainAlphamapResolution;
-                data.baseMapResolution = 32;
+                // Keep distant Terrain base maps readable; 32 px per 64 m tile blurred too early.
+                data.baseMapResolution = 64;
                 data.size = new Vector3(chunkSize, terrainHeightRange, chunkSize);
                 data.terrainLayers = runtimeTerrainLayers;
 

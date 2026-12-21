@@ -86,7 +86,7 @@ namespace KAVS.World
     /// <summary>
     /// Раскраска Unity Terrain: для каждого текселя alphamap считает веса девяти слоёв палитры
     /// (<see cref="TerrainColor.Weights"/>) по общей высотной модели, уклону, влажности
-    /// и детерминированной маске затенённой травы, согласованной с сеткой растительности.
+    /// и редкой низкочастотной маске лесного подлеска, согласованной с тем же мировым полем.
     /// Центры текселей лежат внутри тайла, все значения берутся из общего мирового поля,
     /// поэтому цвет на стыках тайлов непрерывен.
     /// </summary>
@@ -103,9 +103,8 @@ namespace KAVS.World
         public int heightmapSampleStep;
         public float terrainMinHeight;
         public float terrainHeightRange;
-        public float treeCellSize;
-        public float treeDensity, rockDensity;
-        public bool makeTrees, makeRocks;
+        public float treeDensity;
+        public bool makeTrees;
         /// <summary>Веса слоёв 0..3 (трава, тёмная трава, известняк, сухой грунт).</summary>
         public NativeArray<float4> alpha0;
         /// <summary>Веса слоёв 4..7 (прибрежный песок, дно, влажный грунт, снег).</summary>
@@ -138,11 +137,11 @@ namespace KAVS.World
             float gz = 0.5f * ((h01 + h11) - (h00 + h10)) * inverseSampleStep;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
             float moisture = WorldNoise.Moisture(wx, wz, h, noiseP, pal);
+            float surfaceNoise = WorldNoise.SurfaceBlendNoise(wx, wz, noiseP);
             float darkGrass = WorldNoise.GrassShadeMask(
-                wx, wz, h, ny, moisture, noiseP, pal,
-                treeCellSize, treeDensity, makeTrees, rockDensity, makeRocks);
+                h, ny, moisture, surfaceNoise, pal, treeDensity, makeTrees);
 
-            PaletteBlend blend = TerrainColor.Blend(h, ny, moisture, darkGrass, pal);
+            PaletteBlend blend = TerrainColor.Blend(h, ny, moisture, darkGrass, surfaceNoise, pal);
             TerrainColor.Weights(blend, out float4 w0, out float4 w1);
             alpha0[index] = w0;
             alpha1[index] = w1;
