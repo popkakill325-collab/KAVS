@@ -44,7 +44,7 @@ namespace KAVS.Water
         [Range(0f, 1f)] public float causticsIntensity = 0.30f;
         [Min(0.01f)] public float causticsTiling = 0.31f;
         [Min(0f)] public float causticsSpeed = 0.055f;
-        [Min(0.1f)] public float causticsMaxDepth = 22f;
+        [Min(0.1f)] public float causticsMaxDepth = 32f;
         public Color causticsTint = new Color(0.42f, 0.86f, 0.88f, 1f);
 
         [Header("Частицы в толще воды")]
@@ -245,10 +245,10 @@ namespace KAVS.Water
             causticsOverlayMesh = new Mesh { name = "KAVS Underwater Fullscreen Quad" };
             causticsOverlayMesh.vertices = new[]
             {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3( 0.5f, -0.5f, 0f),
-                new Vector3( 0.5f,  0.5f, 0f),
-                new Vector3(-0.5f,  0.5f, 0f)
+                new Vector3(-0.55f, -0.55f, 0f),
+                new Vector3( 0.55f, -0.55f, 0f),
+                new Vector3( 0.55f,  0.55f, 0f),
+                new Vector3(-0.55f,  0.55f, 0f)
             };
             causticsOverlayMesh.uv = new[]
             {
@@ -257,12 +257,16 @@ namespace KAVS.Water
             };
             causticsOverlayMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             causticsOverlayMesh.RecalculateBounds();
+            // The overlay intentionally overscans the frustum; slightly larger local bounds keep
+            // the renderer alive at the screen edges despite camera jitter and floating-point margins.
+            causticsOverlayMesh.bounds = new Bounds(Vector3.zero, new Vector3(1.2f, 1.2f, 0.2f));
             filter.sharedMesh = causticsOverlayMesh;
 
             var renderer = causticsOverlay.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = causticsMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            renderer.allowOcclusionWhenDynamic = false;
             renderer.sortingOrder = 30000;
 
             UpdateCausticsOverlayGeometry();

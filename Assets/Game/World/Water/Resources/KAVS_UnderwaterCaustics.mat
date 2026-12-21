@@ -35,7 +35,7 @@ Material:
     m_Floats:
     - _UnderwaterBlend: 0
     - _WaterHeight: 0
-    - _MaxDepth: 22
+    - _MaxDepth: 32
     - _CausticsIntensity: 0.30
     - _CausticsTiling: 0.31
     - _CausticsSpeed: 0.055
