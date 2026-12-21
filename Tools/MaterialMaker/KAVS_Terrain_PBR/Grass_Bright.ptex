@@ -1,0 +1,419 @@
+{
+  "connections": [
+    {
+      "from": "height_base",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 0
+    },
+    {
+      "from": "height_detail",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 1
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "height_levels",
+      "to_port": 0
+    },
+    {
+      "from": "height_levels",
+      "from_port": 0,
+      "to": "normal_from_height",
+      "to_port": 0
+    },
+    {
+      "from": "normal_from_height",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 4
+    },
+    {
+      "from": "roughness_noise",
+      "from_port": 0,
+      "to": "roughness_levels",
+      "to_port": 0
+    },
+    {
+      "from": "height_levels",
+      "from_port": 0,
+      "to": "occlusion",
+      "to_port": 0
+    },
+    {
+      "from": "occlusion",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 5
+    },
+    {
+      "from": "height_levels",
+      "from_port": 0,
+      "to": "wetness_curve",
+      "to_port": 0
+    },
+    {
+      "from": "wetness_curve",
+      "from_port": 0,
+      "to": "wetness_mask",
+      "to_port": 0
+    },
+    {
+      "from": "wetness_noise",
+      "from_port": 0,
+      "to": "wetness_mask",
+      "to_port": 1
+    },
+    {
+      "from": "wetness_mask",
+      "from_port": 0,
+      "to": "wetness_mask_gray",
+      "to_port": 0
+    },
+    {
+      "from": "image",
+      "from_port": 0,
+      "to": "albedo_wet",
+      "to_port": 0
+    },
+    {
+      "from": "albedo_darken_color",
+      "from_port": 0,
+      "to": "albedo_wet",
+      "to_port": 1
+    },
+    {
+      "from": "wetness_mask_gray",
+      "from_port": 0,
+      "to": "albedo_wet",
+      "to_port": 2
+    },
+    {
+      "from": "albedo_wet",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 0
+    },
+    {
+      "from": "roughness_levels",
+      "from_port": 0,
+      "to": "roughness_wet",
+      "to_port": 0
+    },
+    {
+      "from": "wet_roughness",
+      "from_port": 0,
+      "to": "roughness_wet",
+      "to_port": 1
+    },
+    {
+      "from": "wetness_mask_gray",
+      "from_port": 0,
+      "to": "roughness_wet",
+      "to_port": 2
+    },
+    {
+      "from": "roughness_wet",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 2
+    }
+  ],
+  "label": "KAVS Grass Bright — Community Style",
+  "longdesc": "KAVS Community Style bright grass. The existing GrassBright albedo role and original height/roughness character are preserved. A broad soft lowland mask adds restrained damp darkening and roughness variation without coating the whole surface.",
+  "name": "@Node@908",
+  "node_position": {
+    "x": 0,
+    "y": 0
+  },
+  "nodes": [
+    {
+      "name": "Material",
+      "type": "material",
+      "node_position": {
+        "x": 360,
+        "y": -160
+      },
+      "parameters": {
+        "albedo_color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "ao": 1,
+        "depth_scale": 0.08,
+        "emission_energy": 0,
+        "flags_transparent": false,
+        "metallic": 0,
+        "normal": 1,
+        "roughness": 1,
+        "size": 10,
+        "sss": 0
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "image",
+      "type": "image",
+      "node_position": {
+        "x": -940,
+        "y": -420
+      },
+      "parameters": {
+        "clamp": false,
+        "filter": true,
+        "fix_ar": true,
+        "image": "%PROJECT_PATH%/Assets/Game/Art/Terrain/Library/Grass/GrassBright_Albedo_Seed25011.png"
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "height_base",
+      "type": "fbm4",
+      "node_position": {
+        "x": -940,
+        "y": -80
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 4,
+        "lacunarity": 2,
+        "noise": 1,
+        "offset": 0,
+        "persistence": 0.52,
+        "scale_x": 4,
+        "scale_y": 5
+      },
+      "seed_int": 64001
+    },
+    {
+      "name": "height_detail",
+      "type": "fbm4",
+      "node_position": {
+        "x": -940,
+        "y": 190
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 4,
+        "lacunarity": 2,
+        "noise": 12,
+        "offset": 0,
+        "persistence": 0.42,
+        "scale_x": 14,
+        "scale_y": 24
+      },
+      "seed_int": 64002
+    },
+    {
+      "name": "blend_height",
+      "type": "blend2",
+      "node_position": {
+        "x": -620,
+        "y": 35
+      },
+      "parameters": {
+        "amount1": 0.18,
+        "blend_type1": 0
+      },
+      "seed_int": 0,
+      "generic_size": 1
+    },
+    {
+      "name": "height_levels",
+      "type": "brightness_contrast",
+      "node_position": {
+        "x": -345,
+        "y": 35
+      },
+      "parameters": {
+        "brightness": 0,
+        "contrast": 1.15
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "normal_from_height",
+      "type": "normal_map2",
+      "node_position": {
+        "x": -70,
+        "y": 35
+      },
+      "parameters": {
+        "buffer": 1,
+        "param2": 0,
+        "size": 10,
+        "strength": 0.32
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "roughness_noise",
+      "type": "fbm4",
+      "node_position": {
+        "x": -620,
+        "y": -390
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 3,
+        "lacunarity": 2,
+        "noise": 1,
+        "offset": 0,
+        "persistence": 0.45,
+        "scale_x": 13,
+        "scale_y": 13
+      },
+      "seed_int": 64003
+    },
+    {
+      "name": "roughness_levels",
+      "type": "brightness_contrast",
+      "node_position": {
+        "x": -345,
+        "y": -390
+      },
+      "parameters": {
+        "brightness": 0.47,
+        "contrast": 0.18
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "occlusion",
+      "type": "occlusion",
+      "node_position": {
+        "x": -70,
+        "y": 235
+      },
+      "parameters": {
+        "param0": 8,
+        "param2": 1.5
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "wetness_curve",
+      "type": "tones_step",
+      "node_position": {
+        "x": -70,
+        "y": 500
+      },
+      "parameters": {
+        "value": 0.4,
+        "width": 0.44,
+        "invert": true
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "wetness_noise",
+      "type": "fbm4",
+      "node_position": {
+        "x": -620,
+        "y": 500
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 3,
+        "lacunarity": 2,
+        "noise": 1,
+        "offset": 0,
+        "persistence": 0.5,
+        "scale_x": 2.5,
+        "scale_y": 2.5
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "wetness_mask",
+      "type": "blend2",
+      "node_position": {
+        "x": 210,
+        "y": 500
+      },
+      "parameters": {
+        "amount1": 0.32,
+        "blend_type1": 2
+      },
+      "seed_int": 0,
+      "generic_size": 1
+    },
+    {
+      "name": "wetness_mask_gray",
+      "type": "greyscale",
+      "node_position": {
+        "x": 470,
+        "y": 500
+      },
+      "parameters": {},
+      "seed_int": 0
+    },
+    {
+      "name": "albedo_darken_color",
+      "type": "uniform",
+      "node_position": {
+        "x": -70,
+        "y": -700
+      },
+      "parameters": {
+        "color": {
+          "a": 1,
+          "b": 0,
+          "g": 0,
+          "r": 0,
+          "type": "Color"
+        }
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "albedo_wet",
+      "type": "blend2",
+      "node_position": {
+        "x": 210,
+        "y": -700
+      },
+      "parameters": {
+        "amount1": 0.18,
+        "blend_type1": 2
+      },
+      "seed_int": 0,
+      "generic_size": 1
+    },
+    {
+      "name": "wet_roughness",
+      "type": "uniform_greyscale",
+      "node_position": {
+        "x": -70,
+        "y": -390
+      },
+      "parameters": {
+        "color": 0.55
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "roughness_wet",
+      "type": "blend2",
+      "node_position": {
+        "x": 210,
+        "y": -390
+      },
+      "parameters": {
+        "amount1": 1,
+        "blend_type1": 0
+      },
+      "seed_int": 0,
+      "generic_size": 1
+    }
+  ],
+  "parameters": {},
+  "seed_int": 0,
+  "shortdesc": "Fine directional grass micro-relief with localized lowland dampness.",
+  "type": "graph"
+}
