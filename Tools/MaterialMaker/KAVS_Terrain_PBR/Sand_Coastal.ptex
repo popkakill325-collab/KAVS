@@ -119,10 +119,16 @@
       "from_port": 0,
       "to": "Material",
       "to_port": 2
+    },
+    {
+      "from": "height_levels",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 6
     }
   ],
-  "label": "KAVS Coastal Sand — Soft Dune Grain",
-  "longdesc": "Dry KAVS coastal sand. The approved source albedo stays intact beneath a very light warm overlay. Integer-period Perlin forms create broad rounded dune relief without directional striping; a weak Value-noise layer adds close-range grain. Normal response is shallow, AO matches the material output resolution, and roughness remains high and matte. No wet sheen or dark wet patches.",
+  "label": "KAVS Coastal Sand — Soft Dune Grain + Subtle Parallax",
+  "longdesc": "Dry KAVS coastal sand. The approved source albedo and restrained warm variation are preserved. Broad Perlin undulation is combined with fine Value detail at a controlled scale; a single low-strength fold adds grain without harsh ridges. The final height field drives both subtle normal shading and a low-amplitude parallax depth input. AO and matte roughness retain their existing tuned values.",
   "name": "@Node@908",
   "node_position": {
     "x": 0,
@@ -145,7 +151,7 @@
           "type": "Color"
         },
         "ao": 1,
-        "depth_scale": 0.06,
+        "depth_scale": 0.12,
         "emission_energy": 0,
         "flags_transparent": false,
         "metallic": 0,
@@ -198,14 +204,14 @@
         "y": 190
       },
       "parameters": {
-        "folds": 0,
+        "folds": 1,
         "iterations": 3,
         "lacunarity": 2,
         "noise": 0,
         "offset": 0,
         "persistence": 0.24,
-        "scale_x": 20,
-        "scale_y": 22
+        "scale_x": 18,
+        "scale_y": 18
       },
       "seed_int": 66002
     },
@@ -414,6 +420,6 @@
   ],
   "parameters": {},
   "seed_int": 0,
-  "shortdesc": "Soft rounded coastal undulation, restrained fine grain and warm matte albedo variation.",
+  "shortdesc": "Soft coastal grain with restrained folded Value detail and shallow parallax relief.",
   "type": "graph"
 }
