@@ -99,7 +99,6 @@ void InitializeInputData(Varyings IN, half3 normalTS, out InputData inputData)
     #endif
 
     inputData.normalWS = NormalizeNormalPerPixel(inputData.normalWS, UseNormalMap());
-    inputData.geometricNormalWS = geometricNormalWS;
     inputData.viewDirectionWS = viewDirWS;
 
     #if USE_VERTEX_SHADOW_COORD_INTERPOLATOR
@@ -585,7 +584,7 @@ void SplatmapFragment(
 #ifndef TERRAIN_SPLAT_BASEPASS
     if (UseNormalMap() && splatControl.b > 1e-4h)
     {
-        half3 rockNormalWS = KAVSSampleRockNormalWS(IN.positionWS, inputData.geometricNormalWS);
+        half3 rockNormalWS = KAVSSampleRockNormalWS(IN.positionWS, terrainGeometricNormalWS);
         inputData.normalWS = normalize(lerp(inputData.normalWS, rockNormalWS, splatControl.b));
     }
 #endif
