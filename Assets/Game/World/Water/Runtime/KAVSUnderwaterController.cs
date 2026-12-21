@@ -245,10 +245,10 @@ namespace KAVS.Water
             causticsOverlayMesh = new Mesh { name = "KAVS Underwater Fullscreen Quad" };
             causticsOverlayMesh.vertices = new[]
             {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3( 0.5f, -0.5f, 0f),
-                new Vector3( 0.5f,  0.5f, 0f),
-                new Vector3(-0.5f,  0.5f, 0f)
+                new Vector3(-0.6f, -0.6f, 0f),
+                new Vector3( 0.6f, -0.6f, 0f),
+                new Vector3( 0.6f,  0.6f, 0f),
+                new Vector3(-0.6f,  0.6f, 0f)
             };
             causticsOverlayMesh.uv = new[]
             {
@@ -257,12 +257,16 @@ namespace KAVS.Water
             };
             causticsOverlayMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             causticsOverlayMesh.RecalculateBounds();
+            // The camera-facing overlay needs a little overscan and non-zero thickness in its
+            // renderer bounds, otherwise frustum/occlusion tests can clip it at view edges.
+            causticsOverlayMesh.bounds = new Bounds(Vector3.zero, new Vector3(1.35f, 1.35f, 0.25f));
             filter.sharedMesh = causticsOverlayMesh;
 
             var renderer = causticsOverlay.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = causticsMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            renderer.allowOcclusionWhenDynamic = false;
             renderer.sortingOrder = 30000;
 
             UpdateCausticsOverlayGeometry();
@@ -411,7 +415,8 @@ namespace KAVS.Water
             if (causticsOverlay == null || targetCamera == null)
                 return;
 
-            float distance = Mathf.Max(targetCamera.nearClipPlane + 0.025f, 0.12f);
+            // Keep the overlay safely behind the near plane; camera jitter must not make it clip.
+            float distance = Mathf.Max(targetCamera.nearClipPlane + 0.08f, 0.15f);
             float height = targetCamera.orthographic
                 ? targetCamera.orthographicSize * 2f
                 : distance * 2f * Mathf.Tan(targetCamera.fieldOfView * 0.5f * Mathf.Deg2Rad);
