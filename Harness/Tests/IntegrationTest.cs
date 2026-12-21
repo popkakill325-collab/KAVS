@@ -147,10 +147,23 @@ public static class Program
             var data = Get(entry.Value, "terrainData") as TerrainData;
             if (data == null) continue;
             if (data.baseMapResolution == 64) baseMapConfiguredTiles++;
-            if (data.terrainLayers != null && data.terrainLayers.Length > 0 &&
-                Math.Abs(data.terrainLayers[0].tileSize.x - 32f) < 1e-4f &&
-                Math.Abs(data.terrainLayers[0].tileSize.y - 32f) < 1e-4f)
-                alignedTextureTiles++;
+            bool tilePeriodsAligned = data.terrainLayers != null && data.terrainLayers.Length > 0;
+            if (tilePeriodsAligned)
+            {
+                for (int layer = 0; layer < data.terrainLayers.Length; layer++)
+                {
+                    float tileX = data.terrainLayers[layer].tileSize.x;
+                    float tileZ = data.terrainLayers[layer].tileSize.y;
+                    if (tileX <= 0f || tileZ <= 0f ||
+                        Math.Abs(data.size.x / tileX - Math.Round(data.size.x / tileX)) > 1e-4f ||
+                        Math.Abs(data.size.z / tileZ - Math.Round(data.size.z / tileZ)) > 1e-4f)
+                    {
+                        tilePeriodsAligned = false;
+                        break;
+                    }
+                }
+            }
+            if (tilePeriodsAligned) alignedTextureTiles++;
             if (data.lastHeights != null && data.lastHeights.GetLength(0) == 65) heightmaps++;
             if (data.usedDelayedSetHeights) delayedHeightmapUploads++;
             if (data.heightmapSynchronized) synchronizedHeightmaps++;
@@ -199,7 +212,7 @@ public static class Program
         Check("every Terrain chunk uses a readable 64 px distant base map",
             baseMapConfiguredTiles == tileCount,
             "tiles=" + tileCount + " base maps at 64 px=" + baseMapConfiguredTiles);
-        Check("Terrain texture repeat stays phase-aligned on the 64 m chunk grid",
+        Check("Every Terrain texture repeat is phase-aligned to its chunk size",
             alignedTextureTiles == tileCount,
             "tiles=" + tileCount + " phase-aligned texture sets=" + alignedTextureTiles);
         Check("Terrain alphamap weights are normalized",
