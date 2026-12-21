@@ -539,6 +539,7 @@ MonoBehaviour:
   terrainHeightmapPixelError: 4
   terrainHeightmapMaximumLOD: 0
   viewRadius: 22
+  terrainPreloadMargin: 1
   unloadMargin: 2
   maxJobsInFlight: 8
   maxTotalJobsInFlight: 8

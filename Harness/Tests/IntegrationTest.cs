@@ -139,6 +139,7 @@ public static class Program
         target.transform.position = new Vector3(40f, 60f, 40f);
         terrain.target = target.transform;
         terrain.viewRadius = 5;
+        terrain.terrainPreloadMargin = 1;
         terrain.unloadMargin = 1;
         terrain.treeRadius = 1;
         terrain.maxJobsInFlight = 6;
@@ -147,7 +148,7 @@ public static class Program
         terrain.terrainHeightmapMaximumLOD = 0;
 
         float nearPixelError = (float)Call("GetTerrainPixelError", new Unity.Mathematics.int2(0, 0), new Unity.Mathematics.int2(0, 0));
-        float middlePixelError = (float)Call("GetTerrainPixelError", new Unity.Mathematics.int2(10, 0), new Unity.Mathematics.int2(0, 0));
+        float middlePixelError = (float)Call("GetTerrainPixelError", new Unity.Mathematics.int2(3, 0), new Unity.Mathematics.int2(0, 0));
         float farPixelError = (float)Call("GetTerrainPixelError", new Unity.Mathematics.int2(22, 0), new Unity.Mathematics.int2(0, 0));
         Check("Terrain LOD error increases gradually with distance",
             Math.Abs(nearPixelError - 4f) < 1e-4f &&
@@ -182,8 +183,22 @@ public static class Program
         Check("Terrain staging pool respects the in-flight job limit",
             pooledTerrainBuffers <= terrain.maxTotalJobsInFlight,
             "pooled=" + pooledTerrainBuffers + " max jobs=" + terrain.maxTotalJobsInFlight);
+        var preparedActive = (IDictionary)Get(terrain, "active");
+        var preparedChunk = preparedActive[new Unity.Mathematics.int2(6, 0)];
+        var preparedObject = Get(preparedChunk, "go") as GameObject;
+        var preparedData = Get(preparedChunk, "terrainData");
+        bool preloadReadyBeforeReveal = preparedObject != null && !preparedObject.activeSelf &&
+            preparedData != null && (bool)Get(preparedData, "heightmapSynchronized");
+
         target.transform.position = new Vector3(104f, 60f, 40f);
         bool movedAndSettled = Settle(900);
+        var movedActive = (IDictionary)Get(terrain, "active");
+        bool preparedTileReusedOnReveal = movedActive.Contains(new Unity.Mathematics.int2(6, 0)) &&
+            ReferenceEquals(movedActive[new Unity.Mathematics.int2(6, 0)], preparedChunk) &&
+            preparedObject != null && preparedObject.activeSelf;
+        Check("the one-chunk preload ring reveals a prepared tile without rebuilding its TerrainData",
+            movedAndSettled && preloadReadyBeforeReveal && preparedTileReusedOnReveal,
+            "was prepared while hidden, then reused at the visible radius boundary");
         int allocationsAfterMove = Unity.Collections.NativeArray<float>.TotalAllocations;
         Check("Terrain staging buffers are reused while streaming to a new chunk origin",
             movedAndSettled && pooledTerrainBuffers > 0 &&
@@ -196,18 +211,28 @@ public static class Program
         Settle(900);
 
         var active = (IDictionary)Get(terrain, "active");
-        int expectedTiles = 0;
-        for (int z = -terrain.viewRadius; z <= terrain.viewRadius; z++)
-            for (int x = -terrain.viewRadius; x <= terrain.viewRadius; x++)
-                if (x * x + z * z <= terrain.viewRadius * terrain.viewRadius)
-                    expectedTiles++;
+        int expectedVisibleTiles = 0;
+        int expectedPreloadTiles = 0;
+        int maximumRetainedTiles = 0;
+        int visibleRadius = terrain.EffectiveViewRadius;
+        int preloadRadius = terrain.EffectivePreloadRadius;
+        int retainRadius = preloadRadius + terrain.unloadMargin;
+        for (int z = -retainRadius; z <= retainRadius; z++)
+            for (int x = -retainRadius; x <= retainRadius; x++)
+            {
+                int distanceSquared = x * x + z * z;
+                if (distanceSquared <= visibleRadius * visibleRadius) expectedVisibleTiles++;
+                if (distanceSquared <= preloadRadius * preloadRadius) expectedPreloadTiles++;
+                if (distanceSquared <= retainRadius * retainRadius) maximumRetainedTiles++;
+            }
 
         int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
         int expectedAlphamapResolution = Application.isMobilePlatform ? 64 : 128;
         int expectedBaseMapResolution = Application.isMobilePlatform ? 64 : 128;
         float expectedBaseMapDistance = terrain.chunkSize * (Application.isMobilePlatform ? 2f : 3f);
         int baseMapConfiguredTiles = 0, alignedTextureTiles = 0;
-        int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0, visibleSynchronizedChunks = 0;
+        int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0;
+        int visibleChunks = 0, visibleSynchronizedChunks = 0, hiddenPreparedChunks = 0;
         int nearLodTiles = 0, farLodTiles = 0;
         float worstWeightSum = 0f;
         foreach (DictionaryEntry entry in active)
@@ -251,8 +276,15 @@ public static class Program
             if (data.usedDelayedSetHeights) delayedHeightmapUploads++;
             if (data.heightmapSynchronized) synchronizedHeightmaps++;
             var chunkObject = Get(entry.Value, "go") as GameObject;
-            if (chunkObject != null && chunkObject.activeSelf && data.heightmapSynchronized)
-                visibleSynchronizedChunks++;
+            if (chunkObject != null && chunkObject.activeSelf)
+            {
+                visibleChunks++;
+                if (data.heightmapSynchronized) visibleSynchronizedChunks++;
+            }
+            else if (data.heightmapSynchronized)
+            {
+                hiddenPreparedChunks++;
+            }
             if (data.lastAlphamaps == null) continue;
             alphamaps++;
             if (data.alphamapResolution == expectedAlphamapResolution &&
@@ -271,8 +303,17 @@ public static class Program
                 }
         }
 
-        Check("asynchronous terrain streaming preserves every requested tile",
-            tileCount == expectedTiles, "expected=" + expectedTiles + " actual=" + tileCount);
+        Check("terrain streaming retains the fully prepared preload ring",
+            tileCount >= expectedPreloadTiles && tileCount <= maximumRetainedTiles,
+            "visible=" + expectedVisibleTiles + " preload=" + expectedPreloadTiles +
+            " retained limit=" + maximumRetainedTiles + " actual=" + tileCount);
+        Check("only the requested visible radius is rendered",
+            visibleChunks == expectedVisibleTiles,
+            "visible=" + visibleChunks + " expected=" + expectedVisibleTiles);
+        Check("hidden preload chunks have completed heightmap and alphamap synchronization",
+            hiddenPreparedChunks >= expectedPreloadTiles - expectedVisibleTiles,
+            "prepared hidden=" + hiddenPreparedChunks +
+            " minimum=" + (expectedPreloadTiles - expectedVisibleTiles));
 
         var centerData = (TerrainData)Get(active[new Unity.Mathematics.int2(0, 0)], "terrainData");
         const float sampleX = 40.375f;
@@ -291,26 +332,26 @@ public static class Program
         Check("height queries outside active chunks retain the canonical WorldField fallback",
             Math.Abs(actualFallback - expectedFallback) < 1e-4f,
             "sampled outside the streamed radius");
-        Check("every active tile receives a 65x65 heightmap",
-            tileCount > 0 && heightmaps == tileCount, "tiles=" + tileCount + " heightmaps=" + heightmaps);
-        Check("every active heightmap uses delayed upload and completes LOD synchronization",
+        Check("every resident visible or preloaded tile receives a 65x65 heightmap",
+            tileCount > 0 && heightmaps == tileCount, "resident=" + tileCount + " heightmaps=" + heightmaps);
+        Check("every resident heightmap uses delayed upload and completes LOD synchronization",
             synchronizedHeightmaps == tileCount && delayedHeightmapUploads == tileCount,
-            "tiles=" + tileCount + " delayed uploads=" + delayedHeightmapUploads +
+            "resident=" + tileCount + " delayed uploads=" + delayedHeightmapUploads +
             " synchronized=" + synchronizedHeightmaps);
-        Check("only fully synchronized Terrain chunks are visible",
-            visibleSynchronizedChunks == tileCount,
-            "visible and synchronized=" + visibleSynchronizedChunks + "/" + tileCount);
-        Check("every active tile receives the platform-specific alphamap resolution and all eight layers",
+        Check("every visible Terrain chunk is synchronized before activation",
+            visibleSynchronizedChunks == expectedVisibleTiles,
+            "visible and synchronized=" + visibleSynchronizedChunks + "/" + expectedVisibleTiles);
+        Check("every resident tile receives the platform-specific alphamap resolution and all eight layers",
             alphamaps == tileCount && eightLayerMaps == tileCount,
-            "tiles=" + tileCount + " expected resolution=" + expectedAlphamapResolution +
+            "resident=" + tileCount + " expected resolution=" + expectedAlphamapResolution +
             " alphamaps=" + alphamaps + " eight-layer maps=" + eightLayerMaps);
-        Check("every Terrain chunk uses the platform-appropriate distant base map resolution",
+        Check("every resident Terrain chunk uses the platform-appropriate distant base map resolution",
             baseMapConfiguredTiles == tileCount,
-            "tiles=" + tileCount + " expected base-map resolution=" + expectedBaseMapResolution +
+            "resident=" + tileCount + " expected base-map resolution=" + expectedBaseMapResolution +
             " configured=" + baseMapConfiguredTiles);
-        Check("Every Terrain texture repeat is phase-aligned to its chunk size",
+        Check("Every resident Terrain texture repeat is phase-aligned to its chunk size",
             alignedTextureTiles == tileCount,
-            "tiles=" + tileCount + " phase-aligned texture sets=" + alignedTextureTiles);
+            "resident=" + tileCount + " phase-aligned texture sets=" + alignedTextureTiles);
         Check("Terrain alphamap weights are normalized",
             worstWeightSum < 1e-4f, "worst |sum-1|=" + worstWeightSum);
         Check("near and far Terrain use the smooth distance-based LOD policy",
@@ -319,9 +360,11 @@ public static class Program
             " far=" + farLodTiles + " correctly configured=" + configuredRenderTiles);
 
         terrain.viewRadius = 22;
-        Check("Terrain streaming radius respects its explicit safety cap",
-            terrain.EffectiveViewRadius == terrain.terrainViewRadiusLimit && terrain.viewRadius == 22,
-            "effective=" + terrain.EffectiveViewRadius + " limit=" + terrain.terrainViewRadiusLimit);
+        Check("Terrain visible and preload radii respect the explicit safety cap",
+            terrain.EffectiveViewRadius == terrain.terrainViewRadiusLimit && terrain.viewRadius == 22 &&
+            terrain.EffectivePreloadRadius == terrain.terrainViewRadiusLimit + terrain.terrainPreloadMargin,
+            "visible=" + terrain.EffectiveViewRadius + " preload=" + terrain.EffectivePreloadRadius +
+            " margin=" + terrain.terrainPreloadMargin);
 
         int pooledBeforeShutdown = Count(Get(terrain, "terrainBufferPool"));
         Call("OnDisable");

@@ -57,10 +57,12 @@ namespace KAVS.World
         [Range(1f, 50f)] public float terrainHeightmapPixelError = 4f;
         [Tooltip("Ограничивает максимальную детализацию рендера Terrain. 1 = до четверти максимума треугольников; коллайдер и исходная высотная карта не меняются.")]
         [Range(0, 1)] public int terrainHeightmapMaximumLOD = 0;
-        [Tooltip("Радиус прорисовки в чанках по 64 м.")]
+        [Tooltip("Радиус видимой поверхности в чанках по 64 м.")]
         [Range(2, 24)] public int viewRadius = 10;
-        [Tooltip("Верхний предел радиуса стриминга Terrain.")]
+        [Tooltip("Верхний предел радиуса видимой поверхности Terrain.")]
         [Range(2, 24)] public int terrainViewRadiusLimit = 10;
+        [Tooltip("Скрытые чанки, которые заранее генерируются за границей видимой зоны. Один чанк убирает появление рельефа при входе в следующий сектор.")]
+        [Range(0, 2)] public int terrainPreloadMargin = 1;
         [Range(0, 4)] public int unloadMargin = 2;
         [Range(1, 16)] public int maxJobsInFlight = 8;
         [Tooltip("Общий лимит Jobs для поверхности и объектов.")]
@@ -230,6 +232,9 @@ namespace KAVS.World
         /// <summary>Радиус, по которому реально грузятся чанки: viewRadius в пределах MaxViewRadius.</summary>
         public int EffectiveViewRadius => Mathf.Clamp(viewRadius, 2, MaxViewRadius);
 
+        /// <summary>Terrain generation radius includes a hidden ring, so its heightmap and alphamap are ready before the player sees it.</summary>
+        public int EffectivePreloadRadius => EffectiveViewRadius + Mathf.Clamp(terrainPreloadMargin, 0, 2);
+
         /// <summary>Высота рельефа в мировой точке — для спавна объектов.</summary>
         public float SampleHeight(float worldX, float worldZ)
         {
@@ -300,6 +305,7 @@ namespace KAVS.World
             chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize, Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
             viewRadius = Mathf.Clamp(viewRadius, 2, 24);
             terrainViewRadiusLimit = Mathf.Clamp(terrainViewRadiusLimit, 2, 24);
+            terrainPreloadMargin = Mathf.Clamp(terrainPreloadMargin, 0, 2);
             terrainHeightmapPixelError = Mathf.Clamp(terrainHeightmapPixelError, 1f, 50f);
             terrainHeightmapMaximumLOD = Mathf.Clamp(terrainHeightmapMaximumLOD, 0, 1);
             mainThreadWorkBudgetMilliseconds = Mathf.Clamp(mainThreadWorkBudgetMilliseconds, 0.25f, 4f);
@@ -368,10 +374,11 @@ namespace KAVS.World
             chunkSizeUnits = Mathf.RoundToInt(chunkSize);
             SetupUnityTerrain();
             ringOffsets.Clear();
-            int r = EffectiveViewRadius;
-            for (int dz = -r; dz <= r; dz++)
-                for (int dx = -r; dx <= r; dx++)
-                    if (dx * dx + dz * dz <= r * r) ringOffsets.Add(new int2(dx, dz));
+            int preloadRadius = EffectivePreloadRadius;
+            for (int dz = -preloadRadius; dz <= preloadRadius; dz++)
+                for (int dx = -preloadRadius; dx <= preloadRadius; dx++)
+                    if (dx * dx + dz * dz <= preloadRadius * preloadRadius)
+                        ringOffsets.Add(new int2(dx, dz));
             ringOffsets.Sort((a, b) => (a.x * a.x + a.y * a.y).CompareTo(b.x * b.x + b.y * b.y));
             if (propsMaterial != null)
             {
@@ -702,7 +709,9 @@ namespace KAVS.World
         void QueueTerrainNeighborRefresh(int2 c)
         {
             // Only active tiles can own live neighbor links.
-            if (active.ContainsKey(c) && terrainNeighborRefreshSet.Add(c))
+            if (active.TryGetValue(c, out Chunk chunk) &&
+                chunk.go != null && chunk.go.activeSelf &&
+                terrainNeighborRefreshSet.Add(c))
                 terrainNeighborRefreshQueue.Add(c);
         }
 
@@ -741,7 +750,8 @@ namespace KAVS.World
 
         void RefreshTerrainNeighbors(int2 c)
         {
-            if (!active.TryGetValue(c, out var ch) || ch.terrain == null) return;
+            if (!active.TryGetValue(c, out var ch) || ch.terrain == null ||
+                ch.go == null || !ch.go.activeSelf) return;
             ch.terrain.SetNeighbors(
                 GetTerrainAt(new int2(c.x - 1, c.y)),
                 GetTerrainAt(new int2(c.x, c.y + 1)),
@@ -751,7 +761,10 @@ namespace KAVS.World
 
         Terrain GetTerrainAt(int2 c)
         {
-            return active.TryGetValue(c, out var ch) ? ch.terrain : null;
+            return active.TryGetValue(c, out var ch) &&
+                   ch.go != null && ch.go.activeSelf
+                ? ch.terrain
+                : null;
         }
 
         Material MakeMaterial(string name, Shader sh)
@@ -834,8 +847,11 @@ namespace KAVS.World
         void RefreshWanted(int2 center)
         {
             using var refreshSample = RefreshWantedMarker.Auto();
-            double unload = (double)EffectiveViewRadius + Mathf.Clamp(unloadMargin, 0, 4);
+            int visibleRadius = EffectiveViewRadius;
+            int preloadRadius = EffectivePreloadRadius;
+            double unload = (double)preloadRadius + Mathf.Clamp(unloadMargin, 0, 4);
             double unload2 = unload * unload;
+            double visible2 = (double)visibleRadius * visibleRadius;
 
             tmpKeys.Clear();
             foreach (var kv in active)
@@ -846,15 +862,35 @@ namespace KAVS.World
             queueHead = 0;
             for (int i = 0; i < ringOffsets.Count; i++)
             {
-                int2 c = center + ringOffsets[i];
-                if (!active.ContainsKey(c) && !pendingSet.Contains(c) && !terrainHeightmapSyncSet.Contains(c))
-                    queue.Add(c);
+                int2 coord = center + ringOffsets[i];
+                if (!active.ContainsKey(coord) && !pendingSet.Contains(coord) &&
+                    !terrainHeightmapSyncSet.Contains(coord))
+                    queue.Add(coord);
             }
 
             foreach (var kv in active)
             {
                 Chunk ch = kv.Value;
-                if (colliders) UpdateCollider(ch, center);
+                bool shouldBeVisible = D2(kv.Key, center) <= visible2;
+                bool isVisible = ch.go != null && ch.go.activeSelf;
+
+                if (shouldBeVisible && !isVisible)
+                {
+                    ch.go.SetActive(true);
+                    QueueTerrainNeighborsAround(kv.Key, true);
+                }
+                else if (!shouldBeVisible && isVisible)
+                {
+                    if (ch.terrain != null)
+                        ch.terrain.SetNeighbors(null, null, null, null);
+                    if (ch.terrainCollider != null)
+                        ch.terrainCollider.enabled = false;
+                    ClearProps(ch);
+                    ch.go.SetActive(false);
+                    QueueTerrainNeighborsAround(kv.Key, false);
+                }
+
+                UpdateCollider(ch, center);
 
                 if (ch.terrain != null)
                 {
@@ -874,11 +910,16 @@ namespace KAVS.World
                 {
                     double dd = D2(kv.Key, center);
                     Chunk ch = kv.Value;
-                    if (dd <= tr2)
+                    bool visible = ch.go != null && ch.go.activeSelf;
+                    if (visible && dd <= tr2)
                     {
-                        if (!ch.hasProps && !propPendingSet.Contains(kv.Key)) propQueue.Add(kv.Key);
+                        if (!ch.hasProps && !propPendingSet.Contains(kv.Key))
+                            propQueue.Add(kv.Key);
                     }
-                    else if (dd > drop2 && ch.hasProps) ClearProps(ch);
+                    else if ((!visible || dd > drop2) && ch.hasProps)
+                    {
+                        ClearProps(ch);
+                    }
                 }
                 propQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
             }
@@ -1093,7 +1134,7 @@ namespace KAVS.World
         void FinishTerrain(PendingJob j)
         {
             using var finishSample = FinishTerrainMarker.Auto();
-            bool valid = D2(j.coord, lastCenter) <= EffectiveViewRadius * EffectiveViewRadius &&
+            bool valid = D2(j.coord, lastCenter) <= EffectivePreloadRadius * EffectivePreloadRadius &&
                          !active.ContainsKey(j.coord);
             if (!valid)
             {
@@ -1148,7 +1189,8 @@ namespace KAVS.World
         {
             int syncBudget = Mathf.Clamp(maxTerrainHeightmapSyncsPerFrame, 1, 4);
             int synced = 0;
-            int radiusSquared = EffectiveViewRadius * EffectiveViewRadius;
+            int radiusSquared = EffectivePreloadRadius * EffectivePreloadRadius;
+            int visibleRadiusSquared = EffectiveViewRadius * EffectiveViewRadius;
 
             while (terrainHeightmapSyncHead < terrainHeightmapSyncQueue.Count &&
                    synced < syncBudget && HasMainThreadWorkBudget())
@@ -1202,17 +1244,21 @@ namespace KAVS.World
                     continue;
                 }
 
-                // Publish the chunk only after its complete heightmap/LOD state is ready.
-                // RentChunk keeps its GameObject inactive while heights and alphamaps are applied.
-                ch.go.SetActive(true);
+                // Publish only after heightmap and alphamap are complete. Chunks outside
+                // the visible radius stay inactive but resident in the prepared Terrain set.
+                bool visible = D2(coord, lastCenter) <= visibleRadiusSquared;
+                ch.go.SetActive(visible);
                 active[coord] = ch;
                 UpdateCollider(ch, lastCenter);
-                if (syncBudget == 1 && terrainNeighborRefreshQueue.Count == 0)
-                    RefreshTerrainNeighborsAround(coord);
-                else
-                    QueueTerrainNeighborsAround(coord, true);
-                if (trees || rocks)
-                    QueueProps(coord);
+                if (visible)
+                {
+                    if (syncBudget == 1 && terrainNeighborRefreshQueue.Count == 0)
+                        RefreshTerrainNeighborsAround(coord);
+                    else
+                        QueueTerrainNeighborsAround(coord, true);
+                    if (trees || rocks)
+                        QueueProps(coord);
+                }
                 synced++;
             }
 
@@ -1453,7 +1499,8 @@ namespace KAVS.World
         {
             using var sample = FinishPropsMarker.Auto();
             double lim = treeRadius + 1.0;
-            if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version || D2(j.coord, lastCenter) > lim * lim)
+            if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version ||
+                ch.go == null || !ch.go.activeSelf || D2(j.coord, lastCenter) > lim * lim)
             {
                 ReturnPropBuffers(j.buffers);
 
@@ -1508,7 +1555,7 @@ namespace KAVS.World
             if (active.ContainsKey(coord) ||
                 pendingSet.Contains(coord) ||
                 terrainHeightmapSyncSet.Contains(coord) ||
-                D2(coord, lastCenter) > EffectiveViewRadius * EffectiveViewRadius)
+                D2(coord, lastCenter) > EffectivePreloadRadius * EffectivePreloadRadius)
                 return;
 
             // Failed chunks are retried after the current distance-sorted batch.
@@ -1523,6 +1570,7 @@ namespace KAVS.World
         {
             if (!(trees || rocks) ||
                 !active.TryGetValue(coord, out var chunk) ||
+                chunk.go == null || !chunk.go.activeSelf ||
                 chunk.hasProps ||
                 propPendingSet.Contains(coord) ||
                 D2(coord, lastCenter) > treeRadius * treeRadius)
@@ -1714,7 +1762,8 @@ namespace KAVS.World
         void UpdateCollider(Chunk ch, int2 center)
         {
             if (ch.terrainCollider == null) return;
-            bool terrainWanted = colliders && D2(ch.coord, center) <= colliderRadius * colliderRadius;
+            bool terrainWanted = colliders && ch.go != null && ch.go.activeSelf &&
+                                 D2(ch.coord, center) <= colliderRadius * colliderRadius;
             if (ch.terrainCollider.enabled != terrainWanted)
                 ch.terrainCollider.enabled = terrainWanted;
         }

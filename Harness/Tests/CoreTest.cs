@@ -178,6 +178,24 @@ public static class Program
             transitionDifference > 1e-4f,
             "weight difference between opposite field extremes=" + transitionDifference);
 
+        PaletteBlend rockLower = TerrainColor.Blend(50f, 1f, 0.9f, 0f, 0f, pal);
+        PaletteBlend rockMiddle = TerrainColor.Blend(64f, 1f, 0.9f, 0f, 0f, pal);
+        PaletteBlend rockUpper = TerrainColor.Blend(78f, 1f, 0.9f, 0f, 0f, pal);
+        PaletteBlend rockHigh = TerrainColor.Blend(86f, 1f, 0.9f, 0f, 0f, pal);
+        PaletteBlend wetLowland = TerrainColor.Blend(12f, 1f, 1f, 0f, 0f, pal);
+        PaletteBlend wetHill = TerrainColor.Blend(44f, 1f, 1f, 0f, 0f, pal);
+        Check("mountain limestone builds as a broad gradual altitude band",
+            rockLower.rock < rockMiddle.rock &&
+            rockMiddle.rock < rockUpper.rock &&
+            rockUpper.rock < rockHigh.rock &&
+            rockLower.rock < 1e-4f && rockMiddle.rock > 0.05f &&
+            rockUpper.rock > 0.45f && rockHigh.rock < 1f,
+            "rock weights=" + rockLower.rock + "," + rockMiddle.rock + "," +
+            rockUpper.rock + "," + rockHigh.rock);
+        Check("wet soil stays in lowlands instead of reappearing on upper hills",
+            wetLowland.lowlandSoil > 0.9f && wetHill.lowlandSoil < 1e-4f,
+            "lowland=" + wetLowland.lowlandSoil + " upper hill=" + wetHill.lowlandSoil);
+
         // 2) The real alphamap job consumes a generated heightmap. Exercise both supported tile scales
         // so the slope derivative cannot silently assume one-metre heightmap spacing.
         TerrainAlphamapChunkSizeTest(np, pal, 64, 64);
@@ -239,7 +257,7 @@ public static class Program
                 math.abs(w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w - 1f));
         }
 
-        int[] probes = { 0, 1, 31, 32, 62, 63 };
+        int[] probes = { 0, 1, AlphaRes / 4, AlphaRes / 2, AlphaRes - 2, AlphaRes - 1 };
         float texel = (float)chunkSize / AlphaRes;
         float worstColor = 0f;
         for (int pi = 0; pi < probes.Length; pi++)
