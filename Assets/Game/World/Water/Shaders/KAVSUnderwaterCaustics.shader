@@ -10,7 +10,7 @@ Shader "KAVS/UnderwaterCaustics"
         _CausticsIntensity ("Intensity", Range(0,1)) = 0.62
         _CausticsTiling ("Tiling (per metre)", Float) = 0.36
         _CausticsSpeed ("Animation Speed", Float) = 0.055
-        _CausticsTint ("Tint", Color) = (0.28, 0.85, 0.86, 1)
+        _CausticsTint ("Tint", Color) = (0.20, 0.86, 1.00, 1)
     }
 
     SubShader
