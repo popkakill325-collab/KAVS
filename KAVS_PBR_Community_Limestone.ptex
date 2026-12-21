@@ -1,0 +1,217 @@
+{
+  "connections": [
+    {
+      "from": "image",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 0
+    },
+    {
+      "from": "height_base",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 0
+    },
+    {
+      "from": "height_detail",
+      "from_port": 1,
+      "to": "blend_height",
+      "to_port": 1
+    },
+    {
+      "from": "blend_height",
+      "from_port": 0,
+      "to": "height_levels",
+      "to_port": 0
+    },
+    {
+      "from": "height_levels",
+      "from_port": 0,
+      "to": "normal_from_height",
+      "to_port": 0
+    },
+    {
+      "from": "normal_from_height",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 4
+    },
+    {
+      "from": "roughness_noise",
+      "from_port": 0,
+      "to": "roughness_levels",
+      "to_port": 0
+    },
+    {
+      "from": "roughness_levels",
+      "from_port": 0,
+      "to": "Material",
+      "to_port": 2
+    }
+  ],
+  "label": "KAVS Limestone — Community Style",
+  "longdesc": "KAVS Community Style limestone. The approved painted albedo is preserved directly. A Perlin base height is modulated by subtle Voronoi border detail; the shared height drives the Material Maker normal map. Roughness stays in a high matte range. No baked lighting, green tint, or inverted Dirt roughness.",
+  "name": "@Node@908",
+  "node_position": {
+    "x": 0,
+    "y": 0
+  },
+  "nodes": [
+    {
+      "name": "Material",
+      "type": "material",
+      "node_position": {
+        "x": 360.0,
+        "y": -160.0
+      },
+      "parameters": {
+        "albedo_color": {
+          "a": 1,
+          "b": 1,
+          "g": 1,
+          "r": 1,
+          "type": "Color"
+        },
+        "ao": 1,
+        "depth_scale": 0.5,
+        "emission_energy": 0,
+        "flags_transparent": false,
+        "metallic": 0,
+        "normal": 1,
+        "roughness": 1,
+        "size": 10,
+        "sss": 1
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "image",
+      "type": "image",
+      "node_position": {
+        "x": -940.0,
+        "y": -420.0
+      },
+      "parameters": {
+        "clamp": false,
+        "filter": true,
+        "fix_ar": true,
+        "image": "C:/Users/Myavka/OneDrive/Desktop/Limestone_Albedo_Seed23016_2.jpg"
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "height_base",
+      "type": "fbm4",
+      "node_position": {
+        "x": -940.0,
+        "y": -80.0
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 5,
+        "lacunarity": 2,
+        "noise": 1,
+        "offset": 0,
+        "persistence": 0.56,
+        "scale_x": 3,
+        "scale_y": 4
+      },
+      "seed_int": 63001
+    },
+    {
+      "name": "height_detail",
+      "type": "voronoi2",
+      "node_position": {
+        "x": -940.0,
+        "y": 190.0
+      },
+      "parameters": {
+        "intensity": 0.72,
+        "randomness": 0.88,
+        "scale_x": 6,
+        "scale_y": 7,
+        "stretch_x": 1,
+        "stretch_y": 1
+      },
+      "seed_int": 63002
+    },
+    {
+      "name": "blend_height",
+      "type": "blend2",
+      "node_position": {
+        "x": -620.0,
+        "y": 35.0
+      },
+      "parameters": {
+        "amount1": 0.14,
+        "blend_type1": 2
+      },
+      "seed_int": 0,
+      "generic_size": 1
+    },
+    {
+      "name": "height_levels",
+      "type": "brightness_contrast",
+      "node_position": {
+        "x": -345.0,
+        "y": 35.0
+      },
+      "parameters": {
+        "brightness": -0.01,
+        "contrast": 1.26
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "normal_from_height",
+      "type": "normal_map2",
+      "node_position": {
+        "x": -70.0,
+        "y": 35.0
+      },
+      "parameters": {
+        "buffer": 1,
+        "param2": 0,
+        "size": 10,
+        "strength": 0.82
+      },
+      "seed_int": 0
+    },
+    {
+      "name": "roughness_noise",
+      "type": "fbm4",
+      "node_position": {
+        "x": -620.0,
+        "y": -390.0
+      },
+      "parameters": {
+        "folds": 0,
+        "iterations": 4,
+        "lacunarity": 2,
+        "noise": 1,
+        "offset": 0,
+        "persistence": 0.48,
+        "scale_x": 9,
+        "scale_y": 9
+      },
+      "seed_int": 63003
+    },
+    {
+      "name": "roughness_levels",
+      "type": "brightness_contrast",
+      "node_position": {
+        "x": -345.0,
+        "y": -390.0
+      },
+      "parameters": {
+        "brightness": 0.505,
+        "contrast": 0.25
+      },
+      "seed_int": 0
+    }
+  ],
+  "parameters": {},
+  "seed_int": 0,
+  "shortdesc": "Limestone with broad weathered relief, pores and restrained fissure detail.",
+  "type": "graph"
+}
