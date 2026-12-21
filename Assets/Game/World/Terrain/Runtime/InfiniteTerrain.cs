@@ -46,6 +46,10 @@ namespace KAVS.World
         public Material terrainOceanSandMaterial;
         public Material terrainLowlandSoilMaterial;
 
+        [Header("Terrain Mask Packing")]
+        [Tooltip("Shader used once at world setup to pack each material's Metallic, AO, Height and Smoothness maps for Unity Terrain.")]
+        public Shader terrainMaskPackShader;
+
         [Header("Unity Terrain")]
         [Tooltip("Допустимая экранная ошибка рельефа в пикселях. Большее значение позволяет Unity сильнее упрощать Terrain на расстоянии.")]
         [Range(1f, 50f)] public float terrainHeightmapPixelError = 12f;
@@ -187,6 +191,8 @@ namespace KAVS.World
         WaterSurface shorelineWaterSurface;
         Material activePropsMat;
         Texture2D[] runtimeTerrainLayerTextures;
+        Texture2D[] runtimeTerrainMaskMaps;
+        Material runtimeTerrainMaskPackMaterial;
         TerrainLayer[] runtimeTerrainLayers;
         float[,,] alphamapScratch;
         float[,] heightsScratch;
@@ -428,6 +434,15 @@ namespace KAVS.World
                 null
             };
 
+            // Mask maps are packed once per world from the existing URP material textures.
+            // Their GPU-side sources stay non-readable and no project assets are modified.
+            if (runtimeTerrainMaskMaps == null)
+            {
+                runtimeTerrainMaskMaps = new Texture2D[TerrainColor.LayerCount];
+                for (int i = 0; i < TerrainColor.LayerCount; i++)
+                    runtimeTerrainMaskMaps[i] = CreateTerrainMaskMap(terrainMaterials[i], i);
+            }
+
             for (int i = 0; i < TerrainColor.LayerCount; i++)
             {
                 Texture2D albedo = terrainAlbedos[i];
@@ -454,10 +469,13 @@ namespace KAVS.World
                 TerrainLayer layer = runtimeTerrainLayers[i];
                 layer.diffuseTexture = albedo != null ? albedo : runtimeTerrainLayerTextures[i];
                 layer.normalMapTexture = GetTerrainMaterialTexture(terrainMaterials[i], "_BumpMap");
-                // Keep terrain non-metallic and matte. Material metallic/smoothness maps are
-                // retained on source URP materials but are not assigned as incompatible Terrain mask maps.
-                layer.maskMapTexture = null;
+                layer.maskMapTexture = runtimeTerrainMaskMaps != null ? runtimeTerrainMaskMaps[i] : null;
+                layer.maskMapRemapMin = Vector4.zero;
+                layer.maskMapRemapMax = Vector4.one;
                 layer.tileSize = albedo != null ? new Vector2(16f, 16f) : new Vector2(chunkSize, chunkSize);
+
+                // Mask data already includes the source material's metallic/smoothness
+                // multipliers. Keep neutral scalar fallbacks if a pack cannot be created.
                 layer.metallic = 0f;
                 layer.smoothness = 0f;
             }
@@ -468,6 +486,125 @@ namespace KAVS.World
                 if (terrainShader != null)
                     runtimeUnityTerrainMaterial = new Material(terrainShader) { name = "KAVS Unity Terrain" };
             }
+        }
+
+        Texture2D CreateTerrainMaskMap(Material sourceMaterial, int layerIndex)
+        {
+            if (sourceMaterial == null)
+                return null;
+
+            Texture2D metallicSmoothness = GetTerrainMaterialTexture(sourceMaterial, "_MetallicGlossMap");
+            Texture2D occlusion = GetTerrainMaterialTexture(sourceMaterial, "_OcclusionMap");
+            Texture2D height = GetTerrainMaterialTexture(sourceMaterial, "_ParallaxMap");
+            if (metallicSmoothness == null && occlusion == null && height == null)
+                return null;
+
+            Shader packShader = terrainMaskPackShader != null
+                ? terrainMaskPackShader
+                : Shader.Find("Hidden/KAVS/TerrainMaskPack");
+            if (packShader == null)
+            {
+                Debug.LogWarning("[KAVS Terrain] Terrain Mask Pack shader is unavailable; this layer will use its matte fallback.", this);
+                return null;
+            }
+
+            if (runtimeTerrainMaskPackMaterial == null || runtimeTerrainMaskPackMaterial.shader != packShader)
+            {
+                DestroyRuntimeObject(runtimeTerrainMaskPackMaterial);
+                runtimeTerrainMaskPackMaterial = new Material(packShader)
+                {
+                    name = "KAVS Terrain Mask Packer",
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+            }
+
+            int sourceWidth = 1;
+            int sourceHeight = 1;
+            IncludeTextureSize(metallicSmoothness, ref sourceWidth, ref sourceHeight);
+            IncludeTextureSize(occlusion, ref sourceWidth, ref sourceHeight);
+            IncludeTextureSize(height, ref sourceWidth, ref sourceHeight);
+
+            // Mask maps carry low-frequency material data; cap the generated maps at 1024²
+            // to avoid a large runtime memory increase on mobile devices.
+            int maxDimension = SystemInfo.maxTextureSize > 0
+                ? Mathf.Min(1024, SystemInfo.maxTextureSize)
+                : 1024;
+            float resolutionScale = Mathf.Min(1f, maxDimension / (float)Mathf.Max(sourceWidth, sourceHeight));
+            int width = Mathf.Max(1, Mathf.RoundToInt(sourceWidth * resolutionScale));
+            int heightPixels = Mathf.Max(1, Mathf.RoundToInt(sourceHeight * resolutionScale));
+
+            RenderTexture renderTexture = null;
+            Texture2D maskMap = null;
+            RenderTexture previousActive = RenderTexture.active;
+            bool previousSrgbWrite = GL.sRGBWrite;
+
+            try
+            {
+                RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGB32)
+                    ? RenderTextureFormat.ARGB32
+                    : RenderTextureFormat.Default;
+                renderTexture = RenderTexture.GetTemporary(
+                    width, heightPixels, 0, format, RenderTextureReadWrite.Linear, 1);
+                renderTexture.name = "KAVS Terrain Mask RT " + layerIndex;
+                renderTexture.filterMode = FilterMode.Bilinear;
+                renderTexture.wrapMode = TextureWrapMode.Repeat;
+
+                Material packer = runtimeTerrainMaskPackMaterial;
+                packer.SetTexture("_MetallicSmoothnessTex", metallicSmoothness != null ? metallicSmoothness : Texture2D.blackTexture);
+                packer.SetTexture("_OcclusionTex", occlusion != null ? occlusion : Texture2D.whiteTexture);
+                packer.SetTexture("_HeightTex", height != null ? height : Texture2D.blackTexture);
+                packer.SetFloat("_HasMetallicSmoothness", metallicSmoothness != null ? 1f : 0f);
+                packer.SetFloat("_HasOcclusion", occlusion != null ? 1f : 0f);
+                packer.SetFloat("_HasHeight", height != null ? 1f : 0f);
+                packer.SetFloat("_Metallic", sourceMaterial.HasProperty("_Metallic")
+                    ? Mathf.Clamp01(sourceMaterial.GetFloat("_Metallic"))
+                    : 0f);
+                packer.SetFloat("_Smoothness", sourceMaterial.HasProperty("_Smoothness")
+                    ? Mathf.Clamp01(sourceMaterial.GetFloat("_Smoothness"))
+                    : 0f);
+                packer.SetFloat("_OcclusionStrength", sourceMaterial.HasProperty("_OcclusionStrength")
+                    ? Mathf.Clamp01(sourceMaterial.GetFloat("_OcclusionStrength"))
+                    : 1f);
+
+                // Source textures are imported as linear data; write a linear RGBA mask.
+                GL.sRGBWrite = false;
+                Graphics.Blit(Texture2D.blackTexture, renderTexture, packer);
+                RenderTexture.active = renderTexture;
+
+                maskMap = new Texture2D(width, heightPixels, TextureFormat.RGBA32, true, true)
+                {
+                    name = "KAVS Terrain Mask " + layerIndex,
+                    wrapMode = TextureWrapMode.Repeat,
+                    filterMode = FilterMode.Bilinear,
+                    anisoLevel = 1,
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+                maskMap.ReadPixels(new Rect(0, 0, width, heightPixels), 0, 0, false);
+                maskMap.Apply(true, true);
+                return maskMap;
+            }
+            catch (Exception exception)
+            {
+                DestroyRuntimeObject(maskMap);
+                Debug.LogWarning($"[KAVS Terrain] Could not build Mask Map for layer {layerIndex} ({sourceMaterial.name}); keeping matte fallback. {exception.Message}", this);
+                return null;
+            }
+            finally
+            {
+                GL.sRGBWrite = previousSrgbWrite;
+                RenderTexture.active = previousActive;
+                if (renderTexture != null)
+                    RenderTexture.ReleaseTemporary(renderTexture);
+            }
+        }
+
+        static void IncludeTextureSize(Texture2D texture, ref int width, ref int height)
+        {
+            if (texture == null)
+                return;
+
+            width = Mathf.Max(width, texture.width);
+            height = Mathf.Max(height, texture.height);
         }
 
         static Texture2D GetTerrainMaterialTexture(Material material, string propertyName)
@@ -1079,8 +1216,15 @@ namespace KAVS.World
             if (runtimeTerrainLayerTextures != null)
                 for (int i = 0; i < runtimeTerrainLayerTextures.Length; i++)
                     DestroyRuntimeObject(runtimeTerrainLayerTextures[i]);
+            if (runtimeTerrainMaskMaps != null)
+                for (int i = 0; i < runtimeTerrainMaskMaps.Length; i++)
+                    DestroyRuntimeObject(runtimeTerrainMaskMaps[i]);
+
+            DestroyRuntimeObject(runtimeTerrainMaskPackMaterial);
             runtimeTerrainLayers = null;
             runtimeTerrainLayerTextures = null;
+            runtimeTerrainMaskMaps = null;
+            runtimeTerrainMaskPackMaterial = null;
         }
 
         // ---------- деревья, кусты, камни ----------

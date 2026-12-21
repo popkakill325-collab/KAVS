@@ -608,6 +608,7 @@ MonoBehaviour:
   terrainOceanSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000004, type: 2}
   terrainDrySoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000006, type: 2}
   terrainLowlandSoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000007, type: 2}
+  terrainMaskPackShader: {fileID: 4800000, guid: 2c4fa8b6f3d54b42a2e96e7f1b1a3308, type: 3}
   detailTexture: {fileID: 0}
   castShadows: 1
   setupFog: 1
