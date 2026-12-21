@@ -167,7 +167,7 @@
         "clamp": false,
         "filter": true,
         "fix_ar": true,
-        "image": "%PROJECT_PATH%/Assets/Game/Art/Terrain/Library/Soil/DrySoil_Albedo_Seed21010.png"
+        "image": "C:/Users/Myavka/OneDrive/Desktop/DrySoil_Albedo_Seed21010_2.jpg"
       },
       "seed_int": 0
     },

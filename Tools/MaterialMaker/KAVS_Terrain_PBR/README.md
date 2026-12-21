@@ -17,6 +17,6 @@ All graphs retain their source height-base/detail blend, `height_levels`, `norma
 
 The standardized additions are one `occlusion` node, one broad soft lowland threshold, one low-frequency macro-noise node and one blend for the wetness mask. The mask is reused for masked albedo darkening and roughness blending. Material SSS is disabled, and depth remains subtle.
 
-## Texture resolution
+## Image bindings
 
-Image nodes use `%PROJECT_PATH%` paths into the existing KAVS terrain texture library. No source texture files are duplicated in this folder.
+The four base materials retain the image bindings from their source Community Style graphs. The underwater sand and moist lowland soil siblings bind to their corresponding existing KAVS project textures.

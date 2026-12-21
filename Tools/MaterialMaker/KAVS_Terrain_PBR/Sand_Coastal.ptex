@@ -167,7 +167,7 @@
         "clamp": false,
         "filter": true,
         "fix_ar": true,
-        "image": "%PROJECT_PATH%/Assets/Game/Art/Terrain/Island/Sand/CoastalSand_Albedo_Seed22009.png"
+        "image": "C:/Users/Myavka/OneDrive/Desktop/CoastalSand_Albedo_Seed22009_2.jpg"
       },
       "seed_int": 0
     },

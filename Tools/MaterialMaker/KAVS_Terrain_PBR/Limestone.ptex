@@ -167,7 +167,7 @@
         "clamp": false,
         "filter": true,
         "fix_ar": true,
-        "image": "%PROJECT_PATH%/Assets/Game/Art/Terrain/Library/Rocks/Limestone_Albedo_Seed23016.png"
+        "image": "C:/Users/Myavka/OneDrive/Desktop/Limestone_Albedo_Seed23016_2.jpg"
       },
       "seed_int": 0
     },
