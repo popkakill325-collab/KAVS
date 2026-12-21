@@ -524,11 +524,11 @@ namespace KAVS.World
             IncludeTextureSize(occlusion, ref sourceWidth, ref sourceHeight);
             IncludeTextureSize(height, ref sourceWidth, ref sourceHeight);
 
-            // Mask maps carry low-frequency material data; cap the generated maps at 1024²
-            // to avoid a large runtime memory increase on mobile devices.
+            // Keep packed-mask memory bounded: 512² per layer on mobile, 1024² elsewhere.
+            int targetMaxDimension = Application.isMobilePlatform ? 512 : 1024;
             int maxDimension = SystemInfo.maxTextureSize > 0
-                ? Mathf.Min(1024, SystemInfo.maxTextureSize)
-                : 1024;
+                ? Mathf.Min(targetMaxDimension, SystemInfo.maxTextureSize)
+                : targetMaxDimension;
             float resolutionScale = Mathf.Min(1f, maxDimension / (float)Mathf.Max(sourceWidth, sourceHeight));
             int width = Mathf.Max(1, Mathf.RoundToInt(sourceWidth * resolutionScale));
             int heightPixels = Mathf.Max(1, Mathf.RoundToInt(sourceHeight * resolutionScale));
