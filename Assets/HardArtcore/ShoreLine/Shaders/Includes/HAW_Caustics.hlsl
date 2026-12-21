@@ -20,12 +20,14 @@ half3 HAW_Caustics(float3 sceneWS, float waterDepth,
 
     half caustic = SAMPLE_TEXTURE2D(tex, smp,
         uv + domainWarp + time * speed * float2(0.31, 0.13)).r;
-    half pattern = smoothstep(0.34h, 0.70h, caustic);
-    pattern = pow(saturate(pattern), 1.18h);
+    // Wide remap feathers the veins; a small diffuse component lets the light sit in the seabed colour.
+    half pattern = smoothstep(0.20h, 0.86h, caustic);
+    pattern = lerp(pattern, caustic, 0.22h);
+    pattern = saturate(pattern * 0.78h + 0.035h);
 
     half depthFade = 1.0h - saturate(waterDepth / max(maxDepth, 1e-3));
     half shallowBoost = 1.0h - smoothstep(maxDepth * 0.20, maxDepth * 0.90, waterDepth);
-    half energy = depthFade * (0.88h + 0.28h * shallowBoost);
+    half energy = depthFade * (0.82h + 0.18h * shallowBoost);
     return (pattern * strength * energy).xxx;
 }
 

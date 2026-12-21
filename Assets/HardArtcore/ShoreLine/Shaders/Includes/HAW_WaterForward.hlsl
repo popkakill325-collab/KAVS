@@ -309,7 +309,10 @@ half4 WaterFrag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV
     if (refract)
     {
         // The opaque texture is already fogged: fog only the water's own color, then blend over it.
-        half3 behind = HAW_Refraction(screenUV, normalWS, _RefractionStrength, viewZ) + caustics * ComputeFogIntensity(fogFactor);
+        half3 behind = HAW_Refraction(screenUV, normalWS, _RefractionStrength, viewZ);
+        // Caustics modulate the sampled seabed itself. Its albedo and hue remain visible through the light.
+        half3 causticLift = caustics * (ComputeFogIntensity(fogFactor) * 0.55h);
+        behind *= 1.0h + causticLift;
         color = lerp(behind, MixFog(color, fogFactor), alpha);
         alpha = 1.0;
     }

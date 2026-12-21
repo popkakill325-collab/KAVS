@@ -7,10 +7,10 @@ Shader "KAVS/UnderwaterCaustics"
         _UnderwaterBlend ("Underwater Blend", Range(0,1)) = 0
         _WaterHeight ("Water Mean Height", Float) = 0
         _MaxDepth ("Maximum Projection Depth", Float) = 22
-        _CausticsIntensity ("Intensity", Range(0,1)) = 0.44
+        _CausticsIntensity ("Intensity", Range(0,1)) = 0.30
         _CausticsTiling ("Tiling (per metre)", Float) = 0.31
         _CausticsSpeed ("Animation Speed", Float) = 0.055
-        _CausticsTint ("Tint", Color) = (0.20, 0.86, 1.00, 1)
+        _CausticsTint ("Tint", Color) = (0.42, 0.86, 0.88, 1)
     }
 
     SubShader
@@ -135,8 +135,10 @@ Shader "KAVS/UnderwaterCaustics"
                 float2 domainWarp = (float2(warpA, warpB) * 2.0 - 1.0) * 0.11;
                 float caustic = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
                     worldUV + domainWarp + time * float2(0.025, -0.018)).r;
-                float pattern = smoothstep(0.34, 0.70, caustic);
-                pattern = pow(saturate(pattern), 1.18);
+                // Feather the veins and keep a restrained diffuse wash so they inherit the seabed's colour.
+                float pattern = smoothstep(0.20, 0.86, caustic);
+                pattern = lerp(pattern, caustic, 0.22);
+                pattern = saturate(pattern * 0.78 + 0.035);
 
                 // Reconstructed depth derivatives provide a screen-space surface normal.
                 // Caustics should light the seabed and upward-facing surfaces, not paint equally onto every vertical wall.
@@ -159,7 +161,7 @@ Shader "KAVS/UnderwaterCaustics"
                 // sunlight on the first metres of water where the sand and shallow terrain should light up.
                 float depthFade = 1.0 - saturate(depthBelowSurface / _MaxDepth);
                 float shallowTransmission = 1.0 - smoothstep(1.5, 9.0, depthBelowSurface);
-                float shallowEnergy = 0.88 + 0.30 * shallowTransmission;
+                float shallowEnergy = 0.82 + 0.18 * shallowTransmission;
                 half3 sunlight = mainLight.color *
                     (mainLight.distanceAttenuation * mainLight.shadowAttenuation);
                 float amount = pattern * depthFade * surfaceLighting * sunElevation * shallowEnergy *
