@@ -45,7 +45,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _AliveEnabled: 1
-    - _CausticsDepth: 6
+    - _CausticsDepth: 4
     - _CausticsEnabled: 0
     - _CausticsSpeed: 0.05
     - _CausticsStrength: 0.78

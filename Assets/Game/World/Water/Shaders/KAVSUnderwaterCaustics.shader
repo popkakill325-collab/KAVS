@@ -6,7 +6,7 @@ Shader "KAVS/UnderwaterCaustics"
         [NoScaleOffset] _WarpTexture ("Flow Noise", 2D) = "gray" {}
         _UnderwaterBlend ("Underwater Blend", Range(0,1)) = 0
         _WaterHeight ("Water Mean Height", Float) = 0
-        _MaxDepth ("Maximum Projection Depth", Float) = 32
+        _MaxDepth ("Maximum Projection Depth", Float) = 22
         _CausticsIntensity ("Intensity", Range(0,1)) = 0.30
         _CausticsTiling ("Tiling (per metre)", Float) = 0.31
         _CausticsSpeed ("Animation Speed", Float) = 0.055
@@ -121,7 +121,7 @@ Shader "KAVS/UnderwaterCaustics"
 
                 // A shallow seabed is lit from a slightly shifted point on the moving water surface.
                 // Clamping the projection prevents low sun angles from sending the pattern far off-screen.
-                float projectedDepth = min(depthBelowSurface, 9.0);
+                float projectedDepth = min(depthBelowSurface, 6.0);
                 float2 lightShift = lightDirection.xz * (projectedDepth * 0.22 / max(lightDirection.y, 0.35));
                 float2 worldUV = (sceneWS.xz - lightShift) * _CausticsTiling;
                 float time = _Time.y * _CausticsSpeed;
