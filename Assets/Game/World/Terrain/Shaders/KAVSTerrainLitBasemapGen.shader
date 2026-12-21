@@ -101,7 +101,9 @@ Shader "Hidden/KAVS/Terrain/Lit (Basemap Gen)"
             #ifdef _MASKMAP
                 masks[0] = SAMPLE_TEXTURE2D(_Mask0, sampler_Mask0, IN.uvSplat01.xy);
                 masks[1] = SAMPLE_TEXTURE2D(_Mask1, sampler_Mask0, IN.uvSplat01.zw);
-                masks[2] = KAVSSampleRockMask(IN.positionWS, IN.normal.xyz);
+                masks[2] = splatControl.b > 1e-4h
+                    ? KAVSSampleRockMask(IN.positionWS, IN.normal.xyz)
+                    : 0.5h;
                 masks[3] = SAMPLE_TEXTURE2D(_Mask3, sampler_Mask0, IN.uvSplat23.zw);
 
             #ifdef _TERRAIN_BLEND_HEIGHT
@@ -185,7 +187,9 @@ Shader "Hidden/KAVS/Terrain/Lit (Basemap Gen)"
             #ifdef _MASKMAP
                 masks[0] = SAMPLE_TEXTURE2D(_Mask0, sampler_Mask0, IN.uvSplat01.xy);
                 masks[1] = SAMPLE_TEXTURE2D(_Mask1, sampler_Mask0, IN.uvSplat01.zw);
-                masks[2] = KAVSSampleRockMask(IN.positionWS, IN.normal.xyz);
+                masks[2] = splatControl.b > 1e-4h
+                    ? KAVSSampleRockMask(IN.positionWS, IN.normal.xyz)
+                    : 0.5h;
                 masks[3] = SAMPLE_TEXTURE2D(_Mask3, sampler_Mask0, IN.uvSplat23.zw);
 
             #ifdef _TERRAIN_BLEND_HEIGHT
