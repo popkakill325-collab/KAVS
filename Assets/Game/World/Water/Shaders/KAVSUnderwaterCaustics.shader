@@ -7,7 +7,6 @@ Shader "KAVS/UnderwaterCaustics"
         _UnderwaterBlend ("Underwater Blend", Range(0,1)) = 0
         _WaterHeight ("Water Mean Height", Float) = 0
         _MaxDepth ("Maximum Projection Depth", Float) = 22
-        _ViewDistance ("View Distance", Float) = 16
         _CausticsIntensity ("Intensity", Range(0,1)) = 0.56
         _CausticsTiling ("Tiling (per metre)", Float) = 0.31
         _CausticsSpeed ("Animation Speed", Float) = 0.055
@@ -51,7 +50,6 @@ Shader "KAVS/UnderwaterCaustics"
                 float _UnderwaterBlend;
                 float _WaterHeight;
                 float _MaxDepth;
-                float _ViewDistance;
                 float _CausticsIntensity;
                 float _CausticsTiling;
                 float _CausticsSpeed;
@@ -151,9 +149,7 @@ Shader "KAVS/UnderwaterCaustics"
                 if (normalLengthSquared < 1e-8)
                     return half4(0, 0, 0, 0);
                 float3 sceneNormal = normalUnnormalized * rsqrt(normalLengthSquared);
-                float3 cameraToSurface = _WorldSpaceCameraPos - sceneWS;
-                float viewDistance = length(cameraToSurface);
-                float3 viewDirection = cameraToSurface / max(viewDistance, 1e-4);
+                float3 viewDirection = normalize(_WorldSpaceCameraPos - sceneWS);
                 if (dot(sceneNormal, viewDirection) < 0.0)
                     sceneNormal = -sceneNormal;
 
@@ -168,11 +164,10 @@ Shader "KAVS/UnderwaterCaustics"
                 float shallowEnergy = 0.82 + 0.18 * shallowTransmission;
                 half3 sunlight = mainLight.color *
                     (mainLight.distanceAttenuation * mainLight.shadowAttenuation);
-                // Keep the expensive-looking light pattern local to the player: full strength nearby,
-                // smoothly fading before the underwater fog makes distant detail unreadable.
-                float viewFade = 1.0 - smoothstep(_ViewDistance * 0.55, _ViewDistance, viewDistance);
+                // Keep caustics locked to the underwater world, not faded by distance to the moving camera.
+                // Vertical water depth is the physical range limit; camera movement must not pull the pattern away.
                 float amount = pattern * depthFade * surfaceLighting * sunElevation * shallowEnergy *
-                    viewFade * _UnderwaterBlend * _CausticsIntensity;
+                    _UnderwaterBlend * _CausticsIntensity;
 
                 // Caustics carry the main light's colour and energy: they should fade with the sun,
                 // rather than remain a self-lit cyan overlay under every lighting condition.

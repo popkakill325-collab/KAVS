@@ -36,7 +36,6 @@ Material:
     - _UnderwaterBlend: 0
     - _WaterHeight: 0
     - _MaxDepth: 22
-    - _ViewDistance: 16
     - _CausticsIntensity: 0.56
     - _CausticsTiling: 0.31
     - _CausticsSpeed: 0.055
