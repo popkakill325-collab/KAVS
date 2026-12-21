@@ -7,79 +7,44 @@
 			"to_port": 0
 		},
 		{
-			"from": "fbm_macro",
+			"from": "image",
 			"from_port": 0,
-			"to": "macro_weight",
+			"to": "normal_map2",
 			"to_port": 0
 		},
 		{
-			"from": "fbm_micro",
-			"from_port": 0,
-			"to": "micro_weight",
-			"to_port": 0
-		},
-		{
-			"from": "macro_weight",
-			"from_port": 0,
-			"to": "surface_mix",
-			"to_port": 0
-		},
-		{
-			"from": "micro_weight",
-			"from_port": 0,
-			"to": "surface_mix",
-			"to_port": 1
-		},
-		{
-			"from": "surface_mix",
-			"from_port": 0,
-			"to": "normal_surface",
-			"to_port": 0
-		},
-		{
-			"from": "normal_surface",
+			"from": "normal_map2",
 			"from_port": 0,
 			"to": "Material",
 			"to_port": 4
 		},
 		{
-			"from": "surface_mix",
+			"from": "fbm4",
 			"from_port": 0,
-			"to": "height_range",
+			"to": "tones",
 			"to_port": 0
 		},
 		{
-			"from": "height_range",
-			"from_port": 0,
-			"to": "Material",
-			"to_port": 6
-		},
-		{
-			"from": "fbm_roughness",
-			"from_port": 0,
-			"to": "roughness_range",
-			"to_port": 0
-		},
-		{
-			"from": "roughness_range",
+			"from": "tones",
 			"from_port": 0,
 			"to": "Material",
 			"to_port": 2
 		}
 	],
-	"label": "KAVS PBR V3 — Grass",
-	"longdesc": "Calm painted grass carpet: broad density drift, very low relief, subtle fine variation. No procedural blades or directional strokes.",
-	"name": "KAVS_PBR_Grass_V3",
+	"label": "KAVS PBR — Grass",
+	"longdesc": "Painted grass: broad smooth tonal relief, restrained surface normal and damp variation.",
+	"name": "KAVS_PBR_Grass",
 	"node_position": {
 		"x": 0,
 		"y": 0
 	},
 	"nodes": [
 		{
+			"export_paths": {},
 			"name": "Material",
 			"node_position": {
-				"x": 720,
-				"y": -80
+				"x": -167.572677612305,
+				"y": -750.872985839844
 			},
 			"parameters": {
 				"albedo_color": {
@@ -90,7 +55,7 @@
 					"type": "Color"
 				},
 				"ao": 1,
-				"depth_scale": 0.16,
+				"depth_scale": 0.5,
 				"emission_energy": 0,
 				"flags_transparent": false,
 				"metallic": 0,
@@ -105,8 +70,8 @@
 		{
 			"name": "image",
 			"node_position": {
-				"x": -1160,
-				"y": -250
+				"x": -882.519714355469,
+				"y": -796.754150390625
 			},
 			"parameters": {
 				"clamp": false,
@@ -118,10 +83,25 @@
 			"type": "image"
 		},
 		{
-			"name": "fbm_macro",
+			"name": "normal_map2",
 			"node_position": {
-				"x": -1120,
-				"y": 40
+				"x": -552.046997070313,
+				"y": -686.831970214844
+			},
+			"parameters": {
+				"buffer": 1,
+				"param2": 0,
+				"size": 10,
+				"strength": 0.17
+			},
+			"seed_int": 25012,
+			"type": "normal_map2"
+		},
+		{
+			"name": "fbm4",
+			"node_position": {
+				"x": -905.822814941406,
+				"y": -569.073852539063
 			},
 			"parameters": {
 				"folds": 0,
@@ -129,142 +109,62 @@
 				"lacunarity": 2,
 				"noise": 1,
 				"offset": 0,
-				"persistence": 0.45,
-				"scale_x": 3.6,
-				"scale_y": 3.6
+				"persistence": 0.44,
+				"scale_x": 4.8,
+				"scale_y": 4.8
 			},
-			"seed_int": 25022,
+			"seed_int": 25013,
 			"type": "fbm4"
 		},
 		{
-			"name": "fbm_micro",
+			"name": "tones",
 			"node_position": {
-				"x": -1120,
-				"y": 270
+				"x": -554.057006835938,
+				"y": -511.396545410156
 			},
 			"parameters": {
-				"folds": 0,
-				"iterations": 2,
-				"lacunarity": 2,
-				"noise": 2,
-				"offset": 0,
-				"persistence": 0.22,
-				"scale_x": 15,
-				"scale_y": 15
+				"in_max": {
+					"a": 1,
+					"b": 1,
+					"g": 1,
+					"r": 1,
+					"type": "Color"
+				},
+				"in_mid": {
+					"a": 0.5,
+					"b": 0.5,
+					"g": 0.5,
+					"r": 0.5,
+					"type": "Color"
+				},
+				"in_min": {
+					"a": 0,
+					"b": 0,
+					"g": 0,
+					"r": 0,
+					"type": "Color"
+				},
+				"out_max": {
+					"a": 1,
+					"b": 0.95,
+					"g": 0.95,
+					"r": 0.95,
+					"type": "Color"
+				},
+				"out_min": {
+					"a": 0,
+					"b": 0.54,
+					"g": 0.54,
+					"r": 0.54,
+					"type": "Color"
+				}
 			},
-			"seed_int": 25034,
-			"type": "fbm4"
-		},
-		{
-			"name": "macro_weight",
-			"node_position": {
-				"x": -790,
-				"y": 35
-			},
-			"parameters": {
-				"clamp": false,
-				"default_in1": 0,
-				"default_in2": 0.84,
-				"op": 2
-			},
-			"seed_int": 25042,
-			"type": "math"
-		},
-		{
-			"name": "micro_weight",
-			"node_position": {
-				"x": -790,
-				"y": 260
-			},
-			"parameters": {
-				"clamp": false,
-				"default_in1": 0,
-				"default_in2": 0.16,
-				"op": 2
-			},
-			"seed_int": 25048,
-			"type": "math"
-		},
-		{
-			"name": "surface_mix",
-			"node_position": {
-				"x": -520,
-				"y": 135
-			},
-			"parameters": {
-				"clamp": true,
-				"default_in1": 0,
-				"default_in2": 0,
-				"op": 0
-			},
-			"seed_int": 25052,
-			"type": "math"
-		},
-		{
-			"name": "normal_surface",
-			"node_position": {
-				"x": -230,
-				"y": -20
-			},
-			"parameters": {
-				"buffer": 0,
-				"param2": 0,
-				"size": 10,
-				"strength": 0.09
-			},
-			"seed_int": 25058,
-			"type": "normal_map2"
-		},
-		{
-			"name": "height_range",
-			"node_position": {
-				"x": -230,
-				"y": 215
-			},
-			"parameters": {
-				"min": 0.56,
-				"max": 0.44,
-				"step": 0
-			},
-			"seed_int": 25064,
-			"type": "remap"
-		},
-		{
-			"name": "fbm_roughness",
-			"node_position": {
-				"x": -1120,
-				"y": 560
-			},
-			"parameters": {
-				"folds": 0,
-				"iterations": 3,
-				"lacunarity": 2,
-				"noise": 1,
-				"offset": 0,
-				"persistence": 0.26,
-				"scale_x": 18,
-				"scale_y": 18
-			},
-			"seed_int": 25070,
-			"type": "fbm4"
-		},
-		{
-			"name": "roughness_range",
-			"node_position": {
-				"x": -790,
-				"y": 560
-			},
-			"parameters": {
-				"min": 0.9,
-				"max": 0.96,
-				"step": 0
-			},
-			"seed_int": 25072,
-			"type": "remap"
+			"seed_int": 25014,
+			"type": "tones"
 		}
 	],
 	"parameters": {},
 	"seed_int": 25011,
-	"shortdesc": "KAVS stylized painted grass material",
+	"shortdesc": "KAVS Grass PBR material based on the Master graph",
 	"type": "graph"
 }

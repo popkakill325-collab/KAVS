@@ -1,29 +1,33 @@
-# KAVS PBR — Material Maker 1.8
+# KAVS PBR — Master-derived materials
 
-Four compact PBR graphs based on the approved painted Albedo textures. The graph layout is intentionally kept small: the original image feeds Albedo directly, with no Colorize, Blend, colour tint, or extra processing nodes.
+These four Material Maker 1.8 graphs are direct copies of `KAVS_PBR_Master.ptex`.
 
-## Material-specific noise tuning
+## Graph
 
-- **Sand:** Perlin macro undulation with fine Value noise grain.
-- **Soil:** rounded Simplex macro forms with a restrained Cellular 2 breakup for soft clods.
-- **Grass:** broad Perlin variation with very restrained Simplex micro detail and low relief.
-- **Limestone:** broad Simplex mineral variation with Perlin micro texture.
+Exactly 5 nodes and 5 connections per material:
 
-Each graph keeps the same 11-node / 11-connection structure. Only the settings of the existing FBM nodes differ between materials. Existing Normal, Height, Roughness ranges and material output settings are preserved.
+- `Image → Material / Albedo`
+- `Image → Normal Map → Material / Normal`
+- `FBM → Tones → Material / Roughness`
+
+No Colorize, Blend, extra noise layers, or additional graph nodes are used. The Albedo texture is passed directly to the material. The existing FBM/Tones branch creates variation between lower-roughness damp areas and higher-roughness dry areas.
+
+## Per-material tuning
+
+| Material | FBM | Scale | Wet roughness | Dry roughness | Normal strength |
+|---|---:|---:|---:|---:|---:|
+| Sand | Value | 6.2 | 0.48 | 0.93 | 0.30 |
+| Soil | Simplex | 5.4 | 0.34 | 0.94 | 0.34 |
+| Grass | Perlin | 4.8 | 0.54 | 0.95 | 0.17 |
+| Limestone | Simplex | 6.8 | 0.62 | 0.95 | 0.27 |
 
 ## Source Albedo
 
-- Sand — `Assets/Game/Art/Terrain/Island/Sand/CoastalSand_Albedo_Seed22009.png`
-- Soil — `Assets/Game/Art/Terrain/Library/Soil/Soil_Albedo_Seed1007.png`
-- Grass — `Assets/Game/Art/Terrain/Library/Grass/GrassBright_Albedo_Seed25011.png`
-- Limestone — `Assets/Game/Art/Terrain/Library/Rocks/Limestone_Albedo_Seed23016.png`
+- Sand: `Assets/Game/Art/Terrain/Island/Sand/CoastalSand_Albedo_Seed22009.png`
+- Soil: `Assets/Game/Art/Terrain/Library/Soil/Soil_Albedo_Seed1007.png`
+- Grass: `Assets/Game/Art/Terrain/Library/Grass/GrassBright_Albedo_Seed25011.png`
+- Limestone: `Assets/Game/Art/Terrain/Library/Rocks/Limestone_Albedo_Seed23016.png`
 
-## Moisture and terrain height
+The FBM/Tones values create material-space roughness variation only. They are not yet multiplied by the runtime terrain-height moisture mask. The separate height-aware moisture calculation in `WorldNoise` influences existing terrain layer and vegetation selection; connecting that field to per-pixel URP smoothness requires a terrain shader path and is not faked by these source graphs.
 
-Terrain height is generated at runtime and stored in each Unity Terrain heightmap; it is not a standalone image asset in this repository. The terrain alphamap job already samples that heightmap. `WorldNoise.Moisture` now combines its existing broad regional noise with a lowland bias derived from that sampled height, so valleys remain wetter and upper terrain dries out. This affects the existing terrain/vegetation material selection; it does not yet create a per-pixel wet roughness effect in the URP shader.
-
-## Export and validation
-
-Open each graph from the repository root in Material Maker 1.8 and export with **Unity/3D** at 1024 px. For KAVS Unity 6 URP, configure the exported textures in the URP/Lit Terrain Layers.
-
-Graph JSON, node parameters, source paths, graph connections, and the two height-aware moisture call sites were statically checked. Material Maker rendering and Unity 6 URP visual validation still need to be run in the editor.
+Open each `.ptex` from the repository root in Material Maker 1.8 and preview the material on the same cylinder/sphere under the same lighting. Visual tuning still needs editor validation.
