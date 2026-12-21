@@ -27,21 +27,24 @@ namespace KAVS.World
         [Tooltip("Размер родительского чанка рельефа.")]
         [Min(64f)] public float chunkSize = 64f;
 
-        [Header("Фактуры рельефа (только Albedo)")]
-        [Tooltip("Albedo яркой травы для сухих участков.")]
+        [Header("Фактуры рельефа (совместимость со старыми сценами)")]
+        [Tooltip("Резервные Albedo-карты для сцен без назначенных Material assets.")]
         public Texture2D dryGrassAlbedo;
-        [Tooltip("Albedo тёмной травы для небольших теневых пятен рядом с деревьями и кустами.")]
         public Texture2D grassAlbedo;
-        [Tooltip("Albedo известняка для части обнажённых скальных участков.")]
         public Texture2D limestoneAlbedo;
-        [Tooltip("Albedo сухой почвы для грунтового слоя.")]
         public Texture2D dirtAlbedo;
-        [Tooltip("Albedo прибрежного песка.")]
         public Texture2D sandAlbedo;
-        [Tooltip("Albedo подводного песка и морского дна.")]
         public Texture2D underwaterSandAlbedo;
-        [Tooltip("Albedo гранита для обнажённых скальных участков.")]
         public Texture2D rockAlbedo;
+
+        [Header("Материалы Terrain (URP)")]
+        public Material terrainBrightGrassMaterial;
+        public Material terrainDarkGrassMaterial;
+        public Material terrainLimestoneMaterial;
+        public Material terrainDrySoilMaterial;
+        public Material terrainCoastalSandMaterial;
+        public Material terrainOceanSandMaterial;
+        public Material terrainLowlandSoilMaterial;
 
         [Header("Unity Terrain")]
         [Tooltip("Допустимая экранная ошибка рельефа в пикселях. Большее значение позволяет Unity сильнее упрощать Terrain на расстоянии.")]
@@ -122,13 +125,14 @@ namespace KAVS.World
         sealed class TerrainJobBuffers
         {
             public NativeArray<float> heights;
-            public NativeArray<float4> alpha0, alpha1;
+            public NativeArray<float4> alpha0, alpha1, alpha2;
 
             public void Dispose()
             {
                 if (heights.IsCreated) heights.Dispose();
                 if (alpha0.IsCreated) alpha0.Dispose();
                 if (alpha1.IsCreated) alpha1.Dispose();
+                if (alpha2.IsCreated) alpha2.Dispose();
             }
         }
 
@@ -408,10 +412,23 @@ namespace KAVS.World
                 runtimeTerrainLayers = new TerrainLayer[TerrainColor.LayerCount];
                 runtimeTerrainLayerTextures = new Texture2D[TerrainColor.LayerCount];
             }
+            Material[] terrainMaterials =
+            {
+                terrainBrightGrassMaterial, terrainDarkGrassMaterial, terrainLimestoneMaterial,
+                terrainDrySoilMaterial, terrainCoastalSandMaterial, terrainOceanSandMaterial,
+                null, null, terrainLowlandSoilMaterial
+            };
             Texture2D[] terrainAlbedos =
             {
-                dryGrassAlbedo, grassAlbedo, limestoneAlbedo, dirtAlbedo,
-                sandAlbedo, underwaterSandAlbedo, rockAlbedo, null
+                GetTerrainMaterialTexture(terrainBrightGrassMaterial, "_BaseMap") ?? dryGrassAlbedo,
+                GetTerrainMaterialTexture(terrainDarkGrassMaterial, "_BaseMap") ?? grassAlbedo,
+                GetTerrainMaterialTexture(terrainLimestoneMaterial, "_BaseMap") ?? limestoneAlbedo,
+                GetTerrainMaterialTexture(terrainDrySoilMaterial, "_BaseMap") ?? dirtAlbedo,
+                GetTerrainMaterialTexture(terrainCoastalSandMaterial, "_BaseMap") ?? sandAlbedo,
+                GetTerrainMaterialTexture(terrainOceanSandMaterial, "_BaseMap") ?? underwaterSandAlbedo,
+                rockAlbedo,
+                null,
+                GetTerrainMaterialTexture(terrainLowlandSoilMaterial, "_BaseMap") ?? dirtAlbedo
             };
 
             for (int i = 0; i < TerrainColor.LayerCount; i++)
@@ -439,6 +456,10 @@ namespace KAVS.World
 
                 TerrainLayer layer = runtimeTerrainLayers[i];
                 layer.diffuseTexture = albedo != null ? albedo : runtimeTerrainLayerTextures[i];
+                layer.normalMapTexture = GetTerrainMaterialTexture(terrainMaterials[i], "_BumpMap");
+                // Keep terrain non-metallic and matte. Material metallic/smoothness maps are
+                // retained on source URP materials but are not assigned as incompatible Terrain mask maps.
+                layer.maskMapTexture = null;
                 layer.tileSize = albedo != null ? new Vector2(16f, 16f) : new Vector2(chunkSize, chunkSize);
                 layer.metallic = 0f;
                 layer.smoothness = 0f;
@@ -450,6 +471,13 @@ namespace KAVS.World
                 if (terrainShader != null)
                     runtimeUnityTerrainMaterial = new Material(terrainShader) { name = "KAVS Unity Terrain" };
             }
+        }
+
+        static Texture2D GetTerrainMaterialTexture(Material material, string propertyName)
+        {
+            return material != null && material.HasProperty(propertyName)
+                ? material.GetTexture(propertyName) as Texture2D
+                : null;
         }
 
         /// <summary>Direct path for a single Terrain activation in this frame.</summary>
@@ -987,7 +1015,8 @@ namespace KAVS.World
             using var sample = SetAlphamapsMarker.Auto();
             int res = UnityTerrainAlphamapResolution;
             int layers = TerrainColor.LayerCount;
-            if (j.buffers == null || !j.buffers.alpha0.IsCreated || !j.buffers.alpha1.IsCreated) return;
+            if (j.buffers == null || !j.buffers.alpha0.IsCreated ||
+                !j.buffers.alpha1.IsCreated || !j.buffers.alpha2.IsCreated) return;
             if (alphamapScratch == null) alphamapScratch = new float[res, res, layers];
 
             for (int z = 0; z < res; z++)
@@ -997,10 +1026,12 @@ namespace KAVS.World
                     int k = z * res + x;
                     float4 a = j.buffers.alpha0[k];
                     float4 b = j.buffers.alpha1[k];
+                    float4 c = j.buffers.alpha2[k];
                     alphamapScratch[z, x, 0] = a.x; alphamapScratch[z, x, 1] = a.y;
                     alphamapScratch[z, x, 2] = a.z; alphamapScratch[z, x, 3] = a.w;
                     alphamapScratch[z, x, 4] = b.x; alphamapScratch[z, x, 5] = b.y;
                     alphamapScratch[z, x, 6] = b.z; alphamapScratch[z, x, 7] = b.w;
+                    alphamapScratch[z, x, 8] = c.x;
                 }
             }
             data.SetAlphamaps(0, 0, alphamapScratch);
@@ -1022,6 +1053,8 @@ namespace KAVS.World
                 buffers.alpha0 = new NativeArray<float4>(
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 buffers.alpha1 = new NativeArray<float4>(
+                    alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                buffers.alpha2 = new NativeArray<float4>(
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 return buffers;
             }

@@ -602,6 +602,13 @@ MonoBehaviour:
   sandAlbedo: {fileID: 2800000, guid: 5d3b6c3a6f5d56fb81136a72139c80bf, type: 3}
   underwaterSandAlbedo: {fileID: 2800000, guid: 7d06608d41a64a0c9a3d9c3e3dbc61f4, type: 3}
   rockAlbedo: {fileID: 2800000, guid: e132f83d292555c8989d273953454bbf, type: 3}
+  terrainBrightGrassMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000001, type: 2}
+  terrainDarkGrassMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000002, type: 2}
+  terrainLimestoneMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000003, type: 2}
+  terrainCoastalSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000004, type: 2}
+  terrainOceanSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000005, type: 2}
+  terrainDrySoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000006, type: 2}
+  terrainLowlandSoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000007, type: 2}
   propsShader: {fileID: 0}
   propsMaterial: {fileID: 2100000, guid: 9e5b18f9f7e6d5a44b05652adc3f67b5, type: 2}
   castShadows: 1

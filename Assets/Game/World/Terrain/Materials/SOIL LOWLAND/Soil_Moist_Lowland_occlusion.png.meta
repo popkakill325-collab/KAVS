@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 1523bef7f0d04ac19aef89fc0b792e89
+guid: 9b704cb25665412daa2242ce6fafb8bb
 TextureImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -7,7 +7,7 @@ TextureImporter:
   mipmaps:
 	mipMapMode: 0
 	enableMipMap: 1
-	sRGBTexture: 1
+	sRGBTexture: 0
 	linearTexture: 0
 	fadeOut: 0
 	borderMipMap: 0
@@ -59,7 +59,7 @@ TextureImporter:
   textureFormatSet: 0
   platformSettings:
   - serializedVersion: 3
-  buildTarget: DefaultTexturePlatform
+	buildTarget: DefaultTexturePlatform
 	maxTextureSize: 2048
 	resizeAlgorithm: 0
 	textureFormat: -1

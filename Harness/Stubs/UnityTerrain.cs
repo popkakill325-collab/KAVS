@@ -7,6 +7,8 @@ namespace UnityEngine
     public class TerrainLayer : Object
     {
         public Texture2D diffuseTexture;
+        public Texture2D normalMapTexture;
+        public Texture2D maskMapTexture;
         public Vector2 tileSize;
         public float metallic, smoothness;
     }
