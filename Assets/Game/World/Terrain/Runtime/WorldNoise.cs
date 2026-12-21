@@ -113,10 +113,18 @@ namespace KAVS.World
             return ridge / norm;
         }
 
-        public static float Moisture(float x, float z, in NoiseParams n)
+        public static float Moisture(float x, float z, float height, in NoiseParams n, in PaletteParams pal)
         {
+            // Keep the existing broad climate noise, but bias moisture toward actual low terrain.
+            // Height is sampled from the same Terrain heightmap already used by the alphamap job.
             float2 p = new float2(x, z) / 520f + n.offset + 200f;
-            return math.clamp(Fbm(p, 2, 2f, 0.5f) * 2.2f, -1f, 1f);
+            float regional = math.saturate((math.clamp(Fbm(p, 2, 2f, 0.5f) * 2.2f, -1f, 1f) + 1f) * 0.5f);
+            float lowland = 1f - math.smoothstep(
+                pal.waterLevel + pal.sandWidth * 1.25f,
+                pal.forestTo + pal.sandWidth,
+                height);
+            float wetness = math.saturate(regional * 0.4f + lowland * 0.6f);
+            return wetness * 2f - 1f;
         }
 
         /// <summary>

@@ -137,7 +137,7 @@ namespace KAVS.World
             float gx = 0.5f * ((h10 + h11) - (h00 + h01)) * inverseSampleStep;
             float gz = 0.5f * ((h01 + h11) - (h00 + h10)) * inverseSampleStep;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
-            float moisture = WorldNoise.Moisture(wx, wz, noiseP);
+            float moisture = WorldNoise.Moisture(wx, wz, h, noiseP, pal);
             float darkGrass = WorldNoise.GrassShadeMask(
                 wx, wz, h, ny, moisture, noiseP, pal,
                 treeCellSize, treeDensity, makeTrees, rockDensity, makeRocks);
@@ -214,7 +214,7 @@ namespace KAVS.World
                     float hx = WorldField.Height(wx + 1.5f, wz, noiseP);
                     float hz = WorldField.Height(wx, wz + 1.5f, noiseP);
                     float slope = math.max(math.abs(hx - h), math.abs(hz - h)) / 1.5f;
-                    float moist = WorldNoise.Moisture(wx, wz, noiseP);
+                    float moist = WorldNoise.Moisture(wx, wz, h, noiseP, pal);
 
                     bool placedTree = false;
 

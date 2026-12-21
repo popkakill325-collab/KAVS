@@ -3,30 +3,6 @@
 		{
 			"from": "image",
 			"from_port": 0,
-			"to": "color_blend",
-			"to_port": 0
-		},
-		{
-			"from": "color_noise",
-			"from_port": 0,
-			"to": "colorize",
-			"to_port": 0
-		},
-		{
-			"from": "colorize",
-			"from_port": 0,
-			"to": "color_blend",
-			"to_port": 1
-		},
-		{
-			"from": "color_noise",
-			"from_port": 0,
-			"to": "color_blend",
-			"to_port": 2
-		},
-		{
-			"from": "color_blend",
-			"from_port": 0,
 			"to": "Material",
 			"to_port": 0
 		},
@@ -37,43 +13,25 @@
 			"to_port": 0
 		},
 		{
-			"from": "fbm_mid",
+			"from": "fbm_micro",
 			"from_port": 0,
-			"to": "mid_weight",
-			"to_port": 0
-		},
-		{
-			"from": "fbm_detail",
-			"from_port": 0,
-			"to": "detail_weight",
+			"to": "micro_weight",
 			"to_port": 0
 		},
 		{
 			"from": "macro_weight",
 			"from_port": 0,
-			"to": "surface_broad",
+			"to": "surface_mix",
 			"to_port": 0
 		},
 		{
-			"from": "mid_weight",
+			"from": "micro_weight",
 			"from_port": 0,
-			"to": "surface_broad",
+			"to": "surface_mix",
 			"to_port": 1
 		},
 		{
-			"from": "surface_broad",
-			"from_port": 0,
-			"to": "surface_final",
-			"to_port": 0
-		},
-		{
-			"from": "detail_weight",
-			"from_port": 0,
-			"to": "surface_final",
-			"to_port": 1
-		},
-		{
-			"from": "surface_final",
+			"from": "surface_mix",
 			"from_port": 0,
 			"to": "normal_surface",
 			"to_port": 0
@@ -85,7 +43,7 @@
 			"to_port": 4
 		},
 		{
-			"from": "surface_final",
+			"from": "surface_mix",
 			"from_port": 0,
 			"to": "height_range",
 			"to_port": 0
@@ -109,8 +67,8 @@
 			"to_port": 2
 		}
 	],
-	"label": "KAVS PBR V3.1 — Sand",
-	"longdesc": "Warm coastal sand with broad soft drift, compressed ripples and fine granular breakup.",
+	"label": "KAVS PBR V3 — Sand",
+	"longdesc": "Warm coastal sand: broad soft undulation with restrained fine grain. No directional ripples or sharp grains.",
 	"name": "KAVS_PBR_Sand_V3",
 	"node_position": {
 		"x": 0,
@@ -120,8 +78,8 @@
 		{
 			"name": "Material",
 			"node_position": {
-				"x": 760,
-				"y": -60
+				"x": 720,
+				"y": -80
 			},
 			"parameters": {
 				"albedo_color": {
@@ -132,7 +90,7 @@
 					"type": "Color"
 				},
 				"ao": 1,
-				"depth_scale": 0.29,
+				"depth_scale": 0.16,
 				"emission_energy": 0,
 				"flags_transparent": false,
 				"metallic": 0,
@@ -147,8 +105,8 @@
 		{
 			"name": "image",
 			"node_position": {
-				"x": -1450,
-				"y": -420
+				"x": -1160,
+				"y": -250
 			},
 			"parameters": {
 				"clamp": false,
@@ -160,125 +118,29 @@
 			"type": "image"
 		},
 		{
-			"name": "color_noise",
-			"node_position": {
-				"x": -1450,
-				"y": -150
-			},
-			"parameters": {
-				"folds": 0,
-				"iterations": 3,
-				"lacunarity": 2,
-				"noise": 2,
-				"offset": 0,
-				"persistence": 0.4,
-				"scale_x": 4.7,
-				"scale_y": 4.7
-			},
-			"seed_int": 22054,
-			"type": "fbm4"
-		},
-		{
-			"name": "colorize",
-			"node_position": {
-				"x": -1110,
-				"y": -155
-			},
-			"parameters": {
-				"gradient": {
-					"interpolation": 1,
-					"points": [
-						{
-							"a": 1,
-							"r": 0.4745098039215686,
-							"g": 0.41568627450980394,
-							"b": 0.3176470588235294,
-							"pos": 0
-						},
-						{
-							"a": 1,
-							"r": 0.6235294117647059,
-							"g": 0.5372549019607843,
-							"b": 0.38823529411764707,
-							"pos": 0.38
-						},
-						{
-							"a": 1,
-							"r": 0.7529411764705882,
-							"g": 0.6549019607843137,
-							"b": 0.4745098039215686,
-							"pos": 0.72
-						},
-						{
-							"a": 1,
-							"r": 0.8313725490196079,
-							"g": 0.7529411764705882,
-							"b": 0.5725490196078431,
-							"pos": 1
-						}
-					],
-					"type": "Gradient"
-				}
-			},
-			"seed_int": 22054,
-			"type": "colorize"
-		},
-		{
-			"name": "color_blend",
-			"node_position": {
-				"x": -760,
-				"y": -410
-			},
-			"parameters": {
-				"amount1": 0.48,
-				"blend_type1": 6
-			},
-			"seed_int": 22055,
-			"type": "blend2"
-		},
-		{
 			"name": "fbm_macro",
 			"node_position": {
-				"x": -1450,
-				"y": 180
+				"x": -1120,
+				"y": 40
 			},
 			"parameters": {
 				"folds": 0,
 				"iterations": 4,
 				"lacunarity": 2,
-				"noise": 2,
+				"noise": 1,
 				"offset": 0,
 				"persistence": 0.46,
-				"scale_x": 3.8,
-				"scale_y": 3.8
+				"scale_x": 4.2,
+				"scale_y": 4.2
 			},
 			"seed_int": 22020,
 			"type": "fbm4"
 		},
 		{
-			"name": "fbm_mid",
+			"name": "fbm_micro",
 			"node_position": {
-				"x": -1450,
-				"y": 420
-			},
-			"parameters": {
-				"folds": 0,
-				"iterations": 3,
-				"lacunarity": 2,
-				"noise": 1,
-				"offset": 0,
-				"persistence": 0.34,
-				"scale_x": 11.5,
-				"scale_y": 11.5
-			},
-			"seed_int": 22031,
-			"type": "fbm4"
-		},
-		{
-			"name": "fbm_detail",
-			"node_position": {
-				"x": -1450,
-				"y": 660
+				"x": -1120,
+				"y": 270
 			},
 			"parameters": {
 				"folds": 0,
@@ -286,63 +148,48 @@
 				"lacunarity": 2,
 				"noise": 0,
 				"offset": 0,
-				"persistence": 0.24,
-				"scale_x": 36,
-				"scale_y": 36
+				"persistence": 0.23,
+				"scale_x": 29,
+				"scale_y": 29
 			},
-			"seed_int": 22042,
+			"seed_int": 22032,
 			"type": "fbm4"
 		},
 		{
 			"name": "macro_weight",
 			"node_position": {
-				"x": -1120,
-				"y": 180
+				"x": -790,
+				"y": 35
 			},
 			"parameters": {
 				"clamp": false,
 				"default_in1": 0,
-				"default_in2": 0.56,
+				"default_in2": 0.78,
 				"op": 2
 			},
-			"seed_int": 22020,
+			"seed_int": 22040,
 			"type": "math"
 		},
 		{
-			"name": "mid_weight",
+			"name": "micro_weight",
 			"node_position": {
-				"x": -1120,
-				"y": 420
+				"x": -790,
+				"y": 260
 			},
 			"parameters": {
 				"clamp": false,
 				"default_in1": 0,
-				"default_in2": 0.29,
+				"default_in2": 0.22,
 				"op": 2
 			},
-			"seed_int": 22021,
+			"seed_int": 22046,
 			"type": "math"
 		},
 		{
-			"name": "detail_weight",
+			"name": "surface_mix",
 			"node_position": {
-				"x": -1120,
-				"y": 660
-			},
-			"parameters": {
-				"clamp": false,
-				"default_in1": 0,
-				"default_in2": 0.15,
-				"op": 2
-			},
-			"seed_int": 22022,
-			"type": "math"
-		},
-		{
-			"name": "surface_broad",
-			"node_position": {
-				"x": -850,
-				"y": 245
+				"x": -520,
+				"y": 135
 			},
 			"parameters": {
 				"clamp": true,
@@ -350,58 +197,43 @@
 				"default_in2": 0,
 				"op": 0
 			},
-			"seed_int": 22030,
-			"type": "math"
-		},
-		{
-			"name": "surface_final",
-			"node_position": {
-				"x": -585,
-				"y": 330
-			},
-			"parameters": {
-				"clamp": true,
-				"default_in1": 0,
-				"default_in2": 0,
-				"op": 0
-			},
-			"seed_int": 22031,
+			"seed_int": 22050,
 			"type": "math"
 		},
 		{
 			"name": "normal_surface",
 			"node_position": {
-				"x": -300,
-				"y": 150
+				"x": -230,
+				"y": -20
 			},
 			"parameters": {
-				"buffer": 1,
+				"buffer": 0,
 				"param2": 0,
 				"size": 10,
-				"strength": 0.27
+				"strength": 0.11
 			},
-			"seed_int": 22040,
+			"seed_int": 22056,
 			"type": "normal_map2"
 		},
 		{
 			"name": "height_range",
 			"node_position": {
-				"x": -300,
-				"y": 410
+				"x": -230,
+				"y": 215
 			},
 			"parameters": {
-				"min": 0.66,
-				"max": 0.34,
+				"min": 0.57,
+				"max": 0.43,
 				"step": 0
 			},
-			"seed_int": 22041,
+			"seed_int": 22062,
 			"type": "remap"
 		},
 		{
 			"name": "fbm_roughness",
 			"node_position": {
-				"x": -850,
-				"y": 760
+				"x": -1120,
+				"y": 560
 			},
 			"parameters": {
 				"folds": 0,
@@ -409,30 +241,30 @@
 				"lacunarity": 2,
 				"noise": 0,
 				"offset": 0,
-				"persistence": 0.27,
-				"scale_x": 15,
-				"scale_y": 15
+				"persistence": 0.24,
+				"scale_x": 14.5,
+				"scale_y": 14.5
 			},
-			"seed_int": 22064,
+			"seed_int": 22068,
 			"type": "fbm4"
 		},
 		{
 			"name": "roughness_range",
 			"node_position": {
-				"x": -545,
-				"y": 760
+				"x": -790,
+				"y": 560
 			},
 			"parameters": {
-				"min": 0.87,
-				"max": 0.96,
+				"min": 0.88,
+				"max": 0.94,
 				"step": 0
 			},
-			"seed_int": 22050,
+			"seed_int": 22070,
 			"type": "remap"
 		}
 	],
 	"parameters": {},
 	"seed_int": 22009,
-	"shortdesc": "KAVS stylized painted sand material — distinct color and relief profile",
+	"shortdesc": "KAVS stylized painted sand material",
 	"type": "graph"
 }
