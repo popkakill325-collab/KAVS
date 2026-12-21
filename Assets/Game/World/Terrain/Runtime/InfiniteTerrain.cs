@@ -452,6 +452,17 @@ namespace KAVS.World
             }
         }
 
+        /// <summary>Direct path for a single Terrain activation in this frame.</summary>
+        void RefreshTerrainNeighborsAround(int2 c)
+        {
+            using var sample = RefreshNeighborsMarker.Auto();
+            RefreshTerrainNeighbors(c);
+            RefreshTerrainNeighbors(new int2(c.x - 1, c.y));
+            RefreshTerrainNeighbors(new int2(c.x + 1, c.y));
+            RefreshTerrainNeighbors(new int2(c.x, c.y - 1));
+            RefreshTerrainNeighbors(new int2(c.x, c.y + 1));
+        }
+
         void QueueTerrainNeighborRefresh(int2 c)
         {
             // Only active tiles can own live neighbor links.
@@ -955,7 +966,10 @@ namespace KAVS.World
 
                 active[coord] = ch;
                 UpdateCollider(ch, lastCenter);
-                QueueTerrainNeighborsAround(coord, true);
+                if (syncBudget == 1 && terrainNeighborRefreshQueue.Count == 0)
+                    RefreshTerrainNeighborsAround(coord);
+                else
+                    QueueTerrainNeighborsAround(coord, true);
                 if (trees || rocks)
                     QueueProps(coord);
                 synced++;
