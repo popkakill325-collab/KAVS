@@ -177,8 +177,10 @@ namespace KAVS.World
         int propQueueHead;
 
         const int UnityTerrainHeightmapResolution = 65;
-        /// <summary>Тексель alphamap на метр: 64 текселя на чанк 64 м. Степень двойки, как требует Unity.</summary>
+        /// <summary>64 texels per 64 m tile; each texel drives one square metre of layer weights.</summary>
         const int UnityTerrainAlphamapResolution = 64;
+        /// <summary>2048 px material textures repeat every 16 m (128 source texels per metre).</summary>
+        const float TerrainTextureWorldTileSize = 16f;
 
         NoiseParams noiseParams;
         PaletteParams paletteParams;
@@ -466,20 +468,34 @@ namespace KAVS.World
                 if (runtimeTerrainLayers[i] == null)
                     runtimeTerrainLayers[i] = new TerrainLayer { name = "KAVS Terrain Layer " + i };
 
+                Material sourceMaterial = terrainMaterials[i];
                 TerrainLayer layer = runtimeTerrainLayers[i];
                 layer.diffuseTexture = albedo != null ? albedo : runtimeTerrainLayerTextures[i];
-                layer.normalMapTexture = GetTerrainMaterialTexture(terrainMaterials[i], "_BumpMap");
+                layer.normalMapTexture = GetTerrainMaterialTexture(sourceMaterial, "_BumpMap");
                 layer.maskMapTexture = runtimeTerrainMaskMaps != null ? runtimeTerrainMaskMaps[i] : null;
                 layer.maskMapRemapMin = Vector4.zero;
                 layer.maskMapRemapMax = Vector4.one;
-                // 32 m repeat divides the 64 m Terrain tile exactly, so texture phase remains
-                // continuous across chunks while halving the obvious 16 m repetition frequency.
-                layer.tileSize = albedo != null ? new Vector2(32f, 32f) : new Vector2(chunkSize, chunkSize);
 
-                // Mask data already includes the source material's metallic/smoothness
-                // multipliers. Keep neutral scalar fallbacks if a pack cannot be created.
-                layer.metallic = 0f;
-                layer.smoothness = 0f;
+                if (albedo != null)
+                {
+                    Vector2 baseMapScale = GetMaterialTextureScale(sourceMaterial, "_BaseMap");
+                    layer.tileSize = new Vector2(
+                        GetAlignedTerrainTileSize(chunkSize, baseMapScale.x),
+                        GetAlignedTerrainTileSize(chunkSize, baseMapScale.y));
+                    layer.tileOffset = GetMaterialTextureOffset(sourceMaterial, "_BaseMap");
+                }
+                else
+                {
+                    layer.tileSize = new Vector2(chunkSize, chunkSize);
+                    layer.tileOffset = Vector2.zero;
+                }
+
+                layer.normalScale = Mathf.Max(0f, GetMaterialFloat(sourceMaterial, "_BumpScale", 1f));
+                layer.metallic = Mathf.Clamp01(GetMaterialFloat(sourceMaterial, "_Metallic", 0f));
+                layer.smoothness = Mathf.Clamp01(GetMaterialFloat(sourceMaterial, "_Smoothness", 0f));
+                // Mask Map alpha is the URP Terrain Lit smoothness source. If mask packing
+                // fails, use the material's scalar smoothness instead of diffuse alpha.
+                layer.smoothnessSource = TerrainLayerSmoothnessSource.ConstantOnly;
             }
 
             if (runtimeUnityTerrainMaterial == null)
@@ -614,6 +630,38 @@ namespace KAVS.World
             return material != null && material.HasProperty(propertyName)
                 ? material.GetTexture(propertyName) as Texture2D
                 : null;
+        }
+
+        static Vector2 GetMaterialTextureScale(Material material, string propertyName)
+        {
+            return material != null && material.HasProperty(propertyName)
+                ? material.GetTextureScale(propertyName)
+                : Vector2.one;
+        }
+
+        static Vector2 GetMaterialTextureOffset(Material material, string propertyName)
+        {
+            return material != null && material.HasProperty(propertyName)
+                ? material.GetTextureOffset(propertyName)
+                : Vector2.zero;
+        }
+
+        static float GetMaterialFloat(Material material, string propertyName, float fallback)
+        {
+            return material != null && material.HasProperty(propertyName)
+                ? material.GetFloat(propertyName)
+                : fallback;
+        }
+
+        static float GetAlignedTerrainTileSize(float chunkWorldSize, float materialScale)
+        {
+            float safeScale = Mathf.Abs(materialScale);
+            if (safeScale < 0.001f)
+                safeScale = 1f;
+
+            float desiredTileSize = TerrainTextureWorldTileSize / safeScale;
+            int repeatsPerChunk = Mathf.Max(1, Mathf.RoundToInt(chunkWorldSize / desiredTileSize));
+            return chunkWorldSize / repeatsPerChunk;
         }
 
         /// <summary>Direct path for a single Terrain activation in this frame.</summary>
