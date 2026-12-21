@@ -3,7 +3,6 @@ Shader "KAVS/UnderwaterCaustics"
     Properties
     {
         [NoScaleOffset] _CausticsTexture ("Caustics", 2D) = "white" {}
-        [NoScaleOffset] _WarpTexture ("Flow Noise", 2D) = "gray" {}
         _UnderwaterBlend ("Underwater Blend", Range(0,1)) = 0
         _WaterHeight ("Water Mean Height", Float) = 0
         _MaxDepth ("Maximum Projection Depth", Float) = 22
@@ -43,8 +42,6 @@ Shader "KAVS/UnderwaterCaustics"
 
             TEXTURE2D(_CausticsTexture);
             SAMPLER(sampler_CausticsTexture);
-            TEXTURE2D(_WarpTexture);
-            SAMPLER(sampler_WarpTexture);
 
             CBUFFER_START(UnityPerMaterial)
                 float _UnderwaterBlend;
@@ -119,59 +116,44 @@ Shader "KAVS/UnderwaterCaustics"
                 float3 lightDirection = normalize(mainLight.direction);
                 float sunElevation = smoothstep(0.015, 0.24, lightDirection.y);
 
-                // A shallow seabed is lit from a slightly shifted point on the moving water surface.
-                // Clamping the projection prevents low sun angles from sending the pattern far off-screen.
+                // Project the same directional sunlight onto every visible underwater surface.
+                // Do not attenuate by reconstructed object normals: that cuts holes into characters
+                // and creates the dark "aura" around their silhouettes in third-person view.
                 float projectedDepth = min(depthBelowSurface, 6.0);
-                float2 lightShift = lightDirection.xz * (projectedDepth * 0.22 / max(lightDirection.y, 0.35));
+                float2 lightShift = lightDirection.xz *
+                    (projectedDepth * 0.22 / max(lightDirection.y, 0.35));
                 float2 worldUV = (sceneWS.xz - lightShift) * _CausticsTiling;
                 float time = _Time.y * _CausticsSpeed;
 
-                // One caustic image, warped by the separate flow-noise texture.
-                // A crisp threshold keeps the light veins defined without layering a second ghost pattern.
-                float warpA = SAMPLE_TEXTURE2D(_WarpTexture, sampler_WarpTexture,
-                    worldUV * 0.17 + time * float2(0.11, -0.07) + float2(0.13, 0.71)).r;
-                float warpB = SAMPLE_TEXTURE2D(_WarpTexture, sampler_WarpTexture,
-                    float2(worldUV.y, -worldUV.x) * 0.20 + time * float2(-0.06, 0.09) + float2(0.63, 0.27)).r;
-                float2 domainWarp = (float2(warpA, warpB) * 2.0 - 1.0) * 0.11;
-                float caustic = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
-                    worldUV + domainWarp + time * float2(0.025, -0.018)).r;
-                // Feather the veins and keep a restrained diffuse wash so they inherit the seabed's colour.
-                float pattern = smoothstep(0.20, 0.86, caustic);
-                pattern = lerp(pattern, caustic, 0.22);
-                pattern = saturate(pattern * 0.78 + 0.035);
+                // Preserve the original three-layer caustic field: separate scales and directions
+                // keep the bright filaments dense instead of collapsing into one soft texture layer.
+                float2 rotatedUV = float2(
+                    worldUV.x * 0.8 - worldUV.y * 0.6,
+                    worldUV.x * 0.6 + worldUV.y * 0.8) * 1.17;
+                float2 warpedUV = worldUV + 0.18 * float2(
+                    sin(dot(worldUV, float2(0.31, 0.57)) + time * 0.23),
+                    sin(dot(worldUV, float2(-0.49, 0.28)) - time * 0.19));
 
-                // Reconstructed depth derivatives provide a screen-space surface normal.
-                // Caustics should light the seabed and upward-facing surfaces, not paint equally onto every vertical wall.
-                float3 sceneDx = ddx(sceneWS);
-                float3 sceneDy = ddy(sceneWS);
-                float3 normalUnnormalized = cross(sceneDx, sceneDy);
-                float normalLengthSquared = dot(normalUnnormalized, normalUnnormalized);
-                if (normalLengthSquared < 1e-8)
-                    return half4(0, 0, 0, 0);
-                float3 sceneNormal = normalUnnormalized * rsqrt(normalLengthSquared);
-                float3 viewDirection = normalize(_WorldSpaceCameraPos - sceneWS);
-                if (dot(sceneNormal, viewDirection) < 0.0)
-                    sceneNormal = -sceneNormal;
+                float causticA = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
+                    warpedUV + time * float2(0.19, 0.11)).r;
+                float causticB = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
+                    rotatedUV - time * float2(0.13, 0.21) + 0.37).r;
+                float causticC = SAMPLE_TEXTURE2D(_CausticsTexture, sampler_CausticsTexture,
+                    warpedUV * 1.73 + time * float2(-0.08, 0.17) + 0.61).r;
 
-                float upwardFacing = smoothstep(-0.12, 0.62, sceneNormal.y);
-                float lightFacing = pow(saturate(dot(sceneNormal, lightDirection)), 0.68);
-                float surfaceLighting = lerp(0.055, 1.0, upwardFacing * lightFacing);
+                float pattern = max(causticA, max(causticB * 0.82, causticC * 0.62));
+                pattern = smoothstep(0.18, 0.68, pattern);
+                pattern = pow(pattern, 1.35);
 
-                // Preserve visible caustics at depth, but deliberately concentrate the strongest transmitted
-                // sunlight on the first metres of water where the sand and shallow terrain should light up.
+                // Water depth is the physical range limit. Camera distance and object orientation
+                // must not erase the projection as the player or third-person camera moves.
                 float depthFade = 1.0 - saturate(depthBelowSurface / _MaxDepth);
                 float shallowTransmission = 1.0 - smoothstep(1.5, 9.0, depthBelowSurface);
                 float shallowEnergy = 0.82 + 0.18 * shallowTransmission;
-                half3 sunlight = mainLight.color *
-                    (mainLight.distanceAttenuation * mainLight.shadowAttenuation);
-                // Keep caustics locked to the underwater world, not faded by distance to the moving camera.
-                // Vertical water depth is the physical range limit; camera movement must not pull the pattern away.
-                float amount = pattern * depthFade * surfaceLighting * sunElevation * shallowEnergy *
+                float amount = pattern * depthFade * sunElevation * shallowEnergy *
                     _UnderwaterBlend * _CausticsIntensity;
 
-                // Caustics carry the main light's colour and energy: they should fade with the sun,
-                // rather than remain a self-lit cyan overlay under every lighting condition.
-                return half4(_CausticsTint.rgb * sunlight * amount, 1);
+                return half4(_CausticsTint.rgb * amount, 1);
             }
             ENDHLSL
         }
