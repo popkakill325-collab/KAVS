@@ -152,6 +152,9 @@ namespace KAVS.World
         readonly List<int2> ringOffsets = new List<int2>();
         readonly List<int2> queue = new List<int2>();
         readonly List<int2> tmpKeys = new List<int2>();
+        // Neighbor links are refreshed once per affected tile at the end of the frame.
+        readonly List<int2> terrainNeighborRefreshQueue = new List<int2>();
+        readonly HashSet<int2> terrainNeighborRefreshSet = new HashSet<int2>();
         int queueHead;
         int applicationsThisFrame;
         int pumpRotation;
@@ -326,6 +329,7 @@ namespace KAVS.World
             }
 
             PumpTerrainHeightmapSync();
+            FlushTerrainNeighborRefreshQueue();
 
             pumpRotation = (pumpRotation + 1) % 2;
             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
@@ -448,15 +452,44 @@ namespace KAVS.World
             }
         }
 
-        /// <summary>Обновляет связи Terrain у чанка и четырёх соседей.</summary>
-        void RefreshTerrainNeighborsAround(int2 c)
+        void QueueTerrainNeighborRefresh(int2 c)
         {
+            // Only active tiles can own live neighbor links.
+            if (active.ContainsKey(c) && terrainNeighborRefreshSet.Add(c))
+                terrainNeighborRefreshQueue.Add(c);
+        }
+
+        /// <summary>
+        /// Queue the center tile on activation and only its neighbors on recycle.
+        /// Duplicate coordinates are collapsed before Unity Terrain receives SetNeighbors.
+        /// </summary>
+        void QueueTerrainNeighborsAround(int2 c, bool includeCenter)
+        {
+            if (includeCenter)
+                QueueTerrainNeighborRefresh(c);
+
+            QueueTerrainNeighborRefresh(new int2(c.x - 1, c.y));
+            QueueTerrainNeighborRefresh(new int2(c.x + 1, c.y));
+            QueueTerrainNeighborRefresh(new int2(c.x, c.y - 1));
+            QueueTerrainNeighborRefresh(new int2(c.x, c.y + 1));
+        }
+
+        void FlushTerrainNeighborRefreshQueue()
+        {
+            if (terrainNeighborRefreshQueue.Count == 0)
+                return;
+
             using var sample = RefreshNeighborsMarker.Auto();
-            RefreshTerrainNeighbors(c);
-            RefreshTerrainNeighbors(new int2(c.x - 1, c.y));
-            RefreshTerrainNeighbors(new int2(c.x + 1, c.y));
-            RefreshTerrainNeighbors(new int2(c.x, c.y - 1));
-            RefreshTerrainNeighbors(new int2(c.x, c.y + 1));
+            try
+            {
+                for (int i = 0; i < terrainNeighborRefreshQueue.Count; i++)
+                    RefreshTerrainNeighbors(terrainNeighborRefreshQueue[i]);
+            }
+            finally
+            {
+                terrainNeighborRefreshQueue.Clear();
+                terrainNeighborRefreshSet.Clear();
+            }
         }
 
         void RefreshTerrainNeighbors(int2 c)
@@ -922,7 +955,7 @@ namespace KAVS.World
 
                 active[coord] = ch;
                 UpdateCollider(ch, lastCenter);
-                RefreshTerrainNeighborsAround(coord);
+                QueueTerrainNeighborsAround(coord, true);
                 if (trees || rocks)
                     QueueProps(coord);
                 synced++;
@@ -1385,7 +1418,7 @@ namespace KAVS.World
             if (chunk.terrainCollider != null) chunk.terrainCollider.enabled = false;
             chunk.go.SetActive(false);
             chunkPool.Push(chunk);
-            RefreshTerrainNeighborsAround(c);
+            QueueTerrainNeighborsAround(c, false);
         }
 
         void UpdateCollider(Chunk ch, int2 center)
@@ -1460,6 +1493,8 @@ namespace KAVS.World
 
             queue.Clear(); queueHead = 0;
             propQueue.Clear(); propQueueHead = 0;
+            terrainNeighborRefreshQueue.Clear();
+            terrainNeighborRefreshSet.Clear();
         }
 
         void DestroyChunk(Chunk c)
