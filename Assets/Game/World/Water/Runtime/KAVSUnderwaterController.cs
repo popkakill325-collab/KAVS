@@ -245,10 +245,10 @@ namespace KAVS.Water
             causticsOverlayMesh = new Mesh { name = "KAVS Underwater Fullscreen Quad" };
             causticsOverlayMesh.vertices = new[]
             {
-                new Vector3(-0.6f, -0.6f, 0f),
-                new Vector3( 0.6f, -0.6f, 0f),
-                new Vector3( 0.6f,  0.6f, 0f),
-                new Vector3(-0.6f,  0.6f, 0f)
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3( 0.5f, -0.5f, 0f),
+                new Vector3( 0.5f,  0.5f, 0f),
+                new Vector3(-0.5f,  0.5f, 0f)
             };
             causticsOverlayMesh.uv = new[]
             {
@@ -257,8 +257,8 @@ namespace KAVS.Water
             };
             causticsOverlayMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             causticsOverlayMesh.RecalculateBounds();
-            // The camera-facing overlay needs a little overscan and non-zero thickness in its
-            // renderer bounds, otherwise frustum/occlusion tests can clip it at view edges.
+            // Keep culling bounds wider than the exact screen quad. The shader reconstructs
+            // depth UVs from clip-space, so overscan must never change the actual vertex positions.
             causticsOverlayMesh.bounds = new Bounds(Vector3.zero, new Vector3(1.35f, 1.35f, 0.25f));
             filter.sharedMesh = causticsOverlayMesh;
 
