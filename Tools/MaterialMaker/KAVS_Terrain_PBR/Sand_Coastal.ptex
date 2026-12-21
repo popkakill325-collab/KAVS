@@ -51,47 +51,47 @@
     {
       "from": "height_levels",
       "from_port": 0,
-      "to": "wetness_curve",
+      "to": "lowland_curve",
       "to_port": 0
     },
     {
-      "from": "wetness_curve",
+      "from": "lowland_curve",
       "from_port": 0,
-      "to": "wetness_mask",
+      "to": "lowland_mask",
       "to_port": 0
     },
     {
-      "from": "wetness_noise",
+      "from": "lowland_noise",
       "from_port": 0,
-      "to": "wetness_mask",
+      "to": "lowland_mask",
       "to_port": 1
     },
     {
-      "from": "wetness_mask",
+      "from": "lowland_mask",
       "from_port": 0,
-      "to": "wetness_mask_gray",
+      "to": "lowland_mask_gray",
       "to_port": 0
     },
     {
       "from": "image",
       "from_port": 0,
-      "to": "albedo_wet",
+      "to": "albedo_warm_overlay",
       "to_port": 0
     },
     {
-      "from": "albedo_darken_color",
+      "from": "albedo_warm_color",
       "from_port": 0,
-      "to": "albedo_wet",
+      "to": "albedo_warm_overlay",
       "to_port": 1
     },
     {
-      "from": "wetness_mask_gray",
+      "from": "lowland_mask_gray",
       "from_port": 0,
-      "to": "albedo_wet",
+      "to": "albedo_warm_overlay",
       "to_port": 2
     },
     {
-      "from": "albedo_wet",
+      "from": "albedo_warm_overlay",
       "from_port": 0,
       "to": "Material",
       "to_port": 0
@@ -99,30 +99,30 @@
     {
       "from": "roughness_levels",
       "from_port": 0,
-      "to": "roughness_wet",
+      "to": "roughness_variation",
       "to_port": 0
     },
     {
-      "from": "wet_roughness",
+      "from": "roughness_variation_color",
       "from_port": 0,
-      "to": "roughness_wet",
+      "to": "roughness_variation",
       "to_port": 1
     },
     {
-      "from": "wetness_mask_gray",
+      "from": "lowland_mask_gray",
       "from_port": 0,
-      "to": "roughness_wet",
+      "to": "roughness_variation",
       "to_port": 2
     },
     {
-      "from": "roughness_wet",
+      "from": "roughness_variation",
       "from_port": 0,
       "to": "Material",
       "to_port": 2
     }
   ],
-  "label": "KAVS Coastal Sand — Soft Wind and Tide",
-  "longdesc": "KAVS Coastal Sand refinement. Keeps the source albedo, node topology and connections. Broad isotropic Perlin forms replace directional ripple bands; lower-amplitude Value detail supplies subtle close-range grain. Normal and AO are restrained, albedo darkening is minimal, and roughness remains predominantly matte with no obvious wet patches.",
+  "label": "KAVS Coastal Sand — Soft Dune Grain",
+  "longdesc": "Dry KAVS coastal sand. The approved source albedo stays intact beneath a very light warm overlay. Integer-period Perlin forms create broad rounded dune relief without directional striping; a weak Value-noise layer adds close-range grain. Normal response is shallow, AO matches the material output resolution, and roughness remains high and matte. No wet sheen or dark wet patches.",
   "name": "@Node@908",
   "node_position": {
     "x": 0,
@@ -145,7 +145,7 @@
           "type": "Color"
         },
         "ao": 1,
-        "depth_scale": 0.1,
+        "depth_scale": 0.06,
         "emission_energy": 0,
         "flags_transparent": false,
         "metallic": 0,
@@ -184,9 +184,9 @@
         "lacunarity": 2,
         "noise": 1,
         "offset": 0,
-        "persistence": 0.44,
-        "scale_x": 3.2,
-        "scale_y": 3.2
+        "persistence": 0.42,
+        "scale_x": 3,
+        "scale_y": 4
       },
       "seed_int": 66001
     },
@@ -199,13 +199,13 @@
       },
       "parameters": {
         "folds": 0,
-        "iterations": 2,
+        "iterations": 3,
         "lacunarity": 2,
         "noise": 0,
         "offset": 0,
-        "persistence": 0.3,
-        "scale_x": 9,
-        "scale_y": 9
+        "persistence": 0.24,
+        "scale_x": 20,
+        "scale_y": 22
       },
       "seed_int": 66002
     },
@@ -217,7 +217,7 @@
         "y": 35
       },
       "parameters": {
-        "amount1": 0.07,
+        "amount1": 0.075,
         "blend_type1": 0
       },
       "seed_int": 0,
@@ -232,7 +232,7 @@
       },
       "parameters": {
         "brightness": 0,
-        "contrast": 1.05
+        "contrast": 0.94
       },
       "seed_int": 0
     },
@@ -247,7 +247,7 @@
         "buffer": 1,
         "param2": 0,
         "size": 10,
-        "strength": 0.24
+        "strength": 0.18
       },
       "seed_int": 0
     },
@@ -264,9 +264,9 @@
         "lacunarity": 2,
         "noise": 1,
         "offset": 0,
-        "persistence": 0.38,
-        "scale_x": 7.5,
-        "scale_y": 7.5
+        "persistence": 0.3,
+        "scale_x": 9,
+        "scale_y": 11
       },
       "seed_int": 66003
     },
@@ -278,8 +278,8 @@
         "y": -390
       },
       "parameters": {
-        "brightness": 0.43,
-        "contrast": 0.14
+        "brightness": 0.4,
+        "contrast": 0.12
       },
       "seed_int": 0
     },
@@ -291,27 +291,27 @@
         "y": 235
       },
       "parameters": {
-        "param0": 8,
-        "param2": 1.15
+        "param0": 10,
+        "param2": 1.08
       },
       "seed_int": 0
     },
     {
-      "name": "wetness_curve",
+      "name": "lowland_curve",
       "type": "tones_step",
       "node_position": {
         "x": -70,
         "y": 500
       },
       "parameters": {
-        "value": 0.42,
-        "width": 0.58,
+        "value": 0.46,
+        "width": 0.56,
         "invert": true
       },
       "seed_int": 0
     },
     {
-      "name": "wetness_noise",
+      "name": "lowland_noise",
       "type": "fbm4",
       "node_position": {
         "x": -620,
@@ -323,28 +323,28 @@
         "lacunarity": 2,
         "noise": 1,
         "offset": 0,
-        "persistence": 0.5,
-        "scale_x": 2.5,
-        "scale_y": 2.5
+        "persistence": 0.36,
+        "scale_x": 3,
+        "scale_y": 4
       },
       "seed_int": 0
     },
     {
-      "name": "wetness_mask",
+      "name": "lowland_mask",
       "type": "blend2",
       "node_position": {
         "x": 210,
         "y": 500
       },
       "parameters": {
-        "amount1": 0.2,
+        "amount1": 0.14,
         "blend_type1": 2
       },
       "seed_int": 0,
       "generic_size": 1
     },
     {
-      "name": "wetness_mask_gray",
+      "name": "lowland_mask_gray",
       "type": "greyscale",
       "node_position": {
         "x": 470,
@@ -354,7 +354,7 @@
       "seed_int": 0
     },
     {
-      "name": "albedo_darken_color",
+      "name": "albedo_warm_color",
       "type": "uniform",
       "node_position": {
         "x": -70,
@@ -363,49 +363,49 @@
       "parameters": {
         "color": {
           "a": 1,
-          "b": 0,
-          "g": 0,
-          "r": 0,
+          "b": 0.87,
+          "g": 0.96,
+          "r": 1,
           "type": "Color"
         }
       },
       "seed_int": 0
     },
     {
-      "name": "albedo_wet",
+      "name": "albedo_warm_overlay",
       "type": "blend2",
       "node_position": {
         "x": 210,
         "y": -700
       },
       "parameters": {
-        "amount1": 0.1,
-        "blend_type1": 2
+        "amount1": 0.055,
+        "blend_type1": 0
       },
       "seed_int": 0,
       "generic_size": 1
     },
     {
-      "name": "wet_roughness",
+      "name": "roughness_variation_color",
       "type": "uniform_greyscale",
       "node_position": {
         "x": -70,
         "y": -390
       },
       "parameters": {
-        "color": 0.78
+        "color": 0.96
       },
       "seed_int": 0
     },
     {
-      "name": "roughness_wet",
+      "name": "roughness_variation",
       "type": "blend2",
       "node_position": {
         "x": 210,
         "y": -390
       },
       "parameters": {
-        "amount1": 1,
+        "amount1": 0.12,
         "blend_type1": 0
       },
       "seed_int": 0,
@@ -414,6 +414,6 @@
   ],
   "parameters": {},
   "seed_int": 0,
-  "shortdesc": "Broad rounded beach undulation, shallow softened depressions and fine restrained grain.",
+  "shortdesc": "Soft rounded coastal undulation, restrained fine grain and warm matte albedo variation.",
   "type": "graph"
 }
