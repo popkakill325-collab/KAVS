@@ -157,16 +157,23 @@ namespace UnityEngine
 
     public class Material : Object
     {
+        readonly Dictionary<string, Texture> textures = new Dictionary<string, Texture>();
+        readonly Dictionary<string, Vector2> textureScales = new Dictionary<string, Vector2>();
+        readonly Dictionary<string, Vector2> textureOffsets = new Dictionary<string, Vector2>();
+        readonly Dictionary<string, float> floats = new Dictionary<string, float>();
+
         public Material(Shader s) { }
-        public void SetFloat(string n, float v) { }
+        public void SetFloat(string n, float v) { floats[n] = v; }
         public void SetColor(string n, Color c) { }
-        public void SetTexture(string n, Texture t) { }
+        public void SetTexture(string n, Texture t) { textures[n] = t; }
+        public void SetTextureScale(string n, Vector2 v) { textureScales[n] = v; }
+        public void SetTextureOffset(string n, Vector2 v) { textureOffsets[n] = v; }
         public void SetVector(string n, Vector4 v) { }
         public void EnableKeyword(string keyword) { }
-        public Texture GetTexture(string n) => null;
-        public Vector2 GetTextureScale(string n) => Vector2.one;
-        public Vector2 GetTextureOffset(string n) => Vector2.zero;
-        public float GetFloat(string n) => 0f;
+        public Texture GetTexture(string n) => textures.TryGetValue(n, out var value) ? value : null;
+        public Vector2 GetTextureScale(string n) => textureScales.TryGetValue(n, out var value) ? value : Vector2.one;
+        public Vector2 GetTextureOffset(string n) => textureOffsets.TryGetValue(n, out var value) ? value : Vector2.zero;
+        public float GetFloat(string n) => floats.TryGetValue(n, out var value) ? value : 0f;
         public bool HasProperty(string n) => true;
     }
 

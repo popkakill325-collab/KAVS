@@ -59,6 +59,38 @@ public static class Program
             Math.Abs(lowerResolution - 8f) < 1e-4f && aligned,
             "2048px@1x=" + standard + "m, 2048px@0.5x=" + halfScale +
             "m, 2048px@2x=" + doubleScale + "m, 1024px@1x=" + lowerResolution + "m");
+
+        terrain = new GameObject("Terrain material mapping").AddComponent<InfiniteTerrain>();
+        var source = new Material(Shader.Find("Harness/TerrainSource"));
+        var albedo = new Texture2D(2048, 2048, TextureFormat.RGBA32, true, false);
+        var normal = new Texture2D(2048, 2048, TextureFormat.RGBA32, true, true);
+        source.SetTexture("_BaseMap", albedo);
+        source.SetTextureScale("_BaseMap", new Vector2(0.5f, 2f));
+        source.SetTextureOffset("_BaseMap", new Vector2(0.125f, -0.25f));
+        source.SetTexture("_BumpMap", normal);
+        source.SetFloat("_BumpScale", 0.65f);
+        source.SetFloat("_Metallic", 0.2f);
+        source.SetFloat("_Smoothness", 0.7f);
+        terrain.terrainBrightGrassMaterial = source;
+
+        Call("SetupUnityTerrain");
+        var layers = (TerrainLayer[])Get(terrain, "runtimeTerrainLayers");
+        TerrainLayer brightGrass = layers[TerrainColor.LayerGrassDry];
+        Check("runtime TerrainLayer preserves source textures, UV transforms and surface parameters",
+            ReferenceEquals(brightGrass.diffuseTexture, albedo) &&
+            ReferenceEquals(brightGrass.normalMapTexture, normal) &&
+            Math.Abs(brightGrass.tileSize.x - 32f) < 1e-4f &&
+            Math.Abs(brightGrass.tileSize.y - 8f) < 1e-4f &&
+            Math.Abs(brightGrass.tileOffset.x - 0.125f) < 1e-4f &&
+            Math.Abs(brightGrass.tileOffset.y + 0.25f) < 1e-4f &&
+            Math.Abs(brightGrass.normalScale - 0.65f) < 1e-4f &&
+            Math.Abs(brightGrass.metallic - 0.2f) < 1e-4f &&
+            Math.Abs(brightGrass.smoothness - 0.7f) < 1e-4f &&
+            brightGrass.smoothnessSource == TerrainLayerSmoothnessSource.ConstantOnly,
+            "tileSize=" + brightGrass.tileSize.x + "x" + brightGrass.tileSize.y +
+            " offset=" + brightGrass.tileOffset.x + "," + brightGrass.tileOffset.y +
+            " normal=" + brightGrass.normalScale + " metallic=" + brightGrass.metallic +
+            " smoothness=" + brightGrass.smoothness);
     }
 
     static int Count(object value)
