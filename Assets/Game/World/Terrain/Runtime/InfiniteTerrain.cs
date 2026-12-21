@@ -125,14 +125,13 @@ namespace KAVS.World
         sealed class TerrainJobBuffers
         {
             public NativeArray<float> heights;
-            public NativeArray<float4> alpha0, alpha1, alpha2;
+            public NativeArray<float4> alpha0, alpha1;
 
             public void Dispose()
             {
                 if (heights.IsCreated) heights.Dispose();
                 if (alpha0.IsCreated) alpha0.Dispose();
                 if (alpha1.IsCreated) alpha1.Dispose();
-                if (alpha2.IsCreated) alpha2.Dispose();
             }
         }
 
@@ -405,8 +404,7 @@ namespace KAVS.World
             float terrainMaxHeight = baseMax + roll + mountainMax + bump + 1f;
             terrainHeightRange = Mathf.Max(1f, terrainMaxHeight - terrainMinHeight);
 
-            // Восемь слоёв: яркая трава, тёмная трава, известняк, почва, прибрежный песок,
-            // подводный песок, гранит и процедурный снежный fallback. Веса задаёт BuildTerrainAlphamapJob.
+            // Восемь слоёв: две травы, известняк, два типа почвы, два песка и процедурный снег.
             if (runtimeTerrainLayers == null)
             {
                 runtimeTerrainLayers = new TerrainLayer[TerrainColor.LayerCount];
@@ -416,7 +414,7 @@ namespace KAVS.World
             {
                 terrainBrightGrassMaterial, terrainDarkGrassMaterial, terrainLimestoneMaterial,
                 terrainDrySoilMaterial, terrainCoastalSandMaterial, terrainOceanSandMaterial,
-                null, null, terrainLowlandSoilMaterial
+                terrainLowlandSoilMaterial, null
             };
             Texture2D[] terrainAlbedos =
             {
@@ -426,9 +424,8 @@ namespace KAVS.World
                 GetTerrainMaterialTexture(terrainDrySoilMaterial, "_BaseMap") ?? dirtAlbedo,
                 GetTerrainMaterialTexture(terrainCoastalSandMaterial, "_BaseMap") ?? sandAlbedo,
                 GetTerrainMaterialTexture(terrainOceanSandMaterial, "_BaseMap") ?? underwaterSandAlbedo,
-                rockAlbedo,
-                null,
-                GetTerrainMaterialTexture(terrainLowlandSoilMaterial, "_BaseMap") ?? dirtAlbedo
+                GetTerrainMaterialTexture(terrainLowlandSoilMaterial, "_BaseMap") ?? dirtAlbedo,
+                null
             };
 
             for (int i = 0; i < TerrainColor.LayerCount; i++)
@@ -845,8 +842,7 @@ namespace KAVS.World
                     rockDensity = rockDensity,
                     makeRocks = rocks,
                     alpha0 = alpha0,
-                    alpha1 = alpha1,
-                    alpha2 = buffers.alpha2
+                    alpha1 = alpha1
                 };
 
                 heightHandle = heightJob.Schedule(heights.Length, 64);
@@ -1016,8 +1012,7 @@ namespace KAVS.World
             using var sample = SetAlphamapsMarker.Auto();
             int res = UnityTerrainAlphamapResolution;
             int layers = TerrainColor.LayerCount;
-            if (j.buffers == null || !j.buffers.alpha0.IsCreated ||
-                !j.buffers.alpha1.IsCreated || !j.buffers.alpha2.IsCreated) return;
+            if (j.buffers == null || !j.buffers.alpha0.IsCreated || !j.buffers.alpha1.IsCreated) return;
             if (alphamapScratch == null) alphamapScratch = new float[res, res, layers];
 
             for (int z = 0; z < res; z++)
@@ -1027,12 +1022,10 @@ namespace KAVS.World
                     int k = z * res + x;
                     float4 a = j.buffers.alpha0[k];
                     float4 b = j.buffers.alpha1[k];
-                    float4 c = j.buffers.alpha2[k];
                     alphamapScratch[z, x, 0] = a.x; alphamapScratch[z, x, 1] = a.y;
                     alphamapScratch[z, x, 2] = a.z; alphamapScratch[z, x, 3] = a.w;
                     alphamapScratch[z, x, 4] = b.x; alphamapScratch[z, x, 5] = b.y;
                     alphamapScratch[z, x, 6] = b.z; alphamapScratch[z, x, 7] = b.w;
-                    alphamapScratch[z, x, 8] = c.x;
                 }
             }
             data.SetAlphamaps(0, 0, alphamapScratch);
@@ -1054,8 +1047,6 @@ namespace KAVS.World
                 buffers.alpha0 = new NativeArray<float4>(
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 buffers.alpha1 = new NativeArray<float4>(
-                    alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-                buffers.alpha2 = new NativeArray<float4>(
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 return buffers;
             }

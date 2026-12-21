@@ -77,17 +77,16 @@ namespace KAVS.World
     /// </summary>
     public struct PaletteBlend
     {
-        public float darkGrass, dirt, lowlandSoil, beach, under, rock, limestone, snow;
+        public float darkGrass, dirt, lowlandSoil, beach, under, rock, snow;
     }
 
     /// <summary>Палитра Terrain и предпросмотра; отдельные mesh-пропы используют только свои цвета материалов.</summary>
     public static class TerrainColor
     {
-        /// <summary>Порядок слоёв Unity Terrain: две травы, известняк, сухой грунт, песок, дно, гранит, снег и влажный низинный грунт.</summary>
-        public const int LayerCount = 9;
+        /// <summary>Порядок слоёв Unity Terrain: две травы, известняк, сухой грунт, два песка, влажный грунт и снег.</summary>
+        public const int LayerCount = 8;
         public const int LayerGrassDry = 0, LayerGrass = 1, LayerLimestone = 2, LayerDirt = 3,
-                         LayerSand = 4, LayerSeabed = 5, LayerGranite = 6, LayerSnow = 7,
-                         LayerLowlandSoil = 8;
+                         LayerSand = 4, LayerSeabed = 5, LayerLowlandSoil = 6, LayerSnow = 7;
 
         public static float3 LayerColor(int layer, in PaletteParams pal)
         {
@@ -99,7 +98,6 @@ namespace KAVS.World
                 case LayerDirt: return pal.dirt;
                 case LayerSand: return pal.sand;
                 case LayerSeabed: return pal.seabed;
-                case LayerGranite: return pal.rock;
                 case LayerLowlandSoil: return pal.lowlandSoil;
                 default: return pal.snow;
             }
@@ -125,41 +123,33 @@ namespace KAVS.World
             b.rock = math.max(
                 math.smoothstep(pal.rockSlope, pal.rockSlope + 0.10f, slope),
                 math.smoothstep(pal.rockFrom, pal.rockFrom + 12f, h));
-            // Flat/weathered exposures lean limestone; steep and drier faces lean granite.
-            b.limestone = math.saturate(
-                0.72f * (1f - math.smoothstep(0.14f, 0.42f, slope))
-                + 0.28f * math.smoothstep(-0.15f, 0.65f, moisture));
             b.snow = math.smoothstep(pal.snowFrom, pal.snowFrom + 10f, h) * math.smoothstep(0.45f, 0.7f, ny);
             return b;
         }
 
         /// <summary>
         /// Цвет палитры — цепочка lerp, значит он точно раскладывается в выпуклую комбинацию восьми базовых цветов.
-        /// w0 = (яркая трава, тёмная трава, известняк, грунт), w1 = (песок, дно, гранит, снег).
+        /// w0 = (яркая трава, тёмная трава, известняк, сухой грунт), w1 = (песок, дно, влажный грунт, снег).
         /// </summary>
-        public static void Weights(in PaletteBlend b, out float4 w0, out float4 w1, out float4 w2)
+        public static void Weights(in PaletteBlend b, out float4 w0, out float4 w1)
         {
             float darkGrass = math.saturate(b.darkGrass);
             float lowlandSoil = math.saturate(b.lowlandSoil);
             float4 a = new float4(1f - darkGrass, darkGrass, 0f, 0f);
             float4 r = float4.zero;
-            float4 c = float4.zero;
 
             a *= 1f - b.dirt;
             a.w += b.dirt * (1f - lowlandSoil);
-            c.x += b.dirt * lowlandSoil;
+            r.z += b.dirt * lowlandSoil;
 
-            float k = 1f - b.beach; a *= k; r *= k; c *= k; r.x += b.beach;
-            k = 1f - b.under; a *= k; r *= k; c *= k; r.y += b.under;
-            k = 1f - b.rock; a *= k; r *= k; c *= k;
-            float limestone = math.saturate(b.limestone);
-            a.z += b.rock * limestone;
-            r.z += b.rock * (1f - limestone);
-            k = 1f - b.snow; a *= k; r *= k; c *= k; r.w += b.snow;
+            float k = 1f - b.beach; a *= k; r *= k; r.x += b.beach;
+            k = 1f - b.under; a *= k; r *= k; r.y += b.under;
+            // Keep a single limestone layer for all exposed rock, avoiding a third URP splat pass.
+            k = 1f - b.rock; a *= k; r *= k; a.z += b.rock;
+            k = 1f - b.snow; a *= k; r *= k; r.w += b.snow;
 
             w0 = a;
             w1 = r;
-            w2 = c;
         }
 
         public static float3 Evaluate(float h, float ny, float moisture, in PaletteParams pal)

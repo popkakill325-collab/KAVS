@@ -97,27 +97,24 @@ public static class Program
         // 1) Веса слоёв: неотрицательны, в сумме 1 и дают ровно тот цвет, что и Evaluate.
         int cases = 0;
         float worstSum = 0f, worstColor = 0f, worstNegative = 0f;
-        float maxLimestoneWeight = 0f, maxGraniteWeight = 0f, maxLowlandSoilWeight = 0f;
+        float maxLimestoneWeight = 0f, maxLowlandSoilWeight = 0f;
         for (float h = -40f; h <= 120f; h += 2.5f)
             for (float ny = 0.30f; ny <= 1.0001f; ny += 0.05f)
                 for (float m = -1f; m <= 1.0001f; m += 0.2f)
                 {
                     PaletteBlend blend = TerrainColor.Blend(h, ny, m, pal);
-                    TerrainColor.Weights(blend, out float4 w0, out float4 w1, out float4 w2);
-                    float sum = w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w + w2.x;
+                    TerrainColor.Weights(blend, out float4 w0, out float4 w1);
+                    float sum = w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w;
                     worstSum = math.max(worstSum, math.abs(sum - 1f));
                     maxLimestoneWeight = math.max(maxLimestoneWeight, w0.z);
-                    maxGraniteWeight = math.max(maxGraniteWeight, w1.z);
-                    worstNegative = math.max(worstNegative,
-                        -math.min(math.min(math.cmin(w0), math.cmin(w1)), w2.x));
-                    maxLowlandSoilWeight = math.max(maxLowlandSoilWeight, w2.x);
+                    worstNegative = math.max(worstNegative, -math.min(math.cmin(w0), math.cmin(w1)));
+                    maxLowlandSoilWeight = math.max(maxLowlandSoilWeight, w1.z);
 
                     float3 rebuilt =
                         w0.x * TerrainColor.LayerColor(0, pal) + w0.y * TerrainColor.LayerColor(1, pal) +
                         w0.z * TerrainColor.LayerColor(2, pal) + w0.w * TerrainColor.LayerColor(3, pal) +
                         w1.x * TerrainColor.LayerColor(4, pal) + w1.y * TerrainColor.LayerColor(5, pal) +
-                        w1.z * TerrainColor.LayerColor(6, pal) + w1.w * TerrainColor.LayerColor(7, pal) +
-                        w2.x * TerrainColor.LayerColor(8, pal);
+                        w1.z * TerrainColor.LayerColor(6, pal) + w1.w * TerrainColor.LayerColor(7, pal);
                     float3 expected = TerrainColor.Evaluate(h, ny, m, pal);
                     worstColor = math.max(worstColor, math.cmax(math.abs(rebuilt - expected)));
                     cases++;
@@ -126,18 +123,17 @@ public static class Program
             worstSum < 1e-5f && worstNegative < 1e-6f, "cases=" + cases + " worst |sum-1|=" + worstSum);
         Check("Terrain layer weights reproduce the palette colour",
             worstColor < 1e-4f, "cases=" + cases + " worst channel error=" + worstColor);
-        Check("rock coverage reaches both limestone and granite layers",
-            maxLimestoneWeight > 1e-4f && maxGraniteWeight > 1e-4f,
-            "limestone max=" + maxLimestoneWeight + " granite max=" + maxGraniteWeight);
+        Check("exposed rock contributes to the limestone layer",
+            maxLimestoneWeight > 1e-4f, "limestone max=" + maxLimestoneWeight);
         Check("moist lowlands contribute to the dedicated soil layer",
             maxLowlandSoilWeight > 1e-4f, "lowland soil max=" + maxLowlandSoilWeight);
 
         PaletteBlend openGrass = TerrainColor.Blend(10f, 1f, 0f, 0f, pal);
         PaletteBlend shadedGrass = TerrainColor.Blend(10f, 1f, 0f, 0.8f, pal);
-        TerrainColor.Weights(openGrass, out float4 open0, out float4 open1, out float4 open2);
-        TerrainColor.Weights(shadedGrass, out float4 shaded0, out float4 shaded1, out float4 shaded2);
-        float openSum = open0.x + open0.y + open0.z + open0.w + open1.x + open1.y + open1.z + open1.w + open2.x;
-        float shadedSum = shaded0.x + shaded0.y + shaded0.z + shaded0.w + shaded1.x + shaded1.y + shaded1.z + shaded1.w + shaded2.x;
+        TerrainColor.Weights(openGrass, out float4 open0, out float4 open1);
+        TerrainColor.Weights(shadedGrass, out float4 shaded0, out float4 shaded1);
+        float openSum = open0.x + open0.y + open0.z + open0.w + open1.x + open1.y + open1.z + open1.w;
+        float shadedSum = shaded0.x + shaded0.y + shaded0.z + shaded0.w + shaded1.x + shaded1.y + shaded1.z + shaded1.w;
         Check("local shade shifts grass from bright to dark without changing total weight",
             open0.y < 1e-6f && shaded0.y > open0.y && shaded0.x < open0.x &&
             Math.Abs(openSum - 1f) < 1e-5f && Math.Abs(shadedSum - 1f) < 1e-5f,
@@ -187,7 +183,6 @@ public static class Program
 
         var a0 = new NativeArray<float4>(AlphaRes * AlphaRes, Allocator.Temp);
         var a1 = new NativeArray<float4>(AlphaRes * AlphaRes, Allocator.Temp);
-        var a2 = new NativeArray<float4>(AlphaRes * AlphaRes, Allocator.Temp);
         var job = new BuildTerrainAlphamapJob
         {
             coord = coord,
@@ -206,17 +201,16 @@ public static class Program
             rockDensity = 0.6f,
             makeRocks = true,
             alpha0 = a0,
-            alpha1 = a1,
-            alpha2 = a2
+            alpha1 = a1
         };
 
         float worstSum = 0f;
         for (int i = 0; i < a0.Length; i++)
         {
             job.Execute(i);
-            float4 w0 = a0[i], w1 = a1[i], w2 = a2[i];
+            float4 w0 = a0[i], w1 = a1[i];
             worstSum = math.max(worstSum,
-                math.abs(w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w + w2.x - 1f));
+                math.abs(w0.x + w0.y + w0.z + w0.w + w1.x + w1.y + w1.z + w1.w - 1f));
         }
 
         int[] probes = { 0, 1, 31, 32, 62, 63 };
@@ -248,13 +242,12 @@ public static class Program
             float3 expected = TerrainColor.Evaluate(h, ny, moisture, darkGrass, pal);
 
             int k = tz * AlphaRes + tx;
-            float4 w0 = a0[k], w1 = a1[k], w2 = a2[k];
+            float4 w0 = a0[k], w1 = a1[k];
             float3 rebuilt =
                 w0.x * TerrainColor.LayerColor(0, pal) + w0.y * TerrainColor.LayerColor(1, pal) +
                 w0.z * TerrainColor.LayerColor(2, pal) + w0.w * TerrainColor.LayerColor(3, pal) +
                 w1.x * TerrainColor.LayerColor(4, pal) + w1.y * TerrainColor.LayerColor(5, pal) +
-                w1.z * TerrainColor.LayerColor(6, pal) + w1.w * TerrainColor.LayerColor(7, pal) +
-                w2.x * TerrainColor.LayerColor(8, pal);
+                w1.z * TerrainColor.LayerColor(6, pal) + w1.w * TerrainColor.LayerColor(7, pal);
             worstColor = math.max(worstColor, math.cmax(math.abs(rebuilt - expected)));
         }
 
@@ -266,7 +259,6 @@ public static class Program
         heights.Dispose();
         a0.Dispose();
         a1.Dispose();
-        a2.Dispose();
     }
 
 
