@@ -845,7 +845,8 @@ namespace KAVS.World
                     rockDensity = rockDensity,
                     makeRocks = rocks,
                     alpha0 = alpha0,
-                    alpha1 = alpha1
+                    alpha1 = alpha1,
+                    alpha2 = buffers.alpha2
                 };
 
                 heightHandle = heightJob.Schedule(heights.Length, 64);
