@@ -187,8 +187,13 @@ public static class Program
         var preparedChunk = preparedActive[new Unity.Mathematics.int2(6, 0)];
         var preparedObject = Get(preparedChunk, "go") as GameObject;
         var preparedData = Get(preparedChunk, "terrainData");
+        var preparedAlphamaps = preparedData != null ? Get(preparedData, "lastAlphamaps") as float[,,] : null;
+        int expectedPreloadAlphamapResolution = Application.isMobilePlatform ? 64 : 128;
         bool preloadReadyBeforeReveal = preparedObject != null && !preparedObject.activeSelf &&
-            preparedData != null && (bool)Get(preparedData, "heightmapSynchronized");
+            preparedData != null && (bool)Get(preparedData, "heightmapSynchronized") &&
+            preparedAlphamaps != null &&
+            preparedAlphamaps.GetLength(0) == expectedPreloadAlphamapResolution &&
+            preparedAlphamaps.GetLength(1) == expectedPreloadAlphamapResolution;
 
         target.transform.position = new Vector3(104f, 60f, 40f);
         bool movedAndSettled = Settle(900);
