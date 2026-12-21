@@ -159,7 +159,6 @@ float3 KAVSTerrainTriWeights(half3 geometricNormalWS)
 {
     float3 w = abs(normalize((float3)geometricNormalWS));
     w *= w;
-    w *= w;
     return w / max(w.x + w.y + w.z, 1e-4);
 }
 
@@ -180,11 +179,11 @@ half4 KAVSSampleRockAlbedo(float3 p, half3 n)
 {
     float3 w = KAVSTerrainTriWeights(n);
     float3 s = step(0.0, (float3)n) * 2.0 - 1.0;
-    if (w.y > 0.94)
+    if (w.y > 0.985)
         return SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVY(p, s.y));
-    if (w.x > 0.94)
+    if (w.x > 0.985)
         return SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVX(p, s.x));
-    if (w.z > 0.94)
+    if (w.z > 0.985)
         return SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVZ(p, s.z));
     half4 x = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVX(p, s.x));
     half4 y = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVY(p, s.y));
@@ -196,11 +195,11 @@ half4 KAVSSampleRockMask(float3 p, half3 n)
 {
     float3 w = KAVSTerrainTriWeights(n);
     float3 s = step(0.0, (float3)n) * 2.0 - 1.0;
-    if (w.y > 0.94)
+    if (w.y > 0.985)
         return SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVY(p, s.y));
-    if (w.x > 0.94)
+    if (w.x > 0.985)
         return SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVX(p, s.x));
-    if (w.z > 0.94)
+    if (w.z > 0.985)
         return SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVZ(p, s.z));
     half4 x = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVX(p, s.x));
     half4 y = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVY(p, s.y));
@@ -212,17 +211,17 @@ half3 KAVSSampleRockNormalWS(float3 p, half3 n)
 {
     float3 w = KAVSTerrainTriWeights(n);
     float3 s = step(0.0, (float3)n) * 2.0 - 1.0;
-    if (w.y > 0.94)
+    if (w.y > 0.985)
     {
         half3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVY(p, s.y)), _NormalScale2);
         return normalize(half3(ny.x, s.y * ny.z, -s.y * ny.y));
     }
-    if (w.x > 0.94)
+    if (w.x > 0.985)
     {
         half3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVX(p, s.x)), _NormalScale2);
         return normalize(half3(s.x * nx.z, -nx.y, s.x * nx.x));
     }
-    if (w.z > 0.94)
+    if (w.z > 0.985)
     {
         half3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVZ(p, s.z)), _NormalScale2);
         return normalize(half3(s.z * nz.x, nz.y, s.z * nz.z));
@@ -531,6 +530,7 @@ void SplatmapFragment(
 #endif
 
     half3 normalTS = half3(0.0h, 0.0h, 1.0h);
+    half4 splatControl = 0.0h;
 #ifdef TERRAIN_SPLAT_BASEPASS
     half3 albedo = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uvMainAndLM.xy).rgb;
     half smoothness = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uvMainAndLM.xy).a;
@@ -540,7 +540,7 @@ void SplatmapFragment(
 #else
 
     float2 splatUV = (IN.uvMainAndLM.xy * (_Control_TexelSize.zw - 1.0f) + 0.5f) * _Control_TexelSize.xy;
-    half4 splatControl = SAMPLE_TEXTURE2D(_Control, sampler_Control, splatUV);
+    splatControl = SAMPLE_TEXTURE2D(_Control, sampler_Control, splatUV);
 
     half4 hasMask = half4(_LayerHasMask0, _LayerHasMask1, _LayerHasMask2, _LayerHasMask3);
     half4 masks[4];
@@ -582,11 +582,13 @@ void SplatmapFragment(
 
     InputData inputData;
     InitializeInputData(IN, normalTS, inputData);
+#ifndef TERRAIN_SPLAT_BASEPASS
     if (UseNormalMap() && splatControl.b > 1e-4h)
     {
         half3 rockNormalWS = KAVSSampleRockNormalWS(IN.positionWS, inputData.geometricNormalWS);
         inputData.normalWS = normalize(lerp(inputData.normalWS, rockNormalWS, splatControl.b));
     }
+#endif
     SetupTerrainDebugTextureData(inputData, IN.uvMainAndLM.xy);
 
 #if defined(_DBUFFER)
