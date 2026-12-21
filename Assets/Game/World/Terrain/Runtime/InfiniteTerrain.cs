@@ -179,8 +179,8 @@ namespace KAVS.World
         const int UnityTerrainHeightmapResolution = 65;
         /// <summary>64 texels per 64 m tile; each texel drives one square metre of layer weights.</summary>
         const int UnityTerrainAlphamapResolution = 64;
-        /// <summary>2048 px material textures repeat every 16 m (128 source texels per metre).</summary>
-        const float TerrainTextureWorldTileSize = 16f;
+        /// <summary>Target source texel density for terrain albedo and normal sampling.</summary>
+        const float TerrainTextureTargetTexelsPerMeter = 128f;
 
         NoiseParams noiseParams;
         PaletteParams paletteParams;
@@ -480,8 +480,8 @@ namespace KAVS.World
                 {
                     Vector2 baseMapScale = GetMaterialTextureScale(sourceMaterial, "_BaseMap");
                     layer.tileSize = new Vector2(
-                        GetAlignedTerrainTileSize(chunkSize, baseMapScale.x),
-                        GetAlignedTerrainTileSize(chunkSize, baseMapScale.y));
+                        GetAlignedTerrainTileSize(chunkSize, baseMapScale.x, albedo.width),
+                        GetAlignedTerrainTileSize(chunkSize, baseMapScale.y, albedo.width));
                     layer.tileOffset = GetMaterialTextureOffset(sourceMaterial, "_BaseMap");
                 }
                 else
@@ -593,8 +593,8 @@ namespace KAVS.World
                 {
                     name = "KAVS Terrain Mask " + layerIndex,
                     wrapMode = TextureWrapMode.Repeat,
-                    filterMode = FilterMode.Bilinear,
-                    anisoLevel = 1,
+                    filterMode = FilterMode.Trilinear,
+                    anisoLevel = 4,
                     hideFlags = HideFlags.HideAndDontSave
                 };
                 maskMap.ReadPixels(new Rect(0, 0, width, heightPixels), 0, 0, false);
@@ -653,13 +653,14 @@ namespace KAVS.World
                 : fallback;
         }
 
-        static float GetAlignedTerrainTileSize(float chunkWorldSize, float materialScale)
+        static float GetAlignedTerrainTileSize(float chunkWorldSize, float materialScale, int textureResolution)
         {
             float safeScale = Mathf.Abs(materialScale);
             if (safeScale < 0.001f)
                 safeScale = 1f;
 
-            float desiredTileSize = TerrainTextureWorldTileSize / safeScale;
+            float safeResolution = Mathf.Max(1, textureResolution);
+            float desiredTileSize = safeResolution / TerrainTextureTargetTexelsPerMeter / safeScale;
             int repeatsPerChunk = Mathf.Max(1, Mathf.RoundToInt(chunkWorldSize / desiredTileSize));
             return chunkWorldSize / repeatsPerChunk;
         }

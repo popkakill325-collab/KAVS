@@ -30,6 +30,37 @@ public static class Program
         return info.Invoke(terrain, args);
     }
 
+    static object CallStatic(string method, params object[] args)
+    {
+        var info = typeof(InfiniteTerrain).GetMethod(method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        if (info == null) throw new Exception("Missing static method: " + method);
+        return info.Invoke(null, args);
+    }
+
+    static void TerrainMaterialMappingTest()
+    {
+        const float chunkSize = 64f;
+        float standard = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 1f, 2048);
+        float halfScale = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 0.5f, 2048);
+        float doubleScale = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 2f, 2048);
+        float zeroScale = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 0f, 2048);
+        float lowerResolution = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 1f, 1024);
+
+        bool aligned = true;
+        float[] sizes = { standard, halfScale, doubleScale, zeroScale, lowerResolution };
+        for (int i = 0; i < sizes.Length; i++)
+            aligned &= sizes[i] > 0f && Math.Abs(chunkSize / sizes[i] - Math.Round(chunkSize / sizes[i])) < 1e-4f;
+
+        Check("terrain texture density follows source resolution and material scale",
+            Math.Abs(standard - 16f) < 1e-4f &&
+            Math.Abs(halfScale - 32f) < 1e-4f &&
+            Math.Abs(doubleScale - 8f) < 1e-4f &&
+            Math.Abs(zeroScale - 16f) < 1e-4f &&
+            Math.Abs(lowerResolution - 8f) < 1e-4f && aligned,
+            "2048px@1x=" + standard + "m, 2048px@0.5x=" + halfScale +
+            "m, 2048px@2x=" + doubleScale + "m, 1024px@1x=" + lowerResolution + "m");
+    }
+
     static int Count(object value)
     {
         return (int)value.GetType().GetProperty("Count").GetValue(value);
@@ -268,6 +299,7 @@ public static class Program
 
     public static void Main()
     {
+        TerrainMaterialMappingTest();
         TerrainStreamingTest();
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);

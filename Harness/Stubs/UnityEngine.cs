@@ -46,6 +46,7 @@ namespace UnityEngine
         public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y);
         public static Vector2 operator *(Vector2 a, float s) => new Vector2(a.x * s, a.y * s);
         public static Vector2 zero => new Vector2(0, 0);
+        public static Vector2 one => new Vector2(1, 1);
     }
 
     public struct Vector3
@@ -163,6 +164,9 @@ namespace UnityEngine
         public void SetVector(string n, Vector4 v) { }
         public void EnableKeyword(string keyword) { }
         public Texture GetTexture(string n) => null;
+        public Vector2 GetTextureScale(string n) => Vector2.one;
+        public Vector2 GetTextureOffset(string n) => Vector2.zero;
+        public float GetFloat(string n) => 0f;
         public bool HasProperty(string n) => true;
     }
 

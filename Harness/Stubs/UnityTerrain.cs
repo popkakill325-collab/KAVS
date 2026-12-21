@@ -4,13 +4,21 @@ using System;
 
 namespace UnityEngine
 {
+    public enum TerrainLayerSmoothnessSource
+    {
+        ConstantMultipliedByDiffuseAlpha,
+        DiffuseAlphaChannel,
+        ConstantOnly
+    }
+
     public class TerrainLayer : Object
     {
         public Texture2D diffuseTexture;
         public Texture2D normalMapTexture;
         public Texture2D maskMapTexture;
-        public Vector2 tileSize;
-        public float metallic, smoothness;
+        public Vector2 tileSize, tileOffset;
+        public float metallic, smoothness, normalScale;
+        public TerrainLayerSmoothnessSource smoothnessSource;
     }
 
     public class TerrainData : Object
