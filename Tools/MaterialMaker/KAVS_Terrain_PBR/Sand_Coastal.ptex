@@ -1,12 +1,6 @@
 {
   "connections": [
     {
-      "from": "height_base",
-      "from_port": 0,
-      "to": "blend_height",
-      "to_port": 0
-    },
-    {
       "from": "height_detail",
       "from_port": 0,
       "to": "blend_height",
@@ -125,10 +119,28 @@
       "from_port": 0,
       "to": "Material",
       "to_port": 6
+    },
+    {
+      "from": "height_base",
+      "from_port": 0,
+      "to": "height_warp",
+      "to_port": 0
+    },
+    {
+      "from": "lowland_noise",
+      "from_port": 0,
+      "to": "height_warp",
+      "to_port": 1
+    },
+    {
+      "from": "height_warp",
+      "from_port": 0,
+      "to": "blend_height",
+      "to_port": 0
     }
   ],
-  "label": "KAVS Coastal Sand — Weathered Dune",
-  "longdesc": "Dry KAVS coastal sand tuned for a weathered shore. Broad isotropic Perlin FBM provides low, rounded dune shoulders without a directional ridge pattern. Fine Value FBM is kept subordinate and adds only close-range grain. A broad, soft hollow mask adds extremely subtle warm cavity shading; AO is low-contrast. Roughness remains high and matte with gradual variation. A small parallax offset uses the same final height field. No Voronoi, hard ripple bands or wet gloss.",
+  "label": "KAVS Coastal Sand — Rounded Beach Bumps",
+  "longdesc": "Dry KAVS coastal sand. The approved CoastalSand albedo remains the dominant color layer. A rounded Perlin macro field is gently domain-warped by the existing low-frequency field so the shallow beach mounds are irregular rather than comb-like. A subdued folded Value layer adds fine granular bump detail, with a controlled contribution to the shared height field. The same final height drives normal, cavity/AO and subtle parallax. Roughness and warm albedo overlay remain matte and restrained; no Voronoi, hard ripple bands or wet gloss.",
   "name": "@Node@908",
   "node_position": {
     "x": 0,
@@ -151,7 +163,7 @@
           "type": "Color"
         },
         "ao": 1,
-        "depth_scale": 0.1,
+        "depth_scale": 0.28,
         "emission_energy": 0,
         "flags_transparent": false,
         "metallic": 0,
@@ -186,13 +198,13 @@
       },
       "parameters": {
         "folds": 0,
-        "iterations": 3,
+        "iterations": 4,
         "lacunarity": 2,
         "noise": 1,
         "offset": 0,
-        "persistence": 0.36,
-        "scale_x": 3,
-        "scale_y": 4
+        "persistence": 0.46,
+        "scale_x": 7,
+        "scale_y": 7
       },
       "seed_int": 66001
     },
@@ -205,11 +217,11 @@
       },
       "parameters": {
         "folds": 1,
-        "iterations": 3,
+        "iterations": 4,
         "lacunarity": 2,
         "noise": 0,
         "offset": 0,
-        "persistence": 0.18,
+        "persistence": 0.24,
         "scale_x": 18,
         "scale_y": 18
       },
@@ -223,7 +235,7 @@
         "y": 35
       },
       "parameters": {
-        "amount1": 0.05,
+        "amount1": 0.16,
         "blend_type1": 0
       },
       "seed_int": 0,
@@ -238,7 +250,7 @@
       },
       "parameters": {
         "brightness": 0,
-        "contrast": 0.92
+        "contrast": 1.16
       },
       "seed_int": 0
     },
@@ -253,7 +265,7 @@
         "buffer": 1,
         "param2": 0,
         "size": 10,
-        "strength": 0.16
+        "strength": 0.26
       },
       "seed_int": 0
     },
@@ -416,10 +428,24 @@
       },
       "seed_int": 0,
       "generic_size": 1
+    },
+    {
+      "name": "height_warp",
+      "type": "warp",
+      "node_position": {
+        "x": -770,
+        "y": -80
+      },
+      "parameters": {
+        "amount": 0.045,
+        "eps": 0.08,
+        "mode": 0
+      },
+      "seed_int": 0
     }
   ],
   "parameters": {},
   "seed_int": 0,
-  "shortdesc": "Soft wind-shaped macro relief, delicate grain, subtle cavity shading and matte sand.",
+  "shortdesc": "Readable shallow beach mounds, softened fine grain and restrained parallax.",
   "type": "graph"
 }
