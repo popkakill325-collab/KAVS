@@ -1458,6 +1458,7 @@ namespace KAVS.World
                 coord = ch.coord,
                 chunkSize = chunkSize,
                 cells = cells,
+                seed = seed,
                 treeDensity = treeDensity,
                 rockDensity = rockDensity,
                 makeTrees = trees,

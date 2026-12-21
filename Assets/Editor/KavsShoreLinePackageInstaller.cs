@@ -43,12 +43,20 @@ internal static class KavsShoreLinePackageInstaller
     [MenuItem("KAVS/Water/Import ShoreLine Package")]
     private static void ImportPackageManually()
     {
+        if (!EditorUtility.DisplayDialog("KAVS Water",
+                "Импорт может затереть изменения KAVS в Assets/HardArtcore. Продолжить?",
+                "Импортировать", "Отмена"))
+            return;
         ImportPackage();
     }
 
     private static void TryAutomaticImport()
     {
         if (Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode)
+            return;
+
+        // The package is already committed (with KAVS changes); never offer to overwrite it automatically.
+        if (Directory.Exists(Path.Combine(Application.dataPath, "HardArtcore/ShoreLine/Runtime")))
             return;
 
         string packagePath = GetPackagePath();

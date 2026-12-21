@@ -68,6 +68,8 @@ namespace UnityEngine
     {
         public float x, y, z, w;
         public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
+        public static Vector4 zero => new Vector4(0, 0, 0, 0);
+        public static Vector4 one => new Vector4(1, 1, 1, 1);
         public float this[int i] => i == 0 ? x : i == 1 ? y : i == 2 ? z : w;
     }
 
@@ -162,7 +164,14 @@ namespace UnityEngine
         readonly Dictionary<string, Vector2> textureOffsets = new Dictionary<string, Vector2>();
         readonly Dictionary<string, float> floats = new Dictionary<string, float>();
 
-        public Material(Shader s) { }
+        public Shader shader;
+        public Material(Shader s) { shader = s; }
+        public Material(Material m) { shader = m.shader; CopyPropertiesFromMaterial(m); }
+        public void CopyPropertiesFromMaterial(Material m)
+        {
+            foreach (var p in m.floats) floats[p.Key] = p.Value;
+            foreach (var p in m.textures) textures[p.Key] = p.Value;
+        }
         public void SetFloat(string n, float v) { floats[n] = v; }
         public void SetColor(string n, Color c) { }
         public void SetTexture(string n, Texture t) { textures[n] = t; }
@@ -181,7 +190,10 @@ namespace UnityEngine
     public class Texture : Object { }
     public class Texture2D : Texture
     {
-        public FilterMode filterMode; public TextureWrapMode wrapMode; public int anisoLevel; public int width;
+        public FilterMode filterMode; public TextureWrapMode wrapMode; public int anisoLevel; public int width, height;
+        public static Texture2D blackTexture => null;
+        public static Texture2D whiteTexture => null;
+        public void ReadPixels(Rect r, int x, int y, bool mips) { }
         public Texture2D(int w, int h, TextureFormat f, bool mip, bool linear) { width = w; }
         public void SetPixels32(Color32[] c) { }
         public void SetPixel(int x, int y, Color c) { }
@@ -244,7 +256,23 @@ namespace UnityEngine
         public static float deltaTime;
         public static double realtimeSinceStartupAsDouble => unscaledTime;
     }
-    public static class Debug { public static void LogError(string s) { Console.Error.WriteLine(s); } public static void LogWarning(string s) { Console.Error.WriteLine(s); } public static void Log(string s) { Console.WriteLine(s); } }
+    public static class Debug { public static void LogError(string s) { Console.Error.WriteLine(s); } public static void LogWarning(string s) { Console.Error.WriteLine(s); } public static void Log(string s) { Console.WriteLine(s); }
+        public static void LogError(string s, Object context) { LogError(s); }
+        public static void LogWarning(string s, Object context) { LogWarning(s); }
+        public static void LogException(Exception e, Object context = null) { Console.Error.WriteLine(e); } }
+    public struct Rect { public Rect(float x, float y, float w, float h) { } }
+    public static class SystemInfo { public static int maxTextureSize => 4096; public static bool SupportsRenderTextureFormat(RenderTextureFormat f) => true; }
+    public enum RenderTextureFormat { ARGB32, Default }
+    public enum RenderTextureReadWrite { Linear }
+    public class RenderTexture : Texture
+    {
+        public static RenderTexture active;
+        public FilterMode filterMode; public TextureWrapMode wrapMode;
+        public static RenderTexture GetTemporary(int w, int h, int d, RenderTextureFormat f, RenderTextureReadWrite rw, int aa) => new RenderTexture();
+        public static void ReleaseTemporary(RenderTexture t) { }
+    }
+    public static class GL { public static bool sRGBWrite; }
+    public static class Graphics { public static void Blit(Texture s, RenderTexture d, Material m) { } }
     public static class Random { public static int Range(int a, int b) => a; }
     public class Physics { }
 

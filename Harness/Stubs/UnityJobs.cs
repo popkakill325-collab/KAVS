@@ -68,7 +68,7 @@ namespace Unity.Jobs
 
     public static class IJobParallelForExtensions
     {
-        public static JobHandle Schedule<T>(this T job, int n, int batch) where T : struct, IJobParallelFor
+        public static JobHandle Schedule<T>(this T job, int n, int batch, JobHandle dependency = default) where T : struct, IJobParallelFor
         {
             for (int i = 0; i < n; i++) job.Execute(i);
             return default;

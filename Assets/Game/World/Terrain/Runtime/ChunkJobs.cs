@@ -169,6 +169,7 @@ namespace KAVS.World
         public int2 coord;
         public float chunkSize;
         public int cells;
+        public int seed;
         public float treeDensity;
         public float rockDensity;
         public bool makeTrees, makeRocks;
@@ -205,7 +206,7 @@ namespace KAVS.World
                 {
                     if (vi + MaxPerCell > cap) { Finish(); return; }
 
-                    uint s = math.hash(new int3(coord.x * cells + cx, coord.y * cells + cz, 7919)) | 1u;
+                    uint s = math.hash(new int4(coord.x * cells + cx, coord.y * cells + cz, seed, 7919)) | 1u;
                     LPRand.Next(ref s);
                     float r0 = LPRand.Next(ref s), r1 = LPRand.Next(ref s), r2 = LPRand.Next(ref s), r3 = LPRand.Next(ref s);
                     float r4 = LPRand.Next(ref s), r5 = LPRand.Next(ref s), r6 = LPRand.Next(ref s), r7 = LPRand.Next(ref s);

@@ -39,6 +39,9 @@ public static class KavsGraphicsSettings
         var pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
         if (pipeline != null)
         {
+#if UNITY_EDITOR
+            RememberEditorValues(pipeline);
+#endif
             pipeline.renderScale = renderScale;
             pipeline.shadowDistance = shadowDistance;
             pipeline.shadowCascadeCount = shadowCascades;
@@ -47,6 +50,34 @@ public static class KavsGraphicsSettings
         ApplyDirectionalLightShadowQuality(softShadowQuality);
         PresetChanged?.Invoke(index);
     }
+
+#if UNITY_EDITOR
+    // In the Editor these setters change the project asset itself, so put it back after Play Mode.
+    static void RememberEditorValues(UniversalRenderPipelineAsset asset)
+    {
+        if (!Application.isPlaying || rememberedAssets.Contains(asset)) return;
+        rememberedAssets.Add(asset);
+
+        float scale = asset.renderScale, distance = asset.shadowDistance;
+        int cascades = asset.shadowCascadeCount, resolution = asset.mainLightShadowmapResolution;
+
+        void Restore(UnityEditor.PlayModeStateChange state)
+        {
+            if (state != UnityEditor.PlayModeStateChange.ExitingPlayMode) return;
+            UnityEditor.EditorApplication.playModeStateChanged -= Restore;
+            rememberedAssets.Remove(asset);
+            if (asset == null) return;
+            asset.renderScale = scale;
+            asset.shadowDistance = distance;
+            asset.shadowCascadeCount = cascades;
+            asset.mainLightShadowmapResolution = resolution;
+        }
+
+        UnityEditor.EditorApplication.playModeStateChanged += Restore;
+    }
+
+    static readonly System.Collections.Generic.HashSet<UniversalRenderPipelineAsset> rememberedAssets = new();
+#endif
 
     static void ApplyDirectionalLightShadowQuality(SoftShadowQuality quality)
     {

@@ -194,9 +194,9 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         float[] pixelErrors = { 28f, 20f, 12f, 8f };
         terrain.terrainHeightmapPixelError = pixelErrors[detailPreset];
 
-        // High and lower tiers cap render geometry at half heightmap resolution (one quarter of max triangles).
-        // Ultra is the only tier that allows the full 65x65 heightmap LOD.
-        int[] maximumLods = { 1, 1, 1, 0 };
+        // Low and Medium cap render geometry at half heightmap resolution. High and Ultra keep the full
+        // 65x65 LOD, so the rendered ground matches the 1 m collider and prop heights near the player.
+        int[] maximumLods = { 1, 1, 0, 0 };
         terrain.terrainHeightmapMaximumLOD = maximumLods[detailPreset];
     }
 

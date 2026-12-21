@@ -17,6 +17,7 @@ namespace UnityEngine
         public Texture2D normalMapTexture;
         public Texture2D maskMapTexture;
         public Vector2 tileSize, tileOffset;
+        public Vector4 maskMapRemapMin, maskMapRemapMax;
         public float metallic, smoothness, normalScale;
         public TerrainLayerSmoothnessSource smoothnessSource;
     }
@@ -107,7 +108,7 @@ namespace UnityEngine
 
 namespace HardArtcore.ShoreLine
 {
-    public enum WaveDistance { Auto }
+    public enum WaveDistance { Auto, Medium, LongCompact }
     public enum MeshSource { Generated }
 
     public sealed class WaterSurface : UnityEngine.MonoBehaviour

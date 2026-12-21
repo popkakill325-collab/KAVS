@@ -720,6 +720,10 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         previewCamera.fieldOfView = 56f;
 
         terrain.seed = candidate.seed;
+        // Show the same densities a new world starts with.
+        var defaults = new WorldSettings();
+        terrain.treeDensity = defaults.trees / 100f;
+        terrain.rockDensity = defaults.resources / 100f;
         terrain.liftTargetAboveGround = false;
         terrain.target = previewCamera.transform;
         terrain.enabled = true;
