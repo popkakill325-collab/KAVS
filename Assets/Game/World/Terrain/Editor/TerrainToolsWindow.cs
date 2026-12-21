@@ -199,7 +199,7 @@ namespace KAVS.World.EditorTools
 
                     float wx = center.x + (i - n * 0.5f + 0.5f) * cell;
                     float wz = center.y + (j - n * 0.5f + 0.5f) * cell;
-                    float moist = WorldNoise.Moisture(wx, wz, np);
+                    float moist = WorldNoise.Moisture(wx, wz, hh, np, pp);
                     float darkGrass = WorldNoise.GrassShadeMask(
                         wx, wz, hh, nrm.y, moist, np, pp, treeCellSize,
                         gen.treeDensity, gen.trees, gen.rockDensity, gen.rocks);
