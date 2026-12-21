@@ -580,6 +580,7 @@ MonoBehaviour:
     seabed: {r: 0.36, g: 0.48, b: 0.5, a: 1}
     sand: {r: 0.93, g: 0.85, b: 0.6, a: 1}
     dirt: {r: 0.46, g: 0.34, b: 0.22, a: 1}
+    lowlandSoil: {r: 0.36, g: 0.30, b: 0.23, a: 1}
     grassDry: {r: 0.7, g: 0.74, b: 0.36, a: 1}
     grass: {r: 0.45, g: 0.74, b: 0.3, a: 1}
     forest: {r: 0.2, g: 0.5, b: 0.25, a: 1}
@@ -600,6 +601,13 @@ MonoBehaviour:
     rockSlope: 0.26
   propsShader: {fileID: 0}
   propsMaterial: {fileID: 2100000, guid: 9e5b18f9f7e6d5a44b05652adc3f67b5, type: 2}
+  terrainBrightGrassMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000001, type: 2}
+  terrainDarkGrassMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000002, type: 2}
+  terrainLimestoneMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000003, type: 2}
+  terrainCoastalSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000004, type: 2}
+  terrainOceanSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000005, type: 2}
+  terrainDrySoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000006, type: 2}
+  terrainLowlandSoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000007, type: 2}
   detailTexture: {fileID: 0}
   castShadows: 1
   setupFog: 1

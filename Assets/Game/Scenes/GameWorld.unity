@@ -577,6 +577,7 @@ MonoBehaviour:
     seabed: {r: 0.36, g: 0.48, b: 0.5, a: 1}
     sand: {r: 0.93, g: 0.85, b: 0.6, a: 1}
     dirt: {r: 0.46, g: 0.34, b: 0.22, a: 1}
+    lowlandSoil: {r: 0.36, g: 0.30, b: 0.23, a: 1}
     grassDry: {r: 0.7, g: 0.74, b: 0.36, a: 1}
     grass: {r: 0.45, g: 0.74, b: 0.3, a: 1}
     forest: {r: 0.2, g: 0.5, b: 0.25, a: 1}
