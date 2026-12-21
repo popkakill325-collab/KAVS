@@ -203,6 +203,7 @@ public static class Program
                     expectedTiles++;
 
         int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
+        int expectedAlphamapResolution = Application.isMobilePlatform ? 64 : 128;
         int expectedBaseMapResolution = Application.isMobilePlatform ? 64 : 128;
         float expectedBaseMapDistance = terrain.chunkSize * (Application.isMobilePlatform ? 2f : 3f);
         int baseMapConfiguredTiles = 0, alignedTextureTiles = 0;
@@ -254,9 +255,14 @@ public static class Program
                 visibleSynchronizedChunks++;
             if (data.lastAlphamaps == null) continue;
             alphamaps++;
-            if (data.alphamapLayers == 8 && data.lastAlphamaps.GetLength(2) == 8) eightLayerMaps++;
-            for (int z = 0; z < 64; z += 9)
-                for (int x = 0; x < 64; x += 7)
+            if (data.alphamapResolution == expectedAlphamapResolution &&
+                data.lastAlphamaps.GetLength(0) == expectedAlphamapResolution &&
+                data.lastAlphamaps.GetLength(1) == expectedAlphamapResolution &&
+                data.alphamapLayers == 8 && data.lastAlphamaps.GetLength(2) == 8)
+                eightLayerMaps++;
+            int alphaStep = Math.Max(1, expectedAlphamapResolution / 7);
+            for (int z = 0; z < expectedAlphamapResolution; z += alphaStep)
+                for (int x = 0; x < expectedAlphamapResolution; x += alphaStep)
                 {
                     float sum = 0f;
                     for (int layer = 0; layer < 8; layer++)
@@ -294,9 +300,10 @@ public static class Program
         Check("only fully synchronized Terrain chunks are visible",
             visibleSynchronizedChunks == tileCount,
             "visible and synchronized=" + visibleSynchronizedChunks + "/" + tileCount);
-        Check("every active tile receives all eight palette layers",
+        Check("every active tile receives the platform-specific alphamap resolution and all eight layers",
             alphamaps == tileCount && eightLayerMaps == tileCount,
-            "tiles=" + tileCount + " alphamaps=" + alphamaps);
+            "tiles=" + tileCount + " expected resolution=" + expectedAlphamapResolution +
+            " alphamaps=" + alphamaps + " eight-layer maps=" + eightLayerMaps);
         Check("every Terrain chunk uses the platform-appropriate distant base map resolution",
             baseMapConfiguredTiles == tileCount,
             "tiles=" + tileCount + " expected base-map resolution=" + expectedBaseMapResolution +

@@ -128,6 +128,7 @@ namespace KAVS.World
         }
         sealed class TerrainJobBuffers
         {
+            public int alphamapResolution;
             public NativeArray<float> heights;
             public NativeArray<float4> alpha0, alpha1;
 
@@ -177,8 +178,16 @@ namespace KAVS.World
         int propQueueHead;
 
         const int UnityTerrainHeightmapResolution = 65;
-        /// <summary>64 texels per 64 m tile; each texel drives one square metre of layer weights.</summary>
-        const int UnityTerrainAlphamapResolution = 64;
+        const int UnityTerrainMobileAlphamapResolution = 64;
+        const int UnityTerrainDesktopAlphamapResolution = 128;
+
+        static int GetTerrainAlphamapResolution()
+        {
+            return Application.isMobilePlatform
+                ? UnityTerrainMobileAlphamapResolution
+                : UnityTerrainDesktopAlphamapResolution;
+        }
+
         /// <summary>Target source texel density for terrain albedo and normal sampling.</summary>
         const float TerrainTextureTargetTexelsPerMeter = 128f;
 
@@ -992,9 +1001,9 @@ namespace KAVS.World
         {
             using var scheduleSample = ScheduleTerrainMarker.Auto();
             int resolution = UnityTerrainHeightmapResolution;
-            int alphaRes = UnityTerrainAlphamapResolution;
+            int alphaRes = GetTerrainAlphamapResolution();
             int terrainStep = chunkSizeUnits / (resolution - 1);
-            TerrainJobBuffers buffers = RentTerrainJobBuffers();
+            TerrainJobBuffers buffers = RentTerrainJobBuffers(alphaRes);
             NativeArray<float> heights = buffers.heights;
             NativeArray<float4> alpha0 = buffers.alpha0;
             NativeArray<float4> alpha1 = buffers.alpha1;
@@ -1203,10 +1212,19 @@ namespace KAVS.World
         void ApplyTerrainAlphamap(TerrainData data, PendingJob j)
         {
             using var sample = SetAlphamapsMarker.Auto();
-            int res = UnityTerrainAlphamapResolution;
+            int res = data.alphamapResolution;
             int layers = TerrainColor.LayerCount;
-            if (j.buffers == null || !j.buffers.alpha0.IsCreated || !j.buffers.alpha1.IsCreated) return;
-            if (alphamapScratch == null) alphamapScratch = new float[res, res, layers];
+            if (j.buffers == null || !j.buffers.alpha0.IsCreated || !j.buffers.alpha1.IsCreated ||
+                j.buffers.alphamapResolution != res ||
+                j.buffers.alpha0.Length != res * res ||
+                j.buffers.alpha1.Length != res * res)
+            {
+                throw new InvalidOperationException("Terrain alphamap buffers do not match the target TerrainData resolution.");
+            }
+            if (alphamapScratch == null ||
+                alphamapScratch.GetLength(0) != res ||
+                alphamapScratch.GetLength(1) != res)
+                alphamapScratch = new float[res, res, layers];
 
             for (int z = 0; z < res; z++)
             {
@@ -1224,19 +1242,31 @@ namespace KAVS.World
             data.SetAlphamaps(0, 0, alphamapScratch);
         }
 
-        TerrainJobBuffers RentTerrainJobBuffers()
+        TerrainJobBuffers RentTerrainJobBuffers(int alphaResolution)
         {
-            if (terrainBufferPool.Count > 0)
-                return terrainBufferPool.Pop();
+            // The pool may contain buffers from a previous platform/quality configuration.
+            // Reuse only an exact match; never hand a smaller control map to a larger job.
+            while (terrainBufferPool.Count > 0)
+            {
+                TerrainJobBuffers pooled = terrainBufferPool.Pop();
+                if (pooled.alphamapResolution == alphaResolution &&
+                    pooled.heights.IsCreated &&
+                    pooled.alpha0.IsCreated && pooled.alpha1.IsCreated &&
+                    pooled.alpha0.Length == alphaResolution * alphaResolution &&
+                    pooled.alpha1.Length == alphaResolution * alphaResolution)
+                    return pooled;
 
-            var buffers = new TerrainJobBuffers();
+                pooled.Dispose();
+            }
+
+            var buffers = new TerrainJobBuffers { alphamapResolution = alphaResolution };
             try
             {
                 buffers.heights = new NativeArray<float>(
                     UnityTerrainHeightmapResolution * UnityTerrainHeightmapResolution,
                     Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
 
-                int alphaLength = UnityTerrainAlphamapResolution * UnityTerrainAlphamapResolution;
+                int alphaLength = alphaResolution * alphaResolution;
                 buffers.alpha0 = new NativeArray<float4>(
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 buffers.alpha1 = new NativeArray<float4>(
@@ -1253,6 +1283,11 @@ namespace KAVS.World
         void ReturnTerrainJobBuffers(TerrainJobBuffers buffers)
         {
             if (buffers == null) return;
+            if (buffers.alphamapResolution != GetTerrainAlphamapResolution())
+            {
+                buffers.Dispose();
+                return;
+            }
 
             int poolCapacity = Mathf.Clamp(maxTotalJobsInFlight, 1, 24);
             while (terrainBufferPool.Count > poolCapacity)
@@ -1610,7 +1645,7 @@ namespace KAVS.World
             try
             {
                 data.heightmapResolution = UnityTerrainHeightmapResolution;
-                data.alphamapResolution = UnityTerrainAlphamapResolution;
+                data.alphamapResolution = GetTerrainAlphamapResolution();
                 // Desktop uses 2 px per metre for distant terrain; mobile keeps the lower-memory 1 px per metre map.
                 data.baseMapResolution = Application.isMobilePlatform ? 64 : 128;
                 data.size = new Vector3(chunkSize, terrainHeightRange, chunkSize);

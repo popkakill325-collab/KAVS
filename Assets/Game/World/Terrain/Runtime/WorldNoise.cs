@@ -149,13 +149,13 @@ namespace KAVS.World
         {
             float2 p = new float2(x, z);
             float2 warp = new float2(
-                noise.snoise(p / 140f + n.offset + 113.7f),
-                noise.snoise(p / 140f + n.offset - 271.3f)) * 10f;
+                noise.snoise(p / 210f + n.offset + 113.7f),
+                noise.snoise(p / 210f + n.offset - 271.3f)) * 8f;
             p += warp;
 
-            float broad = noise.snoise(p / 64f + n.offset + 613.7f);
-            float detail = noise.snoise(p / 27f + n.offset - 421.9f);
-            return math.clamp(broad * 0.74f + detail * 0.26f, -1f, 1f);
+            float broad = noise.snoise(p / 112f + n.offset + 613.7f);
+            float detail = noise.snoise(p / 48f + n.offset - 421.9f);
+            return math.clamp(broad * 0.86f + detail * 0.14f, -1f, 1f);
         }
 
         /// <summary>

@@ -118,10 +118,15 @@ namespace KAVS.World
             float wx = (float)WorldGrid.ChunkOrigin(coord.x, chunkSize) + (tx + 0.5f) * texel;
             float wz = (float)WorldGrid.ChunkOrigin(coord.y, chunkSize) + (tz + 0.5f) * texel;
 
-            // Alphamap texels are centred in heightmap cells. Reuse the four already-computed
-            // corner samples: their bilinear midpoint is the height represented by this texel.
-            // This avoids evaluating the procedural height field a second time for every texel.
-            int h00Index = tz * heightmapResolution + tx;
+            // Evaluate the same piecewise-bilinear surface Unity renders. This supports
+            // both 64² mobile and 128² desktop control maps without resampling WorldField.
+            float heightmapX = (tx + 0.5f) * (heightmapResolution - 1f) / resolution;
+            float heightmapZ = (tz + 0.5f) * (heightmapResolution - 1f) / resolution;
+            int hx0 = math.min((int)math.floor(heightmapX), heightmapResolution - 2);
+            int hz0 = math.min((int)math.floor(heightmapZ), heightmapResolution - 2);
+            float fx = math.saturate(heightmapX - hx0);
+            float fz = math.saturate(heightmapZ - hz0);
+            int h00Index = hz0 * heightmapResolution + hx0;
             int h10Index = h00Index + 1;
             int h01Index = h00Index + heightmapResolution;
             int h11Index = h01Index + 1;
@@ -129,12 +134,14 @@ namespace KAVS.World
             float h10 = terrainMinHeight + terrainHeights[h10Index] * terrainHeightRange;
             float h01 = terrainMinHeight + terrainHeights[h01Index] * terrainHeightRange;
             float h11 = terrainMinHeight + terrainHeights[h11Index] * terrainHeightRange;
-            float h = 0.25f * (h00 + h10 + h01 + h11);
-            // The neighboring heightmap samples are separated by heightmapSampleStep metres.
-            // Normalize the finite difference so palette slope thresholds stay consistent for larger tiles.
+            float top = math.lerp(h00, h10, fx);
+            float bottom = math.lerp(h01, h11, fx);
+            float h = math.lerp(top, bottom, fz);
+
+            // Derivatives of that same bilinear patch, expressed in world-space metres.
             float inverseSampleStep = 1f / math.max(1, heightmapSampleStep);
-            float gx = 0.5f * ((h10 + h11) - (h00 + h01)) * inverseSampleStep;
-            float gz = 0.5f * ((h01 + h11) - (h00 + h10)) * inverseSampleStep;
+            float gx = math.lerp(h10 - h00, h11 - h01, fz) * inverseSampleStep;
+            float gz = math.lerp(h01 - h00, h11 - h10, fx) * inverseSampleStep;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
             float moisture = WorldNoise.Moisture(wx, wz, h, noiseP, pal);
             float surfaceNoise = WorldNoise.SurfaceBlendNoise(wx, wz, noiseP);

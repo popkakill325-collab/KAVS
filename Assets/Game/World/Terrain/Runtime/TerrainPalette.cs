@@ -121,30 +121,41 @@ namespace KAVS.World
             PaletteBlend b;
             b.darkGrass = math.saturate(darkGrass);
 
-            // Slightly wider transitions with restrained world-space edge breakup.
-            float dirtShift = breakup * 0.018f;
-            b.dirt = math.smoothstep(0.055f + dirtShift, 0.215f + dirtShift, slope);
+            // A controlled transition: still organic, but without a broad blurry mud halo.
+            float dirtShift = breakup * 0.012f;
+            b.dirt = math.smoothstep(0.08f + dirtShift, 0.30f + dirtShift, slope);
 
-            float moistureShift = breakup * 0.075f;
+            // Moist soil is confined to low, gentle ground. It must not reappear on hill flanks.
+            float moistureShift = breakup * 0.035f;
+            float lowlandElevation = 1f - math.smoothstep(pal.forestTo, pal.forestTo + 18f, h);
+            float lowlandFlatness = 1f - math.smoothstep(0.10f, 0.28f, slope);
             b.lowlandSoil = math.saturate(
                 math.smoothstep(-0.15f + moistureShift, 0.55f + moistureShift, moisture) *
-                (1f - math.smoothstep(pal.forestTo, pal.forestTo + 16f, h)));
+                lowlandElevation * lowlandFlatness);
 
             // Keep the shoreline envelope stable, but avoid ruler-straight material borders.
-            float beachShift = breakup * 0.16f;
+            float beachShift = breakup * 0.12f;
             b.beach = 1f - math.smoothstep(
                 pal.waterLevel + pal.sandWidth * 0.5f + beachShift,
                 pal.waterLevel + pal.sandWidth * 1.5f + beachShift,
                 h);
             b.under = math.saturate((pal.waterLevel - h) / 6f);
 
-            float rockSlopeShift = breakup * 0.022f;
-            float rockHeightShift = breakup * 1.5f;
-            b.rock = math.max(
-                math.smoothstep(pal.rockSlope + rockSlopeShift, pal.rockSlope + 0.14f + rockSlopeShift, slope),
-                math.smoothstep(pal.rockFrom + rockHeightShift, pal.rockFrom + 14f + rockHeightShift, h));
+            // Rock forms a wide geological band on upper terrain and progressively covers
+            // steep slopes. Avoid switching the entire hill to bare stone over a 14 m strip.
+            float rockSlopeShift = breakup * 0.012f;
+            float rockHeightShift = breakup * 0.9f;
+            float slopeRock = math.smoothstep(
+                pal.rockSlope + rockSlopeShift,
+                pal.rockSlope + 0.28f + rockSlopeShift,
+                slope);
+            float altitudeRock = math.smoothstep(
+                pal.rockFrom - 6f + rockHeightShift,
+                pal.rockFrom + 30f + rockHeightShift,
+                h);
+            b.rock = math.max(slopeRock, altitudeRock);
 
-            float snowShift = breakup * 1.25f;
+            float snowShift = breakup * 0.9f;
             b.snow = math.smoothstep(pal.snowFrom + snowShift, pal.snowFrom + 12f + snowShift, h)
                    * math.smoothstep(0.45f, 0.7f, ny);
             return b;

@@ -180,14 +180,16 @@ public static class Program
 
         // 2) The real alphamap job consumes a generated heightmap. Exercise both supported tile scales
         // so the slope derivative cannot silently assume one-metre heightmap spacing.
-        TerrainAlphamapChunkSizeTest(np, pal, 64);
-        TerrainAlphamapChunkSizeTest(np, pal, 128);
+        TerrainAlphamapChunkSizeTest(np, pal, 64, 64);
+        TerrainAlphamapChunkSizeTest(np, pal, 64, 128);
+        TerrainAlphamapChunkSizeTest(np, pal, 128, 64);
+        TerrainAlphamapChunkSizeTest(np, pal, 128, 128);
     }
 
-    static void TerrainAlphamapChunkSizeTest(NoiseParams np, PaletteParams pal, int chunkSize)
+    static void TerrainAlphamapChunkSizeTest(NoiseParams np, PaletteParams pal, int chunkSize, int alphaRes)
     {
         const int HeightRes = 65;
-        const int AlphaRes = 64;
+        int AlphaRes = alphaRes;
         const float MinHeight = -256f;
         const float HeightRange = 512f;
         int sampleStep = chunkSize / (HeightRes - 1);
@@ -246,7 +248,13 @@ public static class Program
             float wx = (float)WorldGrid.ChunkOrigin(coord.x, chunkSize) + (tx + 0.5f) * texel;
             float wz = (float)WorldGrid.ChunkOrigin(coord.y, chunkSize) + (tz + 0.5f) * texel;
 
-            int h00Index = tz * HeightRes + tx;
+            float heightmapX = (tx + 0.5f) * (HeightRes - 1f) / AlphaRes;
+            float heightmapZ = (tz + 0.5f) * (HeightRes - 1f) / AlphaRes;
+            int hx0 = Math.Min((int)Math.Floor(heightmapX), HeightRes - 2);
+            int hz0 = Math.Min((int)Math.Floor(heightmapZ), HeightRes - 2);
+            float fx = math.saturate(heightmapX - hx0);
+            float fz = math.saturate(heightmapZ - hz0);
+            int h00Index = hz0 * HeightRes + hx0;
             int h10Index = h00Index + 1;
             int h01Index = h00Index + HeightRes;
             int h11Index = h01Index + 1;
@@ -255,10 +263,12 @@ public static class Program
             float h01 = MinHeight + heights[h01Index] * HeightRange;
             float h11 = MinHeight + heights[h11Index] * HeightRange;
             float inverseSampleStep = 1f / sampleStep;
-            float gx = 0.5f * ((h10 + h11) - (h00 + h01)) * inverseSampleStep;
-            float gz = 0.5f * ((h01 + h11) - (h00 + h10)) * inverseSampleStep;
+            float top = math.lerp(h00, h10, fx);
+            float bottom = math.lerp(h01, h11, fx);
+            float h = math.lerp(top, bottom, fz);
+            float gx = math.lerp(h10 - h00, h11 - h01, fz) * inverseSampleStep;
+            float gz = math.lerp(h01 - h00, h11 - h10, fx) * inverseSampleStep;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
-            float h = 0.25f * (h00 + h10 + h01 + h11);
             float moisture = WorldNoise.Moisture(wx, wz, h, np, pal);
             float surfaceNoise = WorldNoise.SurfaceBlendNoise(wx, wz, np);
             float darkGrass = WorldNoise.GrassShadeMask(
@@ -275,9 +285,9 @@ public static class Program
             worstColor = math.max(worstColor, math.cmax(math.abs(rebuilt - expected)));
         }
 
-        Check($"Terrain alphamap weights are normalised for {chunkSize}m tiles",
+        Check($"Terrain alphamap weights are normalised for {chunkSize}m tiles at {AlphaRes}²",
             worstSum < 1e-5f, AlphaRes * AlphaRes + " texels, worst |sum-1|=" + worstSum);
-        Check($"Terrain alphamap texels use the correct heightmap step for {chunkSize}m tiles",
+        Check($"Terrain alphamap texels use the correct bilinear height sample for {chunkSize}m tiles at {AlphaRes}²",
             worstColor < 2e-3f, "probed " + probes.Length + " texels, worst channel error=" + worstColor);
 
         heights.Dispose();
