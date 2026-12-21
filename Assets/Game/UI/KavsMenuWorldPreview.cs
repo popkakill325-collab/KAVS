@@ -563,6 +563,8 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         float bestYaw = 0f;
         float bestCoastDistance = 0f;
         float bestCoverage = 0f;
+        float moisture = 0f;
+        bool moistureEvaluated = false;
 
         for (int directionIndex = 0; directionIndex < Directions.Length; directionIndex++)
         {
@@ -571,10 +573,20 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             if (coastDistance <= 0f)
                 continue;
 
+            // Moisture depends on the sample position and height, not on viewing direction.
+            // Evaluate it once, lazily, only when this sample has a valid coastal candidate.
+            if (!moistureEvaluated)
+            {
+                PaletteParams paletteParams = terrain.palette != null
+                    ? terrain.palette.ToParams()
+                    : new TerrainPalette().ToParams();
+                moisture = WorldNoise.Moisture(x, z, height, noise, paletteParams);
+                moistureEvaluated = true;
+            }
+
             float coverage = EstimateOceanCoverage(x, z, direction, coastDistance, noise, waterLevel);
             float coastScore = 25f * (1f - Mathf.Clamp01(Mathf.Abs(coastDistance - 72f) / 144f));
             float coverageScore = 25f * (1f - Mathf.Clamp01(Mathf.Abs(coverage - 0.58f) / 0.58f));
-            float moisture = WorldNoise.Moisture(x, z, noise);
             float vegetationScore = 5f * Mathf.Clamp01((moisture + 0.2f) / 1.1f);
 
             float total = flatScore + heightScore + coastScore + coverageScore + vegetationScore;
