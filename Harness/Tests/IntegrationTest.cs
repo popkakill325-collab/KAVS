@@ -108,10 +108,20 @@ public static class Program
         int syncHead = (int)Get(terrain, "terrainHeightmapSyncHead");
         int pendingSyncs = Math.Max(0, syncQueueCount - syncHead);
 
+        int lodQueueCount = Count(Get(terrain, "terrainLodRefreshQueue"));
+        int lodHead = (int)Get(terrain, "terrainLodRefreshHead");
+        int pendingLodRefreshes = Math.Max(0, lodQueueCount - lodHead);
+
+        int neighborQueueCount = Count(Get(terrain, "terrainNeighborRefreshQueue"));
+        int neighborHead = (int)Get(terrain, "terrainNeighborRefreshHead");
+        int pendingNeighborRefreshes = Math.Max(0, neighborQueueCount - neighborHead);
+
         return Count(Get(terrain, "pending")) +
                Count(Get(terrain, "propPending")) +
                pendingAlphamapApplies +
-               pendingSyncs;
+               pendingSyncs +
+               pendingLodRefreshes +
+               pendingNeighborRefreshes;
     }
 
     static void Frames(int count)
@@ -174,6 +184,10 @@ public static class Program
         Call("OnEnable");
         bool settled = Settle(900);
         Check("Terrain streaming settles with no queued work", settled, "pending jobs=" + Pending());
+        Check("Terrain LOD and neighbor refresh queues drain after streaming",
+            Count(Get(terrain, "terrainLodRefreshQueue")) == 0 &&
+            Count(Get(terrain, "terrainNeighborRefreshQueue")) == 0,
+            "LOD and neighbor refresh queues are empty after settle");
 
         var budgetStartField = typeof(InfiniteTerrain).GetField("mainThreadWorkStartTime", Flags);
         var budgetCheckMethod = typeof(InfiniteTerrain).GetMethod("HasMainThreadWorkBudget", Flags);

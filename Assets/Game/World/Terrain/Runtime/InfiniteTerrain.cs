@@ -178,7 +178,13 @@ namespace KAVS.World
         readonly List<int2> terrainNeighborRefreshQueue = new List<int2>();
         readonly HashSet<int2> terrainNeighborRefreshSet = new HashSet<int2>();
         int terrainNeighborRefreshHead;
+        // Per-tile pixel-error changes are queued instead of updating every resident
+        // Terrain synchronously when the player crosses a chunk boundary.
+        readonly List<int2> terrainLodRefreshQueue = new List<int2>();
+        readonly HashSet<int2> terrainLodRefreshSet = new HashSet<int2>();
+        int terrainLodRefreshHead;
         int queueHead;
+        bool jobsScheduledThisFrame;
         int applicationsThisFrame;
         int pumpRotation;
         int jobBudgetRotation;
@@ -220,13 +226,26 @@ namespace KAVS.World
         static readonly ProfilerMarker RefreshWantedMarker = new ProfilerMarker("KAVS.Terrain.RefreshWanted");
         static readonly ProfilerMarker RecycleChunkMarker = new ProfilerMarker("KAVS.Terrain.RecycleChunk");
         static readonly ProfilerMarker RefreshNeighborsMarker = new ProfilerMarker("KAVS.Terrain.RefreshNeighbors");
+        static readonly ProfilerMarker TerrainLodRefreshMarker = new ProfilerMarker("KAVS.Terrain.RefreshLodError");
         static readonly ProfilerMarker ScheduleTerrainMarker = new ProfilerMarker("KAVS.Terrain.Schedule");
         static readonly ProfilerMarker SchedulePropsMarker = new ProfilerMarker("KAVS.Props.Schedule");
+        static readonly ProfilerMarker ScheduleBatchedJobsMarker = new ProfilerMarker("KAVS.Jobs.FlushBatchedSchedules");
+        static readonly ProfilerMarker CompleteTerrainJobMarker = new ProfilerMarker("KAVS.Terrain.CompleteJob");
+        static readonly ProfilerMarker CompletePropsJobMarker = new ProfilerMarker("KAVS.Props.CompleteJob");
         static readonly ProfilerMarker FinishTerrainMarker = new ProfilerMarker("KAVS.Terrain.FinishTerrain");
+        static readonly ProfilerMarker CreateTerrainSurfaceMarker = new ProfilerMarker("KAVS.Terrain.CreateSurface");
+        static readonly ProfilerMarker TerrainMaskReadbackMarker = new ProfilerMarker("KAVS.Terrain.MaskReadback");
         static readonly ProfilerMarker SetHeightsMarker = new ProfilerMarker("KAVS.Terrain.SetHeightsDelayLOD");
         static readonly ProfilerMarker SyncHeightmapMarker = new ProfilerMarker("KAVS.Terrain.SyncHeightmap");
         static readonly ProfilerMarker SetAlphamapsMarker = new ProfilerMarker("KAVS.Terrain.SetAlphamaps");
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
+        static readonly ProfilerMarker CreatePropsObjectMarker = new ProfilerMarker("KAVS.Props.CreateObject");
+        static readonly ProfilerMarker UploadPropsMeshMarker = new ProfilerMarker("KAVS.Props.UploadMesh");
+        static readonly ProfilerMarker UploadPropsVerticesMarker = new ProfilerMarker("KAVS.Props.Upload.Vertices");
+        static readonly ProfilerMarker UploadPropsNormalsMarker = new ProfilerMarker("KAVS.Props.Upload.Normals");
+        static readonly ProfilerMarker UploadPropsColorsMarker = new ProfilerMarker("KAVS.Props.Upload.Colors");
+        static readonly ProfilerMarker UploadPropsUvsMarker = new ProfilerMarker("KAVS.Props.Upload.UVs");
+        static readonly ProfilerMarker UploadPropsIndicesMarker = new ProfilerMarker("KAVS.Props.Upload.Indices");
         int2 lastCenter;
         bool requestRebuild = true, first = true;
 
@@ -350,6 +369,7 @@ namespace KAVS.World
             }
 
             applicationsThisFrame = 0;
+            jobsScheduledThisFrame = false;
             switch (pumpRotation)
             {
                 case 0:
@@ -362,8 +382,15 @@ namespace KAVS.World
                     break;
             }
 
+            if (jobsScheduledThisFrame)
+            {
+                using var scheduleFlush = ScheduleBatchedJobsMarker.Auto();
+                JobHandle.ScheduleBatchedJobs();
+            }
+
             PumpTerrainAlphamapApply();
             PumpTerrainHeightmapSync();
+            PumpTerrainLodRefreshQueue();
             FlushTerrainNeighborRefreshQueue();
 
             pumpRotation = (pumpRotation + 1) % 2;
@@ -634,8 +661,11 @@ namespace KAVS.World
                     anisoLevel = 4,
                     hideFlags = HideFlags.HideAndDontSave
                 };
-                maskMap.ReadPixels(new Rect(0, 0, width, heightPixels), 0, 0, false);
-                maskMap.Apply(true, true);
+                using (TerrainMaskReadbackMarker.Auto())
+                {
+                    maskMap.ReadPixels(new Rect(0, 0, width, heightPixels), 0, 0, false);
+                    maskMap.Apply(true, true);
+                }
                 return maskMap;
             }
             catch (Exception exception)
@@ -726,6 +756,49 @@ namespace KAVS.World
             QueueTerrainNeighborRefresh(new int2(c.x + 1, c.y));
             QueueTerrainNeighborRefresh(new int2(c.x, c.y - 1));
             QueueTerrainNeighborRefresh(new int2(c.x, c.y + 1));
+        }
+
+        void QueueTerrainLodRefresh(int2 coord)
+        {
+            if (active.TryGetValue(coord, out Chunk chunk) &&
+                chunk.terrain != null && chunk.go != null &&
+                terrainLodRefreshSet.Add(coord))
+                terrainLodRefreshQueue.Add(coord);
+        }
+
+        void PumpTerrainLodRefreshQueue()
+        {
+            if (terrainLodRefreshHead >= terrainLodRefreshQueue.Count)
+                return;
+
+            while (terrainLodRefreshHead < terrainLodRefreshQueue.Count &&
+                   HasMainThreadWorkBudget())
+            {
+                int2 coord = terrainLodRefreshQueue[terrainLodRefreshHead++];
+                if (!terrainLodRefreshSet.Remove(coord) ||
+                    !active.TryGetValue(coord, out Chunk chunk) ||
+                    chunk.terrain == null)
+                    continue;
+
+                float pixelError = GetTerrainPixelError(coord, lastCenter);
+                if (!Mathf.Approximately(chunk.terrain.heightmapPixelError, pixelError))
+                {
+                    using var sample = TerrainLodRefreshMarker.Auto();
+                    chunk.terrain.heightmapPixelError = pixelError;
+                }
+            }
+
+            if (terrainLodRefreshHead >= terrainLodRefreshQueue.Count)
+            {
+                terrainLodRefreshQueue.Clear();
+                terrainLodRefreshSet.Clear();
+                terrainLodRefreshHead = 0;
+            }
+            else if (terrainLodRefreshHead >= 32)
+            {
+                terrainLodRefreshQueue.RemoveRange(0, terrainLodRefreshHead);
+                terrainLodRefreshHead = 0;
+            }
         }
 
         void FlushTerrainNeighborRefreshQueue()
@@ -909,7 +982,7 @@ namespace KAVS.World
                 {
                     float pixelError = GetTerrainPixelError(kv.Key, center);
                     if (!Mathf.Approximately(ch.terrain.heightmapPixelError, pixelError))
-                        ch.terrain.heightmapPixelError = pixelError;
+                        QueueTerrainLodRefresh(kv.Key);
                 }
             }
 
@@ -1032,9 +1105,9 @@ namespace KAVS.World
 
                 pending.Add(job);
                 pendingSet.Add(coord);
+                jobsScheduledThisFrame = true;
                 queueHead++;
             }
-            JobHandle.ScheduleBatchedJobs();
 
             int applied = 0;
             for (int i = 0; i < pending.Count &&
@@ -1050,7 +1123,8 @@ namespace KAVS.World
                     bool completed = false;
                     try
                     {
-                        job.handle.Complete();
+                        using (CompleteTerrainJobMarker.Auto())
+                            job.handle.Complete();
                         completed = true;
                     }
                     catch (Exception exception)
@@ -1523,6 +1597,7 @@ namespace KAVS.World
 
                 propPending.Add(job);
                 propPendingSet.Add(c);
+                jobsScheduledThisFrame = true;
                 propQueueHead++;
             }
 
@@ -1540,7 +1615,8 @@ namespace KAVS.World
                     bool completed = false;
                     try
                     {
-                        j.handle.Complete();
+                        using (CompletePropsJobMarker.Auto())
+                            j.handle.Complete();
                         completed = true;
                     }
                     catch (Exception exception)
@@ -1631,12 +1707,20 @@ namespace KAVS.World
                 {
                     EnsurePropObject(ch);
                     var m = ch.propMesh;
-                    m.Clear(false);
-                    m.SetVertices(j.buffers.vertices, 0, count);
-                    m.SetNormals(j.buffers.normals, 0, count);
-                    m.SetColors(j.buffers.colors, 0, count);
-                    m.SetUVs(0, j.buffers.uvs, 0, count);
-                    m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
+                    using (UploadPropsMeshMarker.Auto())
+                    {
+                        m.Clear(false);
+                        using (UploadPropsVerticesMarker.Auto())
+                            m.SetVertices(j.buffers.vertices, 0, count);
+                        using (UploadPropsNormalsMarker.Auto())
+                            m.SetNormals(j.buffers.normals, 0, count);
+                        using (UploadPropsColorsMarker.Auto())
+                            m.SetColors(j.buffers.colors, 0, count);
+                        using (UploadPropsUvsMarker.Auto())
+                            m.SetUVs(0, j.buffers.uvs, 0, count);
+                        using (UploadPropsIndicesMarker.Auto())
+                            m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
+                    }
                     var b = new Bounds();
                     b.SetMinMax(new Vector3(-5f, info.y - 1f, -5f), new Vector3(chunkSize + 5f, info.z + 1f, chunkSize + 5f));
                     m.bounds = b;
@@ -1702,6 +1786,7 @@ namespace KAVS.World
         void EnsurePropObject(Chunk ch)
         {
             if (ch.propGO != null) return;
+            using var sample = CreatePropsObjectMarker.Auto();
             var go = new GameObject("Props");
             go.transform.SetParent(ch.go.transform, false);
             if (hideChunksInHierarchy) go.hideFlags = HideFlags.HideInHierarchy;
@@ -1820,6 +1905,7 @@ namespace KAVS.World
 
         void CreateUnityTerrainSurface(Chunk ch, float pixelError)
         {
+            using var sample = CreateTerrainSurfaceMarker.Auto();
             var data = new TerrainData();
             GameObject surface = null;
             try
@@ -1962,6 +2048,10 @@ namespace KAVS.World
             terrainNeighborRefreshQueue.Clear();
             terrainNeighborRefreshSet.Clear();
             terrainNeighborRefreshHead = 0;
+            terrainLodRefreshQueue.Clear();
+            terrainLodRefreshSet.Clear();
+            terrainLodRefreshHead = 0;
+            jobsScheduledThisFrame = false;
         }
 
         void DestroyChunk(Chunk c)

@@ -30,7 +30,7 @@ dotnet out/core.dll
 dotnet out/integration.dll
 ```
 
-The focused algorithm checks are in `CoreTest.cs`, including Terrain heightmap normalization and shared-edge samples, 8-layer palette weights, and all six user presets. `IntegrationTest.cs` covers PC Terrain streaming, generated heightmaps, incremental 32-row/eight-layer alphamap uploads, the preload ring, the radius cap, and job cleanup. Each test is passed explicitly as the second argument to `build.sh`.
+The focused algorithm checks are in `CoreTest.cs`, including Terrain heightmap normalization and shared-edge samples, 8-layer palette weights, and all six user presets. `IntegrationTest.cs` covers PC Terrain streaming, generated heightmaps, incremental 32-row/eight-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, the preload ring, the radius cap, and job cleanup. Each test is passed explicitly as the second argument to `build.sh`.
 
 The script targets .NET 8 and expects a Linux environment with the .NET SDK and reference packs installed.
 
