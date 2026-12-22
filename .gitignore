@@ -45,6 +45,10 @@
 # Visual Studio cache directory
 .vs/
 
+# JetBrains Rider / IntelliJ and Fleet user caches
+.idea/
+.fleet/
+
 # Gradle cache directory
 .gradle/
 
@@ -62,14 +66,12 @@ ExportedObj/
 *.pidb
 *.booproj
 *.svd
-*.pdb
 *.mdb
 *.opendb
 *.VC.db
 
 # Unity3D generated meta files
 *.pidb.meta
-*.pdb.meta
 *.mdb.meta
 
 # Unity3D generated file on crash reports
@@ -78,7 +80,7 @@ sysinfo.txt
 # Mono auto generated files
 mono_crash.*
 
-# Builds
+# Build artifacts (keep ignored by default; add release artifacts explicitly if needed)
 *.apk
 *.aab
 # .unitypackage archives are intentionally tracked via Git LFS (see .gitattributes).
@@ -98,6 +100,16 @@ InitTestScene*.unity*
 # By default, Addressables content builds will generate addressables_content_state.bin
 # files in platform-specific subfolders, for example:
 /[Aa]ssets/AddressableAssetsData/*/*.bin*
+
+# Operating system files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Thumbs.db:encryptable
+Desktop.ini
+$RECYCLE.BIN/
 
 # Visual Scripting auto-generated files
 /[Aa]ssets/Unity.VisualScripting.Generated/VisualScripting.Flow/UnitOptions.db
