@@ -254,7 +254,7 @@ internal static class KavsShoreLinePackageInstaller
     private static string GetPackagePath()
     {
         string projectRoot = Directory.GetParent(Application.dataPath).FullName;
-        return Path.Combine(projectRoot, PackageFileName);
+        return Path.Combine(projectRoot, "Tools/Packages/ShoreLine", PackageFileName);
     }
 
     private static string GetImportStatePath()
