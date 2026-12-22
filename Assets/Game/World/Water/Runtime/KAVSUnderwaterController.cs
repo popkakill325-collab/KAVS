@@ -63,6 +63,7 @@ namespace KAVS.Water
         GameObject causticsOverlay;
         Mesh causticsOverlayMesh;
         Material causticsMaterial;
+        float effectiveCausticsIntensity;
 
         GameObject particlesObject;
         ParticleSystem suspendedParticles;
@@ -97,6 +98,9 @@ namespace KAVS.Water
             originalLinearFogStart = RenderSettings.fogStartDistance;
             originalLinearFogEnd = RenderSettings.fogEndDistance;
             originalFogColor = RenderSettings.fogColor;
+
+            KavsGraphicsSettings.PresetChanged += OnGraphicsPresetChanged;
+            OnGraphicsPresetChanged(KavsGraphicsSettings.CurrentPreset);
 
             CaptureCameraState();
             CreateUnderwaterVolume();
@@ -218,6 +222,18 @@ namespace KAVS.Water
 
             lensDistortion = runtimeProfile.Add<LensDistortion>(true);
             lensDistortion.intensity.overrideState = true;
+        }
+
+        void OnGraphicsPresetChanged(int preset)
+        {
+            // Match the surface-water profiles: Low, Medium and Mobile omit caustics.
+            // Keep underwater haze active; only skip the three extra caustic texture reads per pixel.
+            effectiveCausticsIntensity = Application.isMobilePlatform || preset <= 1
+                ? 0f
+                : causticsIntensity;
+
+            if (causticsMaterial != null)
+                causticsMaterial.SetFloat(CausticsIntensityId, effectiveCausticsIntensity);
         }
 
         void CreateCausticsOverlay()
@@ -381,7 +397,7 @@ namespace KAVS.Water
                 causticsMaterial.SetFloat(MaxDepthId, causticsMaxDepth);
                 causticsMaterial.SetColor(UnderwaterFogColorId, underwaterFogColor);
                 causticsMaterial.SetFloat(UnderwaterFogDensityId, fogDensity);
-                causticsMaterial.SetFloat(CausticsIntensityId, causticsIntensity);
+                causticsMaterial.SetFloat(CausticsIntensityId, effectiveCausticsIntensity);
                 causticsMaterial.SetFloat(CausticsTilingId, causticsTiling);
                 causticsMaterial.SetFloat(CausticsSpeedId, causticsSpeed);
                 causticsMaterial.SetColor(CausticsTintId, causticsTint);
@@ -511,6 +527,8 @@ namespace KAVS.Water
 
         void OnDestroy()
         {
+            KavsGraphicsSettings.PresetChanged -= OnGraphicsPresetChanged;
+
             if (underwaterVolume != null)
                 DestroyRuntimeObject(underwaterVolume.gameObject);
             if (runtimeProfile != null)
