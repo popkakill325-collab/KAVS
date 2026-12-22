@@ -35,7 +35,6 @@ namespace KAVS.World
         public Texture2D dirtAlbedo;
         public Texture2D sandAlbedo;
         public Texture2D underwaterSandAlbedo;
-        public Texture2D rockAlbedo;
 
         [Header("Материалы Terrain (URP)")]
         public Material terrainBrightGrassMaterial;
