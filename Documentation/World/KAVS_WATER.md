@@ -4,7 +4,7 @@
 
 ### Open ocean
 The ocean is one continuous ShoreLine Generated + Ocean Mode surface whose mean height is `TerrainPalette.waterLevel`.
-Its clipmap follows the camera and reaches the horizon. On desktop, KAVS selects Medium for streaming radii up to 3 chunks, LongCompact through 6 chunks (same wave spacing through 432 m), and the original Long layout for larger radii. Mobile keeps the Short layout. ShoreLine samples the camera depth texture per pixel: when terrain is above the sea surface, the water is depth-faded/occluded; the global ocean mesh is not a water-volume mesh pushed through the island.
+Its clipmap follows the camera and reaches the horizon. On desktop, KAVS selects Medium for streaming radii up to 3 chunks, LongCompact through 6 chunks (same wave spacing through 432 m), and the original Long layout for larger radii. KAVS uses the PC water layout only. ShoreLine samples the camera depth texture per pixel: when terrain is above the sea surface, the water is depth-faded/occluded; the global ocean mesh is not a water-volume mesh pushed through the island.
 
 The KAVS ocean does not use a sum of directional Gerstner/sine waves. Its surface is displaced by a time-evolving, domain-warped 3D value-noise field. Four seeded layers have characteristic feature sizes around 18 / 9 / 4.5 / 2.25 m and decreasing vertical amplitudes. The seed changes each layer's domain offset and phase, so the water pattern is repeatable for the same world seed but does not form parallel wave trains. The shader derives its geometric normal from the noise gradient.
 
@@ -29,12 +29,12 @@ Shading only (`HAW_Alive.hlsl`, `HAW_WaterForward.hlsl`), enabled by `_AliveEnab
 - `_RippleDrift`: the detail normal map travels with the wind instead of barely scrolling.
 - Body color follows swell height: crests lean toward Shallow Color, troughs toward Deep Color.
 - `_SubsurfaceColor` (A = strength): light through crests, strongest looking toward the sun.
-- `_GlitterStrength`, `_GlitterScale`: twinkling facets on the sun's glint path, faded out between 25 and 90 m. Off on the mobile material.
+- `_GlitterStrength`, `_GlitterScale`: twinkling facets on the sun's glint path, faded out between 25 and 90 m. Disabled on the current water material.
 - Steep, gust-roughened slopes add to the surface-foam crest term (needs Surface Foam on).
 
 ### Choppy crests (`_KavsChop`)
 
-Points of the surface are also moved sideways along the wave slope (per layer: `chop * amplitude * noise gradient`), so crests pinch together and troughs widen, like a Gerstner wave but on the noise field. The mapping's Jacobian (computed from the noise Hessian) says where points bunch up: that drives whitecap foam (`pinch` in the water shader) and gives the normal of the displaced surface. Jacobian below `0.15` is clamped for the normal so a fold can't blow it up. Measured with the shipped layers: chop 1.0 never folds, 1.4 folds on 0.01% of the surface, 2.0 on 0.3%, 3.0 on 3%; desktop uses 1.2, mobile 1.0.
+Points of the surface are also moved sideways along the wave slope (per layer: `chop * amplitude * noise gradient`), so crests pinch together and troughs widen, like a Gerstner wave but on the noise field. The mapping's Jacobian (computed from the noise Hessian) says where points bunch up: that drives whitecap foam (`pinch` in the water shader) and gives the normal of the displaced surface. Jacobian below `0.15` is clamped for the normal so a fold can't blow it up. Measured with the shipped layers: chop 1.0 never folds, 1.4 folds on 0.01% of the surface, 2.0 on 0.3%, 3.0 on 3%; the PC runtime uses 1.2.
 
 The CPU query finds the grid point that lands on the asked position (two fixed-point steps), so buoyancy sees the displaced surface: height error averages about 1 mm and is a few cm at worst, against ~3 cm average and ~20 cm worst without the inversion. The noise fade is only C1, so the Hessian jumps at noise cell edges: the pinch foam is interpolated between vertices, which hides it; watch for faint cell-aligned lines in the foam if you push chop high.
 

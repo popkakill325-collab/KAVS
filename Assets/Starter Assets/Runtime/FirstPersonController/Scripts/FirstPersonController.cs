@@ -56,7 +56,7 @@ namespace StarterAssets
         public LayerMask GroundLayers;
 
         [Header("Cinemachine")]
-        [Tooltip("Sensitivity multiplier for first-person mouse and touch look.")]
+        [Tooltip("Sensitivity multiplier for first-person mouse and gamepad look.")]
         [Min(0.1f)] public float RotationSpeed = 1.0f;
         [Tooltip("The follow target set in the Cinemachine Virtual Camera that the camera will follow")]
         public GameObject CinemachineCameraTarget;
@@ -219,7 +219,7 @@ namespace StarterAssets
 
             if (_input.look.sqrMagnitude >= _threshold)
             {
-                // Mouse delta is a per-frame displacement; analog sticks and touch joysticks are rates.
+                // Mouse delta is a per-frame displacement; gamepad stick input is a rate.
                 float deltaTimeMultiplier = _input.lookFromMouse ? 1.0f : Time.deltaTime;
                 float yawDelta = _input.look.x * RotationSpeed * deltaTimeMultiplier;
                 _cinemachineTargetPitch += _input.look.y * RotationSpeed * deltaTimeMultiplier;
@@ -233,7 +233,7 @@ namespace StarterAssets
             CinemachineCameraTarget.transform.localRotation =
                 Quaternion.Euler(_cinemachineTargetPitch + CameraAngleOverride, 0f, 0f);
 
-            // Consume mouse displacement once; stick and touch values remain active until released.
+            // Consume mouse displacement once; gamepad values remain active until released.
             if (_input.lookFromMouse)
                 _input.look = Vector2.zero;
         }

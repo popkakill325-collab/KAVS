@@ -23,7 +23,7 @@ Root-файл ShoreLine .unitypackage используется Assets/Editor/Kav
 
 ### Starter Assets
 
-Assets/Starter Assets/Runtime/ содержит используемые player controllers, общие input-компоненты, мобильный ввод и ресурсы персонажа. Проверяйте сцены и сериализованные ссылки до удаления vendor assets.
+Assets/Starter Assets/Runtime/ содержит используемые player controllers, общие компоненты ввода для клавиатуры, мыши и геймпада, а также ресурсы персонажа. Проверяйте сцены и сериализованные ссылки до удаления vendor assets.
 
 ## Art и материалы
 

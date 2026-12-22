@@ -37,7 +37,7 @@ namespace KAVS.Water
 
         void ApplyGraphicsPreset(int presetIndex)
         {
-            if (!usesGraphicsPreset || Application.isMobilePlatform)
+            if (!usesGraphicsPreset)
                 return;
             string resourceName = KavsGraphicsSettings.GetStillWaterResourceName();
             if (string.IsNullOrEmpty(resourceName))
@@ -78,14 +78,11 @@ namespace KAVS.Water
             Material selectedMaterial = stillMaterial;
             if (selectedMaterial == null)
             {
-                string resourceName = Application.isMobilePlatform
-                    ? "KAVS_Water_Still_Mobile"
-                    : KavsGraphicsSettings.GetStillWaterResourceName();
+                string resourceName = KavsGraphicsSettings.GetStillWaterResourceName();
                 if (!string.IsNullOrEmpty(resourceName))
                     selectedMaterial = Resources.Load<Material>(resourceName);
                 if (selectedMaterial == null)
-                    selectedMaterial = Resources.Load<Material>(
-                        Application.isMobilePlatform ? "KAVS_Water_Still_Mobile" : "KAVS_Water_Still");
+                    selectedMaterial = Resources.Load<Material>("KAVS_Water_Still");
             }
             var meshRenderer = GetComponent<MeshRenderer>();
             if (selectedMaterial != null)

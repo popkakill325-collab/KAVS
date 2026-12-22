@@ -20,19 +20,19 @@ public static class KavsGraphicsSettings
         switch (index)
         {
             case 0:
-                renderScale = 0.75f; shadowDistance = 22f; shadowCascades = 1; shadowMapResolution = 512;
+                renderScale = 0.75f; shadowDistance = 60f; shadowCascades = 2; shadowMapResolution = 1024;
                 softShadowQuality = SoftShadowQuality.Low;
                 break;
             case 1:
-                renderScale = 0.88f; shadowDistance = 35f; shadowCascades = 2; shadowMapResolution = 1024;
+                renderScale = 0.88f; shadowDistance = 90f; shadowCascades = 2; shadowMapResolution = 1024;
                 softShadowQuality = SoftShadowQuality.Medium;
                 break;
             case 3:
-                renderScale = 1.10f; shadowDistance = 60f; shadowCascades = 4; shadowMapResolution = 4096;
+                renderScale = 1.10f; shadowDistance = 150f; shadowCascades = 4; shadowMapResolution = 4096;
                 softShadowQuality = SoftShadowQuality.High;
                 break;
             default:
-                renderScale = 1f; shadowDistance = 50f; shadowCascades = 4; shadowMapResolution = 2048;
+                renderScale = 1f; shadowDistance = 120f; shadowCascades = 4; shadowMapResolution = 2048;
                 softShadowQuality = SoftShadowQuality.High;
                 break;
         }

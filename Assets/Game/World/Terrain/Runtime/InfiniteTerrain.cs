@@ -108,8 +108,6 @@ namespace KAVS.World
         [FormerlySerializedAs("terrainMaterial")] public Material propsMaterial;
         [Tooltip("Материал океана для ПК. Если не назначен, загружается KAVS_Water_Desktop из Resources.")]
         public Material desktopWaterMaterial;
-        [Tooltip("Облегчённый материал океана для мобильных устройств. Если не назначен, загружается KAVS_Water_Mobile из Resources.")]
-        public Material mobileWaterMaterial;
         public bool castShadows = true;
 
         [Header("Туман")]
@@ -182,15 +180,9 @@ namespace KAVS.World
         int propQueueHead;
 
         const int UnityTerrainHeightmapResolution = 65;
-        const int UnityTerrainMobileAlphamapResolution = 64;
-        const int UnityTerrainDesktopAlphamapResolution = 128;
+        const int UnityTerrainAlphamapResolution = 128;
 
-        static int GetTerrainAlphamapResolution()
-        {
-            return Application.isMobilePlatform
-                ? UnityTerrainMobileAlphamapResolution
-                : UnityTerrainDesktopAlphamapResolution;
-        }
+        static int GetTerrainAlphamapResolution() => UnityTerrainAlphamapResolution;
 
         /// <summary>Target source texel density for terrain albedo and normal sampling.</summary>
         const float TerrainTextureTargetTexelsPerMeter = 128f;
@@ -572,8 +564,8 @@ namespace KAVS.World
             IncludeTextureSize(occlusion, ref sourceWidth, ref sourceHeight);
             IncludeTextureSize(height, ref sourceWidth, ref sourceHeight);
 
-            // Keep packed-mask memory bounded: 512² per layer on mobile, 1024² elsewhere.
-            int targetMaxDimension = Application.isMobilePlatform ? 512 : 1024;
+            // Keep packed-mask memory bounded to 1024² per layer on PC.
+            const int targetMaxDimension = 1024;
             int maxDimension = SystemInfo.maxTextureSize > 0
                 ? Mathf.Min(targetMaxDimension, SystemInfo.maxTextureSize)
                 : targetMaxDimension;
@@ -1709,8 +1701,7 @@ namespace KAVS.World
             {
                 data.heightmapResolution = UnityTerrainHeightmapResolution;
                 data.alphamapResolution = GetTerrainAlphamapResolution();
-                // Desktop uses 2 px per metre for distant terrain; mobile keeps the lower-memory 1 px per metre map.
-                data.baseMapResolution = Application.isMobilePlatform ? 64 : 128;
+                data.baseMapResolution = 128;
                 data.size = new Vector3(chunkSize, terrainHeightRange, chunkSize);
                 data.terrainLayers = runtimeTerrainLayers;
 
@@ -1722,8 +1713,7 @@ namespace KAVS.World
                 var terrain = surface.GetComponent<Terrain>();
                 terrain.heightmapPixelError = pixelError;
                 terrain.heightmapMaximumLOD = terrainHeightmapMaximumLOD;
-                // Keep full splat materials visible farther on desktop; retain the shorter mobile cutoff.
-                terrain.basemapDistance = chunkSize * (Application.isMobilePlatform ? 2f : 3f);
+                terrain.basemapDistance = chunkSize * 3f;
                 terrain.drawInstanced = true;
                 terrain.drawTreesAndFoliage = false;
                 terrain.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -1860,31 +1850,21 @@ namespace KAVS.World
 
         void ApplyGraphicsPresetToWater(int presetIndex)
         {
-            if (Application.isMobilePlatform || shorelineWaterGO == null)
+            if (shorelineWaterGO == null)
                 return;
             SetupShorelineWater();
         }
 
         void SetupShorelineWater()
         {
-            Material sourceMaterial;
-            if (Application.isMobilePlatform)
-            {
-                sourceMaterial = mobileWaterMaterial != null
-                    ? mobileWaterMaterial
-                    : Resources.Load<Material>("KAVS_Water_Mobile");
-            }
-            else
-            {
-                Material desktopDefault = desktopWaterMaterial != null
-                    ? desktopWaterMaterial
-                    : Resources.Load<Material>("KAVS_Water_Desktop");
-                string presetName = KavsGraphicsSettings.GetDesktopWaterResourceName();
-                Material desktopPreset = string.IsNullOrEmpty(presetName)
-                    ? null
-                    : Resources.Load<Material>(presetName);
-                sourceMaterial = desktopPreset != null ? desktopPreset : desktopDefault;
-            }
+            Material desktopDefault = desktopWaterMaterial != null
+                ? desktopWaterMaterial
+                : Resources.Load<Material>("KAVS_Water_Desktop");
+            string presetName = KavsGraphicsSettings.GetDesktopWaterResourceName();
+            Material desktopPreset = string.IsNullOrEmpty(presetName)
+                ? null
+                : Resources.Load<Material>(presetName);
+            Material sourceMaterial = desktopPreset != null ? desktopPreset : desktopDefault;
 
             if (sourceMaterial == null)
             {
@@ -1908,7 +1888,7 @@ namespace KAVS.World
                 shorelineWaterGO.AddComponent<MeshFilter>();
                 var renderer = shorelineWaterGO.AddComponent<MeshRenderer>();
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = !Application.isMobilePlatform;
+                renderer.receiveShadows = true;
                 renderer.sharedMaterial = runtimeWaterMat;
 
                 shorelineWaterSurface = shorelineWaterGO.AddComponent<WaterSurface>();
@@ -1940,11 +1920,8 @@ namespace KAVS.World
             // Match the ocean clipmap to the streamed terrain radius instead of always drawing the desktop 678 m layout.
             // Medium covers up to 3 chunks; LongCompact keeps the same wave spacing through the full 6-chunk view.
             var waveDistance = HardArtcore.ShoreLine.WaveDistance.Auto;
-            if (!Application.isMobilePlatform)
-            {
-                if (EffectiveViewRadius <= 3) waveDistance = HardArtcore.ShoreLine.WaveDistance.Medium;
-                else if (EffectiveViewRadius <= 6) waveDistance = HardArtcore.ShoreLine.WaveDistance.LongCompact;
-            }
+            if (EffectiveViewRadius <= 3) waveDistance = HardArtcore.ShoreLine.WaveDistance.Medium;
+            else if (EffectiveViewRadius <= 6) waveDistance = HardArtcore.ShoreLine.WaveDistance.LongCompact;
             shorelineWaterSurface.WaveDistance = waveDistance;
             shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
             shorelineWaterSurface.RefreshWaveCache();
@@ -1981,7 +1958,7 @@ namespace KAVS.World
             material.SetVector("_WaveB", layers[1]);
             material.SetVector("_WaveC", layers[2]);
             material.SetVector("_WaveD", layers[3]);
-            float waveCountLimit = Application.isMobilePlatform ? 3f : 4f;
+            const float waveCountLimit = 4f;
             float authoredWaveCount = material.HasProperty("_WaveCount")
                 ? material.GetFloat("_WaveCount")
                 : waveCountLimit;

@@ -16,7 +16,6 @@ namespace StarterAssets
 
         [Header("Movement Settings")]
         public bool analogMovement;
-        public bool lookFromTouch;
         public bool lookFromMouse;
 
         [Header("Mouse Cursor Settings")]
@@ -42,7 +41,6 @@ namespace StarterAssets
         {
             if (cursorInputForLook && !uiFocus)
             {
-                lookFromTouch = false;
                 InputAction lookAction = _playerInput != null && _playerInput.currentActionMap != null
                     ? _playerInput.currentActionMap.FindAction("Look")
                     : null;
@@ -78,7 +76,6 @@ namespace StarterAssets
                 jump = false;
                 sprint = false;
                 crouch = false;
-                lookFromTouch = false;
                 lookFromMouse = false;
             }
 
@@ -97,8 +94,7 @@ namespace StarterAssets
             int sensitivityIndex = Mathf.Clamp(PlayerPrefs.GetInt("kavs.sens", 2), 0, 4);
             float sensitivity = 0.4f + sensitivityIndex * 0.4f;
 
-            // TouchscreenInput applies the same preference before forwarding its joystick delta.
-            if (!lookFromTouch && PlayerPrefs.GetInt("kavs.invertY", 0) != 0)
+            if (PlayerPrefs.GetInt("kavs.invertY", 0) != 0)
                 newLookDirection.y = -newLookDirection.y;
 
             look = newLookDirection * sensitivity;

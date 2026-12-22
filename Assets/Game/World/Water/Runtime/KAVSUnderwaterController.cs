@@ -226,9 +226,9 @@ namespace KAVS.Water
 
         void OnGraphicsPresetChanged(int preset)
         {
-            // Match the surface-water profiles: Low, Medium and Mobile omit caustics.
+            // Match the surface-water profiles: Low and Medium omit caustics.
             // Keep underwater haze active; only skip the three extra caustic texture reads per pixel.
-            effectiveCausticsIntensity = Application.isMobilePlatform || preset <= 1
+            effectiveCausticsIntensity = preset <= 1
                 ? 0f
                 : causticsIntensity;
 

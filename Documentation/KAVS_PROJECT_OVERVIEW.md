@@ -12,7 +12,7 @@
 Ниже — состояние, подтверждаемое текущим кодом main, а не планируемая архитектура:
 
 - Единственная поверхность мира — streamed Unity Terrain через InfiniteTerrain; размер чанка по умолчанию 64 м, heightmap 65×65.
-- Desktop alphamap resolution — 128×128, mobile — 64×64. Генерация использует Jobs/Burst, повторное использование NativeArray через terrainBufferPool и общий main-thread budget mainThreadWorkBudgetMilliseconds (по умолчанию 1.5 мс). Отдельный Unity API вызов не прерывается посередине.
+- PC alphamap resolution — 128×128. Генерация использует Jobs/Burst, повторное использование NativeArray через terrainBufferPool и общий main-thread budget mainThreadWorkBudgetMilliseconds (по умолчанию 1.5 мс). Отдельный Unity API вызов не прерывается посередине.
 - TerrainColor.LayerCount равен 8: bright grass, dark grass, limestone, dry soil, coastal sand, seabed/underwater sand, lowland soil, snow. Granite не является отдельным слоем Terrain.
 - KAVS water integration расположена в Assets/Game/World/Water; базовая ShoreLine surface/render-feature система находится в Assets/HardArtcore/ShoreLine.
 - Harness — отдельный .NET harness со stubs, а не Unity Test Framework. Текущий GitHub Actions workflow относится к генерации material candidates, не к Unity compile/build tests.

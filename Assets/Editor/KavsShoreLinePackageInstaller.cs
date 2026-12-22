@@ -7,7 +7,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Imports the ShoreLine .unitypackage stored in the repository root.
+/// Imports the ShoreLine .unitypackage stored under Tools/Packages/ShoreLine.
 /// The package is imported once per package revision; manual re-import remains available
 /// from KAVS > Water > Import ShoreLine Package.
 /// </summary>
@@ -15,7 +15,7 @@ using UnityEngine;
 internal static class KavsShoreLinePackageInstaller
 {
     private const string PackageFileName =
-        "ShoreLine_+Stylized+Water+for+URP+(Mobile+&+Desktop)_6000.0.84f1.unitypackage";
+        "ShoreLine_Stylized_Water_URP_6000.0.84f1.unitypackage";
 
     private const string ImportStateRelativePath =
         "Library/KAVS/ShoreLineImport.sha256";
@@ -62,7 +62,7 @@ internal static class KavsShoreLinePackageInstaller
         string packagePath = GetPackagePath();
         if (!File.Exists(packagePath))
         {
-            Debug.LogWarning("[KAVS Water] ShoreLine package was not found in the repository root: " + packagePath);
+            Debug.LogWarning("[KAVS Water] ShoreLine package was not found under Tools/Packages/ShoreLine: " + packagePath);
             return;
         }
 
@@ -117,7 +117,7 @@ internal static class KavsShoreLinePackageInstaller
         {
             EditorUtility.DisplayDialog(
                 "KAVS Water",
-                "ShoreLine .unitypackage не найден в корне проекта. Проверь, что Git LFS скачал файл.",
+                "ShoreLine .unitypackage не найден в Tools/Packages/ShoreLine. Проверь, что Git LFS скачал файл.",
                 "OK");
             return;
         }

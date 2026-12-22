@@ -119,7 +119,7 @@ namespace KAVS.World
             float wz = (float)WorldGrid.ChunkOrigin(coord.y, chunkSize) + (tz + 0.5f) * texel;
 
             // Evaluate the same piecewise-bilinear surface Unity renders. This supports
-            // both 64² mobile and 128² desktop control maps without resampling WorldField.
+            // the 128² desktop control map without resampling WorldField.
             float heightmapX = (tx + 0.5f) * (heightmapResolution - 1f) / resolution;
             float heightmapZ = (tz + 0.5f) * (heightmapResolution - 1f) / resolution;
             int hx0 = math.min((int)math.floor(heightmapX), heightmapResolution - 2);
