@@ -41,19 +41,35 @@ Shader "KAVS/Props"
             Varyings vert(LPAttributes IN)
             {
                 Varyings OUT;
-                float3 posWS = LP_ApplySway(TransformObjectToWorld(IN.positionOS.xyz), LP_SwayW(IN.uv));
+                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float swayWeight = LP_SwayW(IN.uv);
+                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
                 OUT.positionWS = posWS;
                 OUT.positionCS = TransformWorldToHClip(posWS);
-                OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                OUT.normalWS = LP_ApplySwayNormal(
+                    sourcePosWS, TransformObjectToWorldNormal(IN.normalOS), swayWeight);
                 OUT.color = IN.color;
                 OUT.uvm = IN.uv;
                 OUT.fogFactor = ComputeFogFactor(OUT.positionCS.z);
                 return OUT;
             }
 
+            half3 LP_ResolveDeformedNormal(float3 positionWS, float3 referenceNormalWS)
+            {
+                float3 derivativeNormal = cross(ddx(positionWS), ddy(positionWS));
+                float normalLengthSq = dot(derivativeNormal, derivativeNormal);
+                if (normalLengthSq <= 1e-12)
+                    return normalize(referenceNormalWS);
+
+                derivativeNormal *= rsqrt(normalLengthSq);
+                return dot(derivativeNormal, referenceNormalWS) < 0.0
+                    ? -derivativeNormal
+                    : derivativeNormal;
+            }
+
             half4 frag(Varyings IN) : SV_Target
             {
-                half3 n = normalize(IN.normalWS);
+                half3 n = LP_ResolveDeformedNormal(IN.positionWS, IN.normalWS);
                 half3 albedo = IN.color.rgb * _BaseColor.rgb;
 
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
@@ -94,8 +110,11 @@ Shader "KAVS/Props"
 
             ShadowVaryings ShadowVert(LPAttributes IN)
             {
-                float3 posWS = LP_ApplySway(TransformObjectToWorld(IN.positionOS.xyz), LP_SwayW(IN.uv));
-                float3 normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float swayWeight = LP_SwayW(IN.uv);
+                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
+                float3 normalWS = LP_ApplySwayNormal(
+                    sourcePosWS, TransformObjectToWorldNormal(IN.normalOS), swayWeight);
             #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 lightDir = normalize(_LightPosition - posWS);
             #else
@@ -165,26 +184,45 @@ Shader "KAVS/Props"
             {
                 float4 positionCS : SV_POSITION;
                 float3 normalWS : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
             };
 
             NormVaryings NormVert(LPAttributes IN)
             {
                 NormVaryings o;
-                o.positionCS = TransformWorldToHClip(LP_ApplySway(TransformObjectToWorld(IN.positionOS.xyz), LP_SwayW(IN.uv)));
-                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float swayWeight = LP_SwayW(IN.uv);
+                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
+                o.positionCS = TransformWorldToHClip(posWS);
+                o.normalWS = LP_ApplySwayNormal(
+                    sourcePosWS, TransformObjectToWorldNormal(IN.normalOS), swayWeight);
+                o.positionWS = posWS;
                 return o;
+            }
+
+            half3 LP_ResolveDeformedNormal(float3 positionWS, float3 referenceNormalWS)
+            {
+                float3 derivativeNormal = cross(ddx(positionWS), ddy(positionWS));
+                float normalLengthSq = dot(derivativeNormal, derivativeNormal);
+                if (normalLengthSq <= 1e-12)
+                    return normalize(referenceNormalWS);
+
+                derivativeNormal *= rsqrt(normalLengthSq);
+                return dot(derivativeNormal, referenceNormalWS) < 0.0
+                    ? -derivativeNormal
+                    : derivativeNormal;
             }
 
             half4 NormFrag(NormVaryings i) : SV_Target
             {
+                float3 normalWS = LP_ResolveDeformedNormal(i.positionWS, i.normalWS);
             #if defined(_GBUFFER_NORMALS_OCT)
-                float3 normalWS = normalize(i.normalWS);
                 float2 octNormalWS = PackNormalOctQuadEncode(normalWS);
                 float2 remappedOctNormalWS = saturate(octNormalWS * 0.5 + 0.5);
                 half3 packedNormalWS = PackFloat2To888(remappedOctNormalWS);
                 return half4(packedNormalWS, 0.0);
             #else
-                return half4(NormalizeNormalPerPixel(i.normalWS), 0.0);
+                return half4(NormalizeNormalPerPixel(normalWS), 0.0);
             #endif
             }
             ENDHLSL
