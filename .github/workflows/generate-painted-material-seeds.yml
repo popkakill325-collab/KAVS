@@ -30,7 +30,7 @@ concurrency:
 jobs:
   generate:
     name: Generate 10 seeds for all 7 approved materials
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       SIZE_INPUT: ${{ github.event.inputs.size || '1024' }}
@@ -39,10 +39,12 @@ jobs:
       PYTHONUNBUFFERED: "1"
     steps:
       - name: Checkout approved material branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
@@ -50,8 +52,8 @@ jobs:
 
       - name: Install pinned dependencies
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r Tools/MaterialGeneration/requirements.txt
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --requirement Tools/MaterialGeneration/requirements.txt
 
       - name: Restore and compile generator
         run: |
@@ -77,24 +79,29 @@ jobs:
           OUTPUT_ROOT: ${{ runner.temp }}/KAVS_Painted_Materials_10x7
           EXPECTED_SIZE: ${{ github.event.inputs.size || '1024' }}
         run: |
+          set -euo pipefail
           python - <<'PY'
           import json, os
           from pathlib import Path
           from PIL import Image
+
           root = Path(os.environ["OUTPUT_ROOT"])
           expected_size = int(os.environ["EXPECTED_SIZE"])
           report = json.loads((root / "material_report.json").read_text(encoding="utf-8"))
           materials = report["materials"]
           if len(materials) != 7:
               raise SystemExit(f"Expected 7 materials, got {len(materials)}")
+
           total = 0
           for name, material in materials.items():
               candidates = material["candidates"]
               if len(candidates) != 10 or len(set(material["seeds"])) != 10:
                   raise SystemExit(f"{name}: expected ten distinct seeds")
+
               files = sorted((root / name).glob("*.png"))
               if len(files) != 10:
                   raise SystemExit(f"{name}: expected 10 PNGs, got {len(files)}")
+
               for path in files:
                   with Image.open(path) as image:
                       image.verify()
@@ -102,13 +109,23 @@ jobs:
                       if image.size != (expected_size, expected_size) or image.mode != "RGB":
                           raise SystemExit(f"Invalid image: {path} {image.size} {image.mode}")
               total += len(files)
+
           if total != 70:
               raise SystemExit(f"Expected 70 candidate PNGs, got {total}")
+
           previews = root / "previews"
           sheets = list(previews.glob("*_10_seeds.png"))
           overview = previews / "KAVS_7_materials_10_seeds_overview.png"
           if len(sheets) != 7 or not overview.is_file():
               raise SystemExit("Missing per-material contact sheets or combined overview")
+
+          for path in [*sheets, overview]:
+              with Image.open(path) as image:
+                  image.verify()
+              with Image.open(path) as image:
+                  if image.width == 0 or image.height == 0:
+                      raise SystemExit(f"Invalid preview dimensions: {path}")
+
           print(f"Validated {total} RGB PNG candidates at {expected_size}x{expected_size}")
           print("Validated seven per-material contact sheets and one 7x10 overview")
           for name, item in materials.items():
@@ -117,10 +134,12 @@ jobs:
 
       - name: Package review ZIP
         run: |
+          set -euo pipefail
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
           import os
+
           root = Path(os.environ["RUNNER_TEMP"]) / "KAVS_Painted_Materials_10x7"
           archive = Path(os.environ["RUNNER_TEMP"]) / "KAVS_Painted_Materials_10x7.zip"
           with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as zf:
@@ -131,7 +150,7 @@ jobs:
           PY
 
       - name: Upload downloadable candidate pack
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: KAVS-Painted-Materials-10x7-${{ github.run_number }}
           path: ${{ runner.temp }}/KAVS_Painted_Materials_10x7.zip
