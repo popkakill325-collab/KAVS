@@ -1,54 +1,53 @@
 # Границы ассетов и систем
 
-Документ описывает фактическую структуру KAVS и правила владения содержимым.
+Документ фиксирует фактическое владение содержимым в текущем дереве KAVS.
 
-## Основной принцип
+## Проектный код
 
-**Одна область ответственности — одно понятное место в репозитории.** Проектный код, vendor-контент, дизайн-референсы, лицензионные уведомления и настройки Unity не должны смешиваться.
+- Assets/Game/World/Terrain/Runtime/ — Unity Terrain, WorldField/WorldNoise, высоты и alphamap, стриминг чанков, Jobs/Burst, Terrain colliders и процедурные props.
+- Assets/Game/World/Terrain/Editor/ — настройка Terrain и редакторские инструменты.
+- Assets/Game/World/Terrain/Materials/ и Shaders/ — проектные материалы и шейдеры Terrain/props.
+- Assets/Game/World/KavsGameWorldBootstrap.cs — применение настроек мира из меню, подготовка игрока и запуск стриминга.
+- Assets/Game/World/KavsGraphicsSettings.cs — графические пресеты и применение runtime-настроек.
+- Assets/Game/World/Water/Runtime/ — KAVS underwater controller, water FX/interactor, buoyancy и calm-water body.
+- Assets/Game/World/Water/Shaders/ — KAVS caustics, droplets и water stamps.
+- Assets/Game/Input/, Assets/Game/UI/, Assets/Game/Scenes/ — input actions, UI Toolkit меню/preview и игровые сцены.
 
-## Проектный код KAVS
+## Vendor assets
 
-- `Assets/Game/World/Terrain/Runtime/` — Unity Terrain, поле высот, шумы, потоковая загрузка, коллайдеры и генерация деталей окружения.
-- `Assets/Game/World/Terrain/Editor/` — инструменты настройки генератора.
-- `Assets/Game/World/Terrain/Materials/` и `Shaders/` — материалы и шейдеры поверхности/воды.
-- `Assets/Game/World/KavsGameWorldBootstrap.cs` — подготовка игрового мира по параметрам, выбранным в меню.
-- `Assets/Game/Input/` — input actions и переключение режима камеры.
-- `Assets/Game/UI/` — меню, world preview и UI Toolkit style.
-- `Assets/Game/Scenes/` — игровые сцены.
-- `Assets/Settings/` — URP assets, renderer data и общий volume profile.
+### ShoreLine
 
-## Vendor-контент
+Assets/HardArtcore/ShoreLine/ — интегрированная сторонняя система воды. В дереве присутствуют Runtime, Editor, Materials, Textures, Props, Demo и документация поставщика. KAVS использует её water surface/render feature/wave infrastructure, поверх которой работают собственные компоненты и настройки.
 
-`Assets/Starter Assets/Runtime/` содержит только сохранённую runtime-основу Starter Assets:
+Root-файл ShoreLine .unitypackage используется Assets/Editor/KavsShoreLinePackageInstaller.cs, если папка Assets/HardArtcore/ShoreLine/Runtime отсутствует. Это не случайный архив. Удалять его или vendor Demo можно только после изменения и проверки import/recovery workflow.
 
-- `ThirdPersonController/` — используемый игровой персонаж, его модель, анимации, материалы и префабы.
-- `Common/` и `InputSystem/` — общие компоненты и обработка ввода.
-- `Mobile/` — сенсорный ввод и мобильные UI-компоненты.
+### Starter Assets
 
-Сторонние `Editor/` и `Sample/` полностью удалены: они содержали команды установки контроллера, старый URP Wizard и демонстрационные сцены/окружение. Старая ветка `Runtime/FirstPersonController/` также удалена: игровая первая перспектива реализована отдельным KAVS camera rig. Не удаляйте общие runtime input-компоненты и Third Person controller без проверки ссылок.
+Assets/Starter Assets/Runtime/ содержит используемые player controllers, общие input-компоненты, мобильный ввод и ресурсы персонажа. Проверяйте сцены и сериализованные ссылки до удаления vendor assets.
 
-Папка `Assets/ThirdParty/` в текущем дереве отсутствует. Документация не должна утверждать обратное.
+## Art и материалы
 
-Бинарные модели, изображения и аудио внутри Unity-проекта хранятся через Git LFS. При проверке локальной копии убедитесь, что Git LFS получил сами объекты, а не только pointer-файлы.
+- Assets/Game/Art/Terrain/Island/ — исходные Terrain Albedo.
+- Assets/Game/Art/Terrain/Library/ — библиотека дополнительных/вариантных исходников.
+- Assets/Game/World/Terrain/Materials/ — импортированные Unity material assets и их карты.
+- Tools/MaterialMaker/KAVS_Terrain_PBR/ — поддерживаемые Material Maker graphs.
+- Tools/MaterialGeneration/ — генератор и curated candidate set; его PNG artifacts не автоматически интегрируются в игру.
+- Корневые .ptex — сохранённые графы/эксперименты, не runtime assets. Их назначение следует выяснить до удаления.
+
+В текущем runtime Terrain palette имеет восемь слоёв: bright grass, dark grass, limestone, dry soil, coastal sand, underwater sand, lowland soil и snow. Granite не является отдельным runtime Terrain layer. См. Terrain/TERRAIN_MATERIALS.md.
 
 ## Дизайн, документация и тесты
 
-- `Design/Stitch/` — UI-макеты и дизайн-система.
-- `Documentation/` — описание концепции, текущей реализации и контрактов.
-- `Harness/` — внешний .NET harness для отдельных алгоритмов мира; он не является Unity Test Framework и не заменяет проверку в Editor.
+- Design/Stitch/ — UI-макеты и дизайн-система; это не runtime UI.
+- Documentation/ — актуальная архитектура, спецификации, reference notes и датированные аудиты.
+- Harness/ — внешний .NET harness со stubs. Он тестирует только выбранные алгоритмы и не заменяет Unity Test Framework, Editor compile или Play Mode.
+- Packages/ и ProjectSettings/ — Unity dependencies и конфигурация проекта.
 
-## Unity project files
+## Правила удаления
 
-- `Packages/manifest.json` — прямые package dependencies.
-- `Packages/packages-lock.json` — зафиксированный граф зависимостей.
-- `ProjectSettings/` — настройки проекта и сборки.
-- `Assets/Settings/` — сериализованные Unity assets для рендеринга и постобработки.
-
-## Правила удаления и перемещения
-
-1. Перед удалением компонента из сцены проверьте его script GUID и все сериализованные ссылки.
-2. Удаляя систему, проверяйте код, сцены, префабы, ScriptableObject, тесты и зависимости пакетов.
-3. Сохраняйте `.meta` рядом с Unity-ассетом. При переименовании сохраняйте GUID.
-4. Перед удалением vendor runtime-ресурсов проверяйте ссылки из используемых префабов, сцен и настроек проекта.
-5. Не удаляйте встроенные Unity modules лишь потому, что они не используются в одном C#-файле.
-6. Делайте изменения узкими, проверяемыми и обратимыми.
+1. Проверьте GUID-ссылки в сценах, префабах, материалах, Terrain layers и ScriptableObjects.
+2. Проверьте динамическую загрузку через Resources, AssetDatabase, package installer и код.
+3. Проверьте vendor dependencies, build settings и редакторские workflows.
+4. Перемещайте Unity asset вместе с .meta, сохраняя GUID.
+5. Не удаляйте файлы поставщика без проверки лицензии и условий повторного импорта.
+6. Не смешивайте удаление runtime-системы с чисткой документации или tools в одном необратимом шаге.
