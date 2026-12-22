@@ -33,8 +33,8 @@ namespace KAVS.Water
         [Header("Подводная атмосфера")]
         public Color underwaterFogColor = new Color(0.035f, 0.30f, 0.38f, 1f);
         public Color underwaterBackground = new Color(0.012f, 0.085f, 0.13f, 1f);
-        [Min(0f)] public float shallowFogDensity = 0.018f;
-        [Min(0f)] public float deepFogDensity = 0.065f;
+        [Min(0f)] public float shallowFogDensity = 0.026f;
+        [Min(0f)] public float deepFogDensity = 0.075f;
         [Min(1f)] public float fullFogDepth = 24f;
         [Range(-100f, 0f)] public float saturation = -22f;
         [Range(-2f, 0f)] public float exposure = -0.32f;
