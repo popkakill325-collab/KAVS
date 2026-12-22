@@ -41,10 +41,13 @@ Shader "KAVS/Props"
             Varyings vert(LPAttributes IN)
             {
                 Varyings OUT;
-                float3 posWS = LP_ApplySway(TransformObjectToWorld(IN.positionOS.xyz), LP_SwayW(IN.uv));
+                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float swayWeight = LP_SwayW(IN.uv);
+                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
                 OUT.positionWS = posWS;
                 OUT.positionCS = TransformWorldToHClip(posWS);
-                OUT.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                OUT.normalWS = LP_ApplySwayNormal(
+                    sourcePosWS, TransformObjectToWorldNormal(IN.normalOS), swayWeight);
                 OUT.color = IN.color;
                 OUT.uvm = IN.uv;
                 OUT.fogFactor = ComputeFogFactor(OUT.positionCS.z);
@@ -94,8 +97,11 @@ Shader "KAVS/Props"
 
             ShadowVaryings ShadowVert(LPAttributes IN)
             {
-                float3 posWS = LP_ApplySway(TransformObjectToWorld(IN.positionOS.xyz), LP_SwayW(IN.uv));
-                float3 normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float swayWeight = LP_SwayW(IN.uv);
+                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
+                float3 normalWS = LP_ApplySwayNormal(
+                    sourcePosWS, TransformObjectToWorldNormal(IN.normalOS), swayWeight);
             #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 lightDir = normalize(_LightPosition - posWS);
             #else
@@ -170,8 +176,12 @@ Shader "KAVS/Props"
             NormVaryings NormVert(LPAttributes IN)
             {
                 NormVaryings o;
-                o.positionCS = TransformWorldToHClip(LP_ApplySway(TransformObjectToWorld(IN.positionOS.xyz), LP_SwayW(IN.uv)));
-                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
+                float swayWeight = LP_SwayW(IN.uv);
+                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
+                o.positionCS = TransformWorldToHClip(posWS);
+                o.normalWS = LP_ApplySwayNormal(
+                    sourcePosWS, TransformObjectToWorldNormal(IN.normalOS), swayWeight);
                 return o;
             }
 

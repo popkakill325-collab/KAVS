@@ -156,6 +156,39 @@ namespace KAVS.World
         }
         sealed class PendingProps { public int2 coord; public int version; public JobHandle handle; public PropBuffers buffers; }
 
+        readonly struct TerrainMaskSource
+        {
+            readonly Material material;
+            readonly Texture2D metallicSmoothness;
+            readonly Texture2D occlusion;
+            readonly Texture2D height;
+            readonly float metallic;
+            readonly float smoothness;
+            readonly float occlusionStrength;
+
+            public TerrainMaskSource(Material source)
+            {
+                material = source;
+                metallicSmoothness = GetTerrainMaterialTexture(source, "_MetallicGlossMap");
+                occlusion = GetTerrainMaterialTexture(source, "_OcclusionMap");
+                height = GetTerrainMaterialTexture(source, "_ParallaxMap");
+                metallic = GetMaterialFloat(source, "_Metallic", 0f);
+                smoothness = GetMaterialFloat(source, "_Smoothness", 0f);
+                occlusionStrength = GetMaterialFloat(source, "_OcclusionStrength", 1f);
+            }
+
+            public bool Matches(Material source)
+            {
+                return material == source &&
+                       metallicSmoothness == GetTerrainMaterialTexture(source, "_MetallicGlossMap") &&
+                       occlusion == GetTerrainMaterialTexture(source, "_OcclusionMap") &&
+                       height == GetTerrainMaterialTexture(source, "_ParallaxMap") &&
+                       Mathf.Approximately(metallic, GetMaterialFloat(source, "_Metallic", 0f)) &&
+                       Mathf.Approximately(smoothness, GetMaterialFloat(source, "_Smoothness", 0f)) &&
+                       Mathf.Approximately(occlusionStrength, GetMaterialFloat(source, "_OcclusionStrength", 1f));
+            }
+        }
+
         readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
         readonly List<PendingJob> pending = new List<PendingJob>();
         readonly HashSet<int2> pendingSet = new HashSet<int2>();
@@ -218,6 +251,7 @@ namespace KAVS.World
         Material activePropsMat;
         Texture2D[] runtimeTerrainLayerTextures;
         Texture2D[] runtimeTerrainMaskMaps;
+        TerrainMaskSource[] runtimeTerrainMaskSources;
         Material runtimeTerrainMaskPackMaterial;
         TerrainLayer[] runtimeTerrainLayers;
         float[,,] alphamapScratch;
@@ -487,13 +521,33 @@ namespace KAVS.World
                 null
             };
 
-            // Mask maps are packed once per world from the existing URP material textures.
-            // Their GPU-side sources stay non-readable and no project assets are modified.
-            if (runtimeTerrainMaskMaps == null)
+            // Reuse packed masks while their source materials, textures and scalar map controls
+            // stay unchanged. Inspector edits followed by Rebuild must not keep stale GPU readbacks.
+            bool rebuildMaskMaps = runtimeTerrainMaskMaps == null ||
+                                   runtimeTerrainMaskMaps.Length != TerrainColor.LayerCount ||
+                                   runtimeTerrainMaskSources == null ||
+                                   runtimeTerrainMaskSources.Length != TerrainColor.LayerCount;
+            if (!rebuildMaskMaps)
             {
-                runtimeTerrainMaskMaps = new Texture2D[TerrainColor.LayerCount];
                 for (int i = 0; i < TerrainColor.LayerCount; i++)
+                {
+                    if (runtimeTerrainMaskSources[i].Matches(terrainMaterials[i]))
+                        continue;
+                    rebuildMaskMaps = true;
+                    break;
+                }
+            }
+
+            if (rebuildMaskMaps)
+            {
+                DestroyTerrainMaskMaps();
+                runtimeTerrainMaskMaps = new Texture2D[TerrainColor.LayerCount];
+                runtimeTerrainMaskSources = new TerrainMaskSource[TerrainColor.LayerCount];
+                for (int i = 0; i < TerrainColor.LayerCount; i++)
+                {
+                    runtimeTerrainMaskSources[i] = new TerrainMaskSource(terrainMaterials[i]);
                     runtimeTerrainMaskMaps[i] = CreateTerrainMaskMap(terrainMaterials[i], i);
+                }
             }
 
             for (int i = 0; i < TerrainColor.LayerCount; i++)
@@ -1545,6 +1599,16 @@ namespace KAVS.World
                 buffers.Dispose();
         }
 
+        void DestroyTerrainMaskMaps()
+        {
+            if (runtimeTerrainMaskMaps != null)
+                for (int i = 0; i < runtimeTerrainMaskMaps.Length; i++)
+                    DestroyRuntimeObject(runtimeTerrainMaskMaps[i]);
+
+            runtimeTerrainMaskMaps = null;
+            runtimeTerrainMaskSources = null;
+        }
+
         void DestroyTerrainLayers()
         {
             if (runtimeTerrainLayers != null)
@@ -1553,14 +1617,11 @@ namespace KAVS.World
             if (runtimeTerrainLayerTextures != null)
                 for (int i = 0; i < runtimeTerrainLayerTextures.Length; i++)
                     DestroyRuntimeObject(runtimeTerrainLayerTextures[i]);
-            if (runtimeTerrainMaskMaps != null)
-                for (int i = 0; i < runtimeTerrainMaskMaps.Length; i++)
-                    DestroyRuntimeObject(runtimeTerrainMaskMaps[i]);
 
+            DestroyTerrainMaskMaps();
             DestroyRuntimeObject(runtimeTerrainMaskPackMaterial);
             runtimeTerrainLayers = null;
             runtimeTerrainLayerTextures = null;
-            runtimeTerrainMaskMaps = null;
             runtimeTerrainMaskPackMaterial = null;
         }
 
