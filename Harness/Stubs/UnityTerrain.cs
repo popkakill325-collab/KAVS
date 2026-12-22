@@ -30,6 +30,8 @@ namespace UnityEngine
         public int alphamapLayers => terrainLayers.Length;
         public float[,] lastHeights;
         public float[,,] lastAlphamaps;
+        public int alphamapUploadCalls;
+        public int alphamapRowsUploaded;
         public bool usedDelayedSetHeights;
         public bool heightmapSynchronized;
 
@@ -71,11 +73,29 @@ namespace UnityEngine
 
         public void SetAlphamaps(int x, int y, float[,,] map)
         {
+            if (map == null)
+                throw new ArgumentNullException(nameof(map));
             if (map.GetLength(2) != alphamapLayers)
                 throw new ArgumentException("Alphamap layer count " + map.GetLength(2) + " != terrainLayers " + alphamapLayers);
-            if (map.GetLength(0) != alphamapResolution || map.GetLength(1) != alphamapResolution)
-                throw new ArgumentException("Alphamap size does not match alphamapResolution");
-            lastAlphamaps = (float[,,])map.Clone();
+
+            int rows = map.GetLength(0);
+            int columns = map.GetLength(1);
+            if (x < 0 || y < 0 || x + columns > alphamapResolution || y + rows > alphamapResolution)
+                throw new ArgumentOutOfRangeException(nameof(map), "Alphamap region exceeds alphamapResolution");
+
+            if (lastAlphamaps == null ||
+                lastAlphamaps.GetLength(0) != alphamapResolution ||
+                lastAlphamaps.GetLength(1) != alphamapResolution ||
+                lastAlphamaps.GetLength(2) != alphamapLayers)
+                lastAlphamaps = new float[alphamapResolution, alphamapResolution, alphamapLayers];
+
+            for (int row = 0; row < rows; row++)
+                for (int column = 0; column < columns; column++)
+                    for (int layer = 0; layer < alphamapLayers; layer++)
+                        lastAlphamaps[y + row, x + column, layer] = map[row, column, layer];
+
+            alphamapUploadCalls++;
+            alphamapRowsUploaded += rows;
         }
     }
 

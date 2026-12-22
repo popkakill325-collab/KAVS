@@ -148,11 +148,23 @@ namespace KAVS.World
             public JobHandle handle;
             public TerrainJobBuffers buffers;
         }
+        sealed class PendingTerrainApply
+        {
+            public int2 coord;
+            public Chunk chunk;
+            public TerrainJobBuffers buffers;
+            public int nextRow;
+        }
         sealed class PendingProps { public int2 coord; public int version; public JobHandle handle; public PropBuffers buffers; }
 
         readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
         readonly List<PendingJob> pending = new List<PendingJob>();
         readonly HashSet<int2> pendingSet = new HashSet<int2>();
+        // Alphamaps are uploaded in bounded row batches so TerrainData never receives a full
+        // 128x128x8 control map in one streaming frame.
+        readonly List<PendingTerrainApply> terrainAlphamapApplyQueue = new List<PendingTerrainApply>();
+        readonly HashSet<int2> terrainAlphamapApplySet = new HashSet<int2>();
+        int terrainAlphamapApplyHead;
         // Heightmaps are populated immediately, but their expensive LOD synchronization is spread over frames.
         readonly List<Chunk> terrainHeightmapSyncQueue = new List<Chunk>();
         readonly HashSet<int2> terrainHeightmapSyncSet = new HashSet<int2>();
@@ -165,6 +177,7 @@ namespace KAVS.World
         // Neighbor links are refreshed once per affected tile at the end of the frame.
         readonly List<int2> terrainNeighborRefreshQueue = new List<int2>();
         readonly HashSet<int2> terrainNeighborRefreshSet = new HashSet<int2>();
+        int terrainNeighborRefreshHead;
         int queueHead;
         int applicationsThisFrame;
         int pumpRotation;
@@ -181,6 +194,7 @@ namespace KAVS.World
 
         const int UnityTerrainHeightmapResolution = 65;
         const int UnityTerrainAlphamapResolution = 128;
+        const int TerrainAlphamapRowsPerBatch = 32;
 
         static int GetTerrainAlphamapResolution() => UnityTerrainAlphamapResolution;
 
@@ -348,6 +362,7 @@ namespace KAVS.World
                     break;
             }
 
+            PumpTerrainAlphamapApply();
             PumpTerrainHeightmapSync();
             FlushTerrainNeighborRefreshQueue();
 
@@ -687,28 +702,19 @@ namespace KAVS.World
             return chunkWorldSize / repeatsPerChunk;
         }
 
-        /// <summary>Direct path for a single Terrain activation in this frame.</summary>
-        void RefreshTerrainNeighborsAround(int2 c)
-        {
-            using var sample = RefreshNeighborsMarker.Auto();
-            RefreshTerrainNeighbors(c);
-            RefreshTerrainNeighbors(new int2(c.x - 1, c.y));
-            RefreshTerrainNeighbors(new int2(c.x + 1, c.y));
-            RefreshTerrainNeighbors(new int2(c.x, c.y - 1));
-            RefreshTerrainNeighbors(new int2(c.x, c.y + 1));
-        }
-
+        /// <summary>Queue one resident Terrain tile for budgeted neighbor relinking.</summary>
         void QueueTerrainNeighborRefresh(int2 c)
         {
-            // Only active tiles can own live neighbor links.
+            // Inactive resident chunks are queued too, so their old links are cleared
+            // under the same per-frame budget as the adjacent active chunks.
             if (active.TryGetValue(c, out Chunk chunk) &&
-                chunk.go != null && chunk.go.activeSelf &&
+                chunk.terrain != null && chunk.go != null &&
                 terrainNeighborRefreshSet.Add(c))
                 terrainNeighborRefreshQueue.Add(c);
         }
 
         /// <summary>
-        /// Queue the center tile on activation and only its neighbors on recycle.
+        /// Queue the center tile on activation/deactivation and adjacent tiles on recycle.
         /// Duplicate coordinates are collapsed before Unity Terrain receives SetNeighbors.
         /// </summary>
         void QueueTerrainNeighborsAround(int2 c, bool includeCenter)
@@ -724,26 +730,42 @@ namespace KAVS.World
 
         void FlushTerrainNeighborRefreshQueue()
         {
-            if (terrainNeighborRefreshQueue.Count == 0)
+            if (terrainNeighborRefreshHead >= terrainNeighborRefreshQueue.Count)
                 return;
 
             using var sample = RefreshNeighborsMarker.Auto();
-            try
+            while (terrainNeighborRefreshHead < terrainNeighborRefreshQueue.Count &&
+                   HasMainThreadWorkBudget())
             {
-                for (int i = 0; i < terrainNeighborRefreshQueue.Count; i++)
-                    RefreshTerrainNeighbors(terrainNeighborRefreshQueue[i]);
+                int2 coord = terrainNeighborRefreshQueue[terrainNeighborRefreshHead++];
+                if (terrainNeighborRefreshSet.Remove(coord))
+                    RefreshTerrainNeighbors(coord);
             }
-            finally
+
+            if (terrainNeighborRefreshHead >= terrainNeighborRefreshQueue.Count)
             {
                 terrainNeighborRefreshQueue.Clear();
                 terrainNeighborRefreshSet.Clear();
+                terrainNeighborRefreshHead = 0;
+            }
+            else if (terrainNeighborRefreshHead >= 32)
+            {
+                terrainNeighborRefreshQueue.RemoveRange(0, terrainNeighborRefreshHead);
+                terrainNeighborRefreshHead = 0;
             }
         }
 
         void RefreshTerrainNeighbors(int2 c)
         {
-            if (!active.TryGetValue(c, out var ch) || ch.terrain == null ||
-                ch.go == null || !ch.go.activeSelf) return;
+            if (!active.TryGetValue(c, out var ch) || ch.terrain == null || ch.go == null)
+                return;
+
+            if (!ch.go.activeSelf)
+            {
+                ch.terrain.SetNeighbors(null, null, null, null);
+                return;
+            }
+
             ch.terrain.SetNeighbors(
                 GetTerrainAt(new int2(c.x - 1, c.y)),
                 GetTerrainAt(new int2(c.x, c.y + 1)),
@@ -856,6 +878,7 @@ namespace KAVS.World
             {
                 int2 coord = center + ringOffsets[i];
                 if (!active.ContainsKey(coord) && !pendingSet.Contains(coord) &&
+                    !terrainAlphamapApplySet.Contains(coord) &&
                     !terrainHeightmapSyncSet.Contains(coord))
                     queue.Add(coord);
             }
@@ -873,13 +896,11 @@ namespace KAVS.World
                 }
                 else if (!shouldBeVisible && isVisible)
                 {
-                    if (ch.terrain != null)
-                        ch.terrain.SetNeighbors(null, null, null, null);
                     if (ch.terrainCollider != null)
                         ch.terrainCollider.enabled = false;
                     ClearProps(ch);
                     ch.go.SetActive(false);
-                    QueueTerrainNeighborsAround(kv.Key, false);
+                    QueueTerrainNeighborsAround(kv.Key, true);
                 }
 
                 UpdateCollider(ch, center);
@@ -917,10 +938,14 @@ namespace KAVS.World
             }
         }
 
+        int PendingTerrainAlphamapApplies =>
+            Mathf.Max(0, terrainAlphamapApplyQueue.Count - terrainAlphamapApplyHead);
+
         int PendingTerrainHeightmapSyncs =>
             Mathf.Max(0, terrainHeightmapSyncQueue.Count - terrainHeightmapSyncHead);
 
-        int TotalPendingJobs => pending.Count + propPending.Count + PendingTerrainHeightmapSyncs;
+        int TotalPendingJobs =>
+            pending.Count + propPending.Count + PendingTerrainAlphamapApplies + PendingTerrainHeightmapSyncs;
 
         void DeferScheduleRetry(string system, Exception exception)
         {
@@ -1135,10 +1160,11 @@ namespace KAVS.World
             }
 
             Chunk ch = null;
+            bool buffersTransferred = false;
             try
             {
-                // Keep all post-job allocations and Unity Terrain API calls inside the
-                // disposal scope: RentChunk can allocate TerrainData/GameObjects too.
+                // Terrain creation and height upload stay on the main thread. The larger
+                // control-map conversion/upload is moved into the budgeted apply queue below.
                 ch = RentChunk(j.coord);
                 if (ch.terrainData == null || ch.terrain == null)
                     throw new InvalidOperationException("Unity Terrain chunk was not initialized.");
@@ -1149,32 +1175,118 @@ namespace KAVS.World
                     for (int x = 0; x < UnityTerrainHeightmapResolution; x++)
                         heightsScratch[z, x] = j.buffers.heights[z * UnityTerrainHeightmapResolution + x];
 
-                // Do not expose an incompletely synchronized heightmap to physics.
                 if (ch.terrainCollider != null)
                     ch.terrainCollider.enabled = false;
 
                 using (SetHeightsMarker.Auto())
                     ch.terrainData.SetHeightsDelayLOD(0, 0, heightsScratch);
-                ApplyTerrainAlphamap(ch.terrainData, j);
+
+                if (terrainAlphamapApplySet.Contains(j.coord))
+                    throw new InvalidOperationException($"Terrain alphamap apply is already queued for chunk {j.coord.x},{j.coord.y}.");
+
+                terrainAlphamapApplyQueue.Add(new PendingTerrainApply
+                {
+                    coord = j.coord,
+                    chunk = ch,
+                    buffers = j.buffers,
+                    nextRow = 0
+                });
+                terrainAlphamapApplySet.Add(j.coord);
+                buffersTransferred = true;
             }
             catch (Exception exception)
             {
+                terrainAlphamapApplySet.Remove(j.coord);
                 if (ch != null) DestroyChunk(ch);
                 nextScheduleRetryTime = Time.unscaledTime + 1f;
                 QueueTerrain(j.coord);
-                Debug.LogError($"[KAVS] Failed to apply Terrain data for chunk {j.coord.x},{j.coord.y}; retrying.", this);
+                Debug.LogError($"[KAVS] Failed to prepare Terrain data for chunk {j.coord.x},{j.coord.y}; retrying.", this);
                 Debug.LogException(exception, this);
-                return;
             }
             finally
             {
-                ReturnTerrainJobBuffers(j.buffers);
+                if (!buffersTransferred)
+                    ReturnTerrainJobBuffers(j.buffers);
+            }
+        }
+
+        void PumpTerrainAlphamapApply()
+        {
+            int radiusSquared = EffectivePreloadRadius * EffectivePreloadRadius;
+            int resolution = GetTerrainAlphamapResolution();
+
+            while (terrainAlphamapApplyHead < terrainAlphamapApplyQueue.Count &&
+                   HasMainThreadWorkBudget())
+            {
+                PendingTerrainApply apply = terrainAlphamapApplyQueue[terrainAlphamapApplyHead];
+                if (apply == null)
+                {
+                    terrainAlphamapApplyHead++;
+                    continue;
+                }
+
+                Chunk ch = apply.chunk;
+                int2 coord = apply.coord;
+                if (ch == null || ch.go == null || !terrainAlphamapApplySet.Contains(coord) ||
+                    active.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
+                {
+                    terrainAlphamapApplySet.Remove(coord);
+                    ReturnTerrainJobBuffers(apply.buffers);
+                    if (ch != null)
+                    {
+                        if (ch.terrainCollider != null)
+                            ch.terrainCollider.enabled = false;
+                        if (ch.go != null)
+                        {
+                            ch.go.SetActive(false);
+                            chunkPool.Push(ch);
+                        }
+                        else
+                        {
+                            DestroyChunk(ch);
+                        }
+                    }
+                    terrainAlphamapApplyHead++;
+                    continue;
+                }
+
+                try
+                {
+                    ApplyTerrainAlphamapBatch(apply);
+                }
+                catch (Exception exception)
+                {
+                    terrainAlphamapApplySet.Remove(coord);
+                    ReturnTerrainJobBuffers(apply.buffers);
+                    DestroyChunk(ch);
+                    nextScheduleRetryTime = Time.unscaledTime + 1f;
+                    QueueTerrain(coord);
+                    Debug.LogError($"[KAVS] Failed to upload Terrain alphamap for chunk {coord.x},{coord.y}; retrying.", this);
+                    Debug.LogException(exception, this);
+                    terrainAlphamapApplyHead++;
+                    continue;
+                }
+
+                if (apply.nextRow >= resolution)
+                {
+                    terrainAlphamapApplySet.Remove(coord);
+                    terrainHeightmapSyncSet.Add(coord);
+                    terrainHeightmapSyncQueue.Add(ch);
+                    ReturnTerrainJobBuffers(apply.buffers);
+                    terrainAlphamapApplyHead++;
+                }
             }
 
-            // SyncHeightmap performs the deferred LOD work. Keep this chunk out of the
-            // active set (and its collider disabled) until that work has completed.
-            terrainHeightmapSyncSet.Add(j.coord);
-            terrainHeightmapSyncQueue.Add(ch);
+            if (terrainAlphamapApplyHead >= terrainAlphamapApplyQueue.Count)
+            {
+                terrainAlphamapApplyQueue.Clear();
+                terrainAlphamapApplyHead = 0;
+            }
+            else if (terrainAlphamapApplyHead >= 16)
+            {
+                terrainAlphamapApplyQueue.RemoveRange(0, terrainAlphamapApplyHead);
+                terrainAlphamapApplyHead = 0;
+            }
         }
 
         void PumpTerrainHeightmapSync()
@@ -1244,10 +1356,7 @@ namespace KAVS.World
                 UpdateCollider(ch, lastCenter);
                 if (visible)
                 {
-                    if (syncBudget == 1 && terrainNeighborRefreshQueue.Count == 0)
-                        RefreshTerrainNeighborsAround(coord);
-                    else
-                        QueueTerrainNeighborsAround(coord, true);
+                    QueueTerrainNeighborsAround(coord, true);
                     if (trees || rocks)
                         QueueProps(coord);
                 }
@@ -1261,37 +1370,49 @@ namespace KAVS.World
             }
         }
 
-        void ApplyTerrainAlphamap(TerrainData data, PendingJob j)
+        void ApplyTerrainAlphamapBatch(PendingTerrainApply apply)
         {
             using var sample = SetAlphamapsMarker.Auto();
+            if (apply == null || apply.chunk == null || apply.chunk.terrainData == null)
+                throw new InvalidOperationException("Terrain chunk was destroyed before its alphamap upload completed.");
+
+            TerrainData data = apply.chunk.terrainData;
             int res = data.alphamapResolution;
             int layers = TerrainColor.LayerCount;
-            if (j.buffers == null || !j.buffers.alpha0.IsCreated || !j.buffers.alpha1.IsCreated ||
-                j.buffers.alphamapResolution != res ||
-                j.buffers.alpha0.Length != res * res ||
-                j.buffers.alpha1.Length != res * res)
+            TerrainJobBuffers buffers = apply.buffers;
+            if (buffers == null || !buffers.alpha0.IsCreated || !buffers.alpha1.IsCreated ||
+                buffers.alphamapResolution != res ||
+                buffers.alpha0.Length != res * res ||
+                buffers.alpha1.Length != res * res ||
+                apply.nextRow < 0 || apply.nextRow >= res)
             {
                 throw new InvalidOperationException("Terrain alphamap buffers do not match the target TerrainData resolution.");
             }
-            if (alphamapScratch == null ||
-                alphamapScratch.GetLength(0) != res ||
-                alphamapScratch.GetLength(1) != res)
-                alphamapScratch = new float[res, res, layers];
 
-            for (int z = 0; z < res; z++)
+            int rows = Mathf.Min(TerrainAlphamapRowsPerBatch, res - apply.nextRow);
+            if (alphamapScratch == null ||
+                alphamapScratch.GetLength(0) != rows ||
+                alphamapScratch.GetLength(1) != res ||
+                alphamapScratch.GetLength(2) != layers)
+                alphamapScratch = new float[rows, res, layers];
+
+            for (int row = 0; row < rows; row++)
             {
+                int sourceRow = apply.nextRow + row;
                 for (int x = 0; x < res; x++)
                 {
-                    int k = z * res + x;
-                    float4 a = j.buffers.alpha0[k];
-                    float4 b = j.buffers.alpha1[k];
-                    alphamapScratch[z, x, 0] = a.x; alphamapScratch[z, x, 1] = a.y;
-                    alphamapScratch[z, x, 2] = a.z; alphamapScratch[z, x, 3] = a.w;
-                    alphamapScratch[z, x, 4] = b.x; alphamapScratch[z, x, 5] = b.y;
-                    alphamapScratch[z, x, 6] = b.z; alphamapScratch[z, x, 7] = b.w;
+                    int k = sourceRow * res + x;
+                    float4 a = buffers.alpha0[k];
+                    float4 b = buffers.alpha1[k];
+                    alphamapScratch[row, x, 0] = a.x; alphamapScratch[row, x, 1] = a.y;
+                    alphamapScratch[row, x, 2] = a.z; alphamapScratch[row, x, 3] = a.w;
+                    alphamapScratch[row, x, 4] = b.x; alphamapScratch[row, x, 5] = b.y;
+                    alphamapScratch[row, x, 6] = b.z; alphamapScratch[row, x, 7] = b.w;
                 }
             }
-            data.SetAlphamaps(0, 0, alphamapScratch);
+
+            data.SetAlphamaps(0, apply.nextRow, alphamapScratch);
+            apply.nextRow += rows;
         }
 
         TerrainJobBuffers RentTerrainJobBuffers(int alphaResolution)
@@ -1547,6 +1668,7 @@ namespace KAVS.World
         {
             if (active.ContainsKey(coord) ||
                 pendingSet.Contains(coord) ||
+                terrainAlphamapApplySet.Contains(coord) ||
                 terrainHeightmapSyncSet.Contains(coord) ||
                 D2(coord, lastCenter) > EffectivePreloadRadius * EffectivePreloadRadius)
                 return;
@@ -1670,6 +1792,9 @@ namespace KAVS.World
                 }
                 else
                 {
+                    // A pooled Terrain may still reference its previous neighbours.
+                    // Detach it while the parent chunk is hidden, before assigning a new coordinate.
+                    ch.terrain.SetNeighbors(null, null, null, null);
                     ch.terrainGO.SetActive(true);
                     ch.terrainGO.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
                     ch.terrain.heightmapPixelError = pixelError;
@@ -1742,7 +1867,6 @@ namespace KAVS.World
             if (!active.TryGetValue(c, out var chunk)) return;
             active.Remove(c);
             chunk.version++;
-            if (chunk.terrain != null) chunk.terrain.SetNeighbors(null, null, null, null);
             ClearProps(chunk);
             if (chunk.terrainCollider != null) chunk.terrainCollider.enabled = false;
             chunk.go.SetActive(false);
@@ -1802,6 +1926,18 @@ namespace KAVS.World
             propPendingSet.Clear();
 
             // These chunks are not yet in active or chunkPool; release them before rebuilding.
+            for (int i = terrainAlphamapApplyHead; i < terrainAlphamapApplyQueue.Count; i++)
+            {
+                PendingTerrainApply apply = terrainAlphamapApplyQueue[i];
+                if (apply == null) continue;
+                ReturnTerrainJobBuffers(apply.buffers);
+                if (apply.chunk != null)
+                    DestroyChunk(apply.chunk);
+            }
+            terrainAlphamapApplyQueue.Clear();
+            terrainAlphamapApplySet.Clear();
+            terrainAlphamapApplyHead = 0;
+
             for (int i = terrainHeightmapSyncHead; i < terrainHeightmapSyncQueue.Count; i++)
             {
                 Chunk ch = terrainHeightmapSyncQueue[i];
@@ -1825,6 +1961,7 @@ namespace KAVS.World
             propQueue.Clear(); propQueueHead = 0;
             terrainNeighborRefreshQueue.Clear();
             terrainNeighborRefreshSet.Clear();
+            terrainNeighborRefreshHead = 0;
         }
 
         void DestroyChunk(Chunk c)

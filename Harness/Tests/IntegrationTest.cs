@@ -100,10 +100,18 @@ public static class Program
 
     static int Pending()
     {
+        int applyQueueCount = Count(Get(terrain, "terrainAlphamapApplyQueue"));
+        int applyHead = (int)Get(terrain, "terrainAlphamapApplyHead");
+        int pendingAlphamapApplies = Math.Max(0, applyQueueCount - applyHead);
+
         int syncQueueCount = Count(Get(terrain, "terrainHeightmapSyncQueue"));
         int syncHead = (int)Get(terrain, "terrainHeightmapSyncHead");
         int pendingSyncs = Math.Max(0, syncQueueCount - syncHead);
-        return Count(Get(terrain, "pending")) + Count(Get(terrain, "propPending")) + pendingSyncs;
+
+        return Count(Get(terrain, "pending")) +
+               Count(Get(terrain, "propPending")) +
+               pendingAlphamapApplies +
+               pendingSyncs;
     }
 
     static void Frames(int count)
@@ -188,7 +196,7 @@ public static class Program
         var preparedObject = Get(preparedChunk, "go") as GameObject;
         var preparedData = Get(preparedChunk, "terrainData");
         var preparedAlphamaps = preparedData != null ? Get(preparedData, "lastAlphamaps") as float[,,] : null;
-        int expectedPreloadAlphamapResolution = Application.isMobilePlatform ? 64 : 128;
+        const int expectedPreloadAlphamapResolution = 128;
         bool preloadReadyBeforeReveal = preparedObject != null && !preparedObject.activeSelf &&
             preparedData != null && (bool)Get(preparedData, "heightmapSynchronized") &&
             preparedAlphamaps != null &&
@@ -232,9 +240,10 @@ public static class Program
             }
 
         int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
-        int expectedAlphamapResolution = Application.isMobilePlatform ? 64 : 128;
-        int expectedBaseMapResolution = Application.isMobilePlatform ? 64 : 128;
-        float expectedBaseMapDistance = terrain.chunkSize * (Application.isMobilePlatform ? 2f : 3f);
+        int completeAlphamapBatchSets = 0;
+        const int expectedAlphamapResolution = 128;
+        const int expectedBaseMapResolution = 128;
+        float expectedBaseMapDistance = terrain.chunkSize * 3f;
         int baseMapConfiguredTiles = 0, alignedTextureTiles = 0;
         int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0;
         int visibleChunks = 0, visibleSynchronizedChunks = 0, hiddenPreparedChunks = 0;
@@ -297,6 +306,11 @@ public static class Program
                 data.lastAlphamaps.GetLength(1) == expectedAlphamapResolution &&
                 data.alphamapLayers == 8 && data.lastAlphamaps.GetLength(2) == 8)
                 eightLayerMaps++;
+            if (data.alphamapUploadCalls >= 4 &&
+                data.alphamapUploadCalls % 4 == 0 &&
+                data.alphamapRowsUploaded == data.alphamapUploadCalls * 32 &&
+                data.alphamapRowsUploaded % expectedAlphamapResolution == 0)
+                completeAlphamapBatchSets++;
             int alphaStep = Math.Max(1, expectedAlphamapResolution / 7);
             for (int z = 0; z < expectedAlphamapResolution; z += alphaStep)
                 for (int x = 0; x < expectedAlphamapResolution; x += alphaStep)
@@ -346,10 +360,13 @@ public static class Program
         Check("every visible Terrain chunk is synchronized before activation",
             visibleSynchronizedChunks == expectedVisibleTiles,
             "visible and synchronized=" + visibleSynchronizedChunks + "/" + expectedVisibleTiles);
-        Check("every resident tile receives the platform-specific alphamap resolution and all eight layers",
+        Check("every resident tile receives the PC alphamap resolution and all eight layers",
             alphamaps == tileCount && eightLayerMaps == tileCount,
             "resident=" + tileCount + " expected resolution=" + expectedAlphamapResolution +
             " alphamaps=" + alphamaps + " eight-layer maps=" + eightLayerMaps);
+        Check("every resident alphamap is uploaded as complete 32-row batches",
+            completeAlphamapBatchSets == tileCount,
+            "resident=" + tileCount + " complete batch sets=" + completeAlphamapBatchSets);
         Check("every resident Terrain chunk uses the platform-appropriate distant base map resolution",
             baseMapConfiguredTiles == tileCount,
             "resident=" + tileCount + " expected base-map resolution=" + expectedBaseMapResolution +
