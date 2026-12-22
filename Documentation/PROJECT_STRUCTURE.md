@@ -14,7 +14,7 @@ KAVS/
 │   │   └── World/
 │   │       ├── KavsGameWorldBootstrap.cs
 │   │       └── Terrain/
-│   │           ├── Runtime/         # Поле высот, Terrain/mesh chunks, LOD, детали
+│   │           ├── Runtime/         # WorldField/WorldNoise, Unity Terrain streaming, Jobs/Burst, детали
 │   │           ├── Editor/          # Утилиты настройки генератора
 │   │           ├── Materials/
 │   │           └── Shaders/
@@ -32,6 +32,7 @@ KAVS/
 ## Владение содержимым
 
 - `Assets/Game/**` — код и ресурсы, специфичные для KAVS.
+- `Assets/Game/World/Terrain/Runtime/**` — единый backend поверхности на Unity Terrain: тайлы, heightmap/alphamap, Jobs/Burst и коллайдеры. Собственный mesh-рендерер поверхности, ручные LOD-сетки и stitching удалены; отдельные mesh-системы окружения и моря остаются самостоятельными.
 - `Assets/Starter Assets/Runtime/**` — оставшаяся vendor runtime-основа: Third Person controller, общие input-компоненты, мобильный ввод и ресурсы персонажа. Папки поставщика `Editor/` и `Sample/`, а также старый FirstPersonController удалены. Игровая первая перспектива KAVS работает через собственную систему камер.
 - `Assets/Settings/**` — Unity assets, используемые для рендеринга. Это не то же самое, что `ProjectSettings/**`.
 - `Design/Stitch/**` — визуальные референсы и UI-макеты, а не runtime UI.
