@@ -157,7 +157,7 @@ namespace KAVS.Water
             {
                 submerged = false;
                 blend = Mathf.MoveTowards(blend, 0f, transitionSpeed * Time.unscaledDeltaTime);
-                ApplyUnderwaterEnvironment(0f);
+                ApplyUnderwaterEnvironment();
                 UpdateUnderwaterVisuals(null, 0f);
                 return;
             }
@@ -170,7 +170,7 @@ namespace KAVS.Water
 
             blend = Mathf.MoveTowards(blend, submerged ? 1f : 0f, transitionSpeed * Time.unscaledDeltaTime);
             float underwaterDepth = Mathf.Max(0f, signedDepth);
-            ApplyUnderwaterEnvironment(underwaterDepth);
+            ApplyUnderwaterEnvironment();
             UpdateUnderwaterVisuals(water, underwaterDepth);
         }
 
@@ -434,7 +434,7 @@ namespace KAVS.Water
             causticsOverlay.transform.localScale = new Vector3(width, height, 1f);
         }
 
-        void ApplyUnderwaterEnvironment(float depth)
+        void ApplyUnderwaterEnvironment()
         {
             if (blend <= 0.001f)
             {
