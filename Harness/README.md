@@ -1,39 +1,56 @@
-# Harness
+# Terrain Runtime Harness
 
-The Harness is a standalone .NET test harness for selected parts of the Terrain runtime. It is outside `Assets` and is not imported by Unity.
+The Harness compiles and runs focused Terrain runtime checks outside the Unity Editor. It is an auxiliary algorithm/integration test tool, not a Unity build or a replacement for Editor validation.
 
 ## Requirements
 
-- .NET SDK 8
-- Unity Mathematics runtime sources in `Harness/UM` (without the package tests)
+- Linux with Bash 4 or newer.
+- .NET SDK 8, including the .NET 8 runtime and reference assemblies.
+- The exact Unity.Mathematics package version resolved by this project.
 
-From the repository root:
+## Unity.Mathematics dependency
 
-```bash
-rm -rf /tmp/um Harness/UM
-git clone --depth 1 https://github.com/Unity-Technologies/Unity.Mathematics /tmp/um
-mkdir -p Harness/UM
-cp -r /tmp/um/src/Unity.Mathematics/. Harness/UM/
-```
+The script reads the expected com.unity.mathematics version from Packages/packages-lock.json (falling back to Packages/manifest.json) and looks for that exact package under:
 
-The build script includes C# source under `Harness/UM` and `Harness/Stubs`.
+**Library/PackageCache/com.unity.mathematics@<version>/**
 
-## Build
+Open this KAVS project in Unity once and let Package Manager resolve the packages. The build script will then find the cached package automatically.
 
-Run commands from any working directory; the script resolves paths relative to itself.
+When the package is stored elsewhere, set UNITY_MATHEMATICS_DIR to the package root or its Unity.Mathematics source subfolder:
 
-```bash
-cd Harness
-./build.sh ../Assets/Game/World/Terrain/Runtime Tests/CoreTest.cs out/core.dll
-dotnet out/core.dll
-./build.sh ../Assets/Game/World/Terrain/Runtime Tests/IntegrationTest.cs out/integration.dll
-dotnet out/integration.dll
-```
+~~~bash
+UNITY_MATHEMATICS_DIR="/absolute/path/to/com.unity.mathematics@1.4.0" ./Harness/build.sh
+~~~
 
-The focused algorithm checks are in `CoreTest.cs`, including Terrain heightmap normalization and shared-edge samples, 8-layer palette weights, and all six user presets. `IntegrationTest.cs` covers PC Terrain streaming, generated heightmaps, incremental 32-row/eight-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, the preload ring, the radius cap, and job cleanup. Each test is passed explicitly as the second argument to `build.sh`.
+The script checks the package.json version against the version locked by KAVS. A mismatch fails before compilation. Do not copy the current upstream master source into Harness/UM as a substitute: its package version may not match the project.
 
-The script targets .NET 8 and expects a Linux environment with the .NET SDK and reference packs installed.
+## Build and run
+
+Run from the repository root:
+
+~~~bash
+# Core algorithm tests
+./Harness/build.sh
+dotnet Harness/out/core.dll
+
+# Terrain streaming integration tests
+./Harness/build.sh Assets/Game/World/Terrain/Runtime Harness/Tests/IntegrationTest.cs Harness/out/integration.dll
+dotnet Harness/out/integration.dll
+~~~
+
+Arguments are:
+
+~~~text
+build.sh [RUNTIME_SOURCE_DIR] [TEST_SOURCE_FILE] [OUTPUT_DLL]
+~~~
+
+Relative arguments are resolved from the directory where the command is run. Generated binaries and runtime configuration files are written under Harness/out, which is ignored by Git.
+
+## Test coverage
+
+- CoreTest.cs: world-grid alignment, Terrain heightmap edge continuity and normalization, eight-layer palette weights, material blending, and all six user presets.
+- IntegrationTest.cs: PC Terrain streaming, generated heightmaps, incremental 32-row/eight-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, preload radius, radius cap, and job cleanup.
 
 ## Scope and limitations
 
-Harness uses Unity stubs. It can exercise selected deterministic world algorithms, but it does not run the Unity Editor, real Unity Physics, Burst compilation, URP rendering, GPU work, or device performance tests. A passing Harness test is not a substitute for opening the project and validating it in Unity.
+Harness uses Unity API stubs. It does not run Unity Editor, real Unity Physics, Burst compilation, URP rendering, GPU work, or device performance tests. Passing these tests validates only the code paths represented by the harness. A passing result is not proof that the Unity project compiles or that streaming performance is correct in Play Mode; those still require the real Unity Editor and Profiler.
