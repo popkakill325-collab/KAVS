@@ -22,6 +22,9 @@
 *.raytrace              text linguist-language=hlsl
 *.shader                text
 
+# Material Maker graphs (JSON-based editable source)
+*.ptex                  text eol=lf linguist-language=json
+
 # Unity JSON files
 *.asmdef                unity-json
 *.asmref                unity-json
