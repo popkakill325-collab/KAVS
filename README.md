@@ -5,7 +5,6 @@ KAVS is a **PC-only Unity 6 island sandbox** in active technical development. Th
 ## Target platform
 
 - Desktop PC builds through Unity's Standalone target.
-- Mobile build targets, touch controls and mobile-specific rendering assets are not part of the project.
 
 ## Current implementation
 
