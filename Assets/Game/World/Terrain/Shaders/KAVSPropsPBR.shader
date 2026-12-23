@@ -22,8 +22,9 @@ Shader "KAVS/Props PBR"
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/SurfaceData.hlsl"
 
-        // Shared material buffer keeps every pass SRP-Batcher compatible.
+        // A single, stable material layout is shared by every pass (SRP Batcher).
         CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
             half _Metallic;
@@ -37,10 +38,13 @@ Shader "KAVS/Props PBR"
             float4 positionOS : POSITION;
             float3 normalOS : NORMAL;
             half4 color : COLOR;
-            float2 uv : TEXCOORD0; // x = procedural material ID, y = wind sway weight
+            float2 uv : TEXCOORD0; // x = procedural material ID, y = wind weight
+            float2 staticLightmapUV : TEXCOORD1;
+            float2 dynamicLightmapUV : TEXCOORD2;
+            UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
-        // Material IDs 5..8 are foliage; rocks and trunks remain static where their weight is zero.
+        // KAVS material IDs 5..8 are foliage; rocks and trunks stay still.
         float LP_SwayW(float2 uv)
         {
             return (uv.x > 4.5 && uv.x < 8.5) ? uv.y : 0.0;
@@ -84,6 +88,7 @@ Shader "KAVS/Props PBR"
             return normalize(deformedNormal);
         }
 
+        // Derivatives keep normals consistent with the final, wind-deformed triangles.
         half3 LP_ResolveDeformedNormal(float3 positionWS, float3 referenceNormalWS)
         {
             float3 derivativeNormal = cross(ddx(positionWS), ddy(positionWS));
@@ -98,6 +103,8 @@ Shader "KAVS/Props PBR"
         }
         ENDHLSL
 
+        // The PC renderer is Deferred. Props deliberately render through URP's
+        // forward-only path so they receive the same Lit/PBR lighting as other objects.
         Pass
         {
             Name "ForwardLit"
@@ -106,79 +113,255 @@ Shader "KAVS/Props PBR"
 
             HLSLPROGRAM
             #pragma target 3.5
-            #pragma vertex vert
-            #pragma fragment frag
+            #pragma vertex PropsVertex
+            #pragma fragment PropsFragment
 
+            // URP lighting and renderer features used by the PC pipeline.
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _SHADOW_RECEIVER_NORMAL_BIAS
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _LIGHT_FALLOFF_QUADRATIC
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SHADOWS_PCSS
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING _REFLECTION_PROBE_ATLAS
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_REFLECTION
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_IRRADIANCE
             #pragma multi_compile_fragment _ _LIGHT_COOKIES
-            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BLENDING
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_BOX_PROJECTION
+            #pragma multi_compile_fragment _ _REFLECTION_PROBE_ATLAS
+            #pragma multi_compile_fragment _ REFLECTION_PROBE_ROTATION
             #pragma multi_compile _ _LIGHT_LAYERS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile _ EVALUATE_SH_MIXED EVALUATE_SH_VERTEX
-            #pragma multi_compile_fog
-            #pragma multi_compile_instancing
+            #pragma multi_compile _ _EXPOSURE
 
-            struct Varyings
+            // Baked/mixed lighting, light probes and current URP 17 probe-volume path.
+            #pragma multi_compile _ LIGHTMAP_SHADOW_MIXING
+            #pragma multi_compile _ SHADOWS_SHADOWMASK
+            #pragma multi_compile _ DIRLIGHTMAP_COMBINED
+            #pragma multi_compile _ LIGHTMAP_ON
+            #pragma multi_compile _ DYNAMICLIGHTMAP_ON
+            #pragma multi_compile_fragment _ LIGHTMAP_BICUBIC_SAMPLING
+            #pragma multi_compile _ USE_LEGACY_LIGHTMAPS
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ProbeVolumeVariants.hlsl"
+
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #pragma multi_compile_fragment _ DEBUG_DISPLAY
+            #pragma multi_compile_fragment _ _RENDER_PASS_ENABLED
+            #include_with_pragmas "Packages/com.unity.render-pipelines.core/ShaderLibrary/FoveatedRenderingKeywords.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+
+            #pragma multi_compile_instancing
+            #pragma instancing_options renderinglayer
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
+
+            struct PropsVaryings
             {
-                float4 positionCS : SV_POSITION;
-                float3 positionWS : TEXCOORD0;
-                float3 normalWS : TEXCOORD1;
+                float3 positionWS : TEXCOORD1;
+                float3 normalWS : TEXCOORD2;
                 half4 color : COLOR;
-                half fogFactor : TEXCOORD2;
+
+                #if defined(_ADDITIONAL_LIGHTS_VERTEX)
+                    URP_LIGHT_ACCUM4 fogFactorAndVertexLight : TEXCOORD5;
+                #else
+                    half fogFactor : TEXCOORD5;
+                #endif
+
+                #if USE_LIGHTMAP_UV_INTERPOLATOR
+                    float2 staticLightmapUV : LIGHTMAPUV;
+                #endif
+                #if USE_VERTEX_SH_INTERPOLATOR
+                    half3 vertexSH : VERTEXSH;
+                #endif
+                #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
+                    float2 dynamicLightmapUV : DYNLIGHTMAPUV;
+                #endif
+                #ifdef USE_APV_PROBE_OCCLUSION
+                    float4 probeOcclusion : PROBEOCCLUSION;
+                #endif
+
+                float4 positionCS : SV_POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
-            Varyings vert(LPAttributes IN)
+            PropsVaryings PropsVertex(LPAttributes input)
             {
-                Varyings OUT;
-                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
-                float swayWeight = LP_SwayW(IN.uv);
-                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
+                PropsVaryings output = (PropsVaryings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-                OUT.positionWS = posWS;
-                OUT.positionCS = TransformWorldToHClip(posWS);
-                OUT.normalWS = LP_ApplySwayNormal(
+                float3 sourcePosWS = TransformObjectToWorld(input.positionOS.xyz);
+                float swayWeight = LP_SwayW(input.uv);
+                float3 positionWS = LP_ApplySway(sourcePosWS, swayWeight);
+                float3 normalWS = LP_ApplySwayNormal(
                     sourcePosWS,
-                    TransformObjectToWorldNormal(IN.normalOS),
+                    TransformObjectToWorldNormal(input.normalOS),
                     swayWeight);
-                OUT.color = IN.color;
-                OUT.fogFactor = ComputeFogFactor(OUT.positionCS.z);
-                return OUT;
+
+                output.positionWS = positionWS;
+                output.normalWS = normalWS;
+                output.positionCS = TransformWorldToHClip(positionWS);
+                output.color = input.color;
+
+                #if USE_LIGHTMAP_UV_INTERPOLATOR
+                    output.staticLightmapUV = LightmapAvailable()
+                        ? TransformLightmapUV(input.staticLightmapUV, unity_LightmapST)
+                        : float2(0, 0);
+                #endif
+
+                #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
+                    output.dynamicLightmapUV = DynamicLightmapAvailable()
+                        ? TransformLightmapUV(input.dynamicLightmapUV, unity_DynamicLightmapST)
+                        : float2(0, 0);
+                #endif
+
+                #if USE_VERTEX_SH_INTERPOLATOR
+                    if (!LightmapAvailable() && !DynamicLightmapAvailable())
+                    {
+                        half3 viewDirWS = GetWorldSpaceNormalizeViewDir(positionWS);
+                        #ifdef USE_APV_PROBE_OCCLUSION
+                            output.vertexSH = SampleProbeSHVertex(
+                                GetAbsolutePositionWS(positionWS),
+                                normalWS,
+                                viewDirWS,
+                                output.probeOcclusion);
+                        #else
+                            output.vertexSH = SampleProbeSHVertex(
+                                GetAbsolutePositionWS(positionWS),
+                                normalWS,
+                                viewDirWS);
+                        #endif
+                    }
+                    else
+                    {
+                        output.vertexSH = half3(0, 0, 0);
+                    }
+                #endif
+
+                half fogFactor = ComputeFogFactor(output.positionCS.z);
+                #if defined(_ADDITIONAL_LIGHTS_VERTEX)
+                    URP_LIGHT_ACCUM3 vertexLight = VertexLighting(positionWS, normalWS);
+                    output.fogFactorAndVertexLight = URP_LIGHT_ACCUM4(fogFactor, vertexLight);
+                #else
+                    output.fogFactor = fogFactor;
+                #endif
+
+                return output;
             }
 
-            half4 frag(Varyings IN) : SV_Target
+            void PropsFragment(
+                PropsVaryings input
+                , out half4 outColor : SV_Target0
+                #ifdef _WRITE_RENDERING_LAYERS
+                    , out uint outRenderingLayers : SV_Target1
+                #endif
+            )
             {
-                half3 normalWS = LP_ResolveDeformedNormal(IN.positionWS, IN.normalWS);
-                half3 albedo = IN.color.rgb * _BaseColor.rgb;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+
+                LODFadeCrossFade(input.positionCS);
+
+                SurfaceData surfaceData = (SurfaceData)0;
+                surfaceData.albedo = input.color.rgb * _BaseColor.rgb;
+                surfaceData.specular = half3(0, 0, 0);
+                surfaceData.metallic = _Metallic;
+                surfaceData.smoothness = _Smoothness;
+                surfaceData.normalTS = half3(0, 0, 1);
+                surfaceData.emission = _EmissionColor.rgb;
+                surfaceData.occlusion = 1.0h;
+                surfaceData.alpha = 1.0h;
+                surfaceData.clearCoatMask = 0.0h;
+                surfaceData.clearCoatSmoothness = 0.0h;
 
                 InputData inputData = (InputData)0;
-                inputData.positionWS = IN.positionWS;
-                inputData.positionCS = IN.positionCS;
-                inputData.normalWS = NormalizeNormalPerPixel(normalWS);
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
-                inputData.shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
-                inputData.fogCoord = IN.fogFactor;
-                inputData.vertexLighting = VertexLighting(IN.positionWS, inputData.normalWS);
-                inputData.bakedGI = SampleSH(inputData.normalWS);
-                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionCS);
-                inputData.shadowMask = half4(1, 1, 1, 1);
+                inputData.positionWS = input.positionWS;
+                inputData.positionCS = input.positionCS;
+                inputData.geometricNormalWS = normalize(input.normalWS);
+                inputData.normalWS = NormalizeNormalPerPixel(
+                    LP_ResolveDeformedNormal(input.positionWS, input.normalWS));
+                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                inputData.shadowCoord = MainLightShadowsAvailable()
+                    ? TransformWorldToShadowCoord(
+                        input.positionWS,
+                        false,
+                        inputData.geometricNormalWS)
+                    : float4(0, 0, 0, 0);
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
+                inputData.preExposureMultiplier = GetPreExposureMultiplier();
 
-                half4 color = UniversalFragmentPBR(
+                #if defined(_ADDITIONAL_LIGHTS_VERTEX)
+                    inputData.vertexLighting = input.fogFactorAndVertexLight.yzw;
+                #endif
+
+                // Match URP Lit: this samples lightmaps, shadow masks, SH probes or APV,
+                // depending on the active renderer keywords and available per-renderer data.
+                GIParams giParams = (GIParams)0;
+                #if USE_LIGHTMAP_UV_INTERPOLATOR
+                    giParams.staticLightmapUV = input.staticLightmapUV;
+                #endif
+                #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
+                    giParams.dynamicLightmapUV = input.dynamicLightmapUV;
+                #endif
+                #if USE_VERTEX_SH_INTERPOLATOR
+                    giParams.vertexSH = input.vertexSH;
+                #endif
+                #ifdef USE_APV_PROBE_OCCLUSION
+                    giParams.vertexProbeOcclusion = input.probeOcclusion;
+                #endif
+                giParams.positionWS = inputData.positionWS;
+                giParams.normalWS = inputData.normalWS;
+                giParams.viewDirWS = inputData.viewDirectionWS;
+                giParams.positionSS = input.positionCS.xy;
+                giParams.isSurfaceTypeTransparent = false;
+                InitializeBakedGI(giParams, inputData.bakedGI, inputData.shadowMask);
+
+                #if defined(DEBUG_DISPLAY)
+                    #if USE_DYNAMICLIGHTMAP_UV_INTERPOLATOR
+                        inputData.dynamicLightmapUV = input.dynamicLightmapUV;
+                    #endif
+                    #if USE_LIGHTMAP_UV_INTERPOLATOR
+                        inputData.staticLightmapUV = input.staticLightmapUV;
+                    #endif
+                    #if USE_VERTEX_SH_INTERPOLATOR
+                        inputData.vertexSH = input.vertexSH;
+                    #endif
+                    #ifdef USE_APV_PROBE_OCCLUSION
+                        inputData.probeOcclusion = input.probeOcclusion;
+                    #endif
+                #endif
+
+                // Explicit Lit feature policy for opaque procedural meshes:
+                // metallic workflow, specular and environment reflections enabled,
+                // no alpha premultiplication, clear coat or transparent surface.
+                URP_LIGHT_ACCUM4 color = UniversalFragmentPBR(
                     inputData,
-                    albedo,
-                    _Metallic,
-                    half3(0, 0, 0),
-                    _Smoothness,
-                    1.0h,
-                    _EmissionColor.rgb,
-                    1.0h);
+                    surfaceData,
+                    false, // metallic workflow
+                    true,  // specular highlights
+                    false, // alpha premultiply
+                    false, // clear coat
+                    true,  // receive shadows
+                    false, // opaque
+                    true); // reflection probes / environment reflections
 
-                color.rgb = MixFog(color.rgb, IN.fogFactor);
-                return half4(color.rgb, 1.0h);
+                color.rgb = ClampExposed(
+                    inputData.preExposureMultiplier *
+                    BlendDistanceFog(color.rgb, input.positionCS));
+                color.a = 1.0h;
+                outColor = color;
+
+                #ifdef _WRITE_RENDERING_LAYERS
+                    outRenderingLayers = EncodeMeshRenderingLayer();
+                #endif
             }
             ENDHLSL
         }
@@ -197,43 +380,47 @@ Shader "KAVS/Props PBR"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 
             float3 _LightDirection;
             float3 _LightPosition;
 
             struct ShadowVaryings { float4 positionCS : SV_POSITION; };
 
-            ShadowVaryings ShadowVert(LPAttributes IN)
+            ShadowVaryings ShadowVert(LPAttributes input)
             {
-                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
-                float swayWeight = LP_SwayW(IN.uv);
-                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
+                UNITY_SETUP_INSTANCE_ID(input);
+                float3 sourcePosWS = TransformObjectToWorld(input.positionOS.xyz);
+                float swayWeight = LP_SwayW(input.uv);
+                float3 positionWS = LP_ApplySway(sourcePosWS, swayWeight);
                 float3 normalWS = LP_ApplySwayNormal(
                     sourcePosWS,
-                    TransformObjectToWorldNormal(IN.normalOS),
+                    TransformObjectToWorldNormal(input.normalOS),
                     swayWeight);
             #if _CASTING_PUNCTUAL_LIGHT_SHADOW
-                float3 lightDir = normalize(_LightPosition - posWS);
+                float3 lightDirectionWS = normalize(_LightPosition - positionWS);
             #else
-                float3 lightDir = _LightDirection;
+                float3 lightDirectionWS = _LightDirection;
             #endif
                 float4 positionCS = TransformWorldToHClip(
-                    ApplyShadowBias(posWS, normalWS, lightDir));
+                    ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
             #if UNITY_REVERSED_Z
                 positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
             #else
                 positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
             #endif
 
-                ShadowVaryings OUT;
-                OUT.positionCS = positionCS;
-                return OUT;
+                ShadowVaryings output;
+                output.positionCS = positionCS;
+                return output;
             }
 
-            half4 ShadowFrag(ShadowVaryings IN) : SV_Target
+            half4 ShadowFrag(ShadowVaryings input) : SV_Target
             {
+                LODFadeCrossFade(input.positionCS);
                 return 0;
             }
             ENDHLSL
@@ -251,20 +438,25 @@ Shader "KAVS/Props PBR"
             #pragma target 3.5
             #pragma vertex DepthVert
             #pragma fragment DepthFrag
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 
             struct DepthVaryings { float4 positionCS : SV_POSITION; };
 
-            DepthVaryings DepthVert(LPAttributes IN)
+            DepthVaryings DepthVert(LPAttributes input)
             {
-                DepthVaryings OUT;
-                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
-                OUT.positionCS = TransformWorldToHClip(
-                    LP_ApplySway(sourcePosWS, LP_SwayW(IN.uv)));
-                return OUT;
+                UNITY_SETUP_INSTANCE_ID(input);
+                DepthVaryings output;
+                float3 sourcePosWS = TransformObjectToWorld(input.positionOS.xyz);
+                output.positionCS = TransformWorldToHClip(
+                    LP_ApplySway(sourcePosWS, LP_SwayW(input.uv)));
+                return output;
             }
 
-            half DepthFrag(DepthVaryings IN) : SV_Target
+            half DepthFrag(DepthVaryings input) : SV_Target
             {
+                LODFadeCrossFade(input.positionCS);
                 return 0;
             }
             ENDHLSL
@@ -282,43 +474,67 @@ Shader "KAVS/Props PBR"
             #pragma vertex NormVert
             #pragma fragment NormFrag
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma multi_compile_fragment _ _WRITE_RENDERING_LAYERS
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
 
             struct NormVaryings
             {
                 float4 positionCS : SV_POSITION;
                 float3 normalWS : TEXCOORD0;
                 float3 positionWS : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
             };
 
-            NormVaryings NormVert(LPAttributes IN)
+            NormVaryings NormVert(LPAttributes input)
             {
-                NormVaryings OUT;
-                float3 sourcePosWS = TransformObjectToWorld(IN.positionOS.xyz);
-                float swayWeight = LP_SwayW(IN.uv);
-                float3 posWS = LP_ApplySway(sourcePosWS, swayWeight);
+                NormVaryings output = (NormVaryings)0;
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_TRANSFER_INSTANCE_ID(input, output);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
 
-                OUT.positionCS = TransformWorldToHClip(posWS);
-                OUT.normalWS = LP_ApplySwayNormal(
+                float3 sourcePosWS = TransformObjectToWorld(input.positionOS.xyz);
+                float swayWeight = LP_SwayW(input.uv);
+                float3 positionWS = LP_ApplySway(sourcePosWS, swayWeight);
+                output.positionCS = TransformWorldToHClip(positionWS);
+                output.normalWS = LP_ApplySwayNormal(
                     sourcePosWS,
-                    TransformObjectToWorldNormal(IN.normalOS),
+                    TransformObjectToWorldNormal(input.normalOS),
                     swayWeight);
-                OUT.positionWS = posWS;
-                return OUT;
+                output.positionWS = positionWS;
+                return output;
             }
 
-            half4 NormFrag(NormVaryings IN) : SV_Target
+            void NormFrag(
+                NormVaryings input
+                , out half4 outNormalWS : SV_Target0
+                #ifdef _WRITE_RENDERING_LAYERS
+                    , out uint outRenderingLayers : SV_Target1
+                #endif
+            )
             {
-                float3 normalWS = LP_ResolveDeformedNormal(IN.positionWS, IN.normalWS);
-            #if defined(_GBUFFER_NORMALS_OCT)
-                float2 octNormalWS = PackNormalOctQuadEncode(normalWS);
-                float2 remappedOctNormalWS = saturate(octNormalWS * 0.5 + 0.5);
-                half3 packedNormalWS = PackFloat2To888(remappedOctNormalWS);
-                return half4(packedNormalWS, 0.0);
-            #else
-                return half4(NormalizeNormalPerPixel(normalWS), 0.0);
-            #endif
+                UNITY_SETUP_INSTANCE_ID(input);
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                LODFadeCrossFade(input.positionCS);
+
+                half3 normalWS = LP_ResolveDeformedNormal(
+                    input.positionWS,
+                    input.normalWS);
+                outNormalWS = half4(
+                    PackNormalWSToTexture(NormalizeNormalPerPixel(normalWS)),
+                    0.0h);
+
+                #ifdef _WRITE_RENDERING_LAYERS
+                    outRenderingLayers = EncodeMeshRenderingLayer();
+                #endif
             }
             ENDHLSL
         }
     }
+
+    FallBack "Hidden/Universal Render Pipeline/FallbackError"
 }
