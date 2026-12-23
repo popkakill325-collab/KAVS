@@ -16,8 +16,9 @@ namespace KAVS.World
         public float rank;     // 0..1, порядок прореживания с расстоянием
         public float dark;     // доля тёмной травы под кустиком
         public float cutTime;  // Time.timeSinceLevelLoad в момент покоса
-        public float kind;     // 0 = трава, 1..4 = цвет цветка
-        public const int Stride = 12 * sizeof(float);
+        public float kind;      // 0 = трава, 1..4 = цвет цветка
+        public float sunPatch;  // Static sun tint mask, precomputed once per clump.
+        public const int Stride = 13 * sizeof(float);
     }
 
     /// <summary>Скошенный круг: хранится, чтобы перестроенный тайл не вырос заново раньше времени.</summary>
@@ -84,7 +85,8 @@ namespace KAVS.World
                     width = random.NextFloat(0.85f, 1.2f),
                     rank = (i + 0.5f) / bladeCandidates,
                     dark = dark,
-                    kind = 0f
+                    kind = 0f,
+                    sunPatch = SunPatch(pos.xz)
                 };
                 inst.cutTime = CutTimeAt(pos.xz);
                 blades.Add(inst);
@@ -114,7 +116,8 @@ namespace KAVS.World
                     width = random.NextFloat(0.8f, 1.2f),
                     rank = random.NextFloat(),
                     dark = dark,
-                    kind = kind
+                    kind = kind,
+                    sunPatch = 0f // Flowers use their own palette.
                 };
                 inst.cutTime = CutTimeAt(pos.xz);
                 flowers.Add(inst);
@@ -128,6 +131,32 @@ namespace KAVS.World
                 if (math.distancesq(worldXZ, cuts[i].center) <= cuts[i].radiusSq)
                     time = math.max(time, cuts[i].time);
             return time;
+        }
+
+        // Matches Hash21/ValueNoise in KAVSGrass.shader so the baked mask retains the same pattern.
+        static float Hash21(float2 p)
+        {
+            p = math.frac(p * new float2(123.34f, 456.21f));
+            p += math.dot(p, p + 45.32f);
+            return math.frac(p.x * p.y);
+        }
+
+        static float ValueNoise(float2 p)
+        {
+            float2 cell = math.floor(p);
+            float2 f = math.frac(p);
+            f = f * f * (3f - 2f * f);
+
+            float a = Hash21(cell);
+            float b = Hash21(cell + new float2(1f, 0f));
+            float c = Hash21(cell + new float2(0f, 1f));
+            float d = Hash21(cell + new float2(1f, 1f));
+            return math.lerp(math.lerp(a, b, f.x), math.lerp(c, d, f.x), f.y);
+        }
+
+        static float SunPatch(float2 worldXZ)
+        {
+            return math.smoothstep(0.55f, 0.85f, ValueNoise(worldXZ / 13f));
         }
 
         bool TrySample(float2 uv, out float3 worldPos, out float2 normalXZ, out float cover, out float dark)
