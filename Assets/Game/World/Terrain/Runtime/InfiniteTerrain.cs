@@ -2159,11 +2159,21 @@ namespace KAVS.World
                 return;
             }
 
-            DestroyRuntimeObject(runtimeWaterMat);
-            runtimeWaterMat = null;
+            // Reuse the per-world instance across terrain rebuilds. Recreate it only when
+            // the selected preset uses a different shader; otherwise refresh its source
+            // properties before applying this world's deterministic wave profile.
+            if (runtimeWaterMat == null || runtimeWaterMat.shader != sourceMaterial.shader)
+            {
+                DestroyRuntimeObject(runtimeWaterMat);
+                runtimeWaterMat = new Material(sourceMaterial);
+            }
+            else
+            {
+                runtimeWaterMat.CopyPropertiesFromMaterial(sourceMaterial);
+            }
 
+            runtimeWaterMat.name = "KAVS Ocean (" + seed + ")";
             // Never mutate the shared preset: each world gets a deterministic wave spectrum from its own seed.
-            runtimeWaterMat = new Material(sourceMaterial) { name = "KAVS Ocean (" + seed + ")" };
             ConfigureOceanWaveProfile(runtimeWaterMat, seed);
 
             if (shorelineWaterGO == null)
