@@ -218,6 +218,8 @@ namespace KAVS.World
         int queueHead;
         bool jobsScheduledThisFrame;
         int applicationsThisFrame;
+        KavsGrass grass;
+        float nextGrassRetryTime;
         int pumpRotation;
         int jobBudgetRotation;
         float nextScheduleRetryTime;
@@ -284,6 +286,34 @@ namespace KAVS.World
 
         public int ActiveChunks => active.Count;
 
+        // ---------- источник данных для травы (KavsGrass) ----------
+
+        /// <summary>Растёт при каждой перестройке мира.</summary>
+        public int WorldVersion { get; private set; }
+        /// <summary>Направление ветра: общее для волн и травы.</summary>
+        public Vector2 WindDirection { get; private set; } = new Vector2(0.86f, 0.5f);
+        internal bool IsGrassSourceReady => !requestRebuild && runtimeTerrainLayers != null && chunkSizeUnits > 0;
+
+        internal void GetGrassParams(out NoiseParams noiseP, out PaletteParams pal, out float minHeight, out float range)
+        {
+            noiseP = noiseParams;
+            pal = paletteParams;
+            minHeight = terrainMinHeight;
+            range = terrainHeightRange;
+        }
+
+        /// <summary>Данные только полностью построенного и видимого чанка, иначе null.</summary>
+        internal TerrainData GetGrassTerrainData(int2 coord, out Vector3 terrainPosition)
+        {
+            terrainPosition = default;
+            if (!active.TryGetValue(coord, out Chunk chunk) || chunk.go == null || !chunk.go.activeSelf)
+                return null;
+            terrainPosition = chunk.terrainGO.transform.position;
+            return chunk.terrainData;
+        }
+
+        internal Texture GetGrassLayerTexture(int layer) => runtimeTerrainLayers?[layer]?.diffuseTexture;
+
         /// <summary>Верхняя граница радиуса стриминга Unity Terrain.</summary>
         public int MaxViewRadius => Mathf.Clamp(terrainViewRadiusLimit, 2, 24);
 
@@ -339,6 +369,9 @@ namespace KAVS.World
         {
             KavsGraphicsSettings.PresetChanged += ApplyGraphicsPresetToWater;
             requestRebuild = true;
+            grass = GetComponent<KavsGrass>();
+            if (Application.isPlaying && grass == null)
+                grass = gameObject.AddComponent<KavsGrass>();
         }
 
         void OnDisable()
@@ -425,6 +458,7 @@ namespace KAVS.World
             PumpTerrainHeightmapSync();
             PumpTerrainLodRefreshQueue();
             FlushTerrainNeighborRefreshQueue();
+            PumpGrass();
 
             pumpRotation = (pumpRotation + 1) % 2;
             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
@@ -477,6 +511,7 @@ namespace KAVS.World
             activePropsMat = runtimePropsMat;
             ConfigureFog();
             SetupShorelineWater();
+            WorldVersion++;
         }
 
         void SetupUnityTerrain()
@@ -1071,7 +1106,8 @@ namespace KAVS.World
             Mathf.Max(0, terrainHeightmapSyncQueue.Count - terrainHeightmapSyncHead);
 
         int TotalPendingJobs =>
-            pending.Count + propPending.Count + PendingTerrainAlphamapApplies + PendingTerrainHeightmapSyncs;
+            pending.Count + propPending.Count + PendingTerrainAlphamapApplies + PendingTerrainHeightmapSyncs +
+            (grass != null ? grass.PendingJobCount : 0);
 
         void DeferScheduleRetry(string system, Exception exception)
         {
@@ -1193,6 +1229,37 @@ namespace KAVS.World
                     applicationsThisFrame++;
                 }
                 else i++;
+            }
+        }
+
+        // Трава идёт последней и берёт только остаток лимитов поверхности и объектов.
+        void PumpGrass()
+        {
+            if (grass == null || !grass.isActiveAndEnabled || !IsGrassSourceReady ||
+                Time.unscaledTime < nextGrassRetryTime)
+                return;
+
+            try
+            {
+                bool scheduled = false;
+                while (HasMainThreadWorkBudget() &&
+                       TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
+                       grass.TryScheduleNext(maxJobsInFlight))
+                    scheduled = true;
+                if (scheduled) JobHandle.ScheduleBatchedJobs();
+
+                for (int applied = 0;
+                     applied < Mathf.Clamp(maxApplicationsPerSystemPerFrame, 1, 8) &&
+                     applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24) &&
+                     HasMainThreadWorkBudget() && grass.TryApplyNext();
+                     applied++)
+                    applicationsThisFrame++;
+            }
+            catch (Exception exception)
+            {
+                nextGrassRetryTime = Time.unscaledTime + 1f;
+                Debug.LogError("[KAVS] Grass streaming failed; retrying.", this);
+                Debug.LogException(exception, this);
             }
         }
 
@@ -2225,7 +2292,7 @@ namespace KAVS.World
 
         }
 
-        static void ConfigureOceanWaveProfile(Material material, int worldSeed)
+        void ConfigureOceanWaveProfile(Material material, int worldSeed)
         {
             if (material == null || !material.HasProperty("_WaveA"))
                 return;
@@ -2269,6 +2336,7 @@ namespace KAVS.World
 
             // Drawn last, so existing seeds keep their wave layers and phases exactly.
             float windAngle = random.NextFloat(0f, 2f * Mathf.PI);
+            WindDirection = new Vector2(Mathf.Cos(windAngle), Mathf.Sin(windAngle));
             if (material.HasProperty("_KavsWind"))
                 material.SetVector("_KavsWind", new Vector4(Mathf.Cos(windAngle), Mathf.Sin(windAngle), 0f, 0f));
         }
