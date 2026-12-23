@@ -113,7 +113,6 @@ namespace StarterAssets
             }
         }
 
-
         private void OnApplicationFocus(bool hasFocus)
         {
             SetCursorState(uiFocus ? false : cursorLocked);

@@ -775,7 +775,7 @@ PlayerSettings:
   qnxGraphicConfPath: 
   apiCompatibilityLevel: 6
   captureStartupLogs: {}
-# Both is required for the development TerrainRuntimePanel runtime IMGUI controls; gameplay uses the Input System.
+  # Both is required for the development TerrainRuntimePanel runtime IMGUI controls; gameplay uses the Input System.
   activeInputHandler: 2
   windowsGamepadBackendHint: 0
   enableDirectStorage: 0
