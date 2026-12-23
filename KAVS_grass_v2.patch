@@ -1,0 +1,1303 @@
+diff --git a/Assets/Game/World/Grass.meta b/Assets/Game/World/Grass.meta
+new file mode 100644
+index 0000000..75233f2
+--- /dev/null
++++ b/Assets/Game/World/Grass.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: 35d8ca8a6e83431fa57e026dc74cb8b9
++folderAsset: yes
++DefaultImporter:
++  externalObjects: {}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/Assets/Game/World/Grass/Resources.meta b/Assets/Game/World/Grass/Resources.meta
+new file mode 100644
+index 0000000..0d80875
+--- /dev/null
++++ b/Assets/Game/World/Grass/Resources.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: e00e7b693ba747b2ac58f18654c25202
++folderAsset: yes
++DefaultImporter:
++  externalObjects: {}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/Assets/Game/World/Grass/Resources/KAVSGrass.shader b/Assets/Game/World/Grass/Resources/KAVSGrass.shader
+new file mode 100644
+index 0000000..e0b369b
+--- /dev/null
++++ b/Assets/Game/World/Grass/Resources/KAVSGrass.shader
+@@ -0,0 +1,286 @@
++Shader "KAVS/Grass"
++{
++    SubShader
++    {
++        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Opaque" "Queue" = "Geometry" }
++        Cull Off
++
++        HLSLINCLUDE
++        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
++
++        // Раскладка совпадает со struct GrassInstance в KavsGrassJob.cs.
++        struct GrassInstance
++        {
++            float3 position;
++            float yaw;
++            float2 normalXZ;
++            float height;
++            float width;
++            float rank;
++            float dark;
++            float cutTime;
++            float kind;
++        };
++        StructuredBuffer<GrassInstance> _Grass;
++
++        float4 _WindParams;  // xy = направление, z = сила, w = скорость
++        float4 _Shape;       // x = высота, y = ширина, z = радиус, w = размер порыва
++        float4 _Regrow;      // x = пауза, y = отрастание, z = жизнь следа
++        float4 _Trail[8];    // xyz = точка, w = время
++        half4 _RootTint, _TipTint, _SunTint;
++        // Albedo-текстуры травы самого Terrain: младший mip = их средний цвет, без чтения на CPU.
++        TEXTURE2D(_GroundBrightMap);
++        TEXTURE2D(_GroundDarkMap);
++        SAMPLER(sampler_KavsGrass_linear_clamp);
++
++        struct Attributes
++        {
++            float3 positionOS : POSITION;
++            float4 root : TEXCOORD0;
++            float4 extra : TEXCOORD1;
++            uint instanceID : SV_InstanceID;
++        };
++
++        struct Varyings
++        {
++            float4 positionCS : SV_POSITION;
++            float3 positionWS : TEXCOORD0;
++            float3 normalWS : TEXCOORD1;
++            float4 data : TEXCOORD2;  // x = доля высоты, y = тёмная трава, z = порыв, w = солнечное пятно
++            float2 part : TEXCOORD3;  // x = часть меша, y = цвет цветка
++            float fogFactor : TEXCOORD4;
++            half3 ground : TEXCOORD5;
++        };
++
++        float Hash21(float2 p)
++        {
++            p = frac(p * float2(123.34, 456.21));
++            p += dot(p, p + 45.32);
++            return frac(p.x * p.y);
++        }
++
++        float ValueNoise(float2 p)
++        {
++            float2 i = floor(p), f = frac(p);
++            f = f * f * (3.0 - 2.0 * f);
++            float a = Hash21(i), b = Hash21(i + float2(1, 0));
++            float c = Hash21(i + float2(0, 1)), d = Hash21(i + float2(1, 1));
++            return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
++        }
++
++        Varyings GrassVertex(Attributes IN)
++        {
++            Varyings o = (Varyings)0;
++            GrassInstance g = _Grass[IN.instanceID];
++            float part = IN.extra.z;
++            // У головки цветка positionOS.y - форма лепестков, а крепится она к вершине стебля.
++            float t = part > 0.5 ? 1.0 : IN.positionOS.y;
++            bool flower = g.kind > 0.5;
++
++            float3 ground = g.position;
++            float3 groundNormal = normalize(float3(g.normalXZ.x,
++                sqrt(saturate(1.0 - dot(g.normalXZ, g.normalXZ))), g.normalXZ.y));
++            float distanceXZ = distance(ground.xz, _WorldSpaceCameraPos.xz);
++
++            // Прореживание и плавное исчезновение вдали (keep совпадает с KavsGrass.Draw).
++            float keep = lerp(1.0, 0.3, smoothstep(16.0, 48.0, distanceXZ));
++            float alive = flower ? 1.0 : saturate((keep - g.rank) / 0.03 + 1.0);
++            float fadeEnd = _Shape.z * (1.0 - 0.18 * frac(g.rank * 17.31));
++            alive *= saturate((fadeEnd - distanceXZ) / (_Shape.z * 0.12));
++            // Лишние травинки ближнего меша уходят до переключения на дальний.
++            if (!flower && IN.extra.y > 2.5) alive *= 1.0 - smoothstep(16.0, 22.0, distanceXZ);
++
++            // Покос: стерня, потом отрастание.
++            float age = _Time.y - g.cutTime;
++            float grown = lerp(0.14, 1.0, smoothstep(_Regrow.x, _Regrow.x + _Regrow.y, age));
++
++            float yaw = g.yaw + IN.root.z;
++            float s, c;
++            sincos(g.yaw, s, c);
++            float2 rootOffset = float2(IN.root.x * c - IN.root.y * s, IN.root.x * s + IN.root.y * c);
++            if (flower) rootOffset = 0;
++            float3 root = ground;
++            root.xz += rootOffset;
++            root.y -= dot(groundNormal.xz, rootOffset) / max(groundNormal.y, 0.5) + 0.02;
++
++            float height = (flower ? _Shape.x * 1.15 : _Shape.x * IN.root.w) * g.height * alive * grown;
++
++            // Ветер: бегущие по лугу порывы плюс мелкая дрожь.
++            float2 windDir = normalize(_WindParams.xy + 1e-5);
++            float2 flow = root.xz - windDir * (_Time.y * _WindParams.w * 3.0);
++            float gust = ValueNoise(flow / _Shape.w) * 0.72 + ValueNoise(flow / (_Shape.w * 0.31)) * 0.28;
++            gust = smoothstep(0.28, 0.82, gust);
++            float flutter = sin(_Time.y * (3.1 + _WindParams.w) + Hash21(root.xz) * 6.283 + dot(root.xz, windDir) * 1.3);
++            float2 bend = windDir * _WindParams.z * (0.15 + gust * 0.9 + flutter * 0.08);
++
++            float bs, bc;
++            sincos(yaw, bs, bc);
++            float2 forward = float2(bs, bc);
++            float3 right = float3(bc, 0.0, -bs);
++            bend += forward * IN.extra.x;
++
++            // Следы: трава отклоняется от игрока и постепенно распрямляется.
++            float flatten = 0.0;
++            for (int i = 0; i < 8; i++)
++            {
++                float2 away = root.xz - _Trail[i].xz;
++                float d = length(away);
++                float fresh = saturate(1.0 - (_Time.y - _Trail[i].w) / _Regrow.z);
++                float force = saturate(1.0 - d / 0.85) * fresh * step(abs(root.y - _Trail[i].y), 1.5);
++                if (force > flatten)
++                {
++                    flatten = force;
++                    bend = lerp(bend, away / max(d, 0.05) * 1.5, saturate(force * 1.6));
++                }
++            }
++
++            float bendLength = length(bend);
++            if (bendLength > 1.2) bend *= 1.2 / bendLength;
++            bendLength = min(bendLength, 1.2);
++
++            // Дуга: кончик уходит вбок и опускается, длина травинки почти не меняется.
++            float arc = t * t;
++            float3 spine = root;
++            spine.xz += bend * arc * height * 0.85;
++            spine.y += t * height * (1.0 - 0.36 * bendLength * bendLength * arc);
++
++            float3 positionWS;
++            float3 normalWS;
++            if (part > 0.5)
++            {
++                float size = 0.052 * g.width * alive * step(0.5, grown);
++                float3 local = IN.positionOS;
++                local.xz = float2(local.x * c - local.z * s, local.x * s + local.z * c);
++                positionWS = spine + local * size;
++                normalWS = normalize(float3(bend.x * 0.3, 1.0, bend.y * 0.3));
++            }
++            else
++            {
++                // Вдали травинки шире — меньше ряби и дыр при меньшем числе.
++                float widen = 1.0 + (1.0 / sqrt(keep) - 1.0) + smoothstep(12.0, 40.0, distanceXZ) * 0.6;
++                float taper = 1.0 - arc * 0.55;
++                float width = _Shape.y * g.width * widen * taper * step(0.001, alive);
++                positionWS = spine + right * (IN.positionOS.x * 0.5 * width);
++
++                float3 tangent = float3(bend.x * 2.0 * t * 0.85, 1.0, bend.y * 2.0 * t * 0.85);
++                float3 faceNormal = normalize(cross(right, tangent));
++                if (dot(faceNormal, _WorldSpaceCameraPos - positionWS) < 0) faceNormal = -faceNormal;
++                // Нормаль в основном от земли: ровный мягкий свет без «шума» по травинкам.
++                normalWS = normalize(groundNormal + faceNormal * 0.28 + right * IN.positionOS.x * 0.18);
++            }
++
++            o.positionWS = positionWS;
++            o.positionCS = TransformWorldToHClip(positionWS);
++            o.normalWS = normalWS;
++            o.data = float4(t, g.dark, gust, smoothstep(0.55, 0.85, ValueNoise(ground.xz / 13.0)));
++            o.part = float2(part, g.kind);
++            o.fogFactor = ComputeFogFactor(o.positionCS.z);
++            o.ground = lerp(
++                SAMPLE_TEXTURE2D_LOD(_GroundBrightMap, sampler_KavsGrass_linear_clamp, float2(0.5, 0.5), 16).rgb,
++                SAMPLE_TEXTURE2D_LOD(_GroundDarkMap, sampler_KavsGrass_linear_clamp, float2(0.5, 0.5), 16).rgb,
++                g.dark);
++            return o;
++        }
++        ENDHLSL
++
++        Pass
++        {
++            Name "ForwardLit"
++            Tags { "LightMode" = "UniversalForward" }
++
++            HLSLPROGRAM
++            #pragma target 4.5
++            #pragma vertex GrassVertex
++            #pragma fragment Frag
++            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
++            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
++            #pragma multi_compile _ _ADDITIONAL_LIGHTS
++            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
++            #pragma multi_compile_fog
++
++            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
++
++            half4 Frag(Varyings i) : SV_Target
++            {
++                float t = i.data.x;
++                half3 root = i.ground * _RootTint.rgb;
++                half3 tip = i.ground * _TipTint.rgb;
++                tip = lerp(tip, tip * _SunTint.rgb, i.data.w);
++                half3 albedo = lerp(root, tip, smoothstep(0.1, 1.0, t));
++                albedo *= 1.0 + i.data.z * t * t * 0.22;       // светлые волны ветра
++                albedo *= lerp(0.86, 1.0, saturate(t * 2.5));  // мягкая тень у корней
++
++                if (i.part.x > 1.5)
++                    albedo = i.part.y < 1.5 ? half3(1.0, 0.62, 0.05) : half3(0.55, 0.28, 0.03);
++                else if (i.part.x > 0.5)
++                {
++                    // Белые, жёлтые, сиреневые, розовые (linear).
++                    if (i.part.y < 1.5) albedo = half3(0.86, 0.86, 0.78);
++                    else if (i.part.y < 2.5) albedo = half3(0.95, 0.66, 0.06);
++                    else if (i.part.y < 3.5) albedo = half3(0.36, 0.22, 0.78);
++                    else albedo = half3(0.88, 0.26, 0.40);
++                }
++
++                float3 normalWS = normalize(i.normalWS);
++                float3 viewWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
++                Light mainLight = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
++                half3 sun = mainLight.color * mainLight.shadowAttenuation * mainLight.distanceAttenuation;
++                half3 lit = SampleSH(normalWS) + sun * saturate(dot(normalWS, mainLight.direction));
++                // Просвет на контровом солнце.
++                half back = pow(saturate(dot(viewWS, -mainLight.direction)), 4.0);
++                lit += sun * back * t * 0.45;
++
++            #if defined(_ADDITIONAL_LIGHTS)
++                InputData inputData = (InputData)0;
++                inputData.positionWS = i.positionWS;
++                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
++                uint count = GetAdditionalLightsCount();
++                LIGHT_LOOP_BEGIN(count)
++                    Light extraLight = GetAdditionalLight(lightIndex, i.positionWS);
++                    lit += extraLight.color * extraLight.distanceAttenuation * saturate(dot(normalWS, extraLight.direction));
++                LIGHT_LOOP_END
++            #endif
++
++                return half4(MixFog(albedo * lit, i.fogFactor), 1);
++            }
++            ENDHLSL
++        }
++
++        Pass
++        {
++            Name "DepthOnly"
++            Tags { "LightMode" = "DepthOnly" }
++            ColorMask R
++
++            HLSLPROGRAM
++            #pragma target 4.5
++            #pragma vertex GrassVertex
++            #pragma fragment Frag
++            half4 Frag(Varyings i) : SV_Target { return i.positionCS.z; }
++            ENDHLSL
++        }
++
++        Pass
++        {
++            Name "DepthNormals"
++            Tags { "LightMode" = "DepthNormals" }
++
++            HLSLPROGRAM
++            #pragma target 4.5
++            #pragma vertex GrassVertex
++            #pragma fragment Frag
++            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
++            half4 Frag(Varyings i) : SV_Target
++            {
++                float3 normalWS = normalize(i.normalWS);
++            #if defined(_GBUFFER_NORMALS_OCT)
++                float2 oct = PackNormalOctQuadEncode(normalWS);
++                return half4(PackFloat2To888(saturate(oct * 0.5 + 0.5)), 0);
++            #else
++                return half4(NormalizeNormalPerPixel(normalWS), 0);
++            #endif
++            }
++            ENDHLSL
++        }
++    }
++}
+diff --git a/Assets/Game/World/Grass/Resources/KAVSGrass.shader.meta b/Assets/Game/World/Grass/Resources/KAVSGrass.shader.meta
+new file mode 100644
+index 0000000..462c75b
+--- /dev/null
++++ b/Assets/Game/World/Grass/Resources/KAVSGrass.shader.meta
+@@ -0,0 +1,10 @@
++fileFormatVersion: 2
++guid: 5b7e75a0e35c4ed0a3dc666e5277f192
++ShaderImporter:
++  externalObjects: {}
++  defaultTextures: []
++  nonModifiableTextures: []
++  ignoreFastBuildMode: 0
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/Assets/Game/World/Grass/Runtime.meta b/Assets/Game/World/Grass/Runtime.meta
+new file mode 100644
+index 0000000..942ab86
+--- /dev/null
++++ b/Assets/Game/World/Grass/Runtime.meta
+@@ -0,0 +1,8 @@
++fileFormatVersion: 2
++guid: 2d74a4c42a8341a488677c3941574950
++folderAsset: yes
++DefaultImporter:
++  externalObjects: {}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/Assets/Game/World/Grass/Runtime/KavsGrass.cs b/Assets/Game/World/Grass/Runtime/KavsGrass.cs
+new file mode 100644
+index 0000000..4971b91
+--- /dev/null
++++ b/Assets/Game/World/Grass/Runtime/KavsGrass.cs
+@@ -0,0 +1,599 @@
++using System.Collections.Generic;
++using Unity.Collections;
++using Unity.Jobs;
++using Unity.Mathematics;
++using Unity.Profiling;
++using UnityEngine;
++using UnityEngine.InputSystem;
++using UnityEngine.Rendering;
++
++namespace KAVS.World
++{
++    /// <summary>
++    /// GPU-инстансированная трава и цветы поверх Unity Terrain: ветер волнами, примятые следы,
++    /// покос с отрастанием. Добавляется к InfiniteTerrain автоматически.
++    /// </summary>
++    [DisallowMultipleComponent]
++    [RequireComponent(typeof(InfiniteTerrain))]
++    public sealed class KavsGrass : MonoBehaviour
++    {
++        [Header("Плотность и размер")]
++        [Range(4f, 30f)] public float clumpsPerSquareMetre = 14f;
++        [Range(0.1f, 1f)] public float bladeHeight = 0.34f;
++        [Range(0.01f, 0.12f)] public float bladeWidth = 0.045f;
++        [Range(0f, 1f)] public float flowerAmount = 0.6f;
++
++        [Header("Цвет (множители к цвету земли)")]
++        [ColorUsage(false, true)] public Color rootTint = Color.white;
++        [ColorUsage(false, true)] public Color tipTint = new Color(1.55f, 1.65f, 1.05f);
++        [ColorUsage(false, true)] public Color sunPatchTint = new Color(1.35f, 1.15f, 0.6f);
++
++        [Header("Ветер")]
++        [Range(0f, 1f)] public float windStrength = 0.45f;
++        [Range(0.2f, 6f)] public float windSpeed = 2.2f;
++        [Range(4f, 40f)] public float gustSize = 14f;
++
++        [Header("Покос")]
++        [Min(1f)] public float regrowDelay = 90f;
++        [Min(1f)] public float regrowDuration = 60f;
++        [Tooltip("Только в редакторе и Development Build: клавиша G косит траву перед камерой.")]
++        public bool debugMowKey = true;
++
++        const int TilesPerChunk = 4;
++        const int MaxJobs = 4;
++        const int TrailLength = 8;
++        const float TrailStep = 0.45f;
++        const float TrailLife = 2.5f;
++
++        // Радиус (м) и доля плотности для пресетов графики 0..3.
++        static readonly float[] PresetRadius = { 28f, 40f, 55f, 75f };
++        static readonly float[] PresetDensity = { 0.5f, 0.7f, 1f, 1.15f };
++
++        static readonly int2 Clean = new int2(int.MaxValue, -1);
++        static readonly ProfilerMarker ScheduleMarker = new ProfilerMarker("KAVS.Grass.Schedule");
++        static readonly ProfilerMarker ApplyMarker = new ProfilerMarker("KAVS.Grass.Apply");
++
++        sealed class Tile
++        {
++            public NativeArray<GrassInstance> blades, flowers;
++            public GraphicsBuffer bladeBuffer, flowerBuffer;
++            public MaterialPropertyBlock bladeBlock, flowerBlock;
++            public Bounds bounds;
++            // Диапазоны (от, до), изменённые покосом и ещё не отправленные на GPU.
++            public int2 bladeDirty = Clean, flowerDirty = Clean;
++
++            public void Dispose()
++            {
++                bladeBuffer?.Release();
++                flowerBuffer?.Release();
++                if (blades.IsCreated) blades.Dispose();
++                if (flowers.IsCreated) flowers.Dispose();
++            }
++        }
++
++        sealed class Pending
++        {
++            public int2 key;
++            public JobHandle handle;
++            public NativeList<GrassInstance> blades, flowers;
++            public Bounds bounds;
++        }
++
++        InfiniteTerrain terrain;
++        Material material;
++        Mesh nearMesh, farMesh, flowerMesh;
++        readonly Dictionary<int2, Tile> tiles = new Dictionary<int2, Tile>();
++        readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
++        readonly List<int2> scratch = new List<int2>();
++        readonly List<GrassCut> cuts = new List<GrassCut>(); // центры относительно transform.position
++        readonly Vector4[] trail = new Vector4[TrailLength]; // xyz = точка, w = время
++        int trailHead;
++        int worldVersion = -1, preset = -1;
++        Matrix4x4 worldMatrix;
++
++        void OnEnable()
++        {
++            terrain = GetComponent<InfiniteTerrain>();
++            var shader = Resources.Load<Shader>("KAVSGrass");
++            if (shader == null || !shader.isSupported)
++            {
++                Debug.LogError("[KAVS Grass] Шейдер Resources/KAVSGrass не найден или не поддерживается.", this);
++                enabled = false;
++                return;
++            }
++            material = new Material(shader) { name = "KAVS Grass (Runtime)" };
++            nearMesh = BuildBladeMesh(6, 4);
++            farMesh = BuildBladeMesh(3, 2);
++            flowerMesh = BuildFlowerMesh();
++            for (int i = 0; i < TrailLength; i++) trail[i] = new Vector4(0f, 0f, 0f, -100f);
++        }
++
++        void OnDisable()
++        {
++            Clear();
++            Destroy(material);
++            Destroy(nearMesh);
++            Destroy(farMesh);
++            Destroy(flowerMesh);
++        }
++
++        void Clear()
++        {
++            foreach (Pending p in pending.Values)
++            {
++                p.handle.Complete();
++                p.blades.Dispose();
++                p.flowers.Dispose();
++            }
++            pending.Clear();
++            foreach (Tile t in tiles.Values) t.Dispose();
++            tiles.Clear();
++        }
++
++        // Построением тайлов управляет планировщик InfiniteTerrain (PumpGrass), здесь только кадр.
++        void LateUpdate()
++        {
++            if (terrain == null || !terrain.isActiveAndEnabled || !terrain.IsGrassSourceReady)
++            {
++                if (tiles.Count > 0 || pending.Count > 0) Clear();
++                return;
++            }
++
++            SyncWorld();
++            Camera cam = ViewCamera();
++            if (cam == null) return;
++
++            float radius = PresetRadius[preset];
++            Vector3 eye = cam.transform.position;
++
++            Unload(eye, terrain.chunkSize / TilesPerChunk, radius);
++            UpdateTrail();
++            UpdateMaterial(radius);
++
++            if (debugMowKey && Debug.isDebugBuild && Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
++            {
++                Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
++                Vector3 point = eye + forward * 1.8f;
++                point.y = terrain.SampleHeight(point.x, point.z);
++                Cut(point, 1.5f);
++            }
++
++            FlushCuts();
++            Draw(eye, radius);
++        }
++
++        /// <summary>Сбрасывает тайлы, если мир перестроен, сменён пресет или сдвинут сам Terrain.</summary>
++        void SyncWorld()
++        {
++            int currentPreset = KavsGraphicsSettings.CurrentPreset;
++            Matrix4x4 matrix = transform.localToWorldMatrix;
++            if (terrain.WorldVersion == worldVersion && currentPreset == preset && matrix == worldMatrix) return;
++
++            if (terrain.WorldVersion != worldVersion) cuts.Clear();
++            Clear();
++            worldVersion = terrain.WorldVersion;
++            preset = currentPreset;
++            worldMatrix = matrix;
++        }
++
++        Camera ViewCamera()
++        {
++            // В меню мир смотрит камера превью, она же target.
++            Camera cam = terrain.target != null ? terrain.target.GetComponent<Camera>() : null;
++            return cam != null ? cam : Camera.main;
++        }
++
++        // ---------- покос ----------
++
++        /// <summary>
++        /// Косит траву и цветы в круге. Возвращает число скошенных взрослых кустиков —
++        /// по нему удобно выдавать ресурс. Считается только построенная трава.
++        /// </summary>
++        public int Cut(Vector3 center, float radius)
++        {
++            float now = Time.timeSinceLevelLoad;
++            float regrowTotal = regrowDelay + regrowDuration;
++            cuts.RemoveAll(c => now - c.time > regrowTotal);
++            float2 c2 = new float2(center.x, center.z);
++            cuts.Add(new GrassCut { center = c2 - WorldOffset, radiusSq = radius * radius, time = now });
++
++            int count = 0;
++            float grown = regrowDelay + regrowDuration * 0.5f;
++            foreach (Tile tile in tiles.Values)
++            {
++                Bounds b = tile.bounds;
++                if (center.x + radius < b.min.x || center.x - radius > b.max.x ||
++                    center.z + radius < b.min.z || center.z - radius > b.max.z)
++                    continue;
++                count += CutArray(tile.blades, ref tile.bladeDirty, c2, radius * radius, now, grown);
++                CutArray(tile.flowers, ref tile.flowerDirty, c2, radius * radius, now, grown);
++            }
++            return count;
++        }
++
++        float2 WorldOffset => new float2(transform.position.x, transform.position.z);
++
++        /// <summary>Меняет только CPU-копию и расширяет грязный диапазон; на GPU уходит в FlushCuts.</summary>
++        static int CutArray(NativeArray<GrassInstance> data, ref int2 dirty, float2 center,
++            float radiusSq, float now, float grown)
++        {
++            if (!data.IsCreated) return 0;
++            int count = 0;
++            for (int i = 0; i < data.Length; i++)
++            {
++                GrassInstance g = data[i];
++                if (math.distancesq(g.position.xz, center) > radiusSq) continue;
++                if (now - g.cutTime > grown) count++;
++                g.cutTime = now;
++                data[i] = g;
++                dirty = new int2(math.min(dirty.x, i), math.max(dirty.y, i));
++            }
++            return count;
++        }
++
++        /// <summary>Не больше одной загрузки на буфер за кадр, сколько бы раз ни вызывали Cut.</summary>
++        void FlushCuts()
++        {
++            foreach (Tile tile in tiles.Values)
++            {
++                Flush(tile.blades, tile.bladeBuffer, ref tile.bladeDirty);
++                Flush(tile.flowers, tile.flowerBuffer, ref tile.flowerDirty);
++            }
++        }
++
++        static void Flush(NativeArray<GrassInstance> data, GraphicsBuffer buffer, ref int2 dirty)
++        {
++            if (dirty.y < dirty.x) return;
++            buffer.SetData(data, dirty.x, dirty.x, dirty.y - dirty.x + 1);
++            dirty = Clean;
++        }
++
++        // ---------- стриминг тайлов (вызывается из InfiniteTerrain.PumpGrass) ----------
++
++        internal int PendingJobCount => pending.Count;
++
++        /// <summary>Ставит job для ближайшего недостающего тайла. false - ставить нечего или занято.</summary>
++        internal bool TryScheduleNext()
++        {
++            SyncWorld();
++            Camera cam = ViewCamera();
++            if (cam == null || pending.Count >= MaxJobs) return false;
++
++            float tileSize = terrain.chunkSize / TilesPerChunk;
++            float radius = PresetRadius[preset];
++            Vector3 eye = cam.transform.position;
++            Vector3 localEye = transform.InverseTransformPoint(eye);
++            int2 center = (int2)math.floor(new float2(localEye.x, localEye.z) / tileSize);
++            int reach = Mathf.CeilToInt(radius / tileSize);
++
++            // Кольцами от камеры: ближняя трава появляется первой.
++            for (int ring = 0; ring <= reach; ring++)
++                for (int dz = -ring; dz <= ring; dz++)
++                    for (int dx = -ring; dx <= ring; dx++)
++                    {
++                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != ring) continue;
++                        int2 key = center + new int2(dx, dz);
++                        if (tiles.ContainsKey(key) || pending.ContainsKey(key)) continue;
++                        if (!TryGetTile(key, tileSize, out TerrainData data, out Vector3 terrainPosition)) continue;
++                        if (NearestDistance(key, tileSize, terrainPosition, eye) > radius) continue;
++                        Schedule(key, tileSize, data, terrainPosition);
++                        return true;
++                    }
++            return false;
++        }
++
++        bool TryGetTile(int2 key, float tileSize, out TerrainData data, out Vector3 terrainPosition)
++        {
++            int2 chunk = (int2)math.floor((float2)key / TilesPerChunk);
++            data = terrain.GetGrassTerrainData(chunk, out terrainPosition);
++            return data != null;
++        }
++
++        void Schedule(int2 key, float tileSize, TerrainData data, Vector3 terrainPosition)
++        {
++            using var sample = ScheduleMarker.Auto();
++            int samples = (data.heightmapResolution - 1) / TilesPerChunk + 1;
++            int2 local = key - (int2)math.floor((float2)key / TilesPerChunk) * TilesPerChunk;
++            float[,] managed = data.GetHeights(local.x * (samples - 1), local.y * (samples - 1), samples, samples);
++
++            var heights = new NativeArray<float>(samples * samples, Allocator.Persistent);
++            float min = 1f, max = 0f;
++            for (int z = 0; z < samples; z++)
++                for (int x = 0; x < samples; x++)
++                {
++                    float h = managed[z, x];
++                    heights[z * samples + x] = h;
++                    min = Mathf.Min(min, h);
++                    max = Mathf.Max(max, h);
++                }
++
++            terrain.GetGrassParams(out NoiseParams noiseP, out PaletteParams pal, out float minHeight, out float range);
++
++            var nativeCuts = new NativeArray<GrassCut>(cuts.Count, Allocator.Persistent);
++            for (int i = 0; i < cuts.Count; i++) nativeCuts[i] = ToWorld(cuts[i]);
++
++            float area = tileSize * tileSize;
++            int bladeCandidates = Mathf.RoundToInt(area * clumpsPerSquareMetre * PresetDensity[preset]);
++            var item = new Pending
++            {
++                key = key,
++                blades = new NativeList<GrassInstance>(bladeCandidates, Allocator.Persistent),
++                flowers = new NativeList<GrassInstance>(64, Allocator.Persistent)
++            };
++
++            // Unity Terrain игнорирует поворот и масштаб родителя: берём его фактическую позицию.
++            float x0 = terrainPosition.x + local.x * tileSize;
++            float z0 = terrainPosition.z + local.y * tileSize;
++            float low = terrainPosition.y + min * range;
++            float high = terrainPosition.y + max * range + 1.5f;
++            item.bounds = new Bounds(
++                new Vector3(x0 + tileSize * 0.5f, (low + high) * 0.5f, z0 + tileSize * 0.5f),
++                new Vector3(tileSize + 1f, high - low, tileSize + 1f));
++
++            item.handle = new BuildGrassTileJob
++            {
++                heights = heights,
++                cuts = nativeCuts,
++                samples = samples,
++                sampleStep = tileSize / (samples - 1),
++                tileOrigin = new float2(key.x, key.y) * tileSize,
++                tileSize = tileSize,
++                worldOrigin = new float3(x0, terrainPosition.y - minHeight, z0),
++                minHeight = minHeight,
++                heightRange = range,
++                noiseP = noiseP,
++                pal = pal,
++                treeDensity = terrain.treeDensity,
++                makeTrees = terrain.trees,
++                bladeCandidates = bladeCandidates,
++                flowerCandidates = Mathf.RoundToInt(area * 1.2f * flowerAmount),
++                seed = math.hash(new int3(key, terrain.seed)) | 1u,
++                blades = item.blades,
++                flowers = item.flowers
++            }.Schedule();
++
++            pending.Add(key, item);
++        }
++
++        GrassCut ToWorld(GrassCut cut)
++        {
++            cut.center += WorldOffset;
++            return cut;
++        }
++
++        /// <summary>Загружает на GPU один готовый тайл. false - готовых нет.</summary>
++        internal bool TryApplyNext()
++        {
++            SyncWorld();
++            Pending ready = null;
++            foreach (Pending p in pending.Values)
++                if (p.handle.IsCompleted) { ready = p; break; }
++            if (ready == null) return false;
++
++            using var sample = ApplyMarker.Auto();
++            pending.Remove(ready.key);
++            var tile = new Tile { bounds = ready.bounds };
++            try
++            {
++                ready.handle.Complete();
++                Upload(ready.blades, out tile.blades, out tile.bladeBuffer, out tile.bladeBlock);
++                Upload(ready.flowers, out tile.flowers, out tile.flowerBuffer, out tile.flowerBlock);
++                tiles[ready.key] = tile;
++            }
++            catch
++            {
++                tile.Dispose();
++                throw;
++            }
++            finally
++            {
++                ready.blades.Dispose();
++                ready.flowers.Dispose();
++            }
++            return true;
++        }
++
++        void Upload(NativeList<GrassInstance> source, out NativeArray<GrassInstance> copy,
++            out GraphicsBuffer buffer, out MaterialPropertyBlock block)
++        {
++            copy = default;
++            buffer = null;
++            block = null;
++            if (source.Length == 0) return;
++            copy = new NativeArray<GrassInstance>(source.Length, Allocator.Persistent);
++            copy.CopyFrom(source.AsArray());
++
++            // Покос мог случиться, пока тайл строился: учитываем до единственной загрузки.
++            int2 unused = Clean;
++            foreach (GrassCut cut in cuts)
++                CutArray(copy, ref unused, cut.center + WorldOffset, cut.radiusSq, cut.time, float.MaxValue);
++
++            buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, source.Length, GrassInstance.Stride);
++            buffer.SetData(copy);
++            block = new MaterialPropertyBlock();
++            block.SetBuffer("_Grass", buffer);
++        }
++
++        void Unload(Vector3 eye, float tileSize, float radius)
++        {
++            scratch.Clear();
++            foreach (int2 key in tiles.Keys)
++                if (!TryGetTile(key, tileSize, out _, out Vector3 terrainPosition) ||
++                    NearestDistance(key, tileSize, terrainPosition, eye) > radius + tileSize)
++                    scratch.Add(key);
++            foreach (int2 key in scratch)
++            {
++                tiles[key].Dispose();
++                tiles.Remove(key);
++            }
++        }
++
++        static float NearestDistance(int2 key, float tileSize, Vector3 terrainPosition, Vector3 eye)
++        {
++            int2 local = key - (int2)math.floor((float2)key / TilesPerChunk) * TilesPerChunk;
++            float2 min = new float2(terrainPosition.x, terrainPosition.z) + (float2)local * tileSize;
++            float2 point = new float2(eye.x, eye.z);
++            return math.distance(point, math.clamp(point, min, min + tileSize));
++        }
++
++        // ---------- отрисовка ----------
++
++        void Draw(Vector3 eye, float radius)
++        {
++            var parameters = new RenderParams(material)
++            {
++                layer = gameObject.layer,
++                shadowCastingMode = ShadowCastingMode.Off,
++                receiveShadows = true,
++                lightProbeUsage = LightProbeUsage.BlendProbes // иначе нет ambient-света
++            };
++
++            foreach (Tile tile in tiles.Values)
++            {
++                float2 e = new float2(eye.x, eye.z);
++                float2 min = new float2(tile.bounds.min.x, tile.bounds.min.z);
++                float2 max = new float2(tile.bounds.max.x, tile.bounds.max.z);
++                float distance = math.distance(e, math.clamp(e, min, max));
++                if (distance > radius) continue;
++
++                parameters.worldBounds = tile.bounds;
++                if (tile.bladeBuffer != null)
++                {
++                    // Та же формула, что keepAt() в шейдере, поэтому прореживание без скачков.
++                    float keep = math.lerp(1f, 0.3f, math.smoothstep(16f, 48f, distance));
++                    int count = Mathf.Min(tile.blades.Length, Mathf.CeilToInt(tile.blades.Length * (keep + 0.03f)));
++                    parameters.matProps = tile.bladeBlock;
++                    Graphics.RenderMeshPrimitives(parameters, distance < 23f ? nearMesh : farMesh, 0, count);
++                }
++                if (tile.flowerBuffer != null)
++                {
++                    parameters.matProps = tile.flowerBlock;
++                    Graphics.RenderMeshPrimitives(parameters, flowerMesh, 0, tile.flowers.Length);
++                }
++            }
++        }
++
++        void UpdateTrail()
++        {
++            if (terrain.target == null) return;
++            Vector3 p = terrain.target.position;
++            float ground = terrain.SampleHeight(p.x, p.z);
++            // Высоко над землёй (полёт, прыжок со скалы) траву не мнём.
++            if (p.y - ground > 2.6f) return;
++            p.y = ground;
++            float now = Time.timeSinceLevelLoad;
++            Vector4 last = trail[trailHead];
++            if (((Vector3)last - p).sqrMagnitude > TrailStep * TrailStep)
++                trailHead = (trailHead + 1) % TrailLength;
++            trail[trailHead] = new Vector4(p.x, p.y, p.z, now);
++        }
++
++        void UpdateMaterial(float radius)
++        {
++            Vector2 wind = terrain.WindDirection;
++            material.SetVector("_WindParams", new Vector4(wind.x, wind.y, windStrength, windSpeed));
++            material.SetVector("_Shape", new Vector4(bladeHeight, bladeWidth, radius, gustSize));
++            material.SetVector("_Regrow", new Vector4(regrowDelay, regrowDuration, TrailLife, 0f));
++            // Это множители в линейном пространстве, поэтому SetVector без конвертации.
++            material.SetVector("_RootTint", rootTint);
++            material.SetVector("_TipTint", tipTint);
++            material.SetVector("_SunTint", sunPatchTint);
++            material.SetVectorArray("_Trail", trail);
++            material.SetTexture("_GroundBrightMap", terrain.GetGrassLayerTexture(TerrainColor.LayerGrassDry));
++            material.SetTexture("_GroundDarkMap", terrain.GetGrassLayerTexture(TerrainColor.LayerGrass));
++        }
++
++        // ---------- меши ----------
++
++        // vertex: x = сторона (-1..1), y = доля высоты. uv0: xy = корень в кустике (м), z = поворот, w = высота.
++        // uv1: x = наклон, y = номер травинки, z = часть (0 лист/стебель, 1 лепесток, 2 сердцевина).
++        static Mesh BuildBladeMesh(int bladesPerClump, int segments)
++        {
++            var v = new List<Vector3>();
++            var a = new List<Vector4>();
++            var b = new List<Vector4>();
++            var indices = new List<int>();
++            var random = new Unity.Mathematics.Random(20261223u);
++
++            // Одинаковый seed: первые 3 травинки ближнего и дальнего меша совпадают.
++            for (int i = 0; i < bladesPerClump; i++)
++            {
++                float angle = i * 2.39996f;
++                float r = 0.035f + 0.11f * math.sqrt((i + 0.5f) / 6f);
++                var root = new Vector4(math.cos(angle) * r, math.sin(angle) * r,
++                    angle + random.NextFloat(-1f, 1f), random.NextFloat(0.65f, 1.15f));
++                var extra = new Vector4(random.NextFloat(0.18f, 0.55f), i, 0f, 0f);
++                AddStrip(v, a, b, indices, root, extra, segments, 1f);
++            }
++            return MakeMesh("KAVS Grass Clump", v, a, b, indices);
++        }
++
++        static void AddStrip(List<Vector3> v, List<Vector4> a, List<Vector4> b, List<int> indices,
++            Vector4 root, Vector4 extra, int segments, float widthScale)
++        {
++            int first = v.Count;
++            for (int s = 0; s < segments; s++)
++            {
++                float t = s / (float)segments;
++                v.Add(new Vector3(-widthScale, t, 0f)); a.Add(root); b.Add(extra);
++                v.Add(new Vector3(widthScale, t, 0f)); a.Add(root); b.Add(extra);
++            }
++            v.Add(new Vector3(0f, 1f, 0f)); a.Add(root); b.Add(extra);
++
++            for (int s = 0; s < segments - 1; s++)
++            {
++                int k = first + s * 2;
++                indices.AddRange(new[] { k, k + 2, k + 1, k + 1, k + 2, k + 3 });
++            }
++            int last = first + (segments - 1) * 2;
++            indices.AddRange(new[] { last, first + segments * 2, last + 1 });
++        }
++
++        static Mesh BuildFlowerMesh()
++        {
++            var v = new List<Vector3>();
++            var a = new List<Vector4>();
++            var b = new List<Vector4>();
++            var indices = new List<int>();
++            var root = new Vector4(0f, 0f, 0f, 1f);
++            AddStrip(v, a, b, indices, root, new Vector4(0.12f, 0f, 0f, 0f), 3, 0.3f);
++
++            // Головка: 6 лепестков и шестиугольная сердцевина; координаты в долях радиуса.
++            var petal = new Vector4(0.12f, 0f, 1f, 0f);
++            for (int i = 0; i < 6; i++)
++            {
++                float c = i * Mathf.PI / 3f;
++                int k = v.Count;
++                Add(Vector3.zero, petal);
++                Add(new Vector3(Mathf.Cos(c - 0.48f) * 0.75f, 0.14f, Mathf.Sin(c - 0.48f) * 0.75f), petal);
++                Add(new Vector3(Mathf.Cos(c), 0.22f, Mathf.Sin(c)), petal);
++                Add(new Vector3(Mathf.Cos(c + 0.48f) * 0.75f, 0.14f, Mathf.Sin(c + 0.48f) * 0.75f), petal);
++                indices.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
++            }
++            var heart = new Vector4(0.12f, 0f, 2f, 0f);
++            int center = v.Count;
++            Add(new Vector3(0f, 0.2f, 0f), heart);
++            for (int i = 0; i < 6; i++)
++            {
++                float c = i * Mathf.PI / 3f;
++                Add(new Vector3(Mathf.Cos(c) * 0.3f, 0.09f, Mathf.Sin(c) * 0.3f), heart);
++            }
++            for (int i = 0; i < 6; i++)
++                indices.AddRange(new[] { center, center + 1 + i, center + 1 + (i + 1) % 6 });
++            return MakeMesh("KAVS Flower", v, a, b, indices);
++
++            void Add(Vector3 position, Vector4 extra) { v.Add(position); a.Add(root); b.Add(extra); }
++        }
++
++        static Mesh MakeMesh(string name, List<Vector3> v, List<Vector4> a, List<Vector4> b, List<int> indices)
++        {
++            var mesh = new Mesh { name = name };
++            mesh.SetVertices(v);
++            mesh.SetUVs(0, a);
++            mesh.SetUVs(1, b);
++            mesh.SetTriangles(indices, 0);
++            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
++            return mesh;
++        }
++    }
++}
+diff --git a/Assets/Game/World/Grass/Runtime/KavsGrass.cs.meta b/Assets/Game/World/Grass/Runtime/KavsGrass.cs.meta
+new file mode 100644
+index 0000000..16a106b
+--- /dev/null
++++ b/Assets/Game/World/Grass/Runtime/KavsGrass.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 171de279ccf443cfae449d3fe8364af5
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/Assets/Game/World/Grass/Runtime/KavsGrassJob.cs b/Assets/Game/World/Grass/Runtime/KavsGrassJob.cs
+new file mode 100644
+index 0000000..74692fd
+--- /dev/null
++++ b/Assets/Game/World/Grass/Runtime/KavsGrassJob.cs
+@@ -0,0 +1,169 @@
++using Unity.Burst;
++using Unity.Collections;
++using Unity.Jobs;
++using Unity.Mathematics;
++
++namespace KAVS.World
++{
++    /// <summary>Один кустик травы или цветок. Раскладка совпадает со struct GrassInstance в KAVSGrass.shader.</summary>
++    struct GrassInstance
++    {
++        public float3 position;
++        public float yaw;
++        public float2 normalXZ;
++        public float height;
++        public float width;
++        public float rank;     // 0..1, порядок прореживания с расстоянием
++        public float dark;     // доля тёмной травы под кустиком
++        public float cutTime;  // Time.timeSinceLevelLoad в момент покоса
++        public float kind;     // 0 = трава, 1..4 = цвет цветка
++        public const int Stride = 12 * sizeof(float);
++    }
++
++    /// <summary>Скошенный круг: хранится, чтобы перестроенный тайл не вырос заново раньше времени.</summary>
++    struct GrassCut
++    {
++        public float2 center;
++        public float radiusSq;
++        public float time;
++    }
++
++    /// <summary>
++    /// Расставляет траву на тайле. Покрытие считается теми же функциями, что и alphamap Terrain,
++    /// поэтому трава растёт ровно там, где земля зелёная.
++    /// </summary>
++    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
++    struct BuildGrassTileJob : IJob
++    {
++        [ReadOnly, DeallocateOnJobCompletion] public NativeArray<float> heights; // (samples * samples), 0..1
++        [ReadOnly, DeallocateOnJobCompletion] public NativeArray<GrassCut> cuts;
++        public int samples;
++        public float sampleStep;
++        public float2 tileOrigin;      // в локальных координатах InfiniteTerrain (для шумов)
++        public float tileSize;
++        public float3 worldOrigin;     // угол тайла там, где его рисует Terrain; y = мир минус локальная высота
++        public float minHeight, heightRange;
++        public NoiseParams noiseP;
++        public PaletteParams pal;
++        public float treeDensity;
++        public bool makeTrees;
++        public int bladeCandidates, flowerCandidates;
++        public uint seed;
++
++        public NativeList<GrassInstance> blades;
++        public NativeList<GrassInstance> flowers;
++
++        public void Execute()
++        {
++            var random = new Random(seed == 0u ? 1u : seed);
++
++            // R2-последовательность: любой префикс списка покрывает тайл равномерно,
++            // поэтому вдали достаточно рисовать только начало буфера.
++            float2 start = random.NextFloat2();
++            for (int i = 0; i < bladeCandidates; i++)
++            {
++                float2 uv = math.frac(start + (i + 1) * new float2(0.7548776662f, 0.5698402910f));
++                uv = math.saturate(uv + (random.NextFloat2() - 0.5f) * 0.012f);
++                if (!TrySample(uv, out float3 pos, out float2 nxz, out float cover, out float dark))
++                    continue;
++                if (random.NextFloat() > math.smoothstep(0.25f, 0.8f, cover))
++                    continue;
++
++                float2 p = tileOrigin + uv * tileSize;
++                // Крупные волны высоты: луг читается пятнами, а не ровным ковром.
++                float tall = noise.snoise(p / 11f + noiseP.offset) * 0.5f + 0.5f;
++                float height = math.lerp(0.55f, 1.35f, tall) * random.NextFloat(0.8f, 1.2f)
++                             * math.lerp(0.45f, 1f, math.smoothstep(0.35f, 0.95f, cover));
++
++                var inst = new GrassInstance
++                {
++                    position = pos,
++                    yaw = random.NextFloat(0f, 2f * math.PI),
++                    normalXZ = nxz,
++                    height = height,
++                    width = random.NextFloat(0.85f, 1.2f),
++                    rank = (i + 0.5f) / bladeCandidates,
++                    dark = dark,
++                    kind = 0f
++                };
++                inst.cutTime = CutTimeAt(pos.xz);
++                blades.Add(inst);
++            }
++
++            for (int i = 0; i < flowerCandidates; i++)
++            {
++                float2 uv = random.NextFloat2();
++                float2 p = tileOrigin + uv * tileSize;
++                float patch = noise.snoise(p / 9f + noiseP.offset + 41.3f);
++                float chance = patch > 0.45f ? 0.55f : 0.015f;
++                if (random.NextFloat() > chance)
++                    continue;
++                if (!TrySample(uv, out float3 pos, out float2 nxz, out float cover, out float dark) || cover < 0.75f)
++                    continue;
++
++                // Один цвет на полянку, изредка одиночки другого цвета.
++                float colorField = noise.snoise(p / 37f + noiseP.offset - 17.9f) * 0.5f + 0.5f;
++                int kind = 1 + (int)math.min(3f, math.floor(math.saturate(colorField) * 4f));
++
++                var inst = new GrassInstance
++                {
++                    position = pos,
++                    yaw = random.NextFloat(0f, 2f * math.PI),
++                    normalXZ = nxz,
++                    height = random.NextFloat(0.85f, 1.25f),
++                    width = random.NextFloat(0.8f, 1.2f),
++                    rank = random.NextFloat(),
++                    dark = dark,
++                    kind = kind
++                };
++                inst.cutTime = CutTimeAt(pos.xz);
++                flowers.Add(inst);
++            }
++        }
++
++        float CutTimeAt(float2 worldXZ)
++        {
++            float time = -100000f;
++            for (int i = 0; i < cuts.Length; i++)
++                if (math.distancesq(worldXZ, cuts[i].center) <= cuts[i].radiusSq)
++                    time = math.max(time, cuts[i].time);
++            return time;
++        }
++
++        bool TrySample(float2 uv, out float3 worldPos, out float2 normalXZ, out float cover, out float dark)
++        {
++            float gxs = uv.x * (samples - 1), gzs = uv.y * (samples - 1);
++            int x0 = math.min((int)gxs, samples - 2);
++            int z0 = math.min((int)gzs, samples - 2);
++            float fx = gxs - x0, fz = gzs - z0;
++            float h00 = minHeight + heights[z0 * samples + x0] * heightRange;
++            float h10 = minHeight + heights[z0 * samples + x0 + 1] * heightRange;
++            float h01 = minHeight + heights[(z0 + 1) * samples + x0] * heightRange;
++            float h11 = minHeight + heights[(z0 + 1) * samples + x0 + 1] * heightRange;
++            float h = math.lerp(math.lerp(h00, h10, fx), math.lerp(h01, h11, fx), fz);
++            float dx = math.lerp(h10 - h00, h11 - h01, fz) / sampleStep;
++            float dz = math.lerp(h01 - h00, h11 - h10, fx) / sampleStep;
++            float3 normal = math.normalize(new float3(-dx, 1f, -dz));
++
++            float2 p = tileOrigin + uv * tileSize;
++            worldPos = worldOrigin + new float3(uv.x * tileSize, h, uv.y * tileSize);
++            normalXZ = normal.xz;
++            cover = 0f;
++            dark = 0f;
++
++            // Дешёвые отсечения до тяжёлых шумов.
++            if (h < pal.waterLevel + pal.sandWidth * 0.5f || normal.y < 0.7f)
++                return false;
++
++            float moisture = WorldNoise.Moisture(p.x, p.y, h, noiseP, pal);
++            float surfaceNoise = WorldNoise.SurfaceBlendNoise(p.x, p.y, noiseP);
++            float darkMask = WorldNoise.GrassShadeMask(
++                h, normal.y, moisture, surfaceNoise, pal, treeDensity, makeTrees);
++            PaletteBlend blend = TerrainColor.Blend(h, normal.y, moisture, darkMask, surfaceNoise, pal);
++            TerrainColor.Weights(blend, out float4 w0, out _);
++            cover = w0.x + w0.y;
++            dark = cover > 1e-4f ? w0.y / cover : 0f;
++            return cover > 0.25f;
++        }
++    }
++}
+diff --git a/Assets/Game/World/Grass/Runtime/KavsGrassJob.cs.meta b/Assets/Game/World/Grass/Runtime/KavsGrassJob.cs.meta
+new file mode 100644
+index 0000000..7165521
+--- /dev/null
++++ b/Assets/Game/World/Grass/Runtime/KavsGrassJob.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 1c4b321875a84e99879637ac62cf77d2
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs b/Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs
+index 7e9720f..3612822 100644
+--- a/Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs
++++ b/Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs
+@@ -218,6 +218,8 @@ public bool Matches(Material source)
+         int queueHead;
+         bool jobsScheduledThisFrame;
+         int applicationsThisFrame;
++        KavsGrass grass;
++        float nextGrassRetryTime;
+         int pumpRotation;
+         int jobBudgetRotation;
+         float nextScheduleRetryTime;
+@@ -284,6 +286,34 @@ public bool Matches(Material source)
+ 
+         public int ActiveChunks => active.Count;
+ 
++        // ---------- источник данных для травы (KavsGrass) ----------
++
++        /// <summary>Растёт при каждой перестройке мира.</summary>
++        public int WorldVersion { get; private set; }
++        /// <summary>Направление ветра: общее для волн и травы.</summary>
++        public Vector2 WindDirection { get; private set; } = new Vector2(0.86f, 0.5f);
++        internal bool IsGrassSourceReady => !requestRebuild && runtimeTerrainLayers != null && chunkSizeUnits > 0;
++
++        internal void GetGrassParams(out NoiseParams noiseP, out PaletteParams pal, out float minHeight, out float range)
++        {
++            noiseP = noiseParams;
++            pal = paletteParams;
++            minHeight = terrainMinHeight;
++            range = terrainHeightRange;
++        }
++
++        /// <summary>Данные только полностью построенного и видимого чанка, иначе null.</summary>
++        internal TerrainData GetGrassTerrainData(int2 coord, out Vector3 terrainPosition)
++        {
++            terrainPosition = default;
++            if (!active.TryGetValue(coord, out Chunk chunk) || chunk.go == null || !chunk.go.activeSelf)
++                return null;
++            terrainPosition = chunk.terrainGO.transform.position;
++            return chunk.terrainData;
++        }
++
++        internal Texture GetGrassLayerTexture(int layer) => runtimeTerrainLayers?[layer]?.diffuseTexture;
++
+         /// <summary>Верхняя граница радиуса стриминга Unity Terrain.</summary>
+         public int MaxViewRadius => Mathf.Clamp(terrainViewRadiusLimit, 2, 24);
+ 
+@@ -339,6 +369,9 @@ void OnEnable()
+         {
+             KavsGraphicsSettings.PresetChanged += ApplyGraphicsPresetToWater;
+             requestRebuild = true;
++            grass = GetComponent<KavsGrass>();
++            if (Application.isPlaying && grass == null)
++                grass = gameObject.AddComponent<KavsGrass>();
+         }
+ 
+         void OnDisable()
+@@ -425,6 +458,7 @@ void LateUpdate()
+             PumpTerrainHeightmapSync();
+             PumpTerrainLodRefreshQueue();
+             FlushTerrainNeighborRefreshQueue();
++            PumpGrass();
+ 
+             pumpRotation = (pumpRotation + 1) % 2;
+             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
+@@ -477,6 +511,7 @@ void Setup()
+             activePropsMat = runtimePropsMat;
+             ConfigureFog();
+             SetupShorelineWater();
++            WorldVersion++;
+         }
+ 
+         void SetupUnityTerrain()
+@@ -1071,7 +1106,8 @@ void RefreshWanted(int2 center)
+             Mathf.Max(0, terrainHeightmapSyncQueue.Count - terrainHeightmapSyncHead);
+ 
+         int TotalPendingJobs =>
+-            pending.Count + propPending.Count + PendingTerrainAlphamapApplies + PendingTerrainHeightmapSyncs;
++            pending.Count + propPending.Count + PendingTerrainAlphamapApplies + PendingTerrainHeightmapSyncs +
++            (grass != null ? grass.PendingJobCount : 0);
+ 
+         void DeferScheduleRetry(string system, Exception exception)
+         {
+@@ -1196,6 +1232,37 @@ void PumpJobs()
+             }
+         }
+ 
++        // Трава идёт последней и берёт только остаток лимитов поверхности и объектов.
++        void PumpGrass()
++        {
++            if (grass == null || !grass.isActiveAndEnabled || !IsGrassSourceReady ||
++                Time.unscaledTime < nextGrassRetryTime)
++                return;
++
++            try
++            {
++                bool scheduled = false;
++                while (HasMainThreadWorkBudget() &&
++                       TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
++                       grass.TryScheduleNext())
++                    scheduled = true;
++                if (scheduled) JobHandle.ScheduleBatchedJobs();
++
++                for (int applied = 0;
++                     applied < Mathf.Clamp(maxApplicationsPerSystemPerFrame, 1, 8) &&
++                     applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24) &&
++                     HasMainThreadWorkBudget() && grass.TryApplyNext();
++                     applied++)
++                    applicationsThisFrame++;
++            }
++            catch (Exception exception)
++            {
++                nextGrassRetryTime = Time.unscaledTime + 1f;
++                Debug.LogError("[KAVS] Grass streaming failed; retrying.", this);
++                Debug.LogException(exception, this);
++            }
++        }
++
+         PendingJob Schedule(int2 coord)
+         {
+             using var scheduleSample = ScheduleTerrainMarker.Auto();
+@@ -2215,7 +2282,7 @@ void SetupShorelineWater()
+ 
+         }
+ 
+-        static void ConfigureOceanWaveProfile(Material material, int worldSeed)
++        void ConfigureOceanWaveProfile(Material material, int worldSeed)
+         {
+             if (material == null || !material.HasProperty("_WaveA"))
+                 return;
+@@ -2259,6 +2326,7 @@ static void ConfigureOceanWaveProfile(Material material, int worldSeed)
+ 
+             // Drawn last, so existing seeds keep their wave layers and phases exactly.
+             float windAngle = random.NextFloat(0f, 2f * Mathf.PI);
++            WindDirection = new Vector2(Mathf.Cos(windAngle), Mathf.Sin(windAngle));
+             if (material.HasProperty("_KavsWind"))
+                 material.SetVector("_KavsWind", new Vector4(Mathf.Cos(windAngle), Mathf.Sin(windAngle), 0f, 0f));
+         }
