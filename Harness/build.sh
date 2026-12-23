@@ -58,6 +58,18 @@ else
     MATH_SOURCE_DIR="$MATH_PACKAGE_DIR"
 fi
 
+# CI can provide the exact Mathematics assembly produced by the pinned Unity build.
+# This avoids compiling package forwarding sources outside Unity's assembly pipeline.
+MATH_DLL=""
+if [[ -n "${UNITY_MATHEMATICS_DLL:-}" ]]; then
+    MATH_DLL="$UNITY_MATHEMATICS_DLL"
+    if [[ "$MATH_DLL" != /* ]]; then MATH_DLL="$CALLER_DIR/$MATH_DLL"; fi
+    if [[ ! -f "$MATH_DLL" ]]; then
+        echo "Unity.Mathematics assembly was not found: $MATH_DLL" >&2
+        exit 1
+    fi
+fi
+
 PACKAGE_JSON="$MATH_PACKAGE_DIR/package.json"
 if [[ ! -f "$PACKAGE_JSON" && -f "$(dirname "$MATH_SOURCE_DIR")/package.json" ]]; then
     PACKAGE_JSON="$(dirname "$MATH_SOURCE_DIR")/package.json"
@@ -98,7 +110,14 @@ if [[ ! -f "$CSC" || ! -d "$REF" ]]; then
 fi
 
 mkdir -p "$(dirname "$OUT")"
-mapfile -t SOURCES < <(find "$MATH_SOURCE_DIR" "$SCRIPT_DIR/Stubs" -type f -name '*.cs' | sort)
+mapfile -t SOURCES < <(find "$SCRIPT_DIR/Stubs" -type f -name '*.cs' | sort)
+
+if [[ -n "$MATH_DLL" ]]; then
+    :
+else
+    mapfile -t MATH_SOURCES < <(find "$MATH_SOURCE_DIR" -type f -name '*.cs' ! -name 'Forwarders.cs' | sort)
+    SOURCES+=("${MATH_SOURCES[@]}")
+fi
 
 while IFS= read -r file; do
     case "$file" in
@@ -112,10 +131,15 @@ SOURCES+=("$TEST")
 mapfile -t REFERENCES < <(find "$REF" -maxdepth 1 -type f -name '*.dll' | sort)
 ARGS=()
 for reference in "${REFERENCES[@]}"; do ARGS+=("-r:$reference"); done
+if [[ -n "$MATH_DLL" ]]; then ARGS+=("-r:$MATH_DLL"); fi
 
 dotnet exec "$CSC" -nologo -langversion:9 -unsafe -optimize+ \
     -nowarn:CS0649,CS0169,CS0414,CS0108,CS0618,CS1591,CS0660,CS0661,CS0659,CS0809,CS0067 \
     -target:exe "-out:$OUT" "${ARGS[@]}" "${SOURCES[@]}"
+
+if [[ -n "$MATH_DLL" ]]; then
+    cp -f "$MATH_DLL" "$(dirname "$OUT")/Unity.Mathematics.dll"
+fi
 
 cat > "${OUT%.dll}.runtimeconfig.json" <<'JSON'
 {
