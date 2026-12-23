@@ -1,0 +1,128 @@
+name: KAVS Unity and Harness Validation
+
+on:
+  push:
+    branches:
+      - fix/audit-bugs
+    paths:
+      - '.github/workflows/kavs-validation.yml'
+      - 'Assets/**'
+      - 'Packages/**'
+      - 'ProjectSettings/**'
+      - 'Harness/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kavs-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unity-and-harness:
+    name: Unity 6000.7.0f1 build and KAVS runtime harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Validate Unity Personal license secret
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [[ -z "$UNITY_LICENSE" ]]; then
+            echo "::error::UNITY_LICENSE is missing from KAVS Repository Secrets."
+            exit 1
+          fi
+          echo "Unity Personal license secret is configured."
+
+      - name: Cache Unity Library
+        uses: actions/cache@v6
+        with:
+          path: Library
+          key: unity-library-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            unity-library-${{ runner.os }}-6000.7.0f1-
+
+      - name: Build KAVS Linux x86_64 Player with Unity
+        id: unity
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          GAME_CI_UNITY_LICENSING_METHOD: personal
+        with:
+          projectPath: .
+          unityVersion: 6000.7.0f1
+          targetPlatform: StandaloneLinux64
+          buildName: KAVS
+          buildsPath: build
+          containerRegistryImageVersion: 4
+
+      - name: Set up .NET 8 for KAVS Harness
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run core terrain algorithm tests
+        id: core
+        shell: bash
+        env:
+          UNITY_MATHEMATICS_DIR: Library/PackageCache/com.unity.mathematics@1.4.0
+        run: |
+          ./Harness/build.sh
+          dotnet Harness/out/core.dll
+
+      - name: Run terrain streaming integration tests
+        id: integration
+        shell: bash
+        env:
+          UNITY_MATHEMATICS_DIR: Library/PackageCache/com.unity.mathematics@1.4.0
+        run: |
+          ./Harness/build.sh Assets/Game/World/Terrain/Runtime Harness/Tests/IntegrationTest.cs Harness/out/integration.dll
+          dotnet Harness/out/integration.dll
+
+      - name: Run ShoreLine water noise tests
+        id: water
+        shell: bash
+        env:
+          UNITY_MATHEMATICS_DIR: Library/PackageCache/com.unity.mathematics@1.4.0
+          EXCL: '(GerstnerWaves|OceanLod|ShoreLineInfo|WaterMeshBuilder|WaterQuality|WaterSurface|WaterTuning|WaveDistance)'
+        run: |
+          ./Harness/build.sh Assets/HardArtcore/ShoreLine/Runtime Harness/Tests/WaterNoiseTest.cs Harness/out/water.dll
+          dotnet Harness/out/water.dll
+
+      - name: Publish validation summary
+        if: always()
+        shell: bash
+        env:
+          UNITY_OUTCOME: ${{ steps.unity.outcome }}
+          CORE_OUTCOME: ${{ steps.core.outcome }}
+          INTEGRATION_OUTCOME: ${{ steps.integration.outcome }}
+          WATER_OUTCOME: ${{ steps.water.outcome }}
+        run: |
+          {
+            echo '## KAVS validation'
+            echo "- Unity 6000.7.0f1 Linux x86_64 Player build: ${UNITY_OUTCOME:-not_run}"
+            echo "- Core terrain algorithm Harness: ${CORE_OUTCOME:-not_run}"
+            echo "- Terrain streaming integration Harness: ${INTEGRATION_OUTCOME:-not_run}"
+            echo "- ShoreLine water noise Harness: ${WATER_OUTCOME:-not_run}"
+            echo '- Harness checks use Unity API stubs; they do not replace Unity PlayMode, Physics, Burst, or GPU validation.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build and Harness outputs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kavs-unity-harness-validation
+          path: |
+            build/**
+            Harness/out/**
+          if-no-files-found: warn
+          retention-days: 14
