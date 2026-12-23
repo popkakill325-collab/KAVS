@@ -20,6 +20,7 @@ Shader "KAVS/Grass"
             float dark;
             float cutTime;
             float kind;
+            float sunPatch;
         };
         StructuredBuffer<GrassInstance> _Grass;
 
@@ -126,9 +127,13 @@ Shader "KAVS/Grass"
             for (int i = 0; i < 8; i++)
             {
                 float2 away = root.xz - _Trail[i].xz;
-                float d = length(away);
+                float distanceSq = dot(away, away);
+                if (distanceSq >= 0.7225 || abs(root.y - _Trail[i].y) > 1.5)
+                    continue;
+
+                float d = sqrt(distanceSq);
                 float fresh = saturate(1.0 - (_Time.y - _Trail[i].w) / _Regrow.z);
-                float force = saturate(1.0 - d / 0.85) * fresh * step(abs(root.y - _Trail[i].y), 1.5);
+                float force = saturate(1.0 - d / 0.85) * fresh;
                 if (force > flatten)
                 {
                     flatten = force;
@@ -174,7 +179,7 @@ Shader "KAVS/Grass"
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
             o.normalWS = normalWS;
-            o.data = float4(t, g.dark, gust, smoothstep(0.55, 0.85, ValueNoise(ground.xz / 13.0)));
+            o.data = float4(t, g.dark, gust, g.sunPatch);
             o.part = float2(part, g.kind);
             o.fogFactor = ComputeFogFactor(o.positionCS.z);
             o.ground = lerp(
