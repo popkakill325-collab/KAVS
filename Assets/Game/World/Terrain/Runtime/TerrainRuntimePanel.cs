@@ -10,6 +10,7 @@ namespace KAVS.World
     /// <summary>
     /// Developer-only runtime controls for the active terrain generator.
     /// The component can live on a scene generator or on a generator prefab.
+    /// Runtime IMGUI requires Active Input Handling = Both; gameplay still uses the Input System.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     [DisallowMultipleComponent]

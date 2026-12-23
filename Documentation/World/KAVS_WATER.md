@@ -20,7 +20,7 @@ The world generator currently generates the open sea only; it does not invent la
 The base ocean surface is gentle: its real slopes are about 2.5 degrees RMS, so light sees almost no wave shape. The "alive" layer keeps the physical surface almost as it was and adds motion and shading on top. All of it is controlled by material properties on the KAVS ocean materials; every default is 0 / off, so other ShoreLine materials render as before.
 
 Surface (CPU mirror in `KAVSNoiseWaves` + `KAVSWaveStyle`, GPU in `HAW_Waves.hlsl`, so buoyancy follows it):
-- `_KavsWind` (X, Z): wind heading. `InfiniteLowPolyTerrain` sets it per world seed, after all the draws that build the layers, so existing seeds keep their layers.
+- `_KavsWind` (X, Z): wind heading. `InfiniteTerrain` sets it per world seed, after all the draws that build the layers, so existing seeds keep their layers.
 - `_KavsDrift`: each layer travels downwind at this share of its deep-water speed (`1.77 * sqrt(feature size)` m/s), each at its own fixed heading (0, 0.5, -0.65, 1.1 rad off the wind). Large swells outrun small chop, which is what reads as a moving sea. The in-place evolution stays on top.
 - `_KavsGust`: the low-frequency warp noise also scales the wave height (1 +- gust), giving slow rougher and calmer patches. Bounds use `MaxHeightScale = 1 + gust`.
 
@@ -68,7 +68,7 @@ Attach a non-kinematic Rigidbody, a solid Collider and `KAVS/Water/Плавуч�
 
 - KAVS ocean rendering and buoyancy share the same seeded noise field and time source. Other ShoreLine water materials retain the Gerstner fallback.
 - The underwater effect is a lightweight depth-based rendering layer, not a ray-marched volumetric fluid simulation.
-- Impact droplets are short-lived 3D particles emitted only on splash events. Deep water switches the existing CharacterController into buoyant swim movement: WASD moves, Shift swims faster, Space rises and C dives. No authored swim animation clip is present in the supplied character set.
+- Impact droplets are short-lived 3D particles emitted only on splash events. The current build does not implement player swimming: `KAVSUnderwaterController` drives camera and underwater rendering effects, while `KAVSBuoyancyBody` handles configured Rigidbody buoyancy for objects.
 - Underwater plants, fish and an authored network of generated lakes/ponds are not implemented yet.
 - The legacy `LowPoly/Water` shader and its SeaQuad are removed.
 - Unity compilation, scene rendering and in-game physics still require verification in the Unity Editor.

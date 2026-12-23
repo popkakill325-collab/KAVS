@@ -12,7 +12,7 @@ public class WorldSettings
     public int seed;
     public bool hasSpawnPoint;
     public float spawnX, spawnY, spawnZ, spawnYaw;
-    public int trees = 65, resources = 50;
+    public int trees = 65, resources = 50; // Legacy save field; currently drives rock density.
 }
 
 [RequireComponent(typeof(UIDocument))]
@@ -125,7 +125,7 @@ public partial class KavsMenu : MonoBehaviour
         var seed = Field(page, new TextField("Сид (пусто — сид предпросмотра)"));
         Btn(page, "Случайный сид", () => seed.value = UnityEngine.Random.Range(1, int.MaxValue).ToString());
         var trees = Field(page, new SliderInt("Густота деревьев", 0, 100) { value = w.trees, showInputField = true });
-        var res = Field(page, new SliderInt("Ресурсы", 0, 100) { value = w.resources, showInputField = true });
+        var res = Field(page, new SliderInt("Камни", 0, 100) { value = w.resources, showInputField = true });
         Btn(page, "Создать мир", () =>
         {
             w.name = title.value;
