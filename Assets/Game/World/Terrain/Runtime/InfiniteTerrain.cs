@@ -498,7 +498,7 @@ namespace KAVS.World
             }
             else
             {
-                if (propsShader == null) propsShader = Shader.Find("KAVS/Props");
+                if (propsShader == null) propsShader = Shader.Find("KAVS/Props PBR");
                 if (runtimePropsMat == null || runtimePropsMat.shader != propsShader)
                 {
                     DestroyRuntimeObject(runtimePropsMat);
