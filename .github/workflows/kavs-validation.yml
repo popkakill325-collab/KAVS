@@ -3,6 +3,7 @@ name: KAVS Unity and Harness Validation
 on:
   push:
     branches:
+      - main
       - fix/audit-bugs
       - refactor/terrain-five-materials
     paths:
