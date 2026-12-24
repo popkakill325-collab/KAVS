@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/audit-bugs
+      - refactor/terrain-five-materials
     paths:
       - '.github/workflows/kavs-validation.yml'
       - 'Assets/**'
