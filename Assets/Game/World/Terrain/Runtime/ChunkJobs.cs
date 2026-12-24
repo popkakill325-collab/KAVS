@@ -84,9 +84,8 @@ namespace KAVS.World
     }
 
     /// <summary>
-    /// Раскраска Unity Terrain: для каждого текселя alphamap считает веса девяти слоёв палитры
-    /// (<see cref="TerrainColor.Weights"/>) по общей высотной модели, уклону, влажности
-    /// и редкой низкочастотной маске лесного подлеска, согласованной с тем же мировым полем.
+    /// Раскраска Unity Terrain: для каждого текселя alphamap считает веса пяти слоёв палитры
+    /// (<see cref="TerrainColor.Weights"/>) по общей высотной модели, уклону и полю вариации границ материалов.
     /// Центры текселей лежат внутри тайла, все значения берутся из общего мирового поля,
     /// поэтому цвет на стыках тайлов непрерывен.
     /// </summary>
@@ -103,11 +102,9 @@ namespace KAVS.World
         public int heightmapSampleStep;
         public float terrainMinHeight;
         public float terrainHeightRange;
-        public float treeDensity;
-        public bool makeTrees;
-        /// <summary>Веса слоёв 0..3 (трава, тёмная трава, известняк, сухой грунт).</summary>
+        /// <summary>Веса слоёв 0..3: GRAS, SOIL, LIMESTONE, SAND.</summary>
         public NativeArray<float4> alpha0;
-        /// <summary>Веса слоёв 4..7 (прибрежный песок, дно, влажный грунт, снег).</summary>
+        /// <summary>Вес слоя 4: SNOW. Остальные компоненты не используются.</summary>
         public NativeArray<float4> alpha1;
 
         public void Execute(int index)
@@ -143,12 +140,8 @@ namespace KAVS.World
             float gx = math.lerp(h10 - h00, h11 - h01, fz) * inverseSampleStep;
             float gz = math.lerp(h01 - h00, h11 - h10, fx) * inverseSampleStep;
             float ny = math.rsqrt(1f + gx * gx + gz * gz);
-            float moisture = WorldNoise.Moisture(wx, wz, h, noiseP, pal);
             float surfaceNoise = WorldNoise.SurfaceBlendNoise(wx, wz, noiseP);
-            float darkGrass = WorldNoise.GrassShadeMask(
-                h, ny, moisture, surfaceNoise, pal, treeDensity, makeTrees);
-
-            PaletteBlend blend = TerrainColor.Blend(h, ny, moisture, darkGrass, surfaceNoise, pal);
+            PaletteBlend blend = TerrainColor.Blend(h, ny, surfaceNoise, pal);
             TerrainColor.Weights(blend, out float4 w0, out float4 w1);
             alpha0[index] = w0;
             alpha1[index] = w1;

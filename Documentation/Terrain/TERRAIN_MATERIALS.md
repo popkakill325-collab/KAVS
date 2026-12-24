@@ -1,66 +1,54 @@
 # Материалы Terrain KAVS
 
-**Статус:** спецификация текущего утверждённого набора исходных Albedo и соответствия runtime palette. Проверено по TerrainPalette.cs, InfiniteTerrain.cs и текущему дереву Assets/Game/Art/Terrain.
+**Runtime-набор:** ровно пять PBR-материалов и ровно пять Unity Terrain layers. Порядок индексов фиксирован и совпадает с TerrainColor, InfiniteTerrain, Alphamap и KAVSTerrainLit:
 
-## Исходный Albedo набор
+| Index | Layer | Материал | Назначение |
+|---:|---|---|---|
+| 0 | GRAS | GRAS | Вся трава. Отдельного тёмного/лесного grass layer больше нет. |
+| 1 | SOIL | SOIL | Единая почва вместо Dry Soil и Lowland Soil. |
+| 2 | LIMESTONE | LIMESTONE | Открытая порода, склоны и горные поверхности. |
+| 3 | SAND | SAND | Пляж и подводное песчаное дно. |
+| 4 | SNOW | SNOW | Снег на высоких участках гор. |
 
-| Назначение | Файл | Seed |
-|---|---|---:|
-| Прибрежный песок | CoastalSand_Albedo_Seed22009.png | 22009 |
-| Сухой грунт | DrySoil_Albedo_Seed21010.png | 21010 |
-| Яркая трава | GrassBright_Albedo_Seed25011.png | 25011 |
-| Тёмная трава (локальные теневые/лесные пятна) | GrassDark_Albedo_Seed25015.png | 25015 |
-| Известняк | Limestone_Albedo_Seed23016.png | 23016 |
-| Влажный грунт низин | Soil_Albedo_Seed1007.png | 1007 |
-| Подводный песок / seabed | UnderwaterSand_Albedo_Seed28017.png | 28017 |
+Старые веса объединяются, а не теряются:
+- GRAS получает сумму прежних Bright Grass и Dark Grass весов.
+- SOIL получает сумму Dry Soil и Lowland Soil весов.
+- SAND объединяет Coastal Sand и Seabed / Underwater Sand; граница берега и подводный переход по высоте сохраняются.
+- LIMESTONE и SNOW остаются самостоятельными слоями.
 
-Исходники находятся в Assets/Game/Art/Terrain/Island/ и Assets/Game/Art/Terrain/Library/. Текстуры хранятся через Git LFS: размер 131–132 байта в Git tree — это LFS pointer, а не размер реальной картинки. Для Unity обязательно выполнить git lfs pull.
+Тёмная трава удалена из runtime целиком. В Terrain нет повторяющихся слоёв, зарезервированных индексов или скрытых шестого-восьмого слоёв.
 
-## Runtime Terrain layers
+## Unity assets
 
-TerrainColor.LayerCount задаёт восемь слотов:
+Все пять material sets находятся в `Assets/Game/World/Terrain/Materials/KAVS/`:
+- `GRAS/GRAS.mat` с BaseColor, Normal и Metal/Smoothness.
+- `SOIL/SOIL.mat` с BaseColor, Normal и Metal/Smoothness.
+- `LIMESTONE/LIMESTONE.mat` с BaseColor, Normal и Metal/Smoothness.
+- `SAND/SAND.mat` с BaseColor, Normal и Metal/Smoothness.
+- `SNOW/SNOW.mat` с BaseColor, DirectX Normal, AO, Height и Glossiness.
 
-1. Bright grass.
-2. Dark grass.
-3. Limestone.
-4. Dry soil.
-5. Coastal sand.
-6. Seabed / underwater sand.
-7. Lowland soil.
-8. Snow.
+Снег использует DirectX normal map. OpenGL-вариант сохранён как исходная карта, но в материале не назначен. Roughness, Metallic и обе версии normal остаются рядом как исходники пакета. Glossiness импортируется как линейная grayscale-карта с Alpha From Grayscale, чтобы Terrain Mask Packer мог использовать alpha-канал как smoothness.
 
-Runtime palette и веса находятся в Assets/Game/World/Terrain/Runtime/TerrainPalette.cs. Код использует один limestone layer для открытой породы; отдельного granite splat layer нет. Восьмой слот зарезервирован под снег. Не возвращать Granite в runtime palette только потому, что старые эксперименты или библиотечная текстура ещё присутствуют.
+## Runtime wiring
 
-Dark grass — локальная маска затемнения травы, а не основной повсеместный слой. Lowland soil ограничен низкими и относительно пологими участками. Подводный sand/seabed связан с высотой относительно уровня воды; его нельзя назначать обычной сухой поверхности как основной песок.
+- `TerrainPalette.LayerCount` — 5. Индексы: GRAS 0, SOIL 1, LIMESTONE 2, SAND 3, SNOW 4.
+- `ChunkJobs.BuildTerrainAlphamapJob` пишет первые четыре веса в alpha0 и только SNOW в alpha1.x.
+- `InfiniteTerrain.ApplyAlphamapRows` передаёт в Unity ровно пять каналов Alphamap.
+- `GameWorld.unity` и `MainMenu.unity` ссылаются на те же пять material GUID.
+- PBR mask packing берёт Metallic/Smoothness, AO и Height из карт материалов. Отдельные AO/Height карты не создают дополнительных Terrain layers.
 
-## Unity material assets
+## Import settings
 
-Runtime InfiniteTerrain имеет отдельные ссылки на bright/dark grass, limestone, dry soil, coastal sand, ocean sand и lowland soil materials. Материалы и карты лежат в Assets/Game/World/Terrain/Materials/.
+- BaseColor / Albedo: sRGB включён.
+- Normal: Texture Type = Normal Map, sRGB выключен; для Snow назначена DirectX normal.
+- Metal/Smoothness, AO, Height, Glossiness, Roughness и Metallic: линейные data textures (sRGB выключен).
+- Mipmaps включены; повторяемость UV — Repeat; для новых Snow-карт задан trilinear filtering и Aniso 8.
+- Не использовать AO как искусственное затемнение поверхности. AO остаётся компонентом mask packing.
 
-В проекте присутствуют две отдельные папки с Grass_Bright.mat — GRAS WHITE и GRAS WHYTE 1. Обе имеют разные GUID и обе GUID встречаются в GameWorld.unity; поэтому это не безопасные дубликаты для удаления без переназначения scene references.
+## Legacy source data
 
-## Material Maker
+Исходный Albedo-набор в `Assets/Game/Art/Terrain/Island/` и `Assets/Game/Art/Terrain/Library/` остаётся библиотекой исходников и не определяет runtime layer order. Старые Terrain material folders заменены единым каталогом выше. Material Maker graph files в `Tools/MaterialMaker/KAVS_Terrain_PBR/` остаются редактируемыми исходниками, а не runtime-материалами.
 
-Поддерживаемые графы находятся в Tools/MaterialMaker/KAVS_Terrain_PBR/:
+## Validation boundary
 
-- Grass_Bright.ptex
-- Limestone.ptex
-- Sand_Coastal.ptex
-- Sand_Underwater.ptex
-- Soil_Dry.ptex
-- Soil_Moist_Lowland.ptex
-
-Корневые KAVS_PBR_*.ptex — отдельные сохранённые graph experiments. Они не являются runtime Terrain assets; сохранять их, пока не подтверждено, какие исходники владелец проекта хочет архивировать или удалить.
-
-## Import / validation
-
-- Для исходного Albedo принят RGB 1024×1024; Albedo импортируется как sRGB.
-- Mipmaps включены; UV wrap — Repeat; filtering — Trilinear; Aniso Level — 4, если конкретная Texture Import Settings не задаёт иное.
-- Не генерировать Normal из цветового рисунка автоматически: цветовые мазки не являются height data.
-- Проверять визуальные переходы и повторяемость в Unity Scene/Game view. Документ описывает назначение карт, но не подтверждает качество рендера в текущем Editor.
-
-## Не удалять автоматически
-
-- Granite_Albedo_Seed23015.png и старые Rock_Albedo/grass variants в Library: они не входят в текущий runtime layer order, но могут оставаться исходниками/вариантами для будущей работы.
-- Unity material folders и их .meta: scene GUID references должны быть проверены и переназначены до удаления.
-- Root .ptex graph files: это source data, не build cache.
+Статические проверки подтверждают ссылки GUID, сериализацию, структуру слоёв и расчёт весов. Финальную визуальную проверку Normal, tile size, mask packing, скальных переходов и снега нужно выполнить в Unity Game/Scene view; статический аудит не является Unity Editor test.

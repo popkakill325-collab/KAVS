@@ -27,23 +27,12 @@ namespace KAVS.World
         [Tooltip("Размер родительского чанка рельефа.")]
         [Min(64f)] public float chunkSize = 64f;
 
-        [Header("Фактуры рельефа (совместимость со старыми сценами)")]
-        [Tooltip("Резервные Albedo-карты для сцен без назначенных Material assets.")]
-        public Texture2D dryGrassAlbedo;
-        public Texture2D grassAlbedo;
-        public Texture2D limestoneAlbedo;
-        public Texture2D dirtAlbedo;
-        public Texture2D sandAlbedo;
-        public Texture2D underwaterSandAlbedo;
-
         [Header("Материалы Terrain (URP)")]
-        public Material terrainBrightGrassMaterial;
-        public Material terrainDarkGrassMaterial;
+        public Material terrainGrassMaterial;
+        public Material terrainSoilMaterial;
         public Material terrainLimestoneMaterial;
-        public Material terrainDrySoilMaterial;
-        public Material terrainCoastalSandMaterial;
-        public Material terrainOceanSandMaterial;
-        public Material terrainLowlandSoilMaterial;
+        public Material terrainSandMaterial;
+        public Material terrainSnowMaterial;
 
         [Header("Terrain Mask Packing")]
         [Tooltip("Shader used once at world setup to pack each material's Metallic, AO, Height and Smoothness maps for Unity Terrain.")]
@@ -532,28 +521,28 @@ namespace KAVS.World
             float terrainMaxHeight = baseMax + roll + mountainMax + bump + 1f;
             terrainHeightRange = Mathf.Max(1f, terrainMaxHeight - terrainMinHeight);
 
-            // Восемь слоёв: две травы, известняк, два типа почвы, два песка и процедурный снег.
-            if (runtimeTerrainLayers == null)
+            // Exactly five runtime layers, in the same order used by TerrainColor and the custom shader.
+            if (runtimeTerrainLayers == null ||
+                runtimeTerrainLayers.Length != TerrainColor.LayerCount ||
+                runtimeTerrainLayerTextures == null ||
+                runtimeTerrainLayerTextures.Length != TerrainColor.LayerCount)
             {
+                DestroyTerrainLayers();
                 runtimeTerrainLayers = new TerrainLayer[TerrainColor.LayerCount];
                 runtimeTerrainLayerTextures = new Texture2D[TerrainColor.LayerCount];
             }
             Material[] terrainMaterials =
             {
-                terrainBrightGrassMaterial, terrainDarkGrassMaterial, terrainLimestoneMaterial,
-                terrainDrySoilMaterial, terrainCoastalSandMaterial, terrainOceanSandMaterial,
-                terrainLowlandSoilMaterial, null
+                terrainGrassMaterial, terrainSoilMaterial, terrainLimestoneMaterial,
+                terrainSandMaterial, terrainSnowMaterial
             };
             Texture2D[] terrainAlbedos =
             {
-                GetTerrainMaterialTexture(terrainBrightGrassMaterial, "_BaseMap") ?? dryGrassAlbedo,
-                GetTerrainMaterialTexture(terrainDarkGrassMaterial, "_BaseMap") ?? grassAlbedo,
-                GetTerrainMaterialTexture(terrainLimestoneMaterial, "_BaseMap") ?? limestoneAlbedo,
-                GetTerrainMaterialTexture(terrainDrySoilMaterial, "_BaseMap") ?? dirtAlbedo,
-                GetTerrainMaterialTexture(terrainCoastalSandMaterial, "_BaseMap") ?? sandAlbedo,
-                GetTerrainMaterialTexture(terrainOceanSandMaterial, "_BaseMap") ?? underwaterSandAlbedo,
-                GetTerrainMaterialTexture(terrainLowlandSoilMaterial, "_BaseMap") ?? dirtAlbedo,
-                null
+                GetTerrainMaterialTexture(terrainGrassMaterial, "_BaseMap"),
+                GetTerrainMaterialTexture(terrainSoilMaterial, "_BaseMap"),
+                GetTerrainMaterialTexture(terrainLimestoneMaterial, "_BaseMap"),
+                GetTerrainMaterialTexture(terrainSandMaterial, "_BaseMap"),
+                GetTerrainMaterialTexture(terrainSnowMaterial, "_BaseMap")
             };
 
             // Reuse packed masks while their source materials, textures and scalar map controls
@@ -1304,8 +1293,6 @@ namespace KAVS.World
                     heightmapSampleStep = terrainStep,
                     terrainMinHeight = terrainMinHeight,
                     terrainHeightRange = terrainHeightRange,
-                    treeDensity = treeDensity,
-                    makeTrees = trees,
                     alpha0 = alpha0,
                     alpha1 = alpha1
                 };
@@ -1598,10 +1585,11 @@ namespace KAVS.World
                     int k = sourceRow * res + x;
                     float4 a = buffers.alpha0[k];
                     float4 b = buffers.alpha1[k];
-                    alphamapScratch[row, x, 0] = a.x; alphamapScratch[row, x, 1] = a.y;
-                    alphamapScratch[row, x, 2] = a.z; alphamapScratch[row, x, 3] = a.w;
-                    alphamapScratch[row, x, 4] = b.x; alphamapScratch[row, x, 5] = b.y;
-                    alphamapScratch[row, x, 6] = b.z; alphamapScratch[row, x, 7] = b.w;
+                    alphamapScratch[row, x, 0] = a.x; // GRAS
+                    alphamapScratch[row, x, 1] = a.y; // SOIL
+                    alphamapScratch[row, x, 2] = a.z; // LIMESTONE
+                    alphamapScratch[row, x, 3] = a.w; // SAND
+                    alphamapScratch[row, x, 4] = b.x; // SNOW
                 }
             }
 

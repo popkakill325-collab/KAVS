@@ -578,15 +578,12 @@ MonoBehaviour:
   rocks: 1
   rockDensity: 0.6
   palette:
-    seabed: {r: 0.36, g: 0.48, b: 0.5, a: 1}
-    sand: {r: 0.93, g: 0.85, b: 0.6, a: 1}
-    dirt: {r: 0.46, g: 0.34, b: 0.22, a: 1}
-    lowlandSoil: {r: 0.36, g: 0.30, b: 0.23, a: 1}
-    grassDry: {r: 0.7, g: 0.74, b: 0.36, a: 1}
     grass: {r: 0.45, g: 0.74, b: 0.3, a: 1}
-    forest: {r: 0.2, g: 0.5, b: 0.25, a: 1}
+    soil: {r: 0.42, g: 0.33, b: 0.24, a: 1}
     rock: {r: 0.5, g: 0.48, b: 0.46, a: 1}
+    sand: {r: 0.93, g: 0.85, b: 0.6, a: 1}
     snow: {r: 0.96, g: 0.98, b: 1, a: 1}
+    forest: {r: 0.2, g: 0.5, b: 0.25, a: 1}
     trunk: {r: 0.4, g: 0.27, b: 0.16, a: 1}
     birch: {r: 0.9, g: 0.89, b: 0.84, a: 1}
     leaves: {r: 0.36, g: 0.64, b: 0.2, a: 1}
@@ -602,13 +599,11 @@ MonoBehaviour:
     rockSlope: 0.26
   propsShader: {fileID: 0}
   propsMaterial: {fileID: 2100000, guid: 9e5b18f9f7e6d5a44b05652adc3f67b5, type: 2}
-  terrainBrightGrassMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000001, type: 2}
-  terrainDarkGrassMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000002, type: 2}
-  terrainLimestoneMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000003, type: 2}
-  terrainCoastalSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000005, type: 2}
-  terrainOceanSandMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000004, type: 2}
-  terrainDrySoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000006, type: 2}
-  terrainLowlandSoilMaterial: {fileID: 2100000, guid: b2a1e5d39f6e4c10a1b2000000000007, type: 2}
+  terrainGrassMaterial: {fileID: 2100000, guid: 916a5f09cfac5870a64b254f8bde6cfd, type: 2}
+  terrainSoilMaterial: {fileID: 2100000, guid: 00cb6eb741b85a668ee740c912645d66, type: 2}
+  terrainLimestoneMaterial: {fileID: 2100000, guid: 6a78135f6e115763ab98bdf23267526d, type: 2}
+  terrainSandMaterial: {fileID: 2100000, guid: d1fe119556165fe087b757c793516de9, type: 2}
+  terrainSnowMaterial: {fileID: 2100000, guid: b558229a2ef25f6a8d8077d3c11385e9, type: 2}
   terrainMaskPackShader: {fileID: 4800000, guid: 2c4fa8b6f3d54b42a2e96e7f1b1a3308, type: 3}
   terrainLitShader: {fileID: 4800000, guid: a13c6b93c1e14f27b8a64d019e93a610, type: 3}
   castShadows: 1

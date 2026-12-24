@@ -17,7 +17,6 @@ Shader "KAVS/Grass"
             float height;
             float width;
             float rank;
-            float dark;
             float cutTime;
             float kind;
             float sunPatch;
@@ -30,10 +29,8 @@ Shader "KAVS/Grass"
         float4 _Trail[8];    // xyz = точка, w = время
         half4 _RootTint, _TipTint, _SunTint;
         // Albedo-текстуры травы самого Terrain: младший mip = их средний цвет, без чтения на CPU.
-        TEXTURE2D(_GroundBrightMap);
-        TEXTURE2D(_GroundDarkMap);
-        float _GroundBrightMip;
-        float _GroundDarkMip;
+        TEXTURE2D(_GroundMap);
+        float _GroundMip;
         SAMPLER(sampler_KavsGrass_linear_clamp);
 
         struct Attributes
@@ -49,7 +46,7 @@ Shader "KAVS/Grass"
             float4 positionCS : SV_POSITION;
             float3 positionWS : TEXCOORD0;
             float3 normalWS : TEXCOORD1;
-            float4 data : TEXCOORD2;  // x = доля высоты, y = тёмная трава, z = порыв, w = солнечное пятно
+            float3 data : TEXCOORD2;  // x = доля высоты, y = порыв, z = солнечное пятно
             float2 part : TEXCOORD3;  // x = часть меша, y = цвет цветка
             float fogFactor : TEXCOORD4;
             half3 ground : TEXCOORD5;
@@ -179,13 +176,10 @@ Shader "KAVS/Grass"
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
             o.normalWS = normalWS;
-            o.data = float4(t, g.dark, gust, g.sunPatch);
+            o.data = float3(t, gust, g.sunPatch);
             o.part = float2(part, g.kind);
             o.fogFactor = ComputeFogFactor(o.positionCS.z);
-            o.ground = lerp(
-                SAMPLE_TEXTURE2D_LOD(_GroundBrightMap, sampler_KavsGrass_linear_clamp, float2(0.5, 0.5), _GroundBrightMip).rgb,
-                SAMPLE_TEXTURE2D_LOD(_GroundDarkMap, sampler_KavsGrass_linear_clamp, float2(0.5, 0.5), _GroundDarkMip).rgb,
-                g.dark);
+            o.ground = SAMPLE_TEXTURE2D_LOD(_GroundMap, sampler_KavsGrass_linear_clamp, float2(0.5, 0.5), _GroundMip).rgb;
             return o;
         }
         ENDHLSL
@@ -212,9 +206,9 @@ Shader "KAVS/Grass"
                 float t = i.data.x;
                 half3 root = i.ground * _RootTint.rgb;
                 half3 tip = i.ground * _TipTint.rgb;
-                tip = lerp(tip, tip * _SunTint.rgb, i.data.w);
+                tip = lerp(tip, tip * _SunTint.rgb, i.data.z);
                 half3 albedo = lerp(root, tip, smoothstep(0.1, 1.0, t));
-                albedo *= 1.0 + i.data.z * t * t * 0.22;       // светлые волны ветра
+                albedo *= 1.0 + i.data.y * t * t * 0.22;       // светлые волны ветра
                 albedo *= lerp(0.86, 1.0, saturate(t * 2.5));  // мягкая тень у корней
 
                 if (i.part.x > 1.5)
