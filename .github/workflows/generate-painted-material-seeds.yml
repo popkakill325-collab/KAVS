@@ -3,7 +3,7 @@ name: Generate KAVS Painted Material Seeds
 on:
   push:
     branches:
-      - art/painted-materials-set-01
+      - main
     paths:
       - .github/workflows/generate-painted-material-seeds.yml
       - Tools/MaterialGeneration/curated_set_01/**
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   generate:
-    name: Generate 10 seeds for all 7 approved materials
+    name: Generate 10 candidates for archived 7-material recipes
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -38,7 +38,7 @@ jobs:
       SEED_STEP: "1"
       PYTHONUNBUFFERED: "1"
     steps:
-      - name: Checkout approved material branch
+      - name: Checkout material generator from main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

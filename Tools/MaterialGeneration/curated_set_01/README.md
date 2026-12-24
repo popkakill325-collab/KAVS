@@ -1,10 +1,10 @@
 # KAVS Painted Materials — Candidate Set 01
 
-This branch records the deterministic generator and the validation manifest for one candidate Albedo per requested material. The seven 1024×1024 RGB PNGs and the comparative preview sheet are delivered separately in `KAVS_Painted_Materials_01.zip`; their exact SHA-256 hashes and seam metrics are recorded in `material_report.json`.
+This folder stores the deterministic generator and validation manifest for one historical candidate Albedo per recipe. The seven 1024×1024 RGB PNGs and comparative preview sheet are delivered as a separate review ZIP; their exact SHA-256 hashes and seam metrics are recorded in `material_report.json`.
 
-The set contains granite, limestone, coastal sand, brighter grass, moderately darker grass, underwater sand, and dry soil. All use the original KAVS soft hand-painted language: flattened irregular dabs, short brush strokes, restrained transitions, and fine grain.
+The set contains granite, limestone, coastal sand, bright grass, dark grass, underwater sand, and dry soil. All use the original KAVS soft hand-painted language: flattened irregular dabs, short brush strokes, restrained transitions, and fine grain.
 
-These are review candidates only. The five accepted production textures, Unity scenes, Terrain layers, material assignments, scripts, and import settings are untouched. Nothing from this set is integrated into the game.
+These are review candidates only. They are not the current production Terrain materials and are not imported or assigned to Unity. The runtime set and its fixed five-layer order are documented in `../../../Documentation/Terrain/TERRAIN_MATERIALS.md`.
 
 ## Restore the generator source
 
