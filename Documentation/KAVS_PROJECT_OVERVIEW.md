@@ -68,7 +68,7 @@ KAVS — спокойная островная песочница с иссле�
 
 ### Игрок и камера
 
-- В качестве основы контроллера используется Starter Assets Third Person.
+- В качестве основы контроллера используется Starter Assets First Person Controller.
 - Контроллер игрока находится в `Assets/Starter Assets/Runtime/FirstPersonController/Scripts/FirstPersonController.cs`.
 - Игровые действия хранятся в `Assets/Game/Input/InputSystem_Actions.inputactions`.
 
