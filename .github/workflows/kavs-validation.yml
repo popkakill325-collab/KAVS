@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-      - fix/audit-bugs
-      - refactor/terrain-five-materials
     paths:
       - '.github/workflows/kavs-validation.yml'
       - 'Assets/**'
@@ -67,40 +65,26 @@ jobs:
           buildsPath: build
           containerRegistryImageVersion: 4
 
-      - name: Expose the exact Unity.Mathematics package sources to Harness
+      - name: Expose the Unity 6 Mathematics module to Harness
         shell: bash
         run: |
           set -euo pipefail
-          image="unityci/editor:ubuntu-6000.7.0f1-linux-il2cpp-4"
-          math_dir="$RUNNER_TEMP/unity-mathematics"
-          mkdir -p "$math_dir"
-
-          # The Player's Unity.Mathematics.dll is a type-forwarder assembly in Unity 6:
-          # int2/float3 resolve into UnityEngine.MathematicsModule. The standalone Harness
-          # intentionally uses Unity API stubs, so compile the exact locked package sources
-          # instead of referencing that Player-only forwarding assembly.
-          docker run --rm \
-            --volume "$math_dir:/out" \
-            --entrypoint bash \
-            "$image" \
-            -lc '
-              set -euo pipefail
-              source_dir="/opt/unity/Editor/Data/Resources/PackageManager/BuiltInPackages/com.unity.mathematics"
-              if [[ ! -f "$source_dir/package.json" ]]; then
-                echo "Unity built-in Mathematics package was not found: $source_dir" >&2
-                exit 1
-              fi
-              cp -a "$source_dir/." /out/
-            '
-
-          actual_version="$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$math_dir/package.json" | head -n 1)"
-          if [[ "$actual_version" != "1.4.0" ]]; then
-            echo "::error::Expected Unity.Mathematics 1.4.0, received ${actual_version:-unknown}."
+          managed_dir="$GITHUB_WORKSPACE/build/StandaloneLinux64/KAVS_Data/Managed"
+          math_module="$managed_dir/UnityEngine.MathematicsModule.dll"
+          if [[ ! -f "$math_module" ]]; then
+            echo "::error::UnityEngine.MathematicsModule.dll was not found in the successful Player build: $managed_dir"
             exit 1
           fi
 
-          echo "UNITY_MATHEMATICS_DIR=$math_dir" >> "$GITHUB_ENV"
-          echo "Using Unity.Mathematics $actual_version package sources from the pinned Unity Editor image."
+          expected_version="$(sed -nE '/"com.unity.mathematics"[[:space:]]*:/,/^[[:space:]]*}/s/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' Packages/packages-lock.json | head -n 1)"
+          if [[ "$expected_version" != "1.4.0" ]]; then
+            echo "::error::Expected locked Unity.Mathematics 1.4.0, received ${expected_version:-unknown}."
+            exit 1
+          fi
+
+          echo "UNITY_MATHEMATICS_DLL=$math_module" >> "$GITHUB_ENV"
+          echo "UNITY_MATHEMATICS_RUNTIME_DIR=$managed_dir" >> "$GITHUB_ENV"
+          echo "Using Unity 6000.7.0f1 UnityEngine.MathematicsModule.dll for locked Mathematics $expected_version."
 
       - name: Set up .NET 8 for KAVS Harness
         uses: actions/setup-dotnet@v4
@@ -146,6 +130,7 @@ jobs:
             echo "- Terrain streaming integration Harness: ${INTEGRATION_OUTCOME:-not_run}"
             echo "- ShoreLine water noise Harness: ${WATER_OUTCOME:-not_run}"
             echo '- Harness checks use Unity API stubs; they do not replace Unity PlayMode, Physics, Burst, or GPU validation.'
+            echo '- Grass rendering and grass jobs are outside the current Harness coverage.'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build and Harness outputs

@@ -12,3 +12,14 @@ namespace KAVS.Water
         public void CaptureEnvironmentBaseline() { }
     }
 }
+
+namespace KAVS.World
+{
+    // InfiniteTerrain coordinates grass work, but grass rendering/jobs are outside this Harness.
+    public sealed class KavsGrass : UnityEngine.MonoBehaviour
+    {
+        public int PendingJobCount => 0;
+        public bool TryScheduleNext(int maxPendingJobs) => false;
+        public bool TryApplyNext() => false;
+    }
+}

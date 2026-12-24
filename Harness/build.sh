@@ -29,7 +29,7 @@ if [[ ! -d "$SCRIPT_DIR/Stubs" ]]; then
     exit 1
 fi
 
-# Use the Unity.Mathematics version locked by this project, never a floating upstream branch.
+# Read the exact Unity.Mathematics version locked by this project.
 EXPECTED_MATH_VERSION="$(sed -nE '/"com.unity.mathematics"[[:space:]]*:/,/^[[:space:]]*}/s/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$PROJECT_ROOT/Packages/packages-lock.json" | head -n 1)"
 if [[ -z "$EXPECTED_MATH_VERSION" ]]; then
     EXPECTED_MATH_VERSION="$(sed -nE 's/.*"com.unity.mathematics"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$PROJECT_ROOT/Packages/manifest.json" | head -n 1)"
@@ -39,53 +39,55 @@ if [[ -z "$EXPECTED_MATH_VERSION" ]]; then
     exit 1
 fi
 
-if [[ -n "${UNITY_MATHEMATICS_DIR:-}" ]]; then
-    MATH_PACKAGE_DIR="$UNITY_MATHEMATICS_DIR"
-    if [[ "$MATH_PACKAGE_DIR" != /* ]]; then MATH_PACKAGE_DIR="$CALLER_DIR/$MATH_PACKAGE_DIR"; fi
-else
-    MATH_PACKAGE_DIR="$PROJECT_ROOT/Library/PackageCache/com.unity.mathematics@$EXPECTED_MATH_VERSION"
-fi
-
-if [[ ! -d "$MATH_PACKAGE_DIR" ]]; then
-    echo "Unity.Mathematics $EXPECTED_MATH_VERSION was not found: $MATH_PACKAGE_DIR" >&2
-    echo "Open this KAVS project in Unity to resolve packages, or set UNITY_MATHEMATICS_DIR to the exact package folder." >&2
-    exit 1
-fi
-
-if [[ -d "$MATH_PACKAGE_DIR/Unity.Mathematics" ]]; then
-    MATH_SOURCE_DIR="$MATH_PACKAGE_DIR/Unity.Mathematics"
-else
-    MATH_SOURCE_DIR="$MATH_PACKAGE_DIR"
-fi
-
-# CI can provide the exact Mathematics assembly produced by the pinned Unity build.
-# This avoids compiling package forwarding sources outside Unity's assembly pipeline.
 MATH_DLL=""
+MATH_SOURCE_DIR=""
 if [[ -n "${UNITY_MATHEMATICS_DLL:-}" ]]; then
+    # Unity 6 forwards Unity.Mathematics types to UnityEngine.MathematicsModule.
+    # Reference that module from the exact Player build instead of the forwarding DLL.
     MATH_DLL="$UNITY_MATHEMATICS_DLL"
     if [[ "$MATH_DLL" != /* ]]; then MATH_DLL="$CALLER_DIR/$MATH_DLL"; fi
     if [[ ! -f "$MATH_DLL" ]]; then
-        echo "Unity.Mathematics assembly was not found: $MATH_DLL" >&2
+        echo "Unity.Mathematics runtime module was not found: $MATH_DLL" >&2
         exit 1
     fi
-fi
+    if [[ "$(basename "$MATH_DLL")" != "UnityEngine.MathematicsModule.dll" ]]; then
+        echo "Expected UnityEngine.MathematicsModule.dll, received: $(basename "$MATH_DLL")" >&2
+        exit 1
+    fi
+else
+    # Local runs use the exact package resolved by Unity in Library/PackageCache.
+    MATH_PACKAGE_DIR="${UNITY_MATHEMATICS_DIR:-$PROJECT_ROOT/Library/PackageCache/com.unity.mathematics@$EXPECTED_MATH_VERSION}"
+    if [[ "$MATH_PACKAGE_DIR" != /* ]]; then MATH_PACKAGE_DIR="$CALLER_DIR/$MATH_PACKAGE_DIR"; fi
+    if [[ ! -d "$MATH_PACKAGE_DIR" ]]; then
+        echo "Unity.Mathematics $EXPECTED_MATH_VERSION was not found: $MATH_PACKAGE_DIR" >&2
+        echo "Open this KAVS project in Unity to resolve packages, or set UNITY_MATHEMATICS_DIR to the exact package folder." >&2
+        exit 1
+    fi
 
-PACKAGE_JSON="$MATH_PACKAGE_DIR/package.json"
-if [[ ! -f "$PACKAGE_JSON" && -f "$(dirname "$MATH_SOURCE_DIR")/package.json" ]]; then
-    PACKAGE_JSON="$(dirname "$MATH_SOURCE_DIR")/package.json"
-fi
-if [[ ! -f "$PACKAGE_JSON" ]]; then
-    echo "Unity.Mathematics package.json was not found near: $MATH_SOURCE_DIR" >&2
-    echo "Pass the package root (not a copied folder of source files) through UNITY_MATHEMATICS_DIR." >&2
-    exit 1
-fi
+    PACKAGE_JSON="$MATH_PACKAGE_DIR/package.json"
+    if [[ ! -f "$PACKAGE_JSON" && -f "$MATH_PACKAGE_DIR/../package.json" ]]; then
+        PACKAGE_JSON="$MATH_PACKAGE_DIR/../package.json"
+    fi
+    if [[ ! -f "$PACKAGE_JSON" ]]; then
+        echo "Unity.Mathematics package.json was not found near: $MATH_PACKAGE_DIR" >&2
+        exit 1
+    fi
 
-ACTUAL_MATH_VERSION="$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$PACKAGE_JSON" | head -n 1)"
-if [[ "$ACTUAL_MATH_VERSION" != "$EXPECTED_MATH_VERSION" ]]; then
-    echo "Unity.Mathematics version mismatch: project expects $EXPECTED_MATH_VERSION, source is ${ACTUAL_MATH_VERSION:-unknown}." >&2
-    exit 1
-fi
+    ACTUAL_MATH_VERSION="$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$PACKAGE_JSON" | head -n 1)"
+    if [[ "$ACTUAL_MATH_VERSION" != "$EXPECTED_MATH_VERSION" ]]; then
+        echo "Unity.Mathematics version mismatch: project expects $EXPECTED_MATH_VERSION, source is ${ACTUAL_MATH_VERSION:-unknown}." >&2
+        exit 1
+    fi
 
+    # Locate the generated vector implementation instead of assuming package layout.
+    MATH_SOURCE_FILE="$(find "$MATH_PACKAGE_DIR" -type f \( -name 'float3.gen.cs' -o -name 'float3.cs' \) -print -quit)"
+    if [[ -z "$MATH_SOURCE_FILE" ]]; then
+        echo "Unity.Mathematics $EXPECTED_MATH_VERSION source files were not found under: $MATH_PACKAGE_DIR" >&2
+        echo "For Unity 6 CI, pass the matching UnityEngine.MathematicsModule.dll through UNITY_MATHEMATICS_DLL." >&2
+        exit 1
+    fi
+    MATH_SOURCE_DIR="$(dirname "$MATH_SOURCE_FILE")"
+fi
 
 DOTNET_BIN="$(command -v dotnet || true)"
 if [[ -z "$DOTNET_BIN" ]]; then
@@ -116,6 +118,10 @@ if [[ -n "$MATH_DLL" ]]; then
     :
 else
     mapfile -t MATH_SOURCES < <(find "$MATH_SOURCE_DIR" -type f -name '*.cs' ! -name 'Forwarders.cs' | sort)
+    if [[ "${#MATH_SOURCES[@]}" -eq 0 ]]; then
+        echo "No Unity.Mathematics source files were found in: $MATH_SOURCE_DIR" >&2
+        exit 1
+    fi
     SOURCES+=("${MATH_SOURCES[@]}")
 fi
 
@@ -138,7 +144,16 @@ dotnet exec "$CSC" -nologo -langversion:9 -unsafe -optimize+ \
     -target:exe "-out:$OUT" "${ARGS[@]}" "${SOURCES[@]}"
 
 if [[ -n "$MATH_DLL" ]]; then
-    cp -f "$MATH_DLL" "$(dirname "$OUT")/Unity.Mathematics.dll"
+    RUNTIME_DIR="${UNITY_MATHEMATICS_RUNTIME_DIR:-$(dirname "$MATH_DLL")}"
+    if [[ ! -d "$RUNTIME_DIR" ]]; then
+        echo "Unity runtime assembly directory was not found: $RUNTIME_DIR" >&2
+        exit 1
+    fi
+
+    # The Mathematics module may reference UnityEngine runtime modules at load time.
+    # Copy the matching Player-managed assemblies beside the standalone Harness executable.
+    find "$RUNTIME_DIR" -maxdepth 1 -type f \( -name 'UnityEngine*.dll' -o -name 'Unity.Scripting.dll' \) \
+        -exec cp -f {} "$(dirname "$OUT")/" \;
 fi
 
 cat > "${OUT%.dll}.runtimeconfig.json" <<'JSON'
