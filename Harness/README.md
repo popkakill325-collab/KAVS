@@ -14,7 +14,7 @@ The script reads the expected `com.unity.mathematics` version from `Packages/pac
 
 For local runs, it looks for the package under:
 
-**Library/PackageCache/com.unity.mathematics@<version>/**
+**Library/PackageCache/com.unity.mathematics@*/**
 
 Open this KAVS project in Unity once and let Package Manager resolve the packages. The script locates the generated `float3` implementation inside the exact cached package and checks its `package.json` version before compiling it.
 

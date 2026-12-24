@@ -55,11 +55,25 @@ if [[ -n "${UNITY_MATHEMATICS_DLL:-}" ]]; then
         exit 1
     fi
 else
-    # Local runs use the exact package resolved by Unity in Library/PackageCache.
-    MATH_PACKAGE_DIR="${UNITY_MATHEMATICS_DIR:-$PROJECT_ROOT/Library/PackageCache/com.unity.mathematics@$EXPECTED_MATH_VERSION}"
-    if [[ "$MATH_PACKAGE_DIR" != /* ]]; then MATH_PACKAGE_DIR="$CALLER_DIR/$MATH_PACKAGE_DIR"; fi
-    if [[ ! -d "$MATH_PACKAGE_DIR" ]]; then
-        echo "Unity.Mathematics $EXPECTED_MATH_VERSION was not found: $MATH_PACKAGE_DIR" >&2
+    # Local PackageCache folders use a hash suffix, not necessarily the package version.
+    if [[ -n "${UNITY_MATHEMATICS_DIR:-}" ]]; then
+        MATH_PACKAGE_DIR="$UNITY_MATHEMATICS_DIR"
+        if [[ "$MATH_PACKAGE_DIR" != /* ]]; then MATH_PACKAGE_DIR="$CALLER_DIR/$MATH_PACKAGE_DIR"; fi
+    else
+        MATH_PACKAGE_DIR=""
+        for candidate in "$PROJECT_ROOT"/Library/PackageCache/com.unity.mathematics@*; do
+            [[ -d "$candidate" ]] || continue
+            candidate_json="$candidate/package.json"
+            [[ -f "$candidate_json" ]] || continue
+            candidate_version="$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\\1/p' "$candidate_json" | head -n 1)"
+            if [[ "$candidate_version" == "$EXPECTED_MATH_VERSION" ]]; then
+                MATH_PACKAGE_DIR="$candidate"
+                break
+            fi
+        done
+    fi
+    if [[ -z "$MATH_PACKAGE_DIR" || ! -d "$MATH_PACKAGE_DIR" ]]; then
+        echo "Unity.Mathematics $EXPECTED_MATH_VERSION was not found in Library/PackageCache." >&2
         echo "Open this KAVS project in Unity to resolve packages, or set UNITY_MATHEMATICS_DIR to the exact package folder." >&2
         exit 1
     fi
