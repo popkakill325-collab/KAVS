@@ -71,26 +71,27 @@ public static class Program
         source.SetFloat("_BumpScale", 0.65f);
         source.SetFloat("_Metallic", 0.2f);
         source.SetFloat("_Smoothness", 0.7f);
-        terrain.terrainBrightGrassMaterial = source;
+        terrain.terrainGrassMaterial = source;
 
         Call("SetupUnityTerrain");
         var layers = (TerrainLayer[])Get(terrain, "runtimeTerrainLayers");
-        TerrainLayer brightGrass = layers[TerrainColor.LayerGrassDry];
+        TerrainLayer grass = layers[TerrainColor.LayerGrass];
         Check("runtime TerrainLayer preserves source textures, UV transforms and surface parameters",
-            ReferenceEquals(brightGrass.diffuseTexture, albedo) &&
-            ReferenceEquals(brightGrass.normalMapTexture, normal) &&
-            Math.Abs(brightGrass.tileSize.x - 32f) < 1e-4f &&
-            Math.Abs(brightGrass.tileSize.y - 8f) < 1e-4f &&
-            Math.Abs(brightGrass.tileOffset.x - 0.125f) < 1e-4f &&
-            Math.Abs(brightGrass.tileOffset.y + 0.25f) < 1e-4f &&
-            Math.Abs(brightGrass.normalScale - 0.65f) < 1e-4f &&
-            Math.Abs(brightGrass.metallic - 0.2f) < 1e-4f &&
-            Math.Abs(brightGrass.smoothness - 0.7f) < 1e-4f &&
-            brightGrass.smoothnessSource == TerrainLayerSmoothnessSource.ConstantOnly,
-            "tileSize=" + brightGrass.tileSize.x + "x" + brightGrass.tileSize.y +
-            " offset=" + brightGrass.tileOffset.x + "," + brightGrass.tileOffset.y +
-            " normal=" + brightGrass.normalScale + " metallic=" + brightGrass.metallic +
-            " smoothness=" + brightGrass.smoothness);
+            layers.Length == TerrainColor.LayerCount && layers.Length == 5 &&
+            ReferenceEquals(grass.diffuseTexture, albedo) &&
+            ReferenceEquals(grass.normalMapTexture, normal) &&
+            Math.Abs(grass.tileSize.x - 32f) < 1e-4f &&
+            Math.Abs(grass.tileSize.y - 8f) < 1e-4f &&
+            Math.Abs(grass.tileOffset.x - 0.125f) < 1e-4f &&
+            Math.Abs(grass.tileOffset.y + 0.25f) < 1e-4f &&
+            Math.Abs(grass.normalScale - 0.65f) < 1e-4f &&
+            Math.Abs(grass.metallic - 0.2f) < 1e-4f &&
+            Math.Abs(grass.smoothness - 0.7f) < 1e-4f &&
+            grass.smoothnessSource == TerrainLayerSmoothnessSource.ConstantOnly,
+            "tileSize=" + grass.tileSize.x + "x" + grass.tileSize.y +
+            " offset=" + grass.tileOffset.x + "," + grass.tileOffset.y +
+            " normal=" + grass.normalScale + " metallic=" + grass.metallic +
+            " smoothness=" + grass.smoothness);
     }
 
     static int Count(object value)
@@ -253,7 +254,7 @@ public static class Program
                 if (distanceSquared <= retainRadius * retainRadius) maximumRetainedTiles++;
             }
 
-        int tileCount = 0, heightmaps = 0, alphamaps = 0, eightLayerMaps = 0, configuredRenderTiles = 0;
+        int tileCount = 0, heightmaps = 0, alphamaps = 0, fiveLayerMaps = 0, configuredRenderTiles = 0;
         int completeAlphamapBatchSets = 0;
         const int expectedAlphamapResolution = 128;
         const int expectedBaseMapResolution = 128;
@@ -318,8 +319,8 @@ public static class Program
             if (data.alphamapResolution == expectedAlphamapResolution &&
                 data.lastAlphamaps.GetLength(0) == expectedAlphamapResolution &&
                 data.lastAlphamaps.GetLength(1) == expectedAlphamapResolution &&
-                data.alphamapLayers == 8 && data.lastAlphamaps.GetLength(2) == 8)
-                eightLayerMaps++;
+                data.alphamapLayers == TerrainColor.LayerCount && data.lastAlphamaps.GetLength(2) == TerrainColor.LayerCount)
+                fiveLayerMaps++;
             if (data.alphamapUploadCalls >= 4 &&
                 data.alphamapUploadCalls % 4 == 0 &&
                 data.alphamapRowsUploaded == data.alphamapUploadCalls * 32 &&
@@ -330,7 +331,7 @@ public static class Program
                 for (int x = 0; x < expectedAlphamapResolution; x += alphaStep)
                 {
                     float sum = 0f;
-                    for (int layer = 0; layer < 8; layer++)
+                    for (int layer = 0; layer < TerrainColor.LayerCount; layer++)
                         sum += data.lastAlphamaps[z, x, layer];
                     worstWeightSum = Math.Max(worstWeightSum, Math.Abs(sum - 1f));
                 }
@@ -374,10 +375,10 @@ public static class Program
         Check("every visible Terrain chunk is synchronized before activation",
             visibleSynchronizedChunks == expectedVisibleTiles,
             "visible and synchronized=" + visibleSynchronizedChunks + "/" + expectedVisibleTiles);
-        Check("every resident tile receives the PC alphamap resolution and all eight layers",
-            alphamaps == tileCount && eightLayerMaps == tileCount,
+        Check("every resident tile receives the PC alphamap resolution and exactly five layers",
+            alphamaps == tileCount && fiveLayerMaps == tileCount,
             "resident=" + tileCount + " expected resolution=" + expectedAlphamapResolution +
-            " alphamaps=" + alphamaps + " eight-layer maps=" + eightLayerMaps);
+            " alphamaps=" + alphamaps + " five-layer maps=" + fiveLayerMaps);
         Check("every resident alphamap is uploaded as complete 32-row batches",
             completeAlphamapBatchSets == tileCount,
             "resident=" + tileCount + " complete batch sets=" + completeAlphamapBatchSets);

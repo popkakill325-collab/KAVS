@@ -197,11 +197,8 @@ namespace KAVS.World.EditorTools
 
                     float wx = center.x + (i - n * 0.5f + 0.5f) * cell;
                     float wz = center.y + (j - n * 0.5f + 0.5f) * cell;
-                    float moist = WorldNoise.Moisture(wx, wz, hh, np, pp);
                     float surfaceNoise = WorldNoise.SurfaceBlendNoise(wx, wz, np);
-                    float darkGrass = WorldNoise.GrassShadeMask(
-                        hh, nrm.y, moist, surfaceNoise, pp, gen.treeDensity, gen.trees);
-                    float3 c = TerrainColor.Evaluate(hh, nrm.y, moist, darkGrass, surfaceNoise, pp);
+                    float3 c = TerrainColor.Evaluate(hh, nrm.y, surfaceNoise, pp);
                     if (linear)
                         c = new float3(Mathf.LinearToGammaSpace(c.x), Mathf.LinearToGammaSpace(c.y), Mathf.LinearToGammaSpace(c.z));
 

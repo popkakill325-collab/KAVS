@@ -7,6 +7,7 @@ namespace KAVS.World.EditorTools
     public static class KAVSTerrainSetup
     {
         const string MatDir = "Assets/Game/World/Terrain/Materials";
+        const string TerrainMatDir = MatDir + "/KAVS";
 
         [MenuItem("GameObject/KAVS/Мир/Генератор Terrain", false, 10)]
         static void Create()
@@ -47,6 +48,11 @@ namespace KAVS.World.EditorTools
             gen.propsShader = Shader.Find("KAVS/Props");
             if (!AssetDatabase.IsValidFolder(MatDir)) AssetDatabase.CreateFolder("Assets/Game/World/Terrain", "Materials");
             gen.propsMaterial = GetOrCreate("KAVS_Props.mat", gen.propsShader);
+            gen.terrainGrassMaterial = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatDir + "/GRAS/GRAS.mat");
+            gen.terrainSoilMaterial = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatDir + "/SOIL/SOIL.mat");
+            gen.terrainLimestoneMaterial = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatDir + "/LIMESTONE/LIMESTONE.mat");
+            gen.terrainSandMaterial = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatDir + "/SAND/SAND.mat");
+            gen.terrainSnowMaterial = AssetDatabase.LoadAssetAtPath<Material>(TerrainMatDir + "/SNOW/SNOW.mat");
             AssetDatabase.SaveAssets();
         }
 

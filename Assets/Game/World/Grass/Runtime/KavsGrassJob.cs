@@ -14,11 +14,10 @@ namespace KAVS.World
         public float height;
         public float width;
         public float rank;     // 0..1, порядок прореживания с расстоянием
-        public float dark;     // доля тёмной травы под кустиком
         public float cutTime;  // Time.timeSinceLevelLoad в момент покоса
         public float kind;      // 0 = трава, 1..4 = цвет цветка
         public float sunPatch;  // Static sun tint mask, precomputed once per clump.
-        public const int Stride = 13 * sizeof(float);
+        public const int Stride = 12 * sizeof(float);
     }
 
     /// <summary>Скошенный круг: хранится, чтобы перестроенный тайл не вырос заново раньше времени.</summary>
@@ -46,8 +45,6 @@ namespace KAVS.World
         public float minHeight, heightRange;
         public NoiseParams noiseP;
         public PaletteParams pal;
-        public float treeDensity;
-        public bool makeTrees;
         public int bladeCandidates, flowerCandidates;
         public uint seed;
 
@@ -65,7 +62,7 @@ namespace KAVS.World
             {
                 float2 uv = math.frac(start + (i + 1) * new float2(0.7548776662f, 0.5698402910f));
                 uv = math.saturate(uv + (random.NextFloat2() - 0.5f) * 0.012f);
-                if (!TrySample(uv, out float3 pos, out float2 nxz, out float cover, out float dark))
+                if (!TrySample(uv, out float3 pos, out float2 nxz, out float cover))
                     continue;
                 if (random.NextFloat() > math.smoothstep(0.25f, 0.8f, cover))
                     continue;
@@ -84,7 +81,6 @@ namespace KAVS.World
                     height = height,
                     width = random.NextFloat(0.85f, 1.2f),
                     rank = (i + 0.5f) / bladeCandidates,
-                    dark = dark,
                     kind = 0f,
                     sunPatch = SunPatch(pos.xz)
                 };
@@ -100,7 +96,7 @@ namespace KAVS.World
                 float chance = patch > 0.45f ? 0.55f : 0.015f;
                 if (random.NextFloat() > chance)
                     continue;
-                if (!TrySample(uv, out float3 pos, out float2 nxz, out float cover, out float dark) || cover < 0.75f)
+                if (!TrySample(uv, out float3 pos, out float2 nxz, out float cover) || cover < 0.75f)
                     continue;
 
                 // Один цвет на полянку, изредка одиночки другого цвета.
@@ -115,7 +111,6 @@ namespace KAVS.World
                     height = random.NextFloat(0.85f, 1.25f),
                     width = random.NextFloat(0.8f, 1.2f),
                     rank = random.NextFloat(),
-                    dark = dark,
                     kind = kind,
                     sunPatch = 0f // Flowers use their own palette.
                 };
@@ -159,7 +154,7 @@ namespace KAVS.World
             return math.smoothstep(0.55f, 0.85f, ValueNoise(worldXZ / 13f));
         }
 
-        bool TrySample(float2 uv, out float3 worldPos, out float2 normalXZ, out float cover, out float dark)
+        bool TrySample(float2 uv, out float3 worldPos, out float2 normalXZ, out float cover)
         {
             float gxs = uv.x * (samples - 1), gzs = uv.y * (samples - 1);
             int x0 = math.min((int)gxs, samples - 2);
@@ -178,20 +173,15 @@ namespace KAVS.World
             worldPos = worldOrigin + new float3(uv.x * tileSize, h, uv.y * tileSize);
             normalXZ = normal.xz;
             cover = 0f;
-            dark = 0f;
 
             // Дешёвые отсечения до тяжёлых шумов.
             if (h < pal.waterLevel + pal.sandWidth * 0.5f || normal.y < 0.7f)
                 return false;
 
-            float moisture = WorldNoise.Moisture(p.x, p.y, h, noiseP, pal);
             float surfaceNoise = WorldNoise.SurfaceBlendNoise(p.x, p.y, noiseP);
-            float darkMask = WorldNoise.GrassShadeMask(
-                h, normal.y, moisture, surfaceNoise, pal, treeDensity, makeTrees);
-            PaletteBlend blend = TerrainColor.Blend(h, normal.y, moisture, darkMask, surfaceNoise, pal);
+            PaletteBlend blend = TerrainColor.Blend(h, normal.y, surfaceNoise, pal);
             TerrainColor.Weights(blend, out float4 w0, out _);
-            cover = w0.x + w0.y;
-            dark = cover > 1e-4f ? w0.y / cover : 0f;
+            cover = w0.x;
             return cover > 0.25f;
         }
     }

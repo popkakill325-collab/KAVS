@@ -402,8 +402,6 @@ namespace KAVS.World
                     heightRange = range,
                     noiseP = noiseP,
                     pal = pal,
-                    treeDensity = terrain.treeDensity,
-                    makeTrees = terrain.trees,
                     bladeCandidates = bladeCandidates,
                     flowerCandidates = Mathf.RoundToInt(area * 1.2f * flowerAmount),
                     seed = math.hash(new int3(key, terrain.seed)) | 1u,
@@ -591,12 +589,9 @@ namespace KAVS.World
             material.SetVector("_TipTint", tipTint);
             material.SetVector("_SunTint", sunPatchTint);
             material.SetVectorArray("_Trail", trail);
-            Texture bright = terrain.GetGrassLayerTexture(TerrainColor.LayerGrassDry);
-            Texture dark = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
-            material.SetTexture("_GroundBrightMap", bright);
-            material.SetTexture("_GroundDarkMap", dark);
-            material.SetFloat("_GroundBrightMip", SafeGroundMip(bright));
-            material.SetFloat("_GroundDarkMip", SafeGroundMip(dark));
+            Texture grass = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
+            material.SetTexture("_GroundMap", grass);
+            material.SetFloat("_GroundMip", SafeGroundMip(grass));
         }
 
         // ---------- меши ----------

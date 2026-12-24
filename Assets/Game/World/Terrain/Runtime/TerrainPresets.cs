@@ -34,8 +34,8 @@ namespace KAVS.World
                 case 4: // Каньоны
                     s.mountainAmount = 0.3f; s.hillHeight = 34f; s.mountainHeight = 90f;
                     s.terraceStep = 6f; s.terraceStrength = 0.9f; s.warp = 0.6f;
-                    p.sand = new Color(0.90f, 0.72f, 0.48f); p.dirt = new Color(0.58f, 0.38f, 0.24f);
-                    p.grassDry = new Color(0.82f, 0.56f, 0.32f); p.grass = new Color(0.80f, 0.52f, 0.30f);
+                    p.sand = new Color(0.90f, 0.72f, 0.48f); p.soil = new Color(0.48f, 0.34f, 0.24f);
+                    p.grass = new Color(0.81f, 0.54f, 0.31f);
                     p.forest = new Color(0.66f, 0.40f, 0.27f); p.rock = new Color(0.56f, 0.36f, 0.28f);
                     p.snow = new Color(0.95f, 0.85f, 0.70f);
                     p.rockSlope = 0.5f; p.rockFrom = 100f; p.snowFrom = 999f;
@@ -44,8 +44,8 @@ namespace KAVS.World
                 case 5: // Пустыня
                     s.terrainScale = 110f; s.octaves = 3; s.gain = 0.4f; s.hillHeight = 24f; s.plainsRoll = 6f;
                     s.mountainAmount = -0.6f; s.mountainHeight = 40f; s.warp = 0.8f;
-                    p.sand = new Color(0.96f, 0.84f, 0.58f); p.dirt = new Color(0.78f, 0.62f, 0.40f);
-                    p.grassDry = new Color(0.93f, 0.78f, 0.50f); p.grass = new Color(0.93f, 0.78f, 0.50f);
+                    p.sand = new Color(0.96f, 0.84f, 0.58f); p.soil = new Color(0.78f, 0.62f, 0.40f);
+                    p.grass = new Color(0.93f, 0.78f, 0.50f);
                     p.forest = new Color(0.86f, 0.68f, 0.42f); p.rock = new Color(0.62f, 0.46f, 0.34f);
                     p.snow = new Color(0.97f, 0.90f, 0.75f);
                     p.sandWidth = 0.5f; p.rockSlope = 0.35f;

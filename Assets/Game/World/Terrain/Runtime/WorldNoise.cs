@@ -158,38 +158,6 @@ namespace KAVS.World
             return math.clamp(broad * 0.86f + detail * 0.14f, -1f, 1f);
         }
 
-        /// <summary>
-        /// Редкие широкие пятна лесного подлеска. Не привязывается к каждому стволу:
-        /// границы формируются общим низкочастотным полем и остаются цельными под группами деревьев.
-        /// Вне пригодных для леса участков и при отключённых деревьях маска равна нулю.
-        /// </summary>
-        public static float GrassShadeMask(
-            float height, float normalY, float moisture, float surfaceNoise,
-            in PaletteParams pal, float treeDensity, bool treesEnabled)
-        {
-            if (!treesEnabled || treeDensity <= 0.05f)
-                return 0f;
-
-            float slope = math.sqrt(math.max(0f, 1f / math.max(1e-4f, normalY * normalY) - 1f));
-            float minTreeHeight = pal.waterLevel + pal.sandWidth * 1.6f;
-            float treeLine = pal.rockFrom * 0.9f;
-
-            float treeSuitability = math.saturate(
-                math.smoothstep(minTreeHeight - 2f, minTreeHeight + 1.25f, height)
-                * (1f - math.smoothstep(treeLine - 2.5f, treeLine + 2f, height))
-                * (1f - math.smoothstep(0.42f, 0.68f, slope)));
-
-            // Match the climate probability used by BuildPropsJob, but do not sample individual trees.
-            float forestProbability = math.saturate(treeDensity) * (
-                math.smoothstep(-0.15f, 0.45f, moisture) * 0.92f
-                + 0.08f * math.smoothstep(-0.75f, -0.05f, moisture));
-
-            // High threshold keeps the dark layer rare; broad/detail noise gives 20–50 m patches,
-            // not small circles around individual trunks or scattered meadow speckles.
-            float patch = math.smoothstep(0.44f, 0.70f, surfaceNoise);
-            return math.saturate(treeSuitability * math.saturate(forestProbability * 1.35f) * patch * 0.52f);
-        }
-
         /// <summary>Базовая высота процедурного рельефа.</summary>
         public static float NaturalHeight(float x, float z, in NoiseParams n)
         {
