@@ -13,7 +13,7 @@ KAVS is a **PC-only Unity 6 island sandbox** in active technical development. Th
 - WorldField / WorldNoise generate the surface; InfiniteTerrain streams it as Unity Terrain tiles.
 - Terrain chunks default to 64 m and use 65×65 heightmaps. PC alphamaps use 128×128.
 - Terrain generation uses Jobs/Burst, pooled native staging buffers and a shared main-thread work budget. Unity Terrain API calls remain on the supported Unity thread.
-- Terrain has eight palette slots: bright grass, dark grass, limestone, dry soil, coastal sand, underwater sand, lowland soil and snow. Exposed rock uses limestone; Granite is not a separate runtime Terrain layer.
+- Terrain runtime uses exactly five layers in a fixed order: GRAS, SOIL, LIMESTONE, SAND and SNOW. Former bright/dark grass weights are combined in GRAS; dry/lowland soil in SOIL; coastal/underwater sand in SAND. Granite is not a runtime Terrain layer.
 - Water combines KAVS runtime components/shaders under Assets/Game/World/Water with the integrated ShoreLine package under Assets/HardArtcore/ShoreLine.
 - The current streamed world is still an effectively infinite procedural landscape. A finite, composed island boundary and core gathering/building/farming gameplay remain future work.
 
@@ -51,6 +51,6 @@ Build settings enable MainMenu first and GameWorld second. The menu stores selec
 
 Direct dependencies are in Packages/manifest.json; packages-lock.json records the resolved graph. Keep Unity core package versions aligned with the selected Editor.
 
-The Harness uses Unity stubs. It checks selected algorithms, but does not validate real TerrainData behavior, scene deserialization, Unity compilation, Burst, URP rendering, physics, Player builds or GPU performance. The repository's current GitHub Actions workflow generates material candidates; it is not a Unity compile/test pipeline. Real verification still requires Unity 6000.7.0f1 Editor/Play Mode and, for performance claims, a repeatable PC Player profiling run.
+The `KAVS Unity and Harness Validation` GitHub Actions workflow builds the Unity 6000.7.0f1 Linux Player and then runs core Terrain, streaming-integration and ShoreLine-noise Harness checks. Harness uses Unity API stubs; it does not validate real TerrainData behavior, scene deserialization, Play Mode, physics, Burst execution, URP rendering, GPU work or PC performance. Check the CI result for the exact commit. Real Editor/Play Mode and Profiler validation remain separate requirements.
 
 Preserve every Unity .meta file and GUID when moving or renaming assets. Scene, prefab and material references depend on them.

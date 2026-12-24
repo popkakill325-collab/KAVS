@@ -1,23 +1,23 @@
 # KAVS — видение игры и техническая база
 
-**Обновлено:** 22 декабря 2026 года  
+**Обновлено:** 24 декабря 2026 года  
 **Рабочая ветка:** `main`  
 **Движок:** Unity 6000.7.0f1  
 **Рендеринг:** URP 17.7.0
 
 Этот документ разделяет два понятия: какой должна стать игра и что действительно реализовано в текущем репозитории. Запланированная механика не считается готовой только потому, что Unity предоставляет для неё физику или пакет.
 
-## Снимок текущей реализации — 22 декабря 2026
+## Снимок текущей реализации — 24 декабря 2026
 
 Ниже — состояние, подтверждаемое текущим кодом main, а не планируемая архитектура:
 
 - Единственная поверхность мира — streamed Unity Terrain через InfiniteTerrain; размер чанка по умолчанию 64 м, heightmap 65×65.
 - PC alphamap resolution — 128×128. Генерация использует Jobs/Burst, повторное использование NativeArray через terrainBufferPool и общий main-thread budget mainThreadWorkBudgetMilliseconds (по умолчанию 1.5 мс). Отдельный Unity API вызов не прерывается посередине.
-- TerrainColor.LayerCount равен 8: bright grass, dark grass, limestone, dry soil, coastal sand, seabed/underwater sand, lowland soil, snow. Granite не является отдельным слоем Terrain.
+- `TerrainColor.LayerCount` равен 5: GRAS, SOIL, LIMESTONE, SAND и SNOW. Веса bright/dark grass объединены в GRAS, dry/lowland soil — в SOIL, coastal/underwater sand — в SAND. Granite не является отдельным слоем Terrain.
 - KAVS water integration расположена в Assets/Game/World/Water; базовая ShoreLine surface/render-feature система находится в Assets/HardArtcore/ShoreLine.
-- Harness — отдельный .NET harness со stubs, а не Unity Test Framework. Текущий GitHub Actions workflow относится к генерации material candidates, не к Unity compile/build tests.
+- Harness — отдельный .NET harness со stubs, а не Unity Test Framework. `KAVS Unity and Harness Validation` собирает Linux Player в Unity 6000.7.0f1 и запускает core Terrain, streaming integration и ShoreLine water noise проверки.
 
-Эти пункты подтверждены статическим чтением исходников. Unity Editor, Play Mode, Player build и Profiler не считаются запущенными без отдельного реального прогона.
+Эти пункты подтверждены статическим чтением исходников. Результат Player build следует проверять в CI для конкретного commit SHA. Harness использует Unity API stubs и не подтверждает Unity Editor/Play Mode, реальную физику, Burst, URP/GPU или производительность; для этого нужны отдельные прогоны.
 
 ## 1. Концепция
 
@@ -69,8 +69,7 @@ KAVS — спокойная островная песочница с иссле�
 ### Игрок и камера
 
 - В качестве основы контроллера используется Starter Assets Third Person.
-- `PlayerCameraModeController.cs` управляет режимами камеры от первого и третьего лица.
-- Камеры построены на Cinemachine. Первая перспектива KAVS реализована отдельным camera rig; старый сторонний FirstPersonController удалён.
+- Контроллер игрока находится в `Assets/Starter Assets/Runtime/FirstPersonController/Scripts/FirstPersonController.cs`.
 - Игровые действия хранятся в `Assets/Game/Input/InputSystem_Actions.inputactions`.
 
 Это существующая основа управления, которую следует настраивать и интегрировать, а не переписывать без конкретной причины.
@@ -83,11 +82,10 @@ KAVS — спокойная островная песочница с иссле�
 - `WorldField.cs` и `WorldNoise.cs` — общее поле высот и шумовая модель.
 - `ChunkJobs.cs` — Jobs/Burst для heightmap, alphamap и геометрии объектов окружения.
 - `TerrainPalette.cs` — параметры окраски поверхности; `TerrainPresets.cs` — шесть пользовательских профилей генерации (Майнкрафт, Равнины, Горы, Острова, Каньоны, Пустыня). Они остаются доступны в F1 runtime-панели и окне `KAVS → Мир → Настройка Terrain`.
-- `ProceduralDetail.cs` — процедурные детали поверхности.
 - `TerrainRuntimePanel.cs` — панель настройки генератора во время разработки.
 - `Materials/` и `Shaders/` — материалы и шейдеры поверхности и воды.
 
-Runtime использует Unity Terrain как единственный backend поверхности: потоковые тайлы 64 × 64 м с heightmap 65 × 65, общей вертикальной шкалой, восемью слоями alphamap и внутренней screen-space детализацией Unity Terrain. Соседние тайлы связываются через `SetNeighbors`. Коллайдеры ограничены ближней областью; деревья, кусты и камни создаются отдельной mesh-системой окружения, море остаётся независимой поверхностью. Старый mesh-рендерер поверхности, ручные LOD, stitching, их буферы и Jobs удалены.
+Runtime использует Unity Terrain как единственный backend поверхности: потоковые тайлы 64 × 64 м с heightmap 65 × 65, общей вертикальной шкалой, пятью слоями alphamap и внутренней screen-space детализацией Unity Terrain. Соседние тайлы связываются через `SetNeighbors`. Коллайдеры ограничены ближней областью; деревья, кусты и камни создаются отдельной mesh-системой окружения, море остаётся независимой поверхностью. Старый mesh-рендерер поверхности, ручные LOD, stitching, их буферы и Jobs удалены.
 
 ### Инструменты и настройки
 
@@ -129,4 +127,4 @@ Runtime использует Unity Terrain как единственный backe
 
 ## 8. Состояние проверки
 
-Документ отражает файловое состояние ветки `main` на 18 декабря 2026 года. Статическая ревизия репозитория не заменяет открытие проекта в Unity. Компиляция редактора, десериализация сцен, Play Mode, поведение Burst/URP и производительность на целевых устройствах должны подтверждаться отдельным запуском.
+Документ отражает файловое состояние `main` на 24 декабря 2026 года. Статическая ревизия и успешная сборка Player не заменяют проверку сцен в Unity Editor/Play Mode. Реальная физика, Burst, URP/GPU и производительность на целевом ПК должны подтверждаться отдельными прогонами.
