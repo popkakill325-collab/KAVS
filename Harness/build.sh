@@ -65,7 +65,7 @@ else
             [[ -d "$candidate" ]] || continue
             candidate_json="$candidate/package.json"
             [[ -f "$candidate_json" ]] || continue
-            candidate_version="$(sed -nE 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\\1/p' "$candidate_json" | head -n 1)"
+            candidate_version="$(awk -F '"' '/"version"[[:space:]]*:/ { print $4; exit }' "$candidate_json")"
             if [[ "$candidate_version" == "$EXPECTED_MATH_VERSION" ]]; then
                 MATH_PACKAGE_DIR="$candidate"
                 break
