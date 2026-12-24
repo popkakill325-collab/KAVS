@@ -285,7 +285,10 @@ namespace KAVS.Water
             renderer.sharedMaterial = causticsMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
+            // The screen-space caustics overlay must not be hidden by dynamic occlusion.
+#pragma warning disable CS0618
             renderer.allowOcclusionWhenDynamic = false;
+#pragma warning restore CS0618
             renderer.sortingOrder = 30000;
 
             UpdateCausticsOverlayGeometry();

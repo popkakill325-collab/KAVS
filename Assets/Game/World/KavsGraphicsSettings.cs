@@ -81,7 +81,7 @@ public static class KavsGraphicsSettings
 
     static void ApplyDirectionalLightShadowQuality(SoftShadowQuality quality)
     {
-        Light[] lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
+        Light[] lights = UnityEngine.Object.FindObjectsByType<Light>();
         foreach (Light light in lights)
         {
             if (light == null || light.type != LightType.Directional) continue;

@@ -176,32 +176,42 @@ half4 KAVSSampleRockAlbedo(float3 p, half3 n)
 {
     float3 w = KAVSTerrainTriWeights(n);
     float3 s = step(0.0, (float3)n) * 2.0 - 1.0;
+    half4 result = half4(0.0h, 0.0h, 0.0h, 0.0h);
     if (w.y > 0.985)
-        return SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVY(p, s.y));
-    if (w.x > 0.985)
-        return SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVX(p, s.x));
-    if (w.z > 0.985)
-        return SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVZ(p, s.z));
-    half4 x = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVX(p, s.x));
-    half4 y = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVY(p, s.y));
-    half4 z = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVZ(p, s.z));
-    return x * w.x + y * w.y + z * w.z;
+        result = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVY(p, s.y));
+    else if (w.x > 0.985)
+        result = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVX(p, s.x));
+    else if (w.z > 0.985)
+        result = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVZ(p, s.z));
+    else
+    {
+        half4 x = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVX(p, s.x));
+        half4 y = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVY(p, s.y));
+        half4 z = SAMPLE_TEXTURE2D(_Splat2, sampler_Splat0, KAVSTerrainRockUVZ(p, s.z));
+        result = x * w.x + y * w.y + z * w.z;
+    }
+    return result;
 }
 
 half4 KAVSSampleRockMask(float3 p, half3 n)
 {
     float3 w = KAVSTerrainTriWeights(n);
     float3 s = step(0.0, (float3)n) * 2.0 - 1.0;
+    half4 result = half4(0.0h, 0.0h, 0.0h, 0.0h);
     if (w.y > 0.985)
-        return SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVY(p, s.y));
-    if (w.x > 0.985)
-        return SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVX(p, s.x));
-    if (w.z > 0.985)
-        return SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVZ(p, s.z));
-    half4 x = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVX(p, s.x));
-    half4 y = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVY(p, s.y));
-    half4 z = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVZ(p, s.z));
-    return x * w.x + y * w.y + z * w.z;
+        result = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVY(p, s.y));
+    else if (w.x > 0.985)
+        result = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVX(p, s.x));
+    else if (w.z > 0.985)
+        result = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVZ(p, s.z));
+    else
+    {
+        half4 x = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVX(p, s.x));
+        half4 y = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVY(p, s.y));
+        half4 z = SAMPLE_TEXTURE2D(_Mask2, sampler_Mask0, KAVSTerrainRockUVZ(p, s.z));
+        result = x * w.x + y * w.y + z * w.z;
+    }
+    return result;
 }
 
 half3 KAVSSampleRockNormalWS(float3 p, half3 n)
