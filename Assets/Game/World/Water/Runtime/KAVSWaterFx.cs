@@ -38,7 +38,6 @@ namespace KAVS.Water
         Stamp[] stamps;
         MaterialPropertyBlock[] blocks; // one per slot: values are captured per draw
         int nextSlot;
-        float lastDeath;
         bool registered;
         Mesh quad;
         Material material;
@@ -113,6 +112,13 @@ namespace KAVS.Water
         {
             WaterEffects.Unregister(this);
             registered = false;
+            if (stamps == null) return;
+
+            for (int i = 0; i < stamps.Length; i++)
+            {
+                stamps[i].life = 0f;
+                stamps[i].owner = null;
+            }
         }
 
         void OnDestroy()
@@ -132,7 +138,24 @@ namespace KAVS.Water
 
         void Update()
         {
-            if (registered && Time.time > lastDeath)
+            if (!registered || stamps == null) return;
+
+            float now = Time.time;
+            bool hasLiveStamp = false;
+            for (int i = 0; i < stamps.Length; i++)
+            {
+                ref Stamp stamp = ref stamps[i];
+                if (stamp.life <= 0f || now - stamp.birth >= stamp.life)
+                {
+                    stamp.life = 0f;
+                    stamp.owner = null;
+                    continue;
+                }
+
+                hasLiveStamp = true;
+            }
+
+            if (!hasLiveStamp)
             {
                 WaterEffects.Unregister(this);
                 registered = false;
@@ -203,7 +226,6 @@ namespace KAVS.Water
             s.radius = Mathf.Max(ringSpeed * life * QuadPerReach, foamRadius * 3f);
             s.owner = owner;
 
-            lastDeath = Mathf.Max(lastDeath, now + life);
             if (!registered)
             {
                 WaterEffects.Register(this);
