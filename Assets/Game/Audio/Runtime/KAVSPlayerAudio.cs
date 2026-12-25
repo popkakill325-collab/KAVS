@@ -132,9 +132,8 @@ namespace KAVS.Audio
                 return;
             }
 
-            if (movementController == null || !movementController.Grounded ||
-                characterController == null || !characterController.enabled ||
-                !characterController.isGrounded)
+            if (movementController == null || !movementController.CanPlayFootsteps ||
+                characterController == null || !characterController.enabled)
             {
                 distanceSinceStep = 0f;
                 return;

@@ -18,6 +18,10 @@ namespace StarterAssets
         public event Action JumpStarted;
         public event Action Landed;
         public bool IsSprinting => _input != null && _input.sprint;
+        public bool IsSliding => _isSliding;
+        public bool CanPlayFootsteps =>
+            _controller != null && _controller.enabled && !_isSliding &&
+            _verticalVelocity <= 0.1f && (Grounded || _controller.isGrounded);
 
         [Header("Player")]
         [Tooltip("Move speed of the character in m/s")]
@@ -42,6 +46,16 @@ namespace StarterAssets
 
         [Tooltip("Time required to pass before entering the fall state. Useful for walking down stairs")]
         public float FallTimeout = 0.15f;
+
+        [Header("Slope Movement")]
+        [Tooltip("Acceleration applied downhill on surfaces steeper than the CharacterController slope limit.")]
+        [Min(0f)] public float SlopeSlideAcceleration = 8f;
+
+        [Tooltip("Maximum downhill speed while sliding.")]
+        [Min(0f)] public float SlopeSlideMaxSpeed = 8f;
+
+        [Tooltip("Deceleration after leaving a steep slope.")]
+        [Min(0f)] public float SlopeSlideStopDeceleration = 16f;
 
         [Header("Player Grounded")]
         [Tooltip("If the character is grounded or not. Not part of the CharacterController built in grounded check")]
@@ -82,6 +96,10 @@ namespace StarterAssets
         private float _animationBlend;
         private float _verticalVelocity;
         private float _terminalVelocity = -53.0f;
+        private Vector3 _slopeSlideVelocity;
+        private Vector3 _steepSlopeNormal;
+        private bool _hasSteepSlopeContact;
+        private bool _isSliding;
 
         // timeout deltatime
         private float _jumpTimeoutDelta;
@@ -169,6 +187,10 @@ namespace StarterAssets
         public void ResetAfterTeleport()
         {
             _verticalVelocity = 0f;
+            _slopeSlideVelocity = Vector3.zero;
+            _steepSlopeNormal = Vector3.zero;
+            _hasSteepSlopeContact = false;
+            _isSliding = false;
             _speed = 0f;
             _animationBlend = 0f;
             _jumpTimeoutDelta = JumpTimeout;
@@ -214,6 +236,65 @@ namespace StarterAssets
             {
                 _animator.SetBool(_animIDGrounded, Grounded);
             }
+        }
+
+        private void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            if (_controller == null || hit.normal.y <= 0.05f)
+                return;
+
+            float angle = Vector3.Angle(Vector3.up, hit.normal);
+            if (angle <= _controller.slopeLimit || angle >= 88f)
+                return;
+
+            // Ignore steep contacts high on the capsule; sliding is for supporting ground,
+            // not for brushing against a wall at chest height.
+            float contactHeight = hit.point.y - _controller.bounds.min.y;
+            if (contactHeight > _controller.radius * 1.25f)
+                return;
+
+            if (!_hasSteepSlopeContact || hit.normal.y < _steepSlopeNormal.y)
+            {
+                _steepSlopeNormal = hit.normal;
+                _hasSteepSlopeContact = true;
+            }
+
+            if (_verticalVelocity <= 0.1f)
+                _isSliding = true;
+        }
+
+        private void UpdateSlopeSlide()
+        {
+            bool hasContact = _hasSteepSlopeContact;
+            Vector3 normal = _steepSlopeNormal;
+            _hasSteepSlopeContact = false;
+            _isSliding = false;
+
+            float deltaTime = Time.deltaTime;
+            if (hasContact && _verticalVelocity <= 0.1f)
+            {
+                Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
+                if (downhill.sqrMagnitude > 0.0001f)
+                {
+                    float angle = Vector3.Angle(Vector3.up, normal);
+                    float gravityAlongSlope = Mathf.Abs(Gravity) * Mathf.Sin(angle * Mathf.Deg2Rad);
+                    float acceleration = Mathf.Min(Mathf.Max(0f, SlopeSlideAcceleration), gravityAlongSlope);
+
+                    _slopeSlideVelocity = Vector3.ProjectOnPlane(_slopeSlideVelocity, normal);
+                    _slopeSlideVelocity = Vector3.ClampMagnitude(
+                        _slopeSlideVelocity + downhill.normalized * acceleration * deltaTime,
+                        Mathf.Max(0f, SlopeSlideMaxSpeed));
+
+                    _isSliding = _slopeSlideVelocity.sqrMagnitude > 0.01f;
+                    return;
+                }
+            }
+
+            _slopeSlideVelocity = Vector3.MoveTowards(
+                _slopeSlideVelocity,
+                Vector3.zero,
+                Mathf.Max(0f, SlopeSlideStopDeceleration) * deltaTime);
+            _isSliding = _slopeSlideVelocity.sqrMagnitude > 0.25f;
         }
 
         private void CameraRotation()
@@ -280,8 +361,11 @@ namespace StarterAssets
             if (direction.sqrMagnitude > 1f)
                 direction.Normalize();
 
-            _controller.Move(direction * (_speed * Time.deltaTime) +
-                             Vector3.up * (_verticalVelocity * Time.deltaTime));
+            UpdateSlopeSlide();
+            Vector3 movementVelocity = direction * _speed +
+                                       Vector3.up * _verticalVelocity +
+                                       _slopeSlideVelocity;
+            _controller.Move(movementVelocity * Time.deltaTime);
 
             if (_hasAnimator)
             {
