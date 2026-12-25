@@ -1,0 +1,138 @@
+using System;
+using KAVS.Water;
+
+static class WaterStampParityTest
+{
+    static int failures;
+
+    static void Check(bool condition, string name, string detail = "")
+    {
+        Console.WriteLine((condition ? "PASS " : "FAIL ") + name + (detail.Length == 0 ? "" : " — " + detail));
+        if (!condition) failures++;
+    }
+
+    static float HeightAt(float x, float z, float age, float life, float radius,
+        float amplitude, float ringSpeed, float wavelength)
+    {
+        KAVSWaterStampMath.Evaluate(x, z, age, life, radius, amplitude, ringSpeed, wavelength,
+            out float height, out _, out _, out _, out _);
+        return height;
+    }
+
+    static int Main()
+    {
+        const float life = 2.2f;
+        const float age = 0.85f;
+        const float radius = 6f;
+        const float amplitude = 0.042f;
+        const float ringSpeed = 1.25f;
+        const float wavelength = 0.42f;
+        float front = Math.Min(ringSpeed * age, radius * 0.9f);
+
+        // The CPU normal contribution must be the spatial derivative of the exact GPU height packet.
+        float worstSlopeError = 0f;
+        const float epsilon = 0.001f;
+        for (int i = 0; i < 256; i++)
+        {
+            float angle = (float)(i * (Math.PI * 2.0 / 256.0));
+            float radialOffset = ((i % 9) - 4) * 0.018f;
+            float distance = front + radialOffset;
+            float x = distance * (float)Math.Cos(angle);
+            float z = distance * (float)Math.Sin(angle);
+
+            KAVSWaterStampMath.Evaluate(x, z, age, life, radius, amplitude, ringSpeed, wavelength,
+                out float height, out float slopeX, out float slopeZ, out _, out _);
+            float finiteDifferenceX = (HeightAt(x + epsilon, z, age, life, radius, amplitude, ringSpeed, wavelength) -
+                                       HeightAt(x - epsilon, z, age, life, radius, amplitude, ringSpeed, wavelength)) /
+                                      (2f * epsilon);
+            float finiteDifferenceZ = (HeightAt(x, z + epsilon, age, life, radius, amplitude, ringSpeed, wavelength) -
+                                       HeightAt(x, z - epsilon, age, life, radius, amplitude, ringSpeed, wavelength)) /
+                                      (2f * epsilon);
+
+            worstSlopeError = Math.Max(worstSlopeError,
+                Math.Max(Math.Abs(finiteDifferenceX - slopeX), Math.Abs(finiteDifferenceZ - slopeZ)));
+            if (float.IsNaN(height) || float.IsInfinity(height) ||
+                float.IsNaN(slopeX) || float.IsInfinity(slopeX) ||
+                float.IsNaN(slopeZ) || float.IsInfinity(slopeZ))
+                worstSlopeError = float.PositiveInfinity;
+        }
+        Check(worstSlopeError < 0.002f, "CPU slope matches finite-difference stamp height",
+            "worst error " + worstSlopeError.ToString("F6") + " m/m");
+
+        // Match the shader's 0.6..0.95 radius edge fade.
+        KAVSWaterStampMath.Evaluate(radius * 0.96f, 0f, age, life, radius, amplitude, ringSpeed, wavelength,
+            out float edgeHeight, out float edgeSlopeX, out float edgeSlopeZ, out _, out _);
+        Check(edgeHeight == 0f && edgeSlopeX == 0f && edgeSlopeZ == 0f, "stamp has no CPU contribution beyond its fade edge");
+
+        // Expired and future stamps must never affect CPU surface queries.
+        KAVSWaterStampMath.Evaluate(0.2f, 0.1f, -0.01f, life, radius, amplitude, ringSpeed, wavelength,
+            out float futureHeight, out float futureSlopeX, out float futureSlopeZ, out float futureFlowX, out float futureFlowZ);
+        KAVSWaterStampMath.Evaluate(0.2f, 0.1f, life, life, radius, amplitude, ringSpeed, wavelength,
+            out float expiredHeight, out float expiredSlopeX, out float expiredSlopeZ, out float expiredFlowX, out float expiredFlowZ);
+        Check(futureHeight == 0f && futureSlopeX == 0f && futureSlopeZ == 0f &&
+              expiredHeight == 0f && expiredSlopeX == 0f && expiredSlopeZ == 0f &&
+              futureFlowX == 0f && futureFlowZ == 0f && expiredFlowX == 0f && expiredFlowZ == 0f,
+            "future and expired stamps contribute zero");
+
+        // Surface flow follows the travelling packet: outward on a crest, inward on a trough.
+        const float crestDistance = ringSpeed * age;
+        KAVSWaterStampMath.Evaluate(crestDistance, 0f, age, life, radius, amplitude, ringSpeed, wavelength,
+            out float crestHeight, out _, out _, out float crestFlowX, out float crestFlowZ);
+        KAVSWaterStampMath.Evaluate(crestDistance + wavelength * 0.5f, 0f, age, life, radius, amplitude, ringSpeed, wavelength,
+            out float troughHeight, out _, out _, out float troughFlowX, out float troughFlowZ);
+        Check(crestHeight > 0f && crestFlowX > 0f && Math.Abs(crestFlowZ) < 1e-6f,
+            "crest transports water outward along the ring");
+        Check(troughHeight < 0f && troughFlowX < 0f && Math.Abs(troughFlowZ) < 1e-6f,
+            "trough reverses the local orbital flow");
+
+        float walkSpacing = KAVSWaterStrideMath.StepSpacing(1.7f);
+        float sprintSpacing = KAVSWaterStrideMath.StepSpacing(3.5f);
+        Check(Math.Abs(walkSpacing - 0.58f) < 1e-5f && sprintSpacing > walkSpacing &&
+              Math.Abs(sprintSpacing - 0.78f) < 1e-5f,
+            "footstep spacing scales from walking to sprint speed");
+
+        float strideRemainder = 0f;
+        int firstSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref strideRemainder, walkSpacing * 2.25f, walkSpacing, 2);
+        Check(firstSteps == 2 && Math.Abs(strideRemainder - walkSpacing * 0.25f) < 1e-5f,
+            "footstep scheduler emits bounded steps and preserves stride phase");
+
+        int nextSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref strideRemainder, walkSpacing * 0.75f, walkSpacing, 2);
+        Check(nextSteps == 1 && strideRemainder < 1e-5f,
+            "footstep scheduler emits the next contact at the exact accumulated distance");
+
+        float partialPhase = walkSpacing * 0.25f;
+        float twoStepDistance = walkSpacing * 2f;
+        float firstContactFraction = KAVSWaterStrideMath.StepFraction(
+            partialPhase, walkSpacing, 1, twoStepDistance);
+        float secondContactFraction = KAVSWaterStrideMath.StepFraction(
+            partialPhase, walkSpacing, 2, twoStepDistance);
+        Check(Math.Abs(firstContactFraction - 0.375f) < 1e-5f &&
+              Math.Abs(secondContactFraction - 0.875f) < 1e-5f,
+            "two footfalls are placed at distinct positions along the travelled segment");
+
+        float hitchRemainder = 0f;
+        int hitchSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref hitchRemainder, walkSpacing * 4.5f, walkSpacing, 2);
+        Check(hitchSteps == 2 && Math.Abs(hitchRemainder - walkSpacing * 0.5f) < 1e-5f,
+            "footstep scheduler drops hitch backlog without a burst");
+        Check(KAVSWaterStrideMath.StepFraction(0f, walkSpacing, 2, walkSpacing * 4.5f) < 0.45f,
+            "hitch-capped contacts remain inside the travelled segment");
+
+        float invalidStrideRemainder = 0.2f;
+        int invalidSpacingSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref invalidStrideRemainder, 1f, float.NaN, 2);
+        Check(invalidSpacingSteps == 0 && invalidStrideRemainder == 0f,
+            "invalid stride spacing resets safely");
+
+        float negativeTravelRemainder = 0.1f;
+        int negativeTravelSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref negativeTravelRemainder, -1f, walkSpacing, 2);
+        Check(negativeTravelSteps == 0 && Math.Abs(negativeTravelRemainder - 0.1f) < 1e-5f,
+            "negative travel produces no contact and preserves valid phase");
+
+        Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILED");
+        return failures == 0 ? 0 : 1;
+    }
+}

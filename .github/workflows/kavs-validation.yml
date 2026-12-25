@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/reactive-water-surface-parity
     paths:
       - '.github/workflows/kavs-validation.yml'
       - 'Assets/**'
@@ -114,6 +115,15 @@ jobs:
           ./Harness/build.sh Assets/HardArtcore/ShoreLine/Runtime Harness/Tests/WaterNoiseTest.cs Harness/out/water.dll
           dotnet Harness/out/water.dll
 
+      - name: Run KAVS water stamp CPU formula parity
+        id: water-stamps
+        shell: bash
+        env:
+          EXCL: '(KAVSWaterFx|KAVSWaterInteractor|KAVSCalmWaterBody|KAVSBuoyancyBody|KAVSUnderwaterController)'
+        run: |
+          ./Harness/build.sh Assets/Game/World/Water/Runtime Harness/Tests/WaterStampParityTest.cs Harness/out/water-stamps.dll
+          dotnet Harness/out/water-stamps.dll
+
       - name: Publish validation summary
         if: always()
         shell: bash
@@ -122,6 +132,7 @@ jobs:
           CORE_OUTCOME: ${{ steps.core.outcome }}
           INTEGRATION_OUTCOME: ${{ steps.integration.outcome }}
           WATER_OUTCOME: ${{ steps.water.outcome }}
+          WATER_STAMPS_OUTCOME: ${{ steps.water-stamps.outcome }}
         run: |
           {
             echo '## KAVS validation'
@@ -129,6 +140,7 @@ jobs:
             echo "- Core terrain algorithm Harness: ${CORE_OUTCOME:-not_run}"
             echo "- Terrain streaming integration Harness: ${INTEGRATION_OUTCOME:-not_run}"
             echo "- ShoreLine water noise Harness: ${WATER_OUTCOME:-not_run}"
+            echo "- KAVS water stamp CPU parity Harness: ${WATER_STAMPS_OUTCOME:-not_run}"
             echo '- Harness checks use Unity API stubs; they do not replace Unity PlayMode, Physics, Burst, or GPU validation.'
             echo '- Grass rendering and grass jobs are outside the current Harness coverage.'
           } >> "$GITHUB_STEP_SUMMARY"
