@@ -1,3 +1,4 @@
+using System;
 using HardArtcore.ShoreLine;
 using KAVS.World;
 using UnityEngine;
@@ -142,7 +143,8 @@ namespace KAVS.Water
             }
             else
             {
-                water.SampleSurface(samplePoint, sample);
+                water.SampleSurface(samplePoint, ReadOnlySpan<float>.Empty, sample,
+                    new SurfaceQuery(effectOwner, WaterSurface.ShaderTime));
             }
 
             float surfaceY = sample[0].Height;

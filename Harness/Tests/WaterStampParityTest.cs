@@ -56,7 +56,7 @@ static class WaterStampParityTest
                 float.IsNaN(slopeZ) || float.IsInfinity(slopeZ))
                 worstSlopeError = float.PositiveInfinity;
         }
-        Check(worstSlopeError < 0.002f, "CPU slope matches finite-difference GPU packet height",
+        Check(worstSlopeError < 0.002f, "CPU slope matches finite-difference stamp height",
             "worst error " + worstSlopeError.ToString("F6") + " m/m");
 
         // Match the shader's 0.6..0.95 radius edge fade.
