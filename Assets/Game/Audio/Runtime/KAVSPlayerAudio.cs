@@ -2,6 +2,7 @@ using KAVS.Water;
 using KAVS.World;
 using StarterAssets;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace KAVS.Audio
 {
