@@ -61,8 +61,8 @@ return Debug.isDebugBuild && activePanel != null && activePanel.open;
 // Faster traversal is only applied in Editor/Development builds.
             if (Debug.isDebugBuild && controlledPlayer != null)
             {
-                controlledPlayer.MoveSpeed = 8f;
-                controlledPlayer.SprintSpeed = 15f;
+                controlledPlayer.MoveSpeed = 4f;
+                controlledPlayer.SprintSpeed = 7f;
             }
 
             if (Debug.isDebugBuild && startOpen)

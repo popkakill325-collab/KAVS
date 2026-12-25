@@ -21,10 +21,10 @@ namespace StarterAssets
 
         [Header("Player")]
         [Tooltip("Move speed of the character in m/s")]
-        public float MoveSpeed = 1.7f;
+        public float MoveSpeed = 4f;
 
         [Tooltip("Sprint speed of the character in m/s")]
-        public float SprintSpeed = 3.5f;
+        public float SprintSpeed = 7f;
 
         [Tooltip("Acceleration and deceleration")]
         public float SpeedChangeRate = 10.0f;
