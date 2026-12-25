@@ -149,6 +149,9 @@ namespace KAVS.Water
         void LateUpdate()
         {
             float dt = Time.deltaTime;
+            if (playerAudio == null && characterController != null)
+                playerAudio = GetComponent<KAVSPlayerAudio>();
+
             Vector3 position = transform.position;
             if (dt <= 1e-5f)
                 return;
