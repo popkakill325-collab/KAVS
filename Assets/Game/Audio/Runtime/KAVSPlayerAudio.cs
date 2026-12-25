@@ -22,7 +22,6 @@ namespace KAVS.Audio
         const int WorldEmitterCount = 4;
         const float EmitterMinDistance = 2.0f;
         const float EmitterMaxDistance = 20f;
-        const float FootLateralOffset = 0.13f;
 
         // Ground history: 5 surfaces x 4 actions; water history occupies the final 5 slots.
         readonly int[] lastClipIndices = new int[25];
@@ -46,7 +45,6 @@ namespace KAVS.Audio
         float distanceSinceStep;
         bool hasLastPosition;
         int nextEmitterIndex;
-        bool nextDryFootIsLeft = true;
 
         public static void Ensure(GameObject target)
         {
@@ -263,15 +261,6 @@ namespace KAVS.Audio
             KAVSAudioSurface surface = SampleTerrainSurface(samplePosition, out Vector3 contactPoint);
             AudioClip[] clips = library.GetGroundClips(surface, action);
             int historyIndex = (int)surface * 4 + (int)action;
-
-            if (action == KAVSAudioAction.Walk || action == KAVSAudioAction.Run)
-            {
-                Vector3 right = transform.right;
-                right.y = 0f;
-                right = right.sqrMagnitude > 1e-4f ? right.normalized : Vector3.right;
-                contactPoint += right * (nextDryFootIsLeft ? -FootLateralOffset : FootLateralOffset);
-                nextDryFootIsLeft = !nextDryFootIsLeft;
-            }
 
             PlayRandom(clips, volume, historyIndex, contactPoint);
         }

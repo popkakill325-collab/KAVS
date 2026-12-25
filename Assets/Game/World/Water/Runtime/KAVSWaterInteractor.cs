@@ -310,7 +310,9 @@ namespace KAVS.Water
                             contactPoint.y = surfacePoint.y;
                             Vector3 at = contactPoint + right * (side * lateralOffset);
                             fx.Footstep(at, strength, effectOwner);
-                            playerAudio?.PlayWaterFootstep(false, at);
+                            // Visual ripples alternate by foot; the sound remains centered at the contact area.
+                            Vector3 audioPoint = new Vector3(contactPoint.x, surfacePoint.y, contactPoint.z);
+                            playerAudio?.PlayWaterFootstep(false, audioPoint);
                             nextFootIsLeft = !nextFootIsLeft;
                         }
                     }
@@ -335,20 +337,9 @@ namespace KAVS.Water
                     float wadingStepSpacing = KAVSWaterStrideMath.StepSpacing(speed) * 1.12f;
                     int wadingSteps = KAVSWaterStrideMath.ConsumeSteps(
                         ref distanceSinceFootstep, speed * dt, wadingStepSpacing, MaxFootstepsPerFrame);
-                    Vector3 wadingRight = transform.right;
-                    wadingRight.y = 0f;
-                    wadingRight = wadingRight.sqrMagnitude > 1e-4f
-                        ? wadingRight.normalized
-                        : Vector3.right;
-                    float wadingLateralOffset = Mathf.Clamp(halfWidth * 0.28f, 0.12f, 0.2f);
+                    Vector3 audioPoint = new Vector3(bodyCenter.x, bottomY, bodyCenter.z);
                     for (int i = 0; i < wadingSteps; i++)
-                    {
-                        float side = nextFootIsLeft ? -1f : 1f;
-                        Vector3 footContact = new Vector3(bodyCenter.x, bottomY, bodyCenter.z) +
-                                              wadingRight * (side * wadingLateralOffset);
-                        playerAudio?.PlayWaterFootstep(true, footContact);
-                        nextFootIsLeft = !nextFootIsLeft;
-                    }
+                        playerAudio?.PlayWaterFootstep(true, audioPoint);
                 }
                 else
                 {
