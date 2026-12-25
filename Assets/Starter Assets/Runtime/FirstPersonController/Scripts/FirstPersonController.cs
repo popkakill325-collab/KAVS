@@ -106,6 +106,7 @@ namespace StarterAssets
 
         private bool _hasAnimator;
         private bool _animatorSearchCompleted;
+        private bool _suppressNextLandingEvent;
 
 
         private void Awake()
@@ -172,6 +173,7 @@ namespace StarterAssets
             _animationBlend = 0f;
             _jumpTimeoutDelta = JumpTimeout;
             _fallTimeoutDelta = FallTimeout;
+            _suppressNextLandingEvent = true;
 
             if (_input != null)
             {
@@ -200,7 +202,12 @@ namespace StarterAssets
             Grounded = Physics.CheckSphere(spherePosition, GroundedRadius, GroundLayers,
                 QueryTriggerInteraction.Ignore);
             if (!wasGrounded && Grounded)
-                Landed?.Invoke();
+            {
+                if (_suppressNextLandingEvent)
+                    _suppressNextLandingEvent = false;
+                else
+                    Landed?.Invoke();
+            }
 
             // update animator if using character
             if (_hasAnimator)
@@ -318,6 +325,7 @@ namespace StarterAssets
                 {
                     // the square root of H * -2 * G = how much velocity needed to reach desired height
                     _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+                    _suppressNextLandingEvent = false;
                     JumpStarted?.Invoke();
 
                     // update animator if using character
