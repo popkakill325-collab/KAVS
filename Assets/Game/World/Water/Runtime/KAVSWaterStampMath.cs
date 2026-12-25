@@ -23,11 +23,15 @@ namespace KAVS.Water
             float wavelength,
             out float height,
             out float slopeX,
-            out float slopeZ)
+            out float slopeZ,
+            out float flowX,
+            out float flowZ)
         {
             height = 0f;
             slopeX = 0f;
             slopeZ = 0f;
+            flowX = 0f;
+            flowZ = 0f;
 
             if (life <= 0f || radius <= 0f || age < 0f || age >= life)
                 return;
@@ -61,8 +65,19 @@ namespace KAVS.Water
                 (-2f * d / widthSquared * cosine - waveNumber * sine);
 
             float inverseDistance = 1f / Math.Max(distance, MinRadius);
-            slopeX = slopeRadius * localX * inverseDistance;
-            slopeZ = slopeRadius * localZ * inverseDistance;
+            float directionX = localX * inverseDistance;
+            float directionZ = localZ * inverseDistance;
+            slopeX = slopeRadius * directionX;
+            slopeZ = slopeRadius * directionZ;
+
+            // Approximate the horizontal orbital velocity of this outward-travelling surface packet.
+            // This is a deliberately restrained gameplay coupling, not a full fluid solver.
+            const float SurfaceFlowScale = 0.12f;
+            const float MaxStampFlow = 0.18f;
+            float radialFlow = ringSpeed * waveNumber * height * SurfaceFlowScale;
+            radialFlow = Math.Max(-MaxStampFlow, Math.Min(MaxStampFlow, radialFlow));
+            flowX = radialFlow * directionX;
+            flowZ = radialFlow * directionZ;
         }
 
         static float SmoothStep(float min, float max, float value)

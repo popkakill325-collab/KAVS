@@ -241,6 +241,8 @@ namespace KAVS.Water
                 float totalHeight = 0f;
                 float totalSlopeX = 0f;
                 float totalSlopeZ = 0f;
+                float totalFlowX = 0f;
+                float totalFlowZ = 0f;
 
                 for (int stampIndex = 0; stampIndex < stamps.Length; stampIndex++)
                 {
@@ -263,19 +265,35 @@ namespace KAVS.Water
                         stamp.wavelength,
                         out float height,
                         out float slopeX,
-                        out float slopeZ);
+                        out float slopeZ,
+                        out float flowX,
+                        out float flowZ);
 
                     totalHeight += height;
                     totalSlopeX += slopeX;
                     totalSlopeZ += slopeZ;
+                    totalFlowX += flowX;
+                    totalFlowZ += flowZ;
                 }
 
-                if (totalHeight == 0f && totalSlopeX == 0f && totalSlopeZ == 0f)
+                if (totalHeight == 0f && totalSlopeX == 0f && totalSlopeZ == 0f &&
+                    totalFlowX == 0f && totalFlowZ == 0f)
                     continue;
+
+                // Bound the combined velocity from overlapping stamps before it reaches Rigidbody drag.
+                const float MaxCombinedFlow = 0.75f;
+                float flowLengthSquared = totalFlowX * totalFlowX + totalFlowZ * totalFlowZ;
+                if (flowLengthSquared > MaxCombinedFlow * MaxCombinedFlow)
+                {
+                    float scale = MaxCombinedFlow / (float)Math.Sqrt(flowLengthSquared);
+                    totalFlowX *= scale;
+                    totalFlowZ *= scale;
+                }
 
                 SurfaceContribution contribution = results[pointIndex];
                 contribution.Height += totalHeight;
                 contribution.Slope += new Vector2(totalSlopeX, totalSlopeZ);
+                contribution.Flow += new Vector2(totalFlowX, totalFlowZ);
                 results[pointIndex] = contribution;
             }
         }

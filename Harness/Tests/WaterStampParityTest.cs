@@ -15,7 +15,7 @@ static class WaterStampParityTest
         float amplitude, float ringSpeed, float wavelength)
     {
         KAVSWaterStampMath.Evaluate(x, z, age, life, radius, amplitude, ringSpeed, wavelength,
-            out float height, out _, out _);
+            out float height, out _, out _, out _, out _);
         return height;
     }
 
@@ -41,7 +41,7 @@ static class WaterStampParityTest
             float z = distance * (float)Math.Sin(angle);
 
             KAVSWaterStampMath.Evaluate(x, z, age, life, radius, amplitude, ringSpeed, wavelength,
-                out float height, out float slopeX, out float slopeZ);
+                out float height, out float slopeX, out float slopeZ, out _, out _);
             float finiteDifferenceX = (HeightAt(x + epsilon, z, age, life, radius, amplitude, ringSpeed, wavelength) -
                                        HeightAt(x - epsilon, z, age, life, radius, amplitude, ringSpeed, wavelength)) /
                                       (2f * epsilon);
@@ -61,17 +61,29 @@ static class WaterStampParityTest
 
         // Match the shader's 0.6..0.95 radius edge fade.
         KAVSWaterStampMath.Evaluate(radius * 0.96f, 0f, age, life, radius, amplitude, ringSpeed, wavelength,
-            out float edgeHeight, out float edgeSlopeX, out float edgeSlopeZ);
+            out float edgeHeight, out float edgeSlopeX, out float edgeSlopeZ, out _, out _);
         Check(edgeHeight == 0f && edgeSlopeX == 0f && edgeSlopeZ == 0f, "stamp has no CPU contribution beyond its fade edge");
 
         // Expired and future stamps must never affect CPU surface queries.
         KAVSWaterStampMath.Evaluate(0.2f, 0.1f, -0.01f, life, radius, amplitude, ringSpeed, wavelength,
-            out float futureHeight, out float futureSlopeX, out float futureSlopeZ);
+            out float futureHeight, out float futureSlopeX, out float futureSlopeZ, out float futureFlowX, out float futureFlowZ);
         KAVSWaterStampMath.Evaluate(0.2f, 0.1f, life, life, radius, amplitude, ringSpeed, wavelength,
-            out float expiredHeight, out float expiredSlopeX, out float expiredSlopeZ);
+            out float expiredHeight, out float expiredSlopeX, out float expiredSlopeZ, out float expiredFlowX, out float expiredFlowZ);
         Check(futureHeight == 0f && futureSlopeX == 0f && futureSlopeZ == 0f &&
-              expiredHeight == 0f && expiredSlopeX == 0f && expiredSlopeZ == 0f,
+              expiredHeight == 0f && expiredSlopeX == 0f && expiredSlopeZ == 0f &&
+              futureFlowX == 0f && futureFlowZ == 0f && expiredFlowX == 0f && expiredFlowZ == 0f,
             "future and expired stamps contribute zero");
+
+        // Surface flow follows the travelling packet: outward on a crest, inward on a trough.
+        const float crestDistance = ringSpeed * age;
+        KAVSWaterStampMath.Evaluate(crestDistance, 0f, age, life, radius, amplitude, ringSpeed, wavelength,
+            out float crestHeight, out _, out _, out float crestFlowX, out float crestFlowZ);
+        KAVSWaterStampMath.Evaluate(crestDistance + wavelength * 0.5f, 0f, age, life, radius, amplitude, ringSpeed, wavelength,
+            out float troughHeight, out _, out _, out float troughFlowX, out float troughFlowZ);
+        Check(crestHeight > 0f && crestFlowX > 0f && Math.Abs(crestFlowZ) < 1e-6f,
+            "crest transports water outward along the ring");
+        Check(troughHeight < 0f && troughFlowX < 0f && Math.Abs(troughFlowZ) < 1e-6f,
+            "trough reverses the local orbital flow");
 
         Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILED");
         return failures == 0 ? 0 : 1;
