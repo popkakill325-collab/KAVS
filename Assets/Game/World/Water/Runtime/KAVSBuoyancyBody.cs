@@ -92,7 +92,8 @@ namespace KAVS.Water
             }
             else
             {
-                water.SampleSurface(worldProbePoints, waterSamples);
+                water.SampleSurface(worldProbePoints, System.ReadOnlySpan<float>.Empty, waterSamples,
+                    new SurfaceQuery(body, WaterSurface.ShaderTime));
             }
 
             float pointCount = worldProbePoints.Length;
