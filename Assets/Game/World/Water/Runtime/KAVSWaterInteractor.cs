@@ -1,5 +1,6 @@
 using HardArtcore.ShoreLine;
 using KAVS.World;
+using KAVS.Audio;
 using UnityEngine;
 
 namespace KAVS.Water
@@ -25,6 +26,7 @@ namespace KAVS.Water
         const int MaxWakeStampsPerFrame = 3;
         const int MaxFootstepsPerFrame = 2;
         const float MaxFootstepWaterDepth = 0.85f;
+        const float BigSplashImpactSpeed = 3.5f;
         const float ReferenceImpactMass = 20f;
         const float MinImpactMassScale = 0.75f;
         const float MaxImpactMassScale = 1.35f;
@@ -63,6 +65,9 @@ namespace KAVS.Water
         Vector3 lastPosition;
         bool hasLastPosition;
         bool inWater;
+        KAVSPlayerAudio playerAudio;
+
+        public bool IsInWater => inWater;
         float distanceSinceWake;
         float distanceSinceFootstep;
         bool nextFootIsLeft = true;
@@ -82,6 +87,7 @@ namespace KAVS.Water
             autoHalfWidth = halfWidth <= 0f;
             effectOwner = GetComponent<Rigidbody>();
             characterController = GetComponent<CharacterController>();
+            playerAudio = GetComponent<KAVSPlayerAudio>();
             RefreshBodyBounds(transform.position, out _);
         }
 
@@ -244,6 +250,9 @@ namespace KAVS.Water
                 {
                     float t = Mathf.InverseLerp(splashMinSpeed, splashMinSpeed + 7f, entry);
                     float strength = Mathf.Lerp(0.15f, 1f, Mathf.Clamp01(t * massScale));
+                    bool bigSplash = (terrain != null && column > MaxFootstepWaterDepth) ||
+                                     entry >= BigSplashImpactSpeed;
+                    playerAudio?.PlayWaterSplash(bigSplash);
                     fx.Splash(surfacePoint, strength, effectOwner, halfWidth);
                     splashReadyAt = Time.time + SplashCooldown;
                 }
@@ -298,6 +307,7 @@ namespace KAVS.Water
                             contactPoint.y = surfacePoint.y;
                             Vector3 at = contactPoint + right * (side * lateralOffset);
                             fx.Footstep(at, strength, effectOwner);
+                            playerAudio?.PlayWaterFootstep(false);
                             nextFootIsLeft = !nextFootIsLeft;
                         }
                     }
@@ -315,8 +325,21 @@ namespace KAVS.Water
             }
             else
             {
-                // Do not carry a partial footfall across deep water, airtime or unknown Terrain depth.
-                distanceSinceFootstep = 0f;
+                // In waist-deep water, keep discrete audio footfalls while the existing body wake remains visual-only.
+                bool groundedWading = groundedCharacter && terrain != null && column > MaxFootstepWaterDepth;
+                if (groundedWading && speed > wakeMinSpeed)
+                {
+                    float wadingStepSpacing = KAVSWaterStrideMath.StepSpacing(speed) * 1.12f;
+                    int wadingSteps = KAVSWaterStrideMath.ConsumeSteps(
+                        ref distanceSinceFootstep, speed * dt, wadingStepSpacing, MaxFootstepsPerFrame);
+                    for (int i = 0; i < wadingSteps; i++)
+                        playerAudio?.PlayWaterFootstep(true);
+                }
+                else
+                {
+                    distanceSinceFootstep = 0f;
+                }
+
                 if (speed > wakeMinSpeed)
                 {
                     distanceSinceWake += speed * dt;
