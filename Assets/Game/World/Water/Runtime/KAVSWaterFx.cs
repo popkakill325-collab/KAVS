@@ -197,6 +197,18 @@ namespace KAVS.Water
                 foam: Mathf.Lerp(0.4f, 0.75f, s), foamRadius: Mathf.Clamp(halfWidth * 0.9f, 0.15f, 0.9f), owner: owner);
         }
 
+        /// <summary>
+        /// A small, soft contact pulse from one foot while a CharacterController walks through shallow water.
+        /// It deliberately emits no droplets; a separate splash is reserved for entering the water.
+        /// </summary>
+        public void Footstep(Vector3 position, float strength, Rigidbody owner)
+        {
+            float s = Mathf.Clamp01(strength);
+            Add(position, life: Mathf.Lerp(0.85f, 1.15f, s), ringSpeed: Mathf.Lerp(0.65f, 0.9f, s),
+                amplitude: Mathf.Lerp(0.006f, 0.014f, s), wavelength: Mathf.Lerp(0.26f, 0.34f, s),
+                foam: Mathf.Lerp(0.08f, 0.24f, s), foamRadius: Mathf.Lerp(0.12f, 0.2f, s), owner: owner);
+        }
+
         /// <summary>A faint ring from something bobbing in place.</summary>
         public void Ripple(Vector3 position, float strength) => Ripple(position, strength, null);
 

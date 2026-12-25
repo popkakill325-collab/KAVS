@@ -85,6 +85,29 @@ static class WaterStampParityTest
         Check(troughHeight < 0f && troughFlowX < 0f && Math.Abs(troughFlowZ) < 1e-6f,
             "trough reverses the local orbital flow");
 
+        float walkSpacing = KAVSWaterStrideMath.StepSpacing(1.7f);
+        float sprintSpacing = KAVSWaterStrideMath.StepSpacing(3.5f);
+        Check(Math.Abs(walkSpacing - 0.58f) < 1e-5f && sprintSpacing > walkSpacing &&
+              Math.Abs(sprintSpacing - 0.78f) < 1e-5f,
+            "footstep spacing scales from walking to sprint speed");
+
+        float strideRemainder = 0f;
+        int firstSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref strideRemainder, walkSpacing * 2.25f, walkSpacing, 2);
+        Check(firstSteps == 2 && Math.Abs(strideRemainder - walkSpacing * 0.25f) < 1e-5f,
+            "footstep scheduler emits bounded steps and preserves stride phase");
+
+        int nextSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref strideRemainder, walkSpacing * 0.75f, walkSpacing, 2);
+        Check(nextSteps == 1 && strideRemainder < 1e-5f,
+            "footstep scheduler emits the next contact at the exact accumulated distance");
+
+        float hitchRemainder = 0f;
+        int hitchSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref hitchRemainder, walkSpacing * 4.5f, walkSpacing, 2);
+        Check(hitchSteps == 2 && Math.Abs(hitchRemainder - walkSpacing * 0.5f) < 1e-5f,
+            "footstep scheduler drops hitch backlog without a burst");
+
         Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILED");
         return failures == 0 ? 0 : 1;
     }

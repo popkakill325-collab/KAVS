@@ -23,6 +23,8 @@ namespace KAVS.Water
         const float TeleportDistance = 8f;
         const float SplashCooldown = 0.35f;
         const int MaxWakeStampsPerFrame = 3;
+        const int MaxFootstepsPerFrame = 2;
+        const float MaxFootstepWaterDepth = 0.85f;
         const float ReferenceImpactMass = 20f;
         const float MinImpactMassScale = 0.75f;
         const float MaxImpactMassScale = 1.35f;
@@ -48,6 +50,7 @@ namespace KAVS.Water
         WaterSurface water;
         InfiniteTerrain terrain;
         Rigidbody effectOwner;
+        CharacterController characterController;
         float nextTerrainLookup;
 
         readonly Vector3[] samplePoint = new Vector3[1];
@@ -59,6 +62,8 @@ namespace KAVS.Water
         bool hasLastPosition;
         bool inWater;
         float distanceSinceWake;
+        float distanceSinceFootstep;
+        bool nextFootIsLeft = true;
         float idleTimer;
         float splashReadyAt;
 
@@ -82,6 +87,7 @@ namespace KAVS.Water
 
             bottomOffset = hasBounds ? bounds.min.y - transform.position.y : 0f;
             effectOwner = GetComponent<Rigidbody>();
+            characterController = GetComponent<CharacterController>();
             if (halfWidth <= 0f)
                 halfWidth = hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z) : 0.3f;
 
@@ -104,6 +110,8 @@ namespace KAVS.Water
             hasLastPosition = false;
             inWater = false;
             distanceSinceWake = 0f;
+            distanceSinceFootstep = 0f;
+            nextFootIsLeft = true;
             idleTimer = 0f;
         }
 
@@ -122,6 +130,7 @@ namespace KAVS.Water
                 {
                     inWater = false; // respawned: start over
                     distanceSinceWake = 0f;
+                    distanceSinceFootstep = 0f;
                 }
                 else
                 {
@@ -136,6 +145,7 @@ namespace KAVS.Water
             if (water == null || !water.isActiveAndEnabled)
             {
                 inWater = false;
+                distanceSinceFootstep = 0f;
                 return;
             }
 
@@ -174,7 +184,10 @@ namespace KAVS.Water
 
             // Do not allocate the shared splash/particle system while the player is still on dry land.
             if (!inWater)
+            {
+                distanceSinceFootstep = 0f;
                 return;
+            }
 
             KAVSWaterFx fx = KAVSWaterFx.Instance;
             if (fx == null) return;
@@ -195,14 +208,67 @@ namespace KAVS.Water
                     splashReadyAt = Time.time + SplashCooldown;
                 }
                 distanceSinceWake = 0f;
+                distanceSinceFootstep = 0f;
+                nextFootIsLeft = true;
                 idleTimer = 0f;
             }
 
             if (submerged > MaxSubmergedWake)
-                return;
-
-            if (speed > wakeMinSpeed)
             {
+                distanceSinceFootstep = 0f;
+                return;
+            }
+
+            bool groundedCharacter = characterController != null && characterController.enabled &&
+                                     characterController.isGrounded;
+            bool shallowFootContact = groundedCharacter &&
+                                      (terrain == null || column <= MaxFootstepWaterDepth);
+
+            if (shallowFootContact)
+            {
+                // On grounded shallow-water movement, discrete alternating footfalls replace the capsule-centre wake.
+                // Deeper water and airborne movement continue to use the broader body wake below.
+                distanceSinceWake = 0f;
+                if (speed > wakeMinSpeed)
+                {
+                    float stepSpacing = KAVSWaterStrideMath.StepSpacing(speed);
+                    int steps = KAVSWaterStrideMath.ConsumeSteps(
+                        ref distanceSinceFootstep, speed * dt, stepSpacing, MaxFootstepsPerFrame);
+                    if (steps > 0)
+                    {
+                        Vector3 right = transform.right;
+                        right.y = 0f;
+                        right = right.sqrMagnitude > 1e-4f ? right.normalized : Vector3.right;
+                        float lateralOffset = Mathf.Clamp(halfWidth * 0.28f, 0.12f, 0.2f);
+                        float depthResponse = terrain == null
+                            ? 1f
+                            : 1f - 0.45f * Mathf.InverseLerp(0.25f, MaxFootstepWaterDepth, column);
+                        float strength = Mathf.Lerp(0.12f, 0.42f,
+                            Mathf.Clamp01((speed - wakeMinSpeed) / 3f)) * depthResponse;
+
+                        for (int i = 0; i < steps; i++)
+                        {
+                            float side = nextFootIsLeft ? -1f : 1f;
+                            Vector3 at = surfacePoint + right * (side * lateralOffset);
+                            fx.Footstep(at, strength, effectOwner);
+                            nextFootIsLeft = !nextFootIsLeft;
+                        }
+                    }
+                    idleTimer = 0f;
+                }
+                else if (idleRipples)
+                {
+                    idleTimer += dt;
+                    if (idleTimer >= 1.8f)
+                    {
+                        idleTimer = 0f;
+                        fx.Ripple(surfacePoint, 0.5f, effectOwner);
+                    }
+                }
+            }
+            else if (speed > wakeMinSpeed)
+            {
+                distanceSinceFootstep = 0f;
                 distanceSinceWake += speed * dt;
                 Vector2 back = -horizontal / speed;
                 float strength = Mathf.Clamp01(
