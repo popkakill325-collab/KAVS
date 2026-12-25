@@ -1,4 +1,3 @@
-using System;
 using HardArtcore.ShoreLine;
 using KAVS.World;
 using UnityEngine;
@@ -153,13 +152,19 @@ namespace KAVS.Water
             {
                 float ground = terrain.SampleHeight(position.x, position.z);
                 sampleDepth[0] = Mathf.Max(0f, water.transform.position.y - ground);
-                water.SampleSurface(samplePoint, sampleDepth, sample, new SurfaceQuery(effectOwner, WaterSurface.ShaderTime));
+                if (effectOwner != null)
+                    water.SampleSurface(samplePoint, sampleDepth, sample, new SurfaceQuery(effectOwner, WaterSurface.ShaderTime));
+                else
+                    sample[0].Height = water.SampleHeight(samplePoint[0], sampleDepth[0]);
                 column = sample[0].Height - ground;
             }
             else
             {
-                water.SampleSurface(samplePoint, ReadOnlySpan<float>.Empty, sample,
-                    new SurfaceQuery(effectOwner, WaterSurface.ShaderTime));
+                if (effectOwner != null)
+                    water.SampleSurface(samplePoint, System.ReadOnlySpan<float>.Empty, sample,
+                        new SurfaceQuery(effectOwner, WaterSurface.ShaderTime));
+                else
+                    sample[0].Height = water.SampleHeight(samplePoint[0]);
             }
 
             float surfaceY = sample[0].Height;
