@@ -15,20 +15,21 @@ namespace KAVS.Audio
     public sealed class KAVSPlayerAudio : MonoBehaviour
     {
         const string LibraryResourceName = "KAVSAudioLibrary";
-        const float WalkStepDistance = 0.96f;
-        const float RunStepDistance = 1.28f;
+        const float WalkStepDistance = 1.02f;
+        const float RunStepDistance = 1.40f;
         const float TeleportDistance = 8f;
 
         // Ground history: 5 surfaces x 4 actions; water history occupies the final 5 slots.
         readonly int[] lastClipIndices = new int[25];
 
         [SerializeField] KAVSAudioLibrary library;
-        [SerializeField, Range(0f, 1f)] float walkVolume = 0.52f;
-        [SerializeField, Range(0f, 1f)] float runVolume = 0.58f;
-        [SerializeField, Range(0f, 1f)] float jumpVolume = 0.52f;
-        [SerializeField, Range(0f, 1f)] float landingVolume = 0.68f;
-        [SerializeField, Range(0f, 1f)] float waterStepVolume = 0.58f;
-        [SerializeField, Range(0f, 1f)] float waterSplashVolume = 0.82f;
+        [SerializeField, Range(0f, 1f)] float walkVolume = 0.32f;
+        [SerializeField, Range(0f, 1f)] float runVolume = 0.35f;
+        [SerializeField, Range(0f, 1f)] float jumpVolume = 0.30f;
+        [SerializeField, Range(0f, 1f)] float landingVolume = 0.40f;
+        [SerializeField, Range(0f, 1f)] float waterStepVolume = 0.32f;
+        [SerializeField, Range(0f, 1f)] float waterSmallSplashVolume = 0.36f;
+        [SerializeField, Range(0f, 1f)] float waterBigSplashVolume = 0.52f;
 
         AudioSource audioSource;
         CharacterController characterController;
@@ -233,24 +234,35 @@ namespace KAVS.Audio
             int x = Mathf.Clamp(Mathf.FloorToInt(u * data.alphamapWidth), 0, data.alphamapWidth - 1);
             int y = Mathf.Clamp(Mathf.FloorToInt(v * data.alphamapHeight), 0, data.alphamapHeight - 1);
 
-            // KAVS Terrain uses the fixed TerrainColor order: Grass, Soil, Limestone, Sand, Snow.
-            // SOIL is intentionally mapped to the existing Mud recording set.
+            // Match footstep distribution to the visible Terrain blend instead of switching
+            // only when a secondary layer becomes the single dominant one.
             float[,,] weights = data.GetAlphamaps(x, y, 1, 1);
-            int dominantLayer = 0;
-            float dominantWeight = weights[0, 0, 0];
-
             int layerCount = Mathf.Min(weights.GetLength(2), TerrainColor.LayerCount);
-            for (int i = 1; i < layerCount; i++)
+            if (layerCount <= 0)
+                return KAVSAudioSurface.Grass;
+
+            float totalWeight = 0f;
+            for (int i = 0; i < layerCount; i++)
+                totalWeight += Mathf.Max(0f, weights[0, 0, i]);
+
+            if (totalWeight <= 0.0001f)
+                return KAVSAudioSurface.Grass;
+
+            float selection = Random.value * totalWeight;
+            int selectedLayer = layerCount - 1;
+            for (int i = 0; i < layerCount; i++)
             {
-                float weight = weights[0, 0, i];
-                if (weight > dominantWeight)
+                selection -= Mathf.Max(0f, weights[0, 0, i]);
+                if (selection <= 0f)
                 {
-                    dominantWeight = weight;
-                    dominantLayer = i;
+                    selectedLayer = i;
+                    break;
                 }
             }
 
-            switch (dominantLayer)
+            // KAVS Terrain uses the fixed TerrainColor order: Grass, Soil, Limestone, Sand, Snow.
+            // SOIL is intentionally mapped to the existing Mud recording set.
+            switch (selectedLayer)
             {
                 case TerrainColor.LayerGrass: return KAVSAudioSurface.Grass;
                 case TerrainColor.LayerSoil: return KAVSAudioSurface.Mud;
@@ -283,7 +295,7 @@ namespace KAVS.Audio
                 return;
 
             PlayRandom(big ? library.waterSplashBig : library.waterSplashSmall,
-                waterSplashVolume, big ? 24 : 23);
+                big ? waterBigSplashVolume : waterSmallSplashVolume, big ? 24 : 23);
         }
 
         void PlayRandom(AudioClip[] clips, float volume, int historyIndex)

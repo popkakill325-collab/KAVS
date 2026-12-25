@@ -5,8 +5,8 @@ namespace KAVS.Water
     /// <summary>Deterministic distance-domain scheduler for alternating CharacterController foot contacts.</summary>
     internal static class KAVSWaterStrideMath
     {
-        const float WalkingStepSpacing = 0.58f;
-        const float SprintStepSpacing = 0.78f;
+        const float WalkingStepSpacing = 1.02f;
+        const float SprintStepSpacing = 1.40f;
 
         public static float StepSpacing(float horizontalSpeed)
         {
