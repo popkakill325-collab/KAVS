@@ -210,7 +210,7 @@ namespace KAVS.Water
             float submerged = surfaceY - bottomY;
             bool wasInWater = inWater;
             inWater = column > MinWaterColumn && submerged > (wasInWater ? LeaveMargin : EnterMargin);
-            Vector3 surfacePoint = new Vector3(position.x, surfaceY, position.z);
+            Vector3 surfacePoint = new Vector3(bodyCenter.x, surfaceY, bodyCenter.z);
             Vector2 horizontal = new Vector2(velocity.x, velocity.z);
             float speed = horizontal.magnitude;
 
@@ -272,10 +272,13 @@ namespace KAVS.Water
                 if (speed > wakeMinSpeed)
                 {
                     float stepSpacing = KAVSWaterStrideMath.StepSpacing(speed);
+                    float travelledDistance = speed * dt;
+                    float stridePhaseBeforeFrame = distanceSinceFootstep;
                     int steps = KAVSWaterStrideMath.ConsumeSteps(
-                        ref distanceSinceFootstep, speed * dt, stepSpacing, MaxFootstepsPerFrame);
+                        ref distanceSinceFootstep, travelledDistance, stepSpacing, MaxFootstepsPerFrame);
                     if (steps > 0)
                     {
+                        Vector3 movementStart = position - velocity * dt;
                         Vector3 right = transform.right;
                         right.y = 0f;
                         right = right.sqrMagnitude > 1e-4f ? right.normalized : Vector3.right;
@@ -289,7 +292,11 @@ namespace KAVS.Water
                         for (int i = 0; i < steps; i++)
                         {
                             float side = nextFootIsLeft ? -1f : 1f;
-                            Vector3 at = surfacePoint + right * (side * lateralOffset);
+                            float stepFraction = KAVSWaterStrideMath.StepFraction(
+                                stridePhaseBeforeFrame, stepSpacing, i + 1, travelledDistance);
+                            Vector3 contactPoint = Vector3.Lerp(movementStart, position, stepFraction);
+                            contactPoint.y = surfacePoint.y;
+                            Vector3 at = contactPoint + right * (side * lateralOffset);
                             fx.Footstep(at, strength, effectOwner);
                             nextFootIsLeft = !nextFootIsLeft;
                         }

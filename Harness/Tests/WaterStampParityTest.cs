@@ -102,11 +102,23 @@ static class WaterStampParityTest
         Check(nextSteps == 1 && strideRemainder < 1e-5f,
             "footstep scheduler emits the next contact at the exact accumulated distance");
 
+        float partialPhase = walkSpacing * 0.25f;
+        float twoStepDistance = walkSpacing * 2f;
+        float firstContactFraction = KAVSWaterStrideMath.StepFraction(
+            partialPhase, walkSpacing, 1, twoStepDistance);
+        float secondContactFraction = KAVSWaterStrideMath.StepFraction(
+            partialPhase, walkSpacing, 2, twoStepDistance);
+        Check(Math.Abs(firstContactFraction - 0.375f) < 1e-5f &&
+              Math.Abs(secondContactFraction - 0.875f) < 1e-5f,
+            "two footfalls are placed at distinct positions along the travelled segment");
+
         float hitchRemainder = 0f;
         int hitchSteps = KAVSWaterStrideMath.ConsumeSteps(
             ref hitchRemainder, walkSpacing * 4.5f, walkSpacing, 2);
         Check(hitchSteps == 2 && Math.Abs(hitchRemainder - walkSpacing * 0.5f) < 1e-5f,
             "footstep scheduler drops hitch backlog without a burst");
+        Check(KAVSWaterStrideMath.StepFraction(0f, walkSpacing, 2, walkSpacing * 4.5f) < 0.45f,
+            "hitch-capped contacts remain inside the travelled segment");
 
         float invalidStrideRemainder = 0.2f;
         int invalidSpacingSteps = KAVSWaterStrideMath.ConsumeSteps(

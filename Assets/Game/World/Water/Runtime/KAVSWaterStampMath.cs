@@ -36,8 +36,13 @@ namespace KAVS.Water
             if (life <= 0f || radius <= 0f || age < 0f || age >= life)
                 return;
 
-            float distance = (float)Math.Sqrt(localX * localX + localZ * localZ);
-            float edge = 1f - SmoothStep(0.6f * radius, 0.95f * radius, distance);
+            float distanceSquared = localX * localX + localZ * localZ;
+            float outerRadius = 0.95f * radius;
+            if (distanceSquared >= outerRadius * outerRadius)
+                return;
+
+            float distance = (float)Math.Sqrt(distanceSquared);
+            float edge = 1f - SmoothStep(0.6f * radius, outerRadius, distance);
             if (edge <= 0f)
                 return;
 

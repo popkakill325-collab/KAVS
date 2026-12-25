@@ -17,6 +17,21 @@ namespace KAVS.Water
             return WalkingStepSpacing + (SprintStepSpacing - WalkingStepSpacing) * blend;
         }
 
+        /// <summary>Normalized position of one threshold crossing along this frame's travelled segment.</summary>
+        public static float StepFraction(float previousRemainder, float stepSpacing, int stepNumber, float travelledDistance)
+        {
+            if (float.IsNaN(previousRemainder) || float.IsInfinity(previousRemainder) ||
+                float.IsNaN(stepSpacing) || float.IsInfinity(stepSpacing) || stepSpacing <= 0f ||
+                float.IsNaN(travelledDistance) || float.IsInfinity(travelledDistance) || travelledDistance <= 0f ||
+                stepNumber <= 0)
+                return 0f;
+
+            float requiredDistance = stepNumber * stepSpacing - previousRemainder;
+            if (requiredDistance <= 0f) return 0f;
+            if (requiredDistance >= travelledDistance) return 1f;
+            return requiredDistance / travelledDistance;
+        }
+
         /// <summary>
         /// Consumes distance into step events without producing a burst after a hitch. Any excess full steps
         /// beyond maxEvents are discarded while the fractional stride phase is preserved.
