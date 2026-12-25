@@ -44,6 +44,7 @@ namespace KAVS.Water
 
         WaterSurface water;
         InfiniteTerrain terrain;
+        Rigidbody effectOwner;
         float nextTerrainLookup;
 
         readonly Vector3[] samplePoint = new Vector3[1];
@@ -77,6 +78,7 @@ namespace KAVS.Water
             }
 
             bottomOffset = hasBounds ? bounds.min.y - transform.position.y : 0f;
+            effectOwner = GetComponent<Rigidbody>();
             if (halfWidth <= 0f)
                 halfWidth = hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z) : 0.3f;
 
@@ -135,7 +137,7 @@ namespace KAVS.Water
             {
                 float ground = terrain.SampleHeight(position.x, position.z);
                 sampleDepth[0] = Mathf.Max(0f, water.transform.position.y - ground);
-                water.SampleSurface(samplePoint, sampleDepth, sample, new SurfaceQuery(null, WaterSurface.ShaderTime));
+                water.SampleSurface(samplePoint, sampleDepth, sample, new SurfaceQuery(effectOwner, WaterSurface.ShaderTime));
                 column = sample[0].Height - ground;
             }
             else
@@ -165,7 +167,7 @@ namespace KAVS.Water
                 if (entry > splashMinSpeed && Time.time >= splashReadyAt)
                 {
                     float t = Mathf.InverseLerp(splashMinSpeed, splashMinSpeed + 7f, entry);
-                    fx.Splash(surfacePoint, Mathf.Lerp(0.15f, 1f, t));
+                    fx.Splash(surfacePoint, Mathf.Lerp(0.15f, 1f, t), effectOwner);
                     splashReadyAt = Time.time + SplashCooldown;
                 }
                 distanceSinceWake = 0f;
@@ -184,7 +186,7 @@ namespace KAVS.Water
                 {
                     distanceSinceWake -= wakeSpacing;
                     Vector3 at = surfacePoint + new Vector3(back.x, 0f, back.y) * (halfWidth * 0.6f);
-                    fx.Wake(at, strength, halfWidth);
+                    fx.Wake(at, strength, halfWidth, effectOwner);
                 }
                 if (distanceSinceWake > wakeSpacing) distanceSinceWake = 0f; // don't carry a backlog
                 idleTimer = 0f;
@@ -195,7 +197,7 @@ namespace KAVS.Water
                 if (idleTimer >= 1.8f)
                 {
                     idleTimer = 0f;
-                    fx.Ripple(surfacePoint, 0.5f);
+                    fx.Ripple(surfacePoint, 0.5f, effectOwner);
                 }
             }
         }

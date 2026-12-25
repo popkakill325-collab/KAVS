@@ -32,6 +32,11 @@ dotnet Harness/out/core.dll
 # Terrain streaming integration tests
 ./Harness/build.sh Assets/Game/World/Terrain/Runtime Harness/Tests/IntegrationTest.cs Harness/out/integration.dll
 dotnet Harness/out/integration.dll
+
+# Water stamp CPU/GPU formula parity (Unity API stubs; no Editor/URP render test)
+EXCL='(KAVSWaterFx|KAVSWaterInteractor|KAVSCalmWaterBody|KAVSBuoyancyBody|KAVSUnderwaterController)' \
+  ./Harness/build.sh Assets/Game/World/Water/Runtime Harness/Tests/WaterStampParityTest.cs Harness/out/water-stamps.dll
+dotnet Harness/out/water-stamps.dll
 ```
 
 Arguments are:
