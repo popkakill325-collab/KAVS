@@ -23,6 +23,10 @@ namespace StarterAssets
             _controller != null && _controller.enabled && !_isSliding &&
             _verticalVelocity <= 0.1f && (Grounded || _controller.isGrounded);
 
+        [Header("Physical Profile")]
+        [Tooltip("Reference body mass in kilograms. CharacterController is kinematic and does not use mass for locomotion.")]
+        [Min(1f)] public float BodyMassKg = 60f;
+
         [Header("Player")]
         [Tooltip("Move speed of the character in m/s")]
         public float MoveSpeed = 4f;
