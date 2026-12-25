@@ -218,7 +218,7 @@ MonoBehaviour:
   SprintSpeed: 7
   RotationSpeed: 1
   SpeedChangeRate: 10
-  JumpHeight: 1.2
+  JumpHeight: 1.5
   Gravity: -15
   JumpTimeout: 0.3
   FallTimeout: 0.15
