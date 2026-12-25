@@ -108,6 +108,18 @@ static class WaterStampParityTest
         Check(hitchSteps == 2 && Math.Abs(hitchRemainder - walkSpacing * 0.5f) < 1e-5f,
             "footstep scheduler drops hitch backlog without a burst");
 
+        float invalidStrideRemainder = 0.2f;
+        int invalidSpacingSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref invalidStrideRemainder, 1f, float.NaN, 2);
+        Check(invalidSpacingSteps == 0 && invalidStrideRemainder == 0f,
+            "invalid stride spacing resets safely");
+
+        float negativeTravelRemainder = 0.1f;
+        int negativeTravelSteps = KAVSWaterStrideMath.ConsumeSteps(
+            ref negativeTravelRemainder, -1f, walkSpacing, 2);
+        Check(negativeTravelSteps == 0 && Math.Abs(negativeTravelRemainder - 0.1f) < 1e-5f,
+            "negative travel produces no contact and preserves valid phase");
+
         Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILED");
         return failures == 0 ? 0 : 1;
     }

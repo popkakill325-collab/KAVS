@@ -209,6 +209,22 @@ namespace KAVS.Water
                 foam: Mathf.Lerp(0.08f, 0.24f, s), foamRadius: Mathf.Lerp(0.12f, 0.2f, s), owner: owner);
         }
 
+        /// <summary>
+        /// A body leaving the surface: a smaller trailing ring. Rigidbody bodies also shed a restrained spray;
+        /// the CharacterController player gets only the surface pulse.
+        /// </summary>
+        public void WaterExit(Vector3 position, float strength, Rigidbody owner, float halfWidth)
+        {
+            float s = Mathf.Clamp01(strength);
+            if (owner != null && s > 0.12f)
+                EmitDroplets(position, s * 0.55f);
+
+            float foamRadius = Mathf.Clamp(Mathf.Max(0.16f, halfWidth * 0.55f), 0.16f, 0.7f);
+            Add(position, life: Mathf.Lerp(0.8f, 1.35f, s), ringSpeed: Mathf.Lerp(0.65f, 1.05f, s),
+                amplitude: Mathf.Lerp(0.007f, 0.022f, s), wavelength: Mathf.Lerp(0.3f, 0.43f, s),
+                foam: Mathf.Lerp(0.12f, 0.42f, s), foamRadius: foamRadius, owner: owner);
+        }
+
         /// <summary>A faint ring from something bobbing in place.</summary>
         public void Ripple(Vector3 position, float strength) => Ripple(position, strength, null);
 
