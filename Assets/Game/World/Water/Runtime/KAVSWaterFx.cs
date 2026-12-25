@@ -124,7 +124,7 @@ namespace KAVS.Water
             if (ownsRuntimeMaterial && material != null) DestroyRuntimeObject(material);
         }
 
-        static void DestroyRuntimeObject(Object obj)
+        static void DestroyRuntimeObject(UnityEngine.Object obj)
         {
             if (obj == null) return;
             if (Application.isPlaying) Destroy(obj);
