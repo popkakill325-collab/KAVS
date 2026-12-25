@@ -1,4 +1,5 @@
 using KAVS.Water;
+using KAVS.World;
 using StarterAssets;
 using UnityEngine;
 
@@ -238,7 +239,7 @@ namespace KAVS.Audio
             int dominantLayer = 0;
             float dominantWeight = weights[0, 0, 0];
 
-            int layerCount = Mathf.Min(weights.GetLength(2), 5);
+            int layerCount = Mathf.Min(weights.GetLength(2), TerrainColor.LayerCount);
             for (int i = 1; i < layerCount; i++)
             {
                 float weight = weights[0, 0, i];
@@ -249,7 +250,15 @@ namespace KAVS.Audio
                 }
             }
 
-            return (KAVSAudioSurface)dominantLayer;
+            switch (dominantLayer)
+            {
+                case TerrainColor.LayerGrass: return KAVSAudioSurface.Grass;
+                case TerrainColor.LayerSoil: return KAVSAudioSurface.Mud;
+                case TerrainColor.LayerLimestone: return KAVSAudioSurface.Rock;
+                case TerrainColor.LayerSand: return KAVSAudioSurface.Sand;
+                case TerrainColor.LayerSnow: return KAVSAudioSurface.Snow;
+                default: return KAVSAudioSurface.Grass;
+            }
         }
 
         public void PlayWaterFootstep(bool wading)
