@@ -51,6 +51,8 @@ namespace KAVS.Water
         InfiniteTerrain terrain;
         Rigidbody effectOwner;
         CharacterController characterController;
+        Collider[] bodyColliders;
+        bool autoHalfWidth;
         float nextTerrainLookup;
 
         readonly Vector3[] samplePoint = new Vector3[1];
@@ -76,21 +78,44 @@ namespace KAVS.Water
 
         void Awake()
         {
-            Bounds bounds = default;
-            bool hasBounds = false;
-            foreach (Collider c in GetComponentsInChildren<Collider>(false))
-            {
-                if (c == null || !c.enabled || c.isTrigger) continue;
-                if (!hasBounds) { bounds = c.bounds; hasBounds = true; }
-                else bounds.Encapsulate(c.bounds);
-            }
-
-            bottomOffset = hasBounds ? bounds.min.y - transform.position.y : 0f;
+            bodyColliders = GetComponentsInChildren<Collider>(false);
+            autoHalfWidth = halfWidth <= 0f;
             effectOwner = GetComponent<Rigidbody>();
             characterController = GetComponent<CharacterController>();
-            if (halfWidth <= 0f)
+            RefreshBodyBounds(transform.position, out _);
+        }
+
+        // Collider bounds are already world-space AABBs and reflect child offsets and current Rigidbody rotation.
+        // The collider array is cached in Awake, so this per-frame refresh creates no managed allocations.
+        bool RefreshBodyBounds(Vector3 rootPosition, out Bounds bounds)
+        {
+            bounds = default;
+            bool hasBounds = false;
+            if (bodyColliders != null)
+            {
+                for (int i = 0; i < bodyColliders.Length; i++)
+                {
+                    Collider collider = bodyColliders[i];
+                    if (collider == null || !collider.enabled || collider.isTrigger)
+                        continue;
+
+                    if (!hasBounds)
+                    {
+                        bounds = collider.bounds;
+                        hasBounds = true;
+                    }
+                    else
+                    {
+                        bounds.Encapsulate(collider.bounds);
+                    }
+                }
+            }
+
+            bottomOffset = hasBounds ? bounds.min.y - rootPosition.y : 0f;
+            if (autoHalfWidth)
                 halfWidth = hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z) : 0.3f;
 
+            return hasBounds;
         }
 
         float ImpactMassScale
@@ -140,8 +165,12 @@ namespace KAVS.Water
             lastPosition = position;
             hasLastPosition = true;
 
+            bool hasBodyBounds = RefreshBodyBounds(position, out Bounds bodyBounds);
+            Vector3 bodyCenter = hasBodyBounds ? bodyBounds.center : position;
+            Vector3 waterLookupPosition = new Vector3(bodyCenter.x, position.y, bodyCenter.z);
+
             // Do not retain a previous finite pond/ocean after leaving its bounds.
-            water = WaterSurface.Find(position);
+            water = WaterSurface.Find(waterLookupPosition);
             if (water == null || !water.isActiveAndEnabled)
             {
                 inWater = false;
@@ -155,12 +184,12 @@ namespace KAVS.Water
                 nextTerrainLookup = Time.unscaledTime + 2f;
             }
 
-            float bottomY = position.y + bottomOffset;
-            samplePoint[0] = new Vector3(position.x, bottomY, position.z);
+            float bottomY = hasBodyBounds ? bodyBounds.min.y : position.y + bottomOffset;
+            samplePoint[0] = new Vector3(bodyCenter.x, bottomY, bodyCenter.z);
             float column = float.MaxValue;
             if (terrain != null)
             {
-                float ground = terrain.SampleHeight(position.x, position.z);
+                float ground = terrain.SampleHeight(samplePoint[0].x, samplePoint[0].z);
                 sampleDepth[0] = Mathf.Max(0f, water.transform.position.y - ground);
                 if (effectOwner != null)
                     water.SampleSurface(samplePoint, sampleDepth, sample, new SurfaceQuery(effectOwner, WaterSurface.ShaderTime));
@@ -192,7 +221,7 @@ namespace KAVS.Water
                 if (wasInWater)
                 {
                     float exitSpeed = Mathf.Max(0f, velocity.y) + 0.25f * speed;
-                    float exitStrength = Mathf.Clamp01(exitSpeed / 4f);
+                    float exitStrength = Mathf.Clamp01(exitSpeed / 4f * ImpactMassScale);
                     if (exitStrength > 0.04f)
                     {
                         KAVSWaterFx exitFx = KAVSWaterFx.Instance;
