@@ -255,7 +255,7 @@ namespace KAVS.Water
                     float strength = Mathf.Lerp(0.15f, 1f, Mathf.Clamp01(t * massScale));
                     bool bigSplash = (terrain != null && column > MaxFootstepWaterDepth) ||
                                      entry >= BigSplashImpactSpeed;
-                    playerAudio?.PlayWaterSplash(bigSplash);
+                    playerAudio?.PlayWaterSplash(bigSplash, surfacePoint);
                     fx.Splash(surfacePoint, strength, effectOwner, halfWidth);
                     splashReadyAt = Time.time + SplashCooldown;
                 }
@@ -310,7 +310,7 @@ namespace KAVS.Water
                             contactPoint.y = surfacePoint.y;
                             Vector3 at = contactPoint + right * (side * lateralOffset);
                             fx.Footstep(at, strength, effectOwner);
-                            playerAudio?.PlayWaterFootstep(false);
+                            playerAudio?.PlayWaterFootstep(false, at);
                             nextFootIsLeft = !nextFootIsLeft;
                         }
                     }
@@ -335,8 +335,20 @@ namespace KAVS.Water
                     float wadingStepSpacing = KAVSWaterStrideMath.StepSpacing(speed) * 1.12f;
                     int wadingSteps = KAVSWaterStrideMath.ConsumeSteps(
                         ref distanceSinceFootstep, speed * dt, wadingStepSpacing, MaxFootstepsPerFrame);
+                    Vector3 wadingRight = transform.right;
+                    wadingRight.y = 0f;
+                    wadingRight = wadingRight.sqrMagnitude > 1e-4f
+                        ? wadingRight.normalized
+                        : Vector3.right;
+                    float wadingLateralOffset = Mathf.Clamp(halfWidth * 0.28f, 0.12f, 0.2f);
                     for (int i = 0; i < wadingSteps; i++)
-                        playerAudio?.PlayWaterFootstep(true);
+                    {
+                        float side = nextFootIsLeft ? -1f : 1f;
+                        Vector3 footContact = new Vector3(bodyCenter.x, bottomY, bodyCenter.z) +
+                                              wadingRight * (side * wadingLateralOffset);
+                        playerAudio?.PlayWaterFootstep(true, footContact);
+                        nextFootIsLeft = !nextFootIsLeft;
+                    }
                 }
                 else
                 {

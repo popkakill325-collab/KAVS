@@ -6,11 +6,11 @@ using UnityEngine;
 namespace KAVS.Audio
 {
     /// <summary>
-    /// Player-local sound playback. Dry footsteps sample the dominant runtime Terrain alphamap layer;
-    /// water footsteps and splashes are driven by KAVSWaterInteractor.
+    /// Chooses sounds from the Terrain material blend and plays them from fixed world-space contact points.
+    /// Water footsteps and splashes are driven by KAVSWaterInteractor.
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(CharacterController), typeof(AudioSource))]
+    [RequireComponent(typeof(CharacterController))]
     [DefaultExecutionOrder(200)]
     public sealed class KAVSPlayerAudio : MonoBehaviour
     {
@@ -18,9 +18,14 @@ namespace KAVS.Audio
         const float WalkStepDistance = 1.02f;
         const float RunStepDistance = 1.40f;
         const float TeleportDistance = 8f;
+        const int WorldEmitterCount = 4;
+        const float EmitterMinDistance = 2.0f;
+        const float EmitterMaxDistance = 20f;
+        const float FootLateralOffset = 0.13f;
 
         // Ground history: 5 surfaces x 4 actions; water history occupies the final 5 slots.
         readonly int[] lastClipIndices = new int[25];
+        readonly AudioSource[] worldEmitters = new AudioSource[WorldEmitterCount];
 
         [SerializeField] KAVSAudioLibrary library;
         [SerializeField, Range(0f, 1f)] float walkVolume = 0.32f;
@@ -31,14 +36,16 @@ namespace KAVS.Audio
         [SerializeField, Range(0f, 1f)] float waterSmallSplashVolume = 0.36f;
         [SerializeField, Range(0f, 1f)] float waterBigSplashVolume = 0.52f;
 
-        AudioSource audioSource;
         CharacterController characterController;
         FirstPersonController movementController;
         KAVSWaterInteractor waterInteractor;
+        GameObject emitterRoot;
 
         Vector3 lastPosition;
         float distanceSinceStep;
         bool hasLastPosition;
+        int nextEmitterIndex;
+        bool nextDryFootIsLeft = true;
 
         public static void Ensure(GameObject target)
         {
@@ -52,17 +59,11 @@ namespace KAVS.Audio
             movementController = GetComponent<FirstPersonController>();
             waterInteractor = GetComponent<KAVSWaterInteractor>();
 
-            audioSource = GetComponent<AudioSource>();
-            audioSource.playOnAwake = false;
-            audioSource.loop = false;
-            audioSource.spatialBlend = 0f;
-            audioSource.dopplerLevel = 0f;
-            audioSource.volume = 1f;
-
             for (int i = 0; i < lastClipIndices.Length; i++)
                 lastClipIndices[i] = -1;
 
             LoadLibrary();
+            CreateWorldEmitters();
             lastPosition = transform.position;
             hasLastPosition = true;
         }
@@ -82,15 +83,31 @@ namespace KAVS.Audio
 
             hasLastPosition = false;
             distanceSinceStep = 0f;
+            CreateWorldEmitters();
         }
 
         void OnDisable()
         {
-            if (movementController == null)
+            if (movementController != null)
+            {
+                movementController.JumpStarted -= OnJumpStarted;
+                movementController.Landed -= OnLanded;
+            }
+
+            for (int i = 0; i < worldEmitters.Length; i++)
+                if (worldEmitters[i] != null)
+                    worldEmitters[i].Stop();
+        }
+
+        void OnDestroy()
+        {
+            if (emitterRoot == null)
                 return;
 
-            movementController.JumpStarted -= OnJumpStarted;
-            movementController.Landed -= OnLanded;
+            if (Application.isPlaying)
+                Destroy(emitterRoot);
+            else
+                DestroyImmediate(emitterRoot);
         }
 
         void LateUpdate()
@@ -103,7 +120,8 @@ namespace KAVS.Audio
                 return;
             }
 
-            Vector3 delta = position - lastPosition;
+            Vector3 previousPosition = lastPosition;
+            Vector3 delta = position - previousPosition;
             lastPosition = position;
 
             if (waterInteractor == null)
@@ -132,15 +150,19 @@ namespace KAVS.Audio
                 return;
             }
 
-            distanceSinceStep += travelled;
             bool running = movementController.IsSprinting;
             float stepDistance = running ? RunStepDistance : WalkStepDistance;
+            float distanceToNextStep = stepDistance - distanceSinceStep;
+            distanceSinceStep += travelled;
             int stepsPlayed = 0;
 
             while (distanceSinceStep >= stepDistance && stepsPlayed < 2)
             {
+                float fraction = Mathf.Clamp01(distanceToNextStep / travelled);
+                Vector3 stepPosition = Vector3.Lerp(previousPosition, position, fraction);
                 distanceSinceStep -= stepDistance;
-                PlayGroundFootstep(running);
+                distanceToNextStep += stepDistance;
+                PlayGroundFootstep(running, stepPosition);
                 stepsPlayed++;
             }
         }
@@ -158,7 +180,44 @@ namespace KAVS.Audio
                 return;
             }
 
-            audioSource.outputAudioMixerGroup = library.sfxGroup;
+            ConfigureEmitterRouting();
+        }
+
+        void CreateWorldEmitters()
+        {
+            if (emitterRoot != null)
+                return;
+
+            emitterRoot = new GameObject("KAVS 3D Audio Emitters");
+            emitterRoot.hideFlags = HideFlags.HideInHierarchy;
+
+            for (int i = 0; i < worldEmitters.Length; i++)
+            {
+                GameObject emitterObject = new GameObject("Footstep Emitter " + (i + 1));
+                emitterObject.transform.SetParent(emitterRoot.transform, false);
+                AudioSource source = emitterObject.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.loop = false;
+                source.spatialBlend = 1f;
+                source.spatialize = false;
+                source.dopplerLevel = 0f;
+                source.spread = 0f;
+                source.rolloffMode = AudioRolloffMode.Logarithmic;
+                source.minDistance = EmitterMinDistance;
+                source.maxDistance = EmitterMaxDistance;
+                source.volume = 1f;
+                worldEmitters[i] = source;
+            }
+
+            ConfigureEmitterRouting();
+        }
+
+        void ConfigureEmitterRouting()
+        {
+            AudioMixerGroup output = library != null ? library.sfxGroup : null;
+            for (int i = 0; i < worldEmitters.Length; i++)
+                if (worldEmitters[i] != null)
+                    worldEmitters[i].outputAudioMixerGroup = output;
         }
 
         void OnJumpStarted()
@@ -166,7 +225,7 @@ namespace KAVS.Audio
             if (IsInWater || library == null)
                 return;
 
-            PlayGroundAction(KAVSAudioAction.Jump, jumpVolume);
+            PlayGroundAction(KAVSAudioAction.Jump, jumpVolume, transform.position);
         }
 
         void OnLanded()
@@ -174,7 +233,7 @@ namespace KAVS.Audio
             if (IsInWater || library == null)
                 return;
 
-            PlayGroundAction(KAVSAudioAction.Landing, landingVolume);
+            PlayGroundAction(KAVSAudioAction.Landing, landingVolume, transform.position);
         }
 
         bool IsInWater
@@ -187,31 +246,43 @@ namespace KAVS.Audio
             }
         }
 
-        void PlayGroundFootstep(bool running)
+        void PlayGroundFootstep(bool running, Vector3 stepPosition)
         {
             PlayGroundAction(
                 running ? KAVSAudioAction.Run : KAVSAudioAction.Walk,
-                running ? runVolume : walkVolume);
+                running ? runVolume : walkVolume,
+                stepPosition);
         }
 
-        void PlayGroundAction(KAVSAudioAction action, float volume)
+        void PlayGroundAction(KAVSAudioAction action, float volume, Vector3 samplePosition)
         {
             if (library == null)
                 return;
 
-            KAVSAudioSurface surface = SampleTerrainSurface();
+            KAVSAudioSurface surface = SampleTerrainSurface(samplePosition, out Vector3 contactPoint);
             AudioClip[] clips = library.GetGroundClips(surface, action);
             int historyIndex = (int)surface * 4 + (int)action;
-            PlayRandom(clips, volume, historyIndex);
+
+            if (action == KAVSAudioAction.Walk || action == KAVSAudioAction.Run)
+            {
+                Vector3 right = transform.right;
+                right.y = 0f;
+                right = right.sqrMagnitude > 1e-4f ? right.normalized : Vector3.right;
+                contactPoint += right * (nextDryFootIsLeft ? -FootLateralOffset : FootLateralOffset);
+                nextDryFootIsLeft = !nextDryFootIsLeft;
+            }
+
+            PlayRandom(clips, volume, historyIndex, contactPoint);
         }
 
-        KAVSAudioSurface SampleTerrainSurface()
+        KAVSAudioSurface SampleTerrainSurface(Vector3 samplePosition, out Vector3 contactPoint)
         {
+            contactPoint = samplePosition;
             if (characterController == null)
                 return KAVSAudioSurface.Grass;
 
             Bounds bounds = characterController.bounds;
-            Vector3 origin = new Vector3(bounds.center.x, bounds.min.y + 0.45f, bounds.center.z);
+            Vector3 origin = new Vector3(samplePosition.x, bounds.min.y + 0.45f, samplePosition.z);
             int layerMask = movementController != null && movementController.GroundLayers.value != 0
                 ? movementController.GroundLayers.value
                 : Physics.DefaultRaycastLayers;
@@ -219,6 +290,8 @@ namespace KAVS.Audio
             if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 1.25f,
                     layerMask, QueryTriggerInteraction.Ignore))
                 return KAVSAudioSurface.Grass;
+
+            contactPoint = hit.point;
 
             Terrain terrain = hit.collider.GetComponent<Terrain>();
             if (terrain == null)
@@ -273,34 +346,34 @@ namespace KAVS.Audio
             }
         }
 
-        public void PlayWaterFootstep(bool wading)
+        public void PlayWaterFootstep(bool wading, Vector3 worldPosition)
         {
             if (library == null)
                 return;
 
             if (wading)
             {
-                PlayRandom(library.waterWading, waterStepVolume, 22);
+                PlayRandom(library.waterWading, waterStepVolume, 22, worldPosition);
                 return;
             }
 
             bool running = movementController != null && movementController.IsSprinting;
             PlayRandom(running ? library.waterRun : library.waterWalk,
-                waterStepVolume, running ? 21 : 20);
+                waterStepVolume, running ? 21 : 20, worldPosition);
         }
 
-        public void PlayWaterSplash(bool big)
+        public void PlayWaterSplash(bool big, Vector3 worldPosition)
         {
             if (library == null)
                 return;
 
             PlayRandom(big ? library.waterSplashBig : library.waterSplashSmall,
-                big ? waterBigSplashVolume : waterSmallSplashVolume, big ? 24 : 23);
+                big ? waterBigSplashVolume : waterSmallSplashVolume, big ? 24 : 23, worldPosition);
         }
 
-        void PlayRandom(AudioClip[] clips, float volume, int historyIndex)
+        void PlayRandom(AudioClip[] clips, float volume, int historyIndex, Vector3 worldPosition)
         {
-            if (audioSource == null || clips == null || clips.Length == 0)
+            if (clips == null || clips.Length == 0)
                 return;
 
             int index = Random.Range(0, clips.Length);
@@ -310,8 +383,39 @@ namespace KAVS.Audio
 
             lastClipIndices[historyIndex] = index;
             AudioClip clip = clips[index];
-            if (clip != null)
-                audioSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            if (clip == null)
+                return;
+
+            AudioSource emitter = GetAvailableEmitter();
+            if (emitter == null)
+                return;
+
+            emitter.transform.position = worldPosition;
+            emitter.PlayOneShot(clip, Mathf.Clamp01(volume));
+        }
+
+        AudioSource GetAvailableEmitter()
+        {
+            for (int offset = 0; offset < worldEmitters.Length; offset++)
+            {
+                int index = (nextEmitterIndex + offset) % worldEmitters.Length;
+                AudioSource candidate = worldEmitters[index];
+                if (candidate == null)
+                    continue;
+
+                if (!candidate.isPlaying)
+                {
+                    nextEmitterIndex = (index + 1) % worldEmitters.Length;
+                    return candidate;
+                }
+            }
+
+            // All emitters are still occupied. Reuse the next slot rather than allocate at runtime.
+            AudioSource fallback = worldEmitters[nextEmitterIndex];
+            nextEmitterIndex = (nextEmitterIndex + 1) % worldEmitters.Length;
+            if (fallback != null)
+                fallback.Stop();
+            return fallback;
         }
     }
 }
