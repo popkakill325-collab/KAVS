@@ -1,4 +1,3 @@
-using System;
 using HardArtcore.ShoreLine;
 using UnityEngine;
 using Unity.Scripting.LifecycleManagement;
@@ -239,12 +238,12 @@ namespace KAVS.Water
         /// physics queries, keeping the queried height/normal in phase with the rendered ring packet.
         /// The source is registered only while stamps are alive, and this path performs no allocations.
         /// </summary>
-        public override void AddSurface(ReadOnlySpan<Vector3> positionsWS, Span<SurfaceContribution> results, in SurfaceQuery query)
+        public override void AddSurface(System.ReadOnlySpan<Vector3> positionsWS, System.Span<SurfaceContribution> results, in SurfaceQuery query)
         {
             if (stamps == null || positionsWS.Length == 0 || results.Length == 0)
                 return;
 
-            int pointCount = Math.Min(positionsWS.Length, results.Length);
+            int pointCount = System.Math.Min(positionsWS.Length, results.Length);
             for (int pointIndex = 0; pointIndex < pointCount; pointIndex++)
             {
                 Vector3 point = positionsWS[pointIndex];
@@ -295,7 +294,7 @@ namespace KAVS.Water
                 float flowLengthSquared = totalFlowX * totalFlowX + totalFlowZ * totalFlowZ;
                 if (flowLengthSquared > MaxCombinedFlow * MaxCombinedFlow)
                 {
-                    float scale = MaxCombinedFlow / (float)Math.Sqrt(flowLengthSquared);
+                    float scale = MaxCombinedFlow / (float)System.Math.Sqrt(flowLengthSquared);
                     totalFlowX *= scale;
                     totalFlowZ *= scale;
                 }
