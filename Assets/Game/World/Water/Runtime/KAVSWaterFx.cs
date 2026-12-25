@@ -144,13 +144,23 @@ namespace KAVS.Water
         public void Splash(Vector3 position, float strength) => Splash(position, strength, null);
 
         /// <summary>Same as Splash, tagged with the Rigidbody that caused it for self-interaction filtering.</summary>
-        public void Splash(Vector3 position, float strength, Rigidbody owner)
+        public void Splash(Vector3 position, float strength, Rigidbody owner) =>
+            Splash(position, strength, owner, 0.3f);
+
+        /// <summary>
+        /// Splash scaled by the contacting body's horizontal half-width. A wider body creates a broader foam crown
+        /// while preserving the original speed-driven wave amplitude.
+        /// </summary>
+        public void Splash(Vector3 position, float strength, Rigidbody owner, float halfWidth)
         {
             float s = Mathf.Clamp01(strength);
             EmitDroplets(position, s);
+            float foamRadius = Mathf.Clamp(
+                Mathf.Max(Mathf.Lerp(0.3f, 0.8f, s), halfWidth * 0.9f),
+                0.3f, 0.9f);
             Add(position, life: Mathf.Lerp(1.2f, 2.0f, s), ringSpeed: Mathf.Lerp(1.1f, 1.6f, s),
                 amplitude: Mathf.Lerp(0.02f, 0.06f, s), wavelength: Mathf.Lerp(0.35f, 0.55f, s),
-                foam: Mathf.Lerp(0.55f, 1f, s), foamRadius: Mathf.Lerp(0.3f, 0.8f, s), owner: owner);
+                foam: Mathf.Lerp(0.55f, 1f, s), foamRadius: foamRadius, owner: owner);
         }
 
         /// <summary>One link of a wake trail: call every few tens of centimetres along a moving body. strength 0..1, halfWidth in metres.</summary>

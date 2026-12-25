@@ -24,6 +24,9 @@ namespace KAVS.Water
         const float TeleportDistance = 8f;
         const float SplashCooldown = 0.35f;
         const int MaxWakeStampsPerFrame = 3;
+        const float ReferenceImpactMass = 20f;
+        const float MinImpactMassScale = 0.75f;
+        const float MaxImpactMassScale = 1.35f;
 
         [Header("Всплеск")]
         [Tooltip("Скорость входа в воду (м/с), ниже которой всплеска нет. Падение считается полностью, горизонтальная скорость — с коэффициентом 0.55.")]
@@ -83,6 +86,18 @@ namespace KAVS.Water
             if (halfWidth <= 0f)
                 halfWidth = hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z) : 0.3f;
 
+        }
+
+        float ImpactMassScale
+        {
+            get
+            {
+                if (effectOwner == null || effectOwner.isKinematic)
+                    return 1f;
+
+                float normalizedMass = Mathf.Max(effectOwner.mass, 1f) / ReferenceImpactMass;
+                return Mathf.Clamp(Mathf.Sqrt(normalizedMass), MinImpactMassScale, MaxImpactMassScale);
+            }
         }
 
         void OnEnable()
@@ -162,6 +177,7 @@ namespace KAVS.Water
             var surfacePoint = new Vector3(position.x, surfaceY, position.z);
             var horizontal = new Vector2(velocity.x, velocity.z);
             float speed = horizontal.magnitude;
+            float massScale = ImpactMassScale;
 
             if (inWater && !wasInWater)
             {
@@ -169,7 +185,8 @@ namespace KAVS.Water
                 if (entry > splashMinSpeed && Time.time >= splashReadyAt)
                 {
                     float t = Mathf.InverseLerp(splashMinSpeed, splashMinSpeed + 7f, entry);
-                    fx.Splash(surfacePoint, Mathf.Lerp(0.15f, 1f, t), effectOwner);
+                    float strength = Mathf.Lerp(0.15f, 1f, Mathf.Clamp01(t * massScale));
+                    fx.Splash(surfacePoint, strength, effectOwner, halfWidth);
                     splashReadyAt = Time.time + SplashCooldown;
                 }
                 distanceSinceWake = 0f;
@@ -183,7 +200,8 @@ namespace KAVS.Water
             {
                 distanceSinceWake += speed * dt;
                 Vector2 back = -horizontal / speed;
-                float strength = Mathf.Lerp(0.2f, 1f, Mathf.Clamp01((speed - wakeMinSpeed) / 6f));
+                float strength = Mathf.Clamp01(
+                    Mathf.Lerp(0.2f, 1f, Mathf.Clamp01((speed - wakeMinSpeed) / 6f)) * massScale);
                 for (int i = 0; i < MaxWakeStampsPerFrame && distanceSinceWake >= wakeSpacing; i++)
                 {
                     distanceSinceWake -= wakeSpacing;
