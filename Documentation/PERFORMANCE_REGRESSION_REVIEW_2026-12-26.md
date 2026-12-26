@@ -4,7 +4,7 @@
 
 - Review branch: `audit/full-project-current-2026-12`
 - Initial comparison HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
-- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, and chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`.
+- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, and airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`.
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
 - Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
@@ -135,6 +135,26 @@ These operations do not change Terrain heightmap generation, but their timing ca
 
 Status: static finding; the marker-only commit has not yet been included in a Unity CI run. Do not introduce pooling or defer releases until the Profiler shows that tile release or buffer creation is materially contributing to the long frame.
 
+### 14. Remove per-boundary prop-queue sort without changing candidate membership
+
+Before the fix, `RefreshWanted` iterated the active chunk dictionary to collect eligible prop chunks, then sorted that list by squared distance to `lastCenter` on every player chunk-boundary crossing.
+
+The `ringOffsets` list is already constructed during `Setup` and sorted once by squared distance. The new implementation:
+- retains the existing active-chunk pass that clears props outside the retention radius;
+- walks the pre-sorted offsets from nearest to farthest;
+- stops as soon as the offset distance exceeds `treeRadius`;
+- adds only active, visible, not-yet-built, non-pending chunks.
+
+This removes the repeated `O(n log n)` sort from the boundary path and replaces it with a bounded nearest-first lookup over precomputed offsets. Candidate membership is equivalent for visible active chunks because their coordinates are inside `EffectiveViewRadius`, which is never greater than `EffectivePreloadRadius`, the radius used to build `ringOffsets`. No vegetation density, visibility radius, or mesh quality is changed.
+
+The ordering among chunks at exactly equal squared distance can differ because `List.Sort` is not stable; all such chunks remain in the same distance tier. The nearest-first scheduling contract is preserved.
+
+### 15. Airborne sprint multiplier was a confirmed movement defect
+
+The previous target-speed selection applied `SprintSpeed` whenever Shift was held, regardless of ground contact. This allowed the sprint speed target to remain active after jumping. The fix gates sprint mode to grounded movement or swimming, both in the movement speed selection and the public `IsSprinting` state used by player audio.
+
+This removes the sprint multiplier while airborne. It does **not** yet change directional air steering: the controller still applies the current movement direction as direct horizontal control in the air. That is a separate locomotion behavior and requires its own controlled tuning/PlayMode verification rather than being conflated with sprint.
+
 ## Configuration clarification
 
 The GameWorld scene serializes `viewRadius: 22`, but `KavsGameWorldBootstrap.ApplyGraphicsSettings` overwrites it before rebuilding Terrain using the saved `kavs.viewDistance` preference. With the default preference index 1, the runtime value is 4 chunks; the available preset values are 2, 4, 6, 8, and 10. This behavior is present at the pre-audit base.
@@ -146,7 +166,11 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 ## Validation state
 
 - GitHub Actions run #180 passed for the earlier code HEAD `63b41e79e4e78b92c71c83292111922a5aa625ac`.
-- GitHub Actions run #181 completed successfully: Unity 6000.7.0f1 Player build and all configured Harness steps passed for `98e40cb97c735c9e4c84f66a259f2728640860e9` (TerrainCollider activation fix). The follow-up comment-only commit and the later grass/refresh profiler-marker commits were not part of that run.
+- GitHub Actions run #181 completed successfully for the TerrainCollider activation fix at `98e40cb97c735c9e4c84f66a259f2728640860e9`.
+- GitHub Actions run #184 passed for the refresh subphase profiler-marker commit `8371bece354735265cd36640de221795c6831665`.
+- Run #185 built the Unity 6000.7.0f1 Player successfully for `a8dcd0182ada7b21e19e8105e03c341a07677697`; its Harness steps were still running when this report was updated.
+- Run #189 was queued for the latest code HEAD `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`; its result must be checked before calling the latest code CI-validated.
+- The intervening grass/cleanup instrumentation and final sprint-gating change are not yet covered by a completed run.
 - CI validates compilation and the configured Harness targets; it does not establish stable frame time, prove absence of streaming hitches, or validate TerrainCollider activation and grass buffer release cost in PlayMode.
 - No Unity Profiler capture or A/B runtime result is available in this review.
 
@@ -160,4 +184,4 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 
 ## Current disposition
 
-**NOT READY FOR ACCEPTANCE.** A concrete unnecessary TerrainCollider activation path has been corrected, but its runtime impact is not yet measured. The main-thread Terrain apply calls and possible worker contention remain to be profiled. Graphics settings were not changed by the streaming fix. This report commit itself changes documentation only.
+**NOT READY FOR ACCEPTANCE.** The unnecessary TerrainCollider activation path is corrected; the per-boundary prop-queue sort is removed; airborne sprint is gated. Their runtime impact and the remaining unbudgeted refresh/Unity API costs still require Unity PlayMode profiling. Graphics settings were not changed. This report commit itself changes documentation only.
