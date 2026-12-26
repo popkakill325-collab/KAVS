@@ -127,3 +127,12 @@ Not accepted. The next in-Editor review should cover:
 5. Check step-up, water entry/exit, pushing dynamic props, and camera interpolation.
 
 No changes were made to `main`. No new branch was created.
+
+## 8. Follow-up refinement after the first corrective commit
+
+A second source review found two related edge cases and they were corrected in implementation commit `6354e05f817750d6e89eeb7ae328f56f250d6e94`:
+
+- A low-friction support Physics Material could still allow a character to break away on a slope that the motor classified as walkable. For non-sliding support, the motor now enforces a minimum static-friction coefficient derived from the configured walkable slope limit (`tan(walkableSlopeLimit) × 1.05`). This keeps the walkable/sliding policy internally consistent. Steep sliding retains the support material's friction values.
+- The previous footstep accumulator could emit up to two catch-up steps in one LateUpdate after a frame hitch. It now emits at most one audible step per rendered frame and discards whole-step backlog after a hitch, preventing clustered catch-up bursts.
+
+The latest implementation HEAD is now `6354e05f817750d6e89eeb7ae328f56f250d6e94`. No tests were run.
