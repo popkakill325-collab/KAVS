@@ -315,14 +315,14 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 ## Commit log
 
-The entries below identify the focused commits made on this audit branch. The current branch includes the successful Player build and Harness validation in Actions run #172; static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
+The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions run #172 at `fa505fa1`. The current head includes a further refresh-rate fallback hardening change; its CI run is pending. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
-- `e50e0f78` — initial audit baseline from current `feature/player-physics` HEAD.
-- `c72a8a6b` — CI push trigger for audit branch and PR validation added.
-- `08a077c8` — removed the unreferenced orphan Water/Walk folder metadata.
-- `7eb61ccb` — sanitize non-finite water kinematics and align invalid-mass fallback with the 60 kg player profile; add Harness regression cases.
-- `37a3adcf` — named reserved layer 8 `Player`, preserving its numeric index.
-- `7eb61ccb` — sanitized non-finite water kinematics and added Harness regression tests.
+- `e50e0f78` — establish the audit baseline from current `feature/player-physics` HEAD.
+- `c72a8a6b` — add audit-branch push trigger and pull-request validation.
+- `08a077c8` — remove unreferenced orphan Water/Walk folder metadata.
+- `5dd909fb` — record initial audit baseline findings.
+- `7eb61ccb` — sanitize non-finite water kinematics and invalid-mass fallback; add Harness regression cases.
+- `37a3adcf` — name reserved layer 8 `Player`, preserving its numeric index.
 - `2e0adcea` — synchronize physics transforms after fall recovery.
 - `36bcf6b9` — prevent upward jumps/impulses from entering or retaining steep-slope slide state.
 - `6db386ff` — scale quadratic water drag area with submerged fraction and add a regression test.
@@ -330,34 +330,39 @@ The entries below identify the focused commits made on this audit branch. The cu
 - `e3a5a411` — restore cursor state after F2 free-flight inspection.
 - `736635ec` — reject invalid submersion depth/body height before deriving buoyancy and drag fractions.
 - `bf4ebbb9` — preserve the true recovery anchor instead of storing the temporary vertical lift.
-- `e5891de7` — sanitize TerrainNoise values, enforce declared inspector ranges, and test finite generated height.
-- `c8f05e1d` — sanitize palette values, enforce non-degenerate sand width, and test finite normalized layer weights.
-- `6181a3b8` — derive TerrainData vertical bounds from the sanitized noise parameters used by the height jobs.
+- `e5891de7` — sanitize TerrainNoise values and enforce declared inspector ranges.
+- `3662e025` — sanitize palette values and prevent degenerate sand-width transitions.
+- `6181a3b8` — derive TerrainData vertical bounds from sanitized noise parameters.
 - `89c7aafa` — clear stale water/swimming state when the interactor is disabled.
 - `ed40e0d5` — persist display resolution and window mode across menu sessions.
 - `e7c3f7e8` — reuse sanitized palette parameters during menu world search.
-- `65b81d12` — remove the invalid water-interactor lifecycle field reference caught by CI.
+- `65b81d12` — remove an invalid water-interactor lifecycle field reference caught by CI.
 - `30ff7d83` — prevent cached water-interface calls from applying forces while the interactor is disabled.
 - `cf581faf` — guard menu preview against a missing terrain-noise configuration.
-- `edc8ca36` — expanded procedural props renderer bounds.
-- `75446ae0` — decoupled water audio from visual FX availability.
+- `edc8ca36` — expand procedural props renderer bounds.
+- `75446ae0` — decouple water audio from visual FX availability.
 - `35ca705b` — prevent the singleton getter from returning a disabled water-FX source.
-- `84ff3874` — stop particles and reject disabled FX calls.
+- `84ff3874` — stop particles and reject disabled water-FX calls.
 - `4e6e65c3` — preserve custom calm-water material ownership.
-- `2d709a50` — restore underwater camera state before handoff.
+- `2d709a50` — restore underwater camera state before camera handoff.
 - `e51e15de` — recover the menu after StartWorld callback failure.
+- `b465e12c` — prevent water-FX singleton access during application quit.
 - `4f25fc47` — center ShoreLine effects on the nearest water level.
 - `76c087aa` — guard Terrain Tools preview against null settings.
 - `403c024c` — stop slope-slide friction after ground contact is lost.
 - `13420d6a` — include wind-bent grass in tile culling bounds.
 - `aab602b9` — make grass job cleanup resilient to failures.
 - `cee7f1a7` — preallocate grass flower job output.
-- `b8f19c4b` — discard excess ground footstep backlog after hitches.
+- `b8f19c4b` — discard excess ground-footstep backlog after hitches.
 - `68eeffb4` — preserve scalar Terrain mask metallic and smoothness.
 - `c15cb188` — cap player physics integration after frame hitches.
+- `ce451728` — use bounded delta for slope-slide deceleration.
 - `3d6de14d` — require Terrain colliders for gameplay spawn.
-- `d4d0d6e3` — align grass timestamps with URP shader time.
+- `d4d0d6e3` — align grass CPU timestamps with URP shader time.
 - `7adc6722` — expose and persist display refresh rates.
+- `9b9fbb59` — preserve saved resolution when a refresh mode is unavailable.
 - `6ceb3be3` — enable high-quality SMAA on PC cameras.
 - `62c58dfd` — preserve runtime Terrain shader variants in builds.
+- `4b3fa880` — add exclusive fullscreen mode for monitor refresh-rate control.
 - `fa505fa1` — restore saved display, graphics, VSync and master-volume settings on startup.
+- `d6929171` — fall back to the highest supported refresh rate for a saved resolution.
