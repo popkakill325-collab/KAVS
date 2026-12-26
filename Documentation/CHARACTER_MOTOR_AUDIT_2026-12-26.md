@@ -66,7 +66,7 @@ At rest, sliding starts only when tangential gravity exceeds static friction. On
 - fallback kinetic friction: 0.75 (shared with ordinary ground braking);
 - quadratic slope drag coefficient: 0.15 m⁻¹.
 
-If a support collider has a Physics Material, its static and dynamic friction are read from that material. TerrainLayer-specific friction sampling is not implemented; Unity Terrain currently uses its TerrainCollider material or the fallback values.
+If a support collider has a Physics Material, its static and dynamic friction are read from that support-side material. This is a motor-level surface profile, **not** a reproduction of PhysX's effective pair friction: the current implementation does not combine the character's and support collider's materials through `frictionCombine`. TerrainLayer-specific friction sampling is not implemented; Unity Terrain currently uses its TerrainCollider material or the shared fallback value.
 
 ### Jump and airborne movement
 
@@ -172,8 +172,9 @@ No Unity Editor PlayMode session, real in-game movement test, Physics Profiler c
 - CharacterController.Move (the method moves by a supplied displacement and does not apply gravity): https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/charactercontroller/move
 - Physics.Raycast (used for support normals): https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/physics/raycast
 - PhysicsMaterial API: https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/physicsmaterial
-- Physics material manual (static/dynamic friction): https://docs.unity.com/en-us/engine/6000.7/manual/physics-materials-reference
-- CharacterController.OnControllerColliderHit (kinematic character can apply force to a contacted Rigidbody prop): https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/charactercontroller/oncontrollercolliderhit
+- PhysicsMaterial API (static/dynamic friction values): https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/physicsmaterial
+- How Unity combines friction values from a collider pair: https://docs.unity.com/en-us/engine/6000.7/manual/physics-section/physics-overview/collision-section/collider-surfaces/combine
+- OnControllerColliderHit (kinematic character can push Rigidbody props): https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/monobehaviour/oncontrollercolliderhit
 
 ## 10. Acceptance gate
 
