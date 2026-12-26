@@ -127,6 +127,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** clear water/swimming flags, body-bounds validity, wake/footstep distance accumulators, last-position tracking, and cached surface on disable. Parent GameObject deactivation remains safe because all dependent components are disabled together.
 
+### AUD-C-017 — Resolution and window mode were not persisted
+
+**Severity:** medium / settings correctness  
+**Evidence:** the graphics page used transient `Choice` controls for resolution and fullscreen mode. Unlike the other settings, neither wrote to PlayerPrefs, so reopening the menu or restarting the game reverted to the runtime/default display state. Resolution choices also preserved the platform's unsorted enumeration order.
+
+**Disposition:** persist width/height and window mode, restore them when the settings page is built, and sort available resolutions deterministically. If a previously saved resolution is unavailable, fall back to the current supported resolution.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -161,4 +168,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `e5891de7` — sanitize TerrainNoise values, enforce declared inspector ranges, and test finite generated height.
 - `c8f05e1d` — sanitize palette values, enforce non-degenerate sand width, and test finite normalized layer weights.
 - Terrain bounds now use sanitized noise parameters — pending commit SHA.
-- Water-interactor disable-state cleanup — pending commit SHA.
+- `89c7aafa` — clear stale water/swimming state when the interactor is disabled.
+- Display resolution/window-mode persistence — pending commit SHA.

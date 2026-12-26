@@ -25,6 +25,9 @@ public partial class KavsMenu : MonoBehaviour
     public static event Action<WorldSettings, bool> StartWorld;
 
     public const string SaveKey = "kavs.world";
+    const string ResolutionWidthKey = "kavs.resolutionWidth";
+    const string ResolutionHeightKey = "kavs.resolutionHeight";
+    const string FullScreenModeKey = "kavs.fullScreenMode";
     private const string RuntimeThemeResourceName = "KavsRuntimeTheme";
 
     PanelSettings runtimePanelSettings;
@@ -154,14 +157,33 @@ public partial class KavsMenu : MonoBehaviour
         Btn(bar, "Управление", () => Open(controls));
         Open(graphics);
 
-        var sizes = Screen.resolutions.Select(r => new Vector2Int(r.width, r.height)).Distinct().ToList();
+        var sizes = Screen.resolutions
+            .Select(r => new Vector2Int(r.width, r.height))
+            .Distinct()
+            .OrderBy(s => s.x)
+            .ThenBy(s => s.y)
+            .ToList();
         if (sizes.Count == 0) sizes.Add(new Vector2Int(Screen.width, Screen.height));
-        int now = sizes.IndexOf(new Vector2Int(Screen.width, Screen.height));
-        Choice(graphics, "Разрешение", sizes.Select(s => $"{s.x} × {s.y}").ToArray(), now < 0 ? sizes.Count - 1 : now,
-            i => Screen.SetResolution(sizes[i].x, sizes[i].y, Screen.fullScreenMode));
+
+        int savedWidth = PlayerPrefs.GetInt(ResolutionWidthKey, Screen.width);
+        int savedHeight = PlayerPrefs.GetInt(ResolutionHeightKey, Screen.height);
+        int now = sizes.FindIndex(s => s.x == savedWidth && s.y == savedHeight);
+        if (now < 0)
+            now = Mathf.Max(0, sizes.FindIndex(s => s.x == Screen.width && s.y == Screen.height));
+
+        Choice(graphics, "Разрешение", sizes.Select(s => $"{s.x} × {s.y}").ToArray(), now,
+            i =>
+            {
+                Vector2Int size = sizes[i];
+                PlayerPrefs.SetInt(ResolutionWidthKey, size.x);
+                PlayerPrefs.SetInt(ResolutionHeightKey, size.y);
+                Screen.SetResolution(size.x, size.y, Screen.fullScreenMode);
+            });
 
         var modes = new[] { FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
-        Choice(graphics, "Режим окна", new[] { "Без рамки", "В окне" }, Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0,
+        int currentMode = Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0;
+        Saved(graphics, "Режим окна", FullScreenModeKey,
+            new[] { "Без рамки", "В окне" }, currentMode,
             i => Screen.fullScreenMode = modes[i]);
 
         Saved(graphics, "Пресет графики", KavsGraphicsSettings.PresetKey,
