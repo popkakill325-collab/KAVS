@@ -26,6 +26,7 @@ namespace KAVS.World
         public float2 center;
         public float radiusSq;
         public float time;
+        public int revision;
     }
 
     /// <summary>
