@@ -85,10 +85,10 @@ static class WaterStampParityTest
         Check(troughHeight < 0f && troughFlowX < 0f && Math.Abs(troughFlowZ) < 1e-6f,
             "trough reverses the local orbital flow");
 
-        float walkSpacing = KAVSWaterStrideMath.StepSpacing(1.7f);
-        float sprintSpacing = KAVSWaterStrideMath.StepSpacing(3.5f);
-        Check(Math.Abs(walkSpacing - 0.58f) < 1e-5f && sprintSpacing > walkSpacing &&
-              Math.Abs(sprintSpacing - 0.78f) < 1e-5f,
+        float walkSpacing = KAVSWaterStrideMath.StepSpacing(4f);
+        float sprintSpacing = KAVSWaterStrideMath.StepSpacing(7f);
+        Check(Math.Abs(walkSpacing - 1.02f) < 1e-5f && sprintSpacing > walkSpacing &&
+              Math.Abs(sprintSpacing - 1.40f) < 1e-5f,
             "footstep spacing scales from walking to sprint speed");
 
         float strideRemainder = 0f;
