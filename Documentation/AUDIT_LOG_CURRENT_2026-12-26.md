@@ -269,6 +269,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** use `Time.time` for both CPU cut timestamps and trail timestamps, matching URP's `_Time.y`. Update the job data comment to document the correct clock. Source: Unity 6 shader variable reference — https://docs.unity.com/en-us/engine/6000.0/manual/materials-and-shaders/shaders/reference/sl-unity-shader-variables. Static review only; verify cut persistence/regrowth and player trails after loading gameplay from the menu.
 
+### AUD-C-037 — Display resolution choices discarded refresh-rate variants
+
+**Severity:** medium / PC display settings  
+**Evidence:** the menu collapsed `Screen.resolutions` to unique width/height pairs and called the three-argument `Screen.SetResolution`. This discarded the refresh-rate variants exposed by Unity and did not let players explicitly select or persist the monitor's refresh rate. On high-refresh PC displays, the selected mode could therefore fall back to the platform's default refresh rate.
+
+**Disposition:** retain distinct width/height/refresh-rate modes, show the refresh rate in the option label, persist the `RefreshRate` numerator/denominator, and use Unity's refresh-aware `Screen.SetResolution` overload. Static review only; verify the Windows build exposes and applies the monitor's native high-refresh mode.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -327,3 +334,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Player physics integration delta-time cap — pending commit SHA.
 - Gameplay terrain-collider invariant — pending commit SHA.
 - Grass CPU/GPU timestamp clock alignment — pending commit SHA.
+- Display refresh-rate selection and persistence — pending commit SHA.
