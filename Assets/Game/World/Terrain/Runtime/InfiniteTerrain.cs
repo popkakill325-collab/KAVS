@@ -1103,9 +1103,12 @@ namespace KAVS.World
                     // sorting the active dictionary's candidates on every chunk-boundary crossing.
                     for (int i = 0; i < ringOffsets.Count; i++)
                     {
-                        int2 coord = center + ringOffsets[i];
-                        if (D2(coord, center) > tr2 ||
-                            !active.TryGetValue(coord, out Chunk ch) ||
+                        int2 offset = ringOffsets[i];
+                        if (offset.x * offset.x + offset.y * offset.y > tr2)
+                            break;
+
+                        int2 coord = center + offset;
+                        if (!active.TryGetValue(coord, out Chunk ch) ||
                             ch.go == null || !ch.go.activeSelf ||
                             ch.hasProps || propPendingSet.Contains(coord))
                             continue;
