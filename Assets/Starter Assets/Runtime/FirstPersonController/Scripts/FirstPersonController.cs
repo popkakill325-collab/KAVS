@@ -29,7 +29,8 @@ namespace StarterAssets
     {
         public event Action JumpStarted;
         public event Action Landed;
-        public bool IsSprinting => _input != null && _input.sprint;
+        // Sprint is a ground/swimming locomotion mode, not an airborne speed multiplier.
+        public bool IsSprinting => _input != null && _input.sprint && (Grounded || IsSwimming);
         public bool IsSliding => _isSliding;
         public bool HasGroundContact => _hasCurrentGroundContact;
         public bool IsSwimming => _waterMovement != null && _waterMovement.IsSwimming;
@@ -548,7 +549,8 @@ namespace StarterAssets
                 : Vector3.zero;
             bool swimming = IsSwimming;
 
-            float targetSpeed = _input.sprint
+            bool sprinting = _input.sprint && (Grounded || swimming);
+            float targetSpeed = sprinting
                 ? (swimming ? SwimmingSprintSpeed : SprintSpeed)
                 : (swimming ? SwimmingMoveSpeed : MoveSpeed);
             if (_input.move == Vector2.zero)
