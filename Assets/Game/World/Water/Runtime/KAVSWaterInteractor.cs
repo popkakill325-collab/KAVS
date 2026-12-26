@@ -1,6 +1,7 @@
 using HardArtcore.ShoreLine;
 using KAVS.World;
 using KAVS.Audio;
+using StarterAssets;
 using UnityEngine;
 
 namespace KAVS.Water
@@ -31,8 +32,23 @@ namespace KAVS.Water
         const float MinImpactMassScale = 0.75f;
         const float MaxImpactMassScale = 1.35f;
 
-        [Header("Всплеск")]
-        [Tooltip("Скорость входа в воду (м/с), ниже которой всплеска нет. Падение считается полностью, горизонтальная скорость — с коэффициентом 0.55.")]
+        [Header("Физика плавания")]
+        [Tooltip("Estimated volume at full submersion. 0.064 m^3 gives gentle positive buoyancy for a 60 kg body.")]
+        [SerializeField, Min(0.001f)] float fullySubmergedBodyVolume = 0.064f;
+        [Tooltip("Fluid density in kg/m^3.")]
+        [SerializeField, Min(0f)] float waterDensity = 1000f;
+        [Tooltip("Tuned quadratic drag coefficient area (CdA) in m^2.")]
+        [SerializeField, Min(0f)] float waterDragArea = 0.08f;
+        [Tooltip("Water velocity in m/s. Zero represents still water.")]
+        [SerializeField] Vector3 waterVelocity = Vector3.zero;
+
+        [Header("Порог плавания")]
+        [Tooltip("Enter swimming when this much of the body height is submerged, measured from the feet.")]
+        [SerializeField, Min(0f)] float swimmingEnterDepth = 1.15f;
+        [Tooltip("Leave swimming only after the submerged depth falls below this value.")]
+        [SerializeField, Min(0f)] float swimmingExitDepth = 0.9f;
+
+        [Header("Всплеск")]        [Tooltip("Скорость входа в воду (м/с), ниже которой всплеска нет. Падение считается полностью, горизонтальная скорость — с коэффициентом 0.55.")]
         [Min(0f)] public float splashMinSpeed = 0.75f;
 
         [Header("След")]
@@ -53,6 +69,7 @@ namespace KAVS.Water
         InfiniteTerrain terrain;
         Rigidbody effectOwner;
         CharacterController characterController;
+        FirstPersonController movementController;
         Collider[] bodyColliders;
         bool autoHalfWidth;
         float nextTerrainLookup;
@@ -65,9 +82,18 @@ namespace KAVS.Water
         Vector3 lastPosition;
         bool hasLastPosition;
         bool inWater;
+        bool swimming;
         KAVSPlayerAudio playerAudio;
 
         public bool IsInWater => inWater;
+        public bool IsSwimming => swimming;
+
+        /// <summary>Velocity of the water itself in m/s; zero represents still water.</summary>
+        public Vector3 WaterVelocity
+        {
+            get => waterVelocity;
+            set => waterVelocity = value;
+        }
         float distanceSinceWake;
         float distanceSinceFootstep;
         bool nextFootIsLeft = true;
@@ -87,6 +113,7 @@ namespace KAVS.Water
             autoHalfWidth = halfWidth <= 0f;
             effectOwner = GetComponent<Rigidbody>();
             characterController = GetComponent<CharacterController>();
+            movementController = GetComponent<FirstPersonController>();
             playerAudio = GetComponent<KAVSPlayerAudio>();
             RefreshBodyBounds(transform.position, out _);
         }
@@ -136,10 +163,70 @@ namespace KAVS.Water
             }
         }
 
+        /// <summary>Returns water acceleration in m/s^2; does not move the body.</summary>
+        public Vector3 GetMovementAcceleration(
+            Vector3 playerVelocity, float bodyMassKg, float gravityMagnitude, float deltaTime)
+        {
+            if (deltaTime <= 1e-5f || characterController == null || !characterController.enabled)
+            {
+                swimming = false;
+                return Vector3.zero;
+            }
+
+            Vector3 rootPosition = transform.position;
+            if (!RefreshBodyBounds(rootPosition, out Bounds bodyBounds))
+            {
+                swimming = false;
+                return Vector3.zero;
+            }
+
+            Vector3 bodyCenter = bodyBounds.center;
+            Vector3 lookupPosition = new Vector3(bodyCenter.x, rootPosition.y, bodyCenter.z);
+            water = WaterSurface.Find(lookupPosition);
+            if (water == null || !water.isActiveAndEnabled)
+            {
+                swimming = false;
+                return Vector3.zero;
+            }
+
+            if (terrain == null && Time.unscaledTime >= nextTerrainLookup)
+            {
+                terrain = FindAnyObjectByType<InfiniteTerrain>();
+                nextTerrainLookup = Time.unscaledTime + 2f;
+            }
+
+            samplePoint[0] = new Vector3(bodyCenter.x, bodyBounds.min.y, bodyCenter.z);
+            float surfaceY;
+            if (terrain != null)
+            {
+                float ground = terrain.SampleHeight(samplePoint[0].x, samplePoint[0].z);
+                sampleDepth[0] = Mathf.Max(0f, water.transform.position.y - ground);
+                surfaceY = water.SampleHeight(samplePoint[0], sampleDepth[0]);
+            }
+            else
+            {
+                surfaceY = water.SampleHeight(samplePoint[0]);
+            }
+
+            float submergedDepth = surfaceY - bodyBounds.min.y;
+            swimming = swimming
+                ? submergedDepth > swimmingExitDepth
+                : submergedDepth > swimmingEnterDepth;
+            if (!swimming)
+                return Vector3.zero;
+
+            float bodyHeight = Mathf.Max(bodyBounds.size.y, 0.1f);
+            float submergedFraction = Mathf.Clamp01(submergedDepth / bodyHeight);
+            return KAVSWaterPhysicsMath.CalculateAcceleration(
+                playerVelocity, waterVelocity, submergedFraction, bodyMassKg,
+                fullySubmergedBodyVolume, waterDensity, waterDragArea,
+                gravityMagnitude, deltaTime);
+        }
         void OnEnable()
         {
             hasLastPosition = false;
             inWater = false;
+            swimming = false;
             distanceSinceWake = 0f;
             distanceSinceFootstep = 0f;
             nextFootIsLeft = true;
@@ -183,6 +270,7 @@ namespace KAVS.Water
             if (water == null || !water.isActiveAndEnabled)
             {
                 inWater = false;
+                swimming = false;
                 distanceSinceFootstep = 0f;
                 return;
             }
@@ -272,7 +360,9 @@ namespace KAVS.Water
             }
 
             bool groundedCharacter = characterController != null && characterController.enabled &&
-                                     characterController.isGrounded;
+                                     (movementController != null
+                                         ? movementController.HasGroundContact
+                                         : characterController.isGrounded);
             // Unknown ground depth is not treated as shallow water; retain the broad body wake until Terrain is available.
             bool shallowFootContact = groundedCharacter && terrain != null && column <= MaxFootstepWaterDepth;
 
