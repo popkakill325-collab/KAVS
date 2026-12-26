@@ -430,3 +430,5 @@ The entries below identify the focused commits made on this audit branch. Unity 
 - `a273cdf6` — record successful water-stride Harness validation.
 - `e81498c6` — record WaterTuning and buoyancy validation status.
 - `386e40d7` — document completed CI validation, open PlayMode/GPU/audio checks, and grass shadow-casting limitation.
+- `01c043d1` — refine WaterTuning validation diagnostics.
+- This commit removes an unused opposite-direction water-noise sample from the Harness correlation test.
