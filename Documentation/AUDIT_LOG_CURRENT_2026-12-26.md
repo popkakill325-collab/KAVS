@@ -234,6 +234,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** calculate the flower candidate count before scheduling and allocate the output NativeList to that capacity. This removes avoidable per-tile reallocation from the Burst job without changing flower density or placement. Static review only; profile grass tile generation in Unity to quantify the allocation reduction.
 
+### AUD-C-032 — Ground footsteps accumulated an unbounded stride backlog after long frame hitches
+
+**Severity:** low / audio timing  
+**Evidence:** the ground-footstep loop capped playback at two events per frame but retained all remaining whole-step distance. After a sufficiently long frame hitch (for example, 1 second at sprint speed), subsequent frames emitted delayed footsteps at the same position until the backlog was consumed. The water stride scheduler already discards excess whole steps while preserving fractional stride phase.
+
+**Disposition:** after the two-event cap, discard any remaining whole steps with modulo while preserving the fractional distance remainder. This prevents delayed audio bursts without changing normal cadence. Static review only; verify with a simulated long frame hitch in Unity.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -287,3 +294,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Grass wind-bend bounds correction — pending commit SHA.
 - Grass job cleanup exception isolation — pending commit SHA.
 - Grass flower job output preallocation — pending commit SHA.
+- Ground footstep hitch-backlog correction — pending commit SHA.
