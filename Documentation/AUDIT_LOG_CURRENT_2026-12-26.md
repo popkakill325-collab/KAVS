@@ -344,7 +344,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 ## Commit log
 
-The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions run #172 at `fa505fa1`. The latest completed Player build and Harness run is #174; see the individual finding notes for remaining Unity runtime checks. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
+The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions run #172 at `fa505fa1`. The latest completed Player build and Harness run is #175; see the individual finding notes for remaining Unity runtime checks. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
 - `e50e0f78` — establish the audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — add audit-branch push trigger and pull-request validation.
@@ -397,4 +397,5 @@ The entries below identify the focused commits made on this audit branch. Unity 
 - `d6929171` — fall back to the highest supported refresh rate for a saved resolution.
 - `3ba765e6` — resolve the ShoreLine effects-buffer water level from the surface covering the camera.
 - `6ddadde3` — reconcile five-layer Terrain documentation, development-branch metadata and repository structure.
+- `e3c5c705` — add deterministic water stride scheduler regression tests and remove a stale root-level graph entry.
 - Documentation reconciliation for the five-layer runtime, current development branch, and repository tree — this commit.
