@@ -57,6 +57,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** added `Physics.SyncTransforms()` after restoring the controller's enabled state and before resetting movement state. This aligns recovery with the spawn path. Verification is static/code-review only; the recovery scenario still needs an in-Editor PlayMode test.
 
+### AUD-C-006 — Steep-slope collision could mark a rising character as sliding
+
+**Severity:** medium / movement-state correctness  
+**Evidence:** `OnControllerColliderHit` could set `_isSliding` for a steep support contact even when vertical velocity was upward. The next `GetSlopeAcceleration` call would enter the previous-slide deceleration path before considering the upward velocity, potentially carrying slide state through a jump or upward impulse.
+
+**Disposition:** the collision callback now retains the ground-contact latch but does not start a slide while vertical velocity is upward. The slide integrator also clears slide state during upward motion. Unity PlayMode verification is still required for jump/impulse-on-steep-slope scenarios.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -81,4 +88,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `7eb61ccb` — sanitize non-finite water kinematics and align invalid-mass fallback with the 60 kg player profile; add Harness regression cases.
 - `37a3adcf` — named reserved layer 8 `Player`, preserving its numeric index.
 - `7eb61ccb` — sanitized non-finite water kinematics and added Harness regression tests.
-- Fall-recovery transform synchronization — pending commit SHA.
+- `2e0adcea` — synchronize physics transforms after fall recovery.
+- Upward-motion slope-state guard — pending commit SHA.

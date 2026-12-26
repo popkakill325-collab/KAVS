@@ -408,6 +408,11 @@ namespace StarterAssets
             _timeSinceGrounded = 0f;
             Grounded = true;
 
+            // Keep the contact latch for the next GroundedCheck, but do not classify
+            // an upward jump/impulse collision as an active downhill slide.
+            if (_physicsVelocity.y > 0.1f)
+                return;
+
             float startAngle = _controller.slopeLimit;
             float stopAngle = Mathf.Max(0f, startAngle - SlopeSlideStopHysteresisDegrees);
             bool wasSliding = _isSliding ||
@@ -436,14 +441,16 @@ namespace StarterAssets
             _steepSlopeAngle = 0f;
 
             float deltaTime = Mathf.Max(Time.deltaTime, 1e-5f);
-            if (IsSwimming)
+            if (IsSwimming || _physicsVelocity.y > 0.1f)
             {
+                // A rising character must not inherit or start a downhill slide from
+                // the ground probe/collision callbacks during a jump or upward impulse.
                 _isSliding = false;
                 _lastSlideNormal = Vector3.zero;
                 return Vector3.zero;
             }
 
-            if (hasContact && _physicsVelocity.y <= 0.1f)
+            if (hasContact)
             {
                 float startAngle = _controller != null ? _controller.slopeLimit : 55f;
                 float stopAngle = Mathf.Max(0f, startAngle - SlopeSlideStopHysteresisDegrees);
