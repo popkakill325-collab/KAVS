@@ -457,6 +457,8 @@ namespace KAVS.World
 
         void Setup()
         {
+            if (shape == null) shape = new TerrainNoise();
+            if (palette == null) palette = new TerrainPalette();
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
             chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize,
@@ -505,16 +507,19 @@ namespace KAVS.World
 
         void SetupUnityTerrain()
         {
-            float oceanDepth = Mathf.Max(2f, shape.oceanDepth);
-            float landLow = Mathf.Min(shape.plainsHeight * 0.3f, shape.plainsHeight * 1.15f);
-            float landHigh = Mathf.Max(shape.plainsHeight * 0.3f, shape.plainsHeight * 1.15f);
+            // Use the sanitized parameters that are also passed to the height jobs.
+            // Reading raw inspector values here could reintroduce NaN/Infinity into the
+            // shared TerrainData height range after ToParams had already sanitized them.
+            float oceanDepth = Mathf.Max(10f, noiseParams.oceanDepth);
+            float landLow = Mathf.Min(noiseParams.plainsHeight * 0.3f, noiseParams.plainsHeight * 1.15f);
+            float landHigh = Mathf.Max(noiseParams.plainsHeight * 0.3f, noiseParams.plainsHeight * 1.15f);
             float baseMin = Mathf.Min(-oceanDepth, landLow);
             float baseMax = Mathf.Max(-1.2f, landHigh);
-            float roll = Mathf.Max(Mathf.Abs(shape.plainsRoll), Mathf.Abs(shape.hillHeight));
-            float mountainMin = Mathf.Min(0f, shape.mountainHeight);
-            float mountainMax = Mathf.Max(0f, shape.mountainHeight);
-            float bump = Mathf.Abs(shape.bumpHeight);
-            float terraceDrop = Mathf.Max(0f, shape.terraceStep) * Mathf.Clamp01(shape.terraceStrength);
+            float roll = Mathf.Max(Mathf.Abs(noiseParams.plainsRoll), Mathf.Abs(noiseParams.hillHeight));
+            float mountainMin = Mathf.Min(0f, noiseParams.mountainHeight);
+            float mountainMax = Mathf.Max(0f, noiseParams.mountainHeight);
+            float bump = Mathf.Abs(noiseParams.bumpHeight);
+            float terraceDrop = Mathf.Max(0f, noiseParams.terraceStep) * Mathf.Clamp01(noiseParams.terraceStrength);
 
             // One shared vertical range is mandatory: per-chunk normalization would create edge cliffs.
             terrainMinHeight = baseMin - roll + mountainMin - bump - terraceDrop - 1f;

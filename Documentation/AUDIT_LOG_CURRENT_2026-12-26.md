@@ -113,6 +113,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** enforce a 0.1 m minimum sand width, sanitize non-finite palette channels and scalar parameters, and preserve ordered forest/rock/snow thresholds. Added Harness coverage verifying finite, normalized five-layer weights for malformed palette input.
 
+### AUD-C-014 — Terrain vertical bounds bypassed sanitized noise parameters
+
+**Severity:** high / terrain generation robustness  
+**Evidence:** `TerrainNoise.ToParams` feeds the height jobs, but `InfiniteTerrain.SetupUnityTerrain` independently read raw `shape.*` values to calculate the shared TerrainData vertical range. A malformed `NaN`/Infinity field could therefore be sanitized for height sampling yet still make `terrainMinHeight` or `terrainHeightRange` invalid. `Setup` also assumed non-null shape and palette objects.
+
+**Disposition:** ensure fallback shape/palette instances exist and derive the TerrainData bounds exclusively from the sanitized `noiseParams` passed to the jobs. This keeps normalization and sampled heights on the same parameter set. Requires Unity terrain-generation verification.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -145,4 +152,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `736635ec` — reject invalid submersion depth/body height before deriving buoyancy and drag fractions.
 - `bf4ebbb9` — preserve the true recovery anchor instead of storing the temporary vertical lift.
 - `e5891de7` — sanitize TerrainNoise values, enforce declared inspector ranges, and test finite generated height.
-- TerrainPalette sanitization and non-degenerate sand-width guard — pending commit SHA.
+- `c8f05e1d` — sanitize palette values, enforce non-degenerate sand width, and test finite normalized layer weights.
+- Terrain bounds now use sanitized noise parameters — pending commit SHA.
