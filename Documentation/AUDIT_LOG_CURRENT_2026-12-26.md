@@ -255,6 +255,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** cap the movement integration delta to 50 ms and use that same capped value for acceleration integration, slope-slide deceleration limits, and the single `CharacterController.Move` displacement. Coyote/fall/jump timers continue using real elapsed `Time.deltaTime`, so their timing does not slow down after a hitch. Static review only; verify jump height, swimming drag, slope response, and frame-hitch recovery in Unity Play Mode.
 
+### AUD-C-035 — Disabled terrain colliders could leave the player spawn coroutine waiting forever
+
+**Severity:** high / gameplay startup  
+**Evidence:** `KavsGameWorldBootstrap` waits until `InfiniteTerrain.IsColliderReadyAt` returns true before re-enabling the CharacterController. That method deliberately returns false when `InfiniteTerrain.colliders` is disabled. A gameplay scene accidentally configured with colliders off therefore remained in the spawn wait indefinitely, even though the terrain height jobs could finish.
+
+**Disposition:** enforce TerrainCollider generation in the gameplay bootstrap before enabling/rebuilding terrain. The setting remains available for non-gameplay preview scenes, but the playable world now restores the collision invariant required by CharacterController movement. Static review only; verify startup with `colliders` deliberately disabled in the GameWorld scene.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -311,3 +318,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Ground footstep hitch-backlog correction — pending commit SHA.
 - Terrain mask scalar metallic/smoothness fallback — pending commit SHA.
 - Player physics integration delta-time cap — pending commit SHA.
+- Gameplay terrain-collider invariant — pending commit SHA.

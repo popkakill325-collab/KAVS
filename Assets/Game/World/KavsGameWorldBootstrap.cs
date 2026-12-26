@@ -100,6 +100,17 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
 
         terrain.treeDensity = Mathf.Clamp01(settings.trees / 100f);
         terrain.rockDensity = Mathf.Clamp01(settings.resources / 100f);
+
+        // CharacterController spawning cannot complete without a TerrainCollider.
+        // This is a gameplay invariant, not an optional visual/streaming quality setting.
+        if (!terrain.colliders)
+        {
+            Debug.LogWarning(
+                "[KAVS World Bootstrap] Terrain colliders were disabled; enabling them for player movement.",
+                this);
+            terrain.colliders = true;
+        }
+
         terrain.enabled = true;
         terrain.Rebuild();
 
