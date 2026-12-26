@@ -50,6 +50,8 @@ namespace KAVS.World
         static readonly float[] PresetDensity = { 0.5f, 0.7f, 1f, 1.15f };
 
         static readonly int2 Clean = new int2(int.MaxValue, -1);
+        static readonly ProfilerMarker ClearMarker = new ProfilerMarker("KAVS.Grass.Clear");
+        static readonly ProfilerMarker FindNextTileMarker = new ProfilerMarker("KAVS.Grass.FindNextTile");
         static readonly ProfilerMarker ScheduleMarker = new ProfilerMarker("KAVS.Grass.Schedule");
         static readonly ProfilerMarker ApplyMarker = new ProfilerMarker("KAVS.Grass.Apply");
         static readonly ProfilerMarker UnloadMarker = new ProfilerMarker("KAVS.Grass.Unload");
@@ -134,6 +136,7 @@ namespace KAVS.World
 
         void Clear()
         {
+            using var sample = ClearMarker.Auto();
             foreach (Pending p in pending.Values)
             {
                 try { p.handle.Complete(); }
@@ -291,6 +294,7 @@ namespace KAVS.World
         /// <summary>Ставит job для ближайшего недостающего тайла. false - ставить нечего или занято.</summary>
         internal bool TryScheduleNext(int maxPendingJobs)
         {
+            using var sample = FindNextTileMarker.Auto();
             SyncWorld();
             Camera cam = ViewCamera();
             if (cam == null || pending.Count >= Mathf.Max(1, maxPendingJobs)) return false;
