@@ -4,7 +4,7 @@
 
 - Review branch: `audit/full-project-current-2026-12`
 - Initial comparison HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
-- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, and grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`.
+- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, and chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`.
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
 - Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
@@ -89,7 +89,7 @@ Status: pre-existing locomotion defect, still open. Air-control magnitude should
 
 Unlike the later pumps, this method does not call `HasMainThreadWorkBudget()` or yield between chunk operations. The 1.5 ms work budget therefore does not protect the boundary-frame refresh itself. This is a credible cause of periodic chunk-boundary spikes, especially with larger view distances or many resident chunks. It is pre-existing at the exact pre-audit base, not a change introduced by the current audit.
 
-The existing `KAVS.Terrain.RefreshWanted` Profiler marker wraps the whole method. If that marker dominates the hitch frame, the correct next change is to split refresh into a nearest-first incremental queue with a bounded per-frame operation budget. That refactor must preserve immediate nearby visibility and collider correctness; it should not be attempted blindly without measuring this marker first.
+The existing `KAVS.Terrain.RefreshWanted` marker wraps the whole method. Commit `8371bece` adds child markers `KAVS.Terrain.RefreshRecycle`, `KAVS.Terrain.RefreshQueue`, `KAVS.Terrain.RefreshActive`, and `KAVS.Terrain.RefreshPropsQueue` to isolate the expensive phase. If the refresh phases dominate the hitch frame, the correct next change is a nearest-first incremental queue with a bounded per-frame operation budget. That refactor must preserve immediate nearby visibility and collider correctness; it should not be attempted blindly without measuring these markers first.
 
 ### 9. New-chunk TerrainCollider activation could request unnecessary heightfield work
 
@@ -107,7 +107,7 @@ Static call-order finding in the pre-fix code:
 
 This does not reduce Terrain heightmap resolution, collider accuracy, view distance, vegetation density, or visual quality. It removes only the unnecessary activation path for chunks outside the collision radius. Colliders inside the required radius are still enabled normally.
 
-**Validation status:** source/diff reviewed; Unity Player build and Harness run #181 was still in progress at the time this note was written. Runtime Profiler A/B is still required to establish whether this was a material contributor to the reported hitch.
+**Validation status:** source/diff reviewed. Unity Player build and Harness run #181 passed for the TerrainCollider activation fix. The later profiler-marker-only commits were not included in that run. Runtime Profiler A/B is still required to establish whether this was a material contributor to the reported hitch.
 
 ### 10. The main-thread work budget is a soft budget, not a hard frame-time cap
 
@@ -146,13 +146,13 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 ## Validation state
 
 - GitHub Actions run #180 passed for the earlier code HEAD `63b41e79e4e78b92c71c83292111922a5aa625ac`.
-- GitHub Actions run #181 completed the Unity 6000.7.0f1 Player build and all configured Harness steps successfully for `98e40cb97c735c9e4c84f66a259f2728640860e9` (TerrainCollider activation fix). The follow-up comment-only commit and grass profiler-marker commit were not part of that run.
+- GitHub Actions run #181 completed successfully: Unity 6000.7.0f1 Player build and all configured Harness steps passed for `98e40cb97c735c9e4c84f66a259f2728640860e9` (TerrainCollider activation fix). The follow-up comment-only commit and the later grass/refresh profiler-marker commits were not part of that run.
 - CI validates compilation and the configured Harness targets; it does not establish stable frame time, prove absence of streaming hitches, or validate TerrainCollider activation and grass buffer release cost in PlayMode.
 - No Unity Profiler capture or A/B runtime result is available in this review.
 
 ## Required next steps before accepting the branch
 
-1. Capture a long-frame CPU Timeline while crossing a chunk boundary. Compare `KAVS.Terrain.RefreshWanted`, `KAVS.Terrain.UpdateCollider`, `FinishTerrain`, `CreateSurface`, `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, `KAVS.Grass.Unload`, `KAVS.Grass.ReleaseTile`, `KAVS.Grass.CreateBuffer`, and `KAVS.Grass.UploadBufferData`.
+1. Capture a long-frame CPU Timeline while crossing a chunk boundary. Compare `KAVS.Terrain.RefreshWanted` and its `RefreshRecycle` / `RefreshQueue` / `RefreshActive` / `RefreshPropsQueue` children, `KAVS.Terrain.UpdateCollider`, `FinishTerrain`, `CreateSurface`, `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, `KAVS.Grass.Unload`, `KAVS.Grass.ReleaseTile`, `KAVS.Grass.CreateBuffer`, and `KAVS.Grass.UploadBufferData`.
 2. Isolate the audit-only rendering changes: props bounds 8 m vs 5 m, SMAA on vs off, and selected graphics preset. Change one variable at a time.
 3. Compare the exact base `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9` against current HEAD under the same seed, view distance, graphics preset, camera route, and build configuration.
 4. Verify physics separately: sprint must not accelerate in air unless explicitly intended; air steering must have a deliberate, bounded control model; compare hitch behavior with and without the 50 ms integration cap.
