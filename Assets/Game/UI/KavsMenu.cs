@@ -315,7 +315,21 @@ public partial class KavsMenu : MonoBehaviour
         fade.AddToClassList("on");
         root.schedule.Execute(() =>
         {
-            StartWorld?.Invoke(w, isNew);
+            try
+            {
+                StartWorld?.Invoke(w, isNew);
+            }
+            catch (Exception exception)
+            {
+                // A failed scene/bootstrap callback must not strand the menu behind
+                // its loading overlay or leave the settings UI permanently busy.
+                Debug.LogException(exception, this);
+                busy = false;
+                fade.style.visibility = Visibility.Hidden;
+                fade.RemoveFromClassList("on");
+                return;
+            }
+
             gameObject.SetActive(false);
         }).ExecuteLater(800);
     }

@@ -185,6 +185,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** restore the full dry environment on the old camera before transferring ownership, restore its depth-texture mode, reset blend/submersion and disable the old underwater visuals, then capture/reparent against the new camera. Static review only; verify camera switching while submerged in Unity.
 
+### AUD-C-025 — StartWorld callback exceptions could strand the menu on its loading overlay
+
+**Severity:** medium / startup failure recovery  
+**Evidence:** `KavsMenu.Load` set `busy = true` and showed the loading overlay, then invoked the `StartWorld` event inside a scheduled callback without exception handling. If a bootstrap/scene-transition subscriber threw, the callback aborted before hiding the menu or clearing `busy`, leaving the user stuck on the loading screen with no retry path.
+
+**Disposition:** catch subscriber exceptions, log them against the menu component, restore overlay visibility, and clear the busy state. Successful dispatch still hides the menu as before. Static review only; verify a deliberately failing StartWorld subscriber in Unity Play Mode.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -231,3 +238,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Disabled water-FX source/particle cleanup — pending commit SHA.
 - Calm-water custom material ownership correction — pending commit SHA.
 - Underwater camera handoff cleanup — pending commit SHA.
+- StartWorld callback failure recovery — pending commit SHA.
