@@ -1088,22 +1088,30 @@ namespace KAVS.World
                 {
                     int tr2 = treeRadius * treeRadius;
                     int drop2 = (treeRadius + 1) * (treeRadius + 1);
+
+                    // First release foliage that is no longer in its retention radius.
+                    // Queue ordering is built separately from the already distance-sorted ringOffsets.
                     foreach (var kv in active)
                     {
-                        double dd = D2(kv.Key, center);
                         Chunk ch = kv.Value;
                         bool visible = ch.go != null && ch.go.activeSelf;
-                        if (visible && dd <= tr2)
-                        {
-                            if (!ch.hasProps && !propPendingSet.Contains(kv.Key))
-                                propQueue.Add(kv.Key);
-                        }
-                        else if ((!visible || dd > drop2) && ch.hasProps)
-                        {
+                        if ((!visible || D2(kv.Key, center) > drop2) && ch.hasProps)
                             ClearProps(ch);
-                        }
                     }
-                    propQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
+
+                    // ringOffsets is sorted once during Setup. Reuse that ordering instead of
+                    // sorting the active dictionary's candidates on every chunk-boundary crossing.
+                    for (int i = 0; i < ringOffsets.Count; i++)
+                    {
+                        int2 coord = center + ringOffsets[i];
+                        if (D2(coord, center) > tr2 ||
+                            !active.TryGetValue(coord, out Chunk ch) ||
+                            ch.go == null || !ch.go.activeSelf ||
+                            ch.hasProps || propPendingSet.Contains(coord))
+                            continue;
+
+                        propQueue.Add(coord);
+                    }
                 }
             }
         }
