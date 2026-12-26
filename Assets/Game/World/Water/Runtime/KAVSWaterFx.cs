@@ -53,7 +53,10 @@ namespace KAVS.Water
             {
                 if (instance == null && !quitting)
                     instance = new GameObject("KAVS Water FX").AddComponent<KAVSWaterFx>();
-                return instance;
+
+                // A disabled singleton must stay disabled: returning it would let Add()
+                // register this WaterEffectSource again after OnDisable unregistered it.
+                return instance != null && instance.isActiveAndEnabled ? instance : null;
             }
         }
 
