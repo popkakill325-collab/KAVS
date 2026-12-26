@@ -310,6 +310,13 @@ namespace StarterAssets
 
             _hasCurrentGroundContact = true;
             _timeSinceGrounded = 0f;
+            if (!Grounded)
+            {
+                if (_suppressNextLandingEvent)
+                    _suppressNextLandingEvent = false;
+                else
+                    Landed?.Invoke();
+            }
             Grounded = true;
 
             float startAngle = _controller.slopeLimit;
