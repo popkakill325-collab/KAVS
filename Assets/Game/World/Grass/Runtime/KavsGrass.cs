@@ -52,6 +52,11 @@ namespace KAVS.World
         static readonly int2 Clean = new int2(int.MaxValue, -1);
         static readonly ProfilerMarker ScheduleMarker = new ProfilerMarker("KAVS.Grass.Schedule");
         static readonly ProfilerMarker ApplyMarker = new ProfilerMarker("KAVS.Grass.Apply");
+        static readonly ProfilerMarker UnloadMarker = new ProfilerMarker("KAVS.Grass.Unload");
+        static readonly ProfilerMarker ReleaseTileMarker = new ProfilerMarker("KAVS.Grass.ReleaseTile");
+        static readonly ProfilerMarker ReadHeightmapMarker = new ProfilerMarker("KAVS.Grass.ReadTerrainHeightmap");
+        static readonly ProfilerMarker CreateBufferMarker = new ProfilerMarker("KAVS.Grass.CreateBuffer");
+        static readonly ProfilerMarker UploadBufferMarker = new ProfilerMarker("KAVS.Grass.UploadBufferData");
 
         sealed class Tile
         {
@@ -331,7 +336,9 @@ namespace KAVS.World
             }
 
             int resolution = data.heightmapResolution;
-            float[,] heights = data.GetHeights(0, 0, resolution, resolution);
+            float[,] heights;
+            using (ReadHeightmapMarker.Auto())
+                heights = data.GetHeights(0, 0, resolution, resolution);
             heightmapCache[chunkKey] = new HeightmapCacheEntry
             {
                 source = data,
@@ -512,14 +519,17 @@ namespace KAVS.World
                 CutArray(copy, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
             }
 
-            buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, source.Length, GrassInstance.Stride);
-            buffer.SetData(copy);
+            using (CreateBufferMarker.Auto())
+                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, source.Length, GrassInstance.Stride);
+            using (UploadBufferMarker.Auto())
+                buffer.SetData(copy);
             block = new MaterialPropertyBlock();
             block.SetBuffer("_Grass", buffer);
         }
 
         void Unload(Vector3 eye, float tileSize, float radius)
         {
+            using var unloadSample = UnloadMarker.Auto();
             scratch.Clear();
             foreach (int2 key in tiles.Keys)
                 if (!TryGetTile(key, tileSize, out _, out Vector3 terrainPosition) ||
@@ -527,7 +537,8 @@ namespace KAVS.World
                     scratch.Add(key);
             foreach (int2 key in scratch)
             {
-                tiles[key].Dispose();
+                using (ReleaseTileMarker.Auto())
+                    tiles[key].Dispose();
                 tiles.Remove(key);
             }
         }
