@@ -248,6 +248,10 @@ namespace KAVS.World
         float[,,] alphamapScratch;
         float[,] heightsScratch;
         static readonly ProfilerMarker RefreshWantedMarker = new ProfilerMarker("KAVS.Terrain.RefreshWanted");
+        static readonly ProfilerMarker RefreshRecycleMarker = new ProfilerMarker("KAVS.Terrain.RefreshRecycle");
+        static readonly ProfilerMarker RefreshQueueMarker = new ProfilerMarker("KAVS.Terrain.RefreshQueue");
+        static readonly ProfilerMarker RefreshActiveMarker = new ProfilerMarker("KAVS.Terrain.RefreshActive");
+        static readonly ProfilerMarker RefreshPropsQueueMarker = new ProfilerMarker("KAVS.Terrain.RefreshPropsQueue");
         static readonly ProfilerMarker RecycleChunkMarker = new ProfilerMarker("KAVS.Terrain.RecycleChunk");
         static readonly ProfilerMarker RefreshNeighborsMarker = new ProfilerMarker("KAVS.Terrain.RefreshNeighbors");
         static readonly ProfilerMarker TerrainLodRefreshMarker = new ProfilerMarker("KAVS.Terrain.RefreshLodError");
@@ -1023,22 +1027,29 @@ namespace KAVS.World
             double unload2 = unload * unload;
             double visible2 = (double)visibleRadius * visibleRadius;
 
-            tmpKeys.Clear();
-            foreach (var kv in active)
-                if (D2(kv.Key, center) > unload2) tmpKeys.Add(kv.Key);
-            for (int i = 0; i < tmpKeys.Count; i++) Recycle(tmpKeys[i]);
-
-            queue.Clear();
-            queueHead = 0;
-            for (int i = 0; i < ringOffsets.Count; i++)
+            using (RefreshRecycleMarker.Auto())
             {
-                int2 coord = center + ringOffsets[i];
-                if (!active.ContainsKey(coord) && !pendingSet.Contains(coord) &&
-                    !terrainAlphamapApplySet.Contains(coord) &&
-                    !terrainHeightmapSyncSet.Contains(coord))
-                    queue.Add(coord);
+                tmpKeys.Clear();
+                foreach (var kv in active)
+                    if (D2(kv.Key, center) > unload2) tmpKeys.Add(kv.Key);
+                for (int i = 0; i < tmpKeys.Count; i++) Recycle(tmpKeys[i]);
             }
 
+            using (RefreshQueueMarker.Auto())
+            {
+                queue.Clear();
+                queueHead = 0;
+                for (int i = 0; i < ringOffsets.Count; i++)
+                {
+                    int2 coord = center + ringOffsets[i];
+                    if (!active.ContainsKey(coord) && !pendingSet.Contains(coord) &&
+                        !terrainAlphamapApplySet.Contains(coord) &&
+                        !terrainHeightmapSyncSet.Contains(coord))
+                        queue.Add(coord);
+                }
+            }
+
+            using (RefreshActiveMarker.Auto())
             foreach (var kv in active)
             {
                 Chunk ch = kv.Value;
@@ -1069,28 +1080,31 @@ namespace KAVS.World
                 }
             }
 
-            propQueue.Clear();
-            propQueueHead = 0;
-            if (trees || rocks)
+            using (RefreshPropsQueueMarker.Auto())
             {
-                int tr2 = treeRadius * treeRadius;
-                int drop2 = (treeRadius + 1) * (treeRadius + 1);
-                foreach (var kv in active)
+                propQueue.Clear();
+                propQueueHead = 0;
+                if (trees || rocks)
                 {
-                    double dd = D2(kv.Key, center);
-                    Chunk ch = kv.Value;
-                    bool visible = ch.go != null && ch.go.activeSelf;
-                    if (visible && dd <= tr2)
+                    int tr2 = treeRadius * treeRadius;
+                    int drop2 = (treeRadius + 1) * (treeRadius + 1);
+                    foreach (var kv in active)
                     {
-                        if (!ch.hasProps && !propPendingSet.Contains(kv.Key))
-                            propQueue.Add(kv.Key);
+                        double dd = D2(kv.Key, center);
+                        Chunk ch = kv.Value;
+                        bool visible = ch.go != null && ch.go.activeSelf;
+                        if (visible && dd <= tr2)
+                        {
+                            if (!ch.hasProps && !propPendingSet.Contains(kv.Key))
+                                propQueue.Add(kv.Key);
+                        }
+                        else if ((!visible || dd > drop2) && ch.hasProps)
+                        {
+                            ClearProps(ch);
+                        }
                     }
-                    else if ((!visible || dd > drop2) && ch.hasProps)
-                    {
-                        ClearProps(ch);
-                    }
+                    propQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
                 }
-                propQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
             }
         }
 
