@@ -37,8 +37,10 @@ namespace HardArtcore.ShoreLine
         {
             if (water == null) throw new ArgumentNullException(nameof(water));
             if (waves.Length < 1 || waves.Length > 4) throw new ArgumentOutOfRangeException(nameof(waves), "1 to 4 waves");
-            if (!IsFinite(waveSpeed) || !IsFinite(anchorWS.x) || !IsFinite(anchorWS.z))
-                throw new ArgumentOutOfRangeException(nameof(waveSpeed), "Wave speed and anchor XZ must be finite.");
+            if (!IsFinite(waveSpeed))
+                throw new ArgumentOutOfRangeException(nameof(waveSpeed), "Wave speed must be finite.");
+            if (!IsFinite(anchorWS.x) || !IsFinite(anchorWS.z))
+                throw new ArgumentOutOfRangeException(nameof(anchorWS), "Wave anchor XZ must be finite.");
 
             // Validate every input and the material's phase basis before writing anything. A partial update
             // would leave CPU sampling and the GPU material using different wave packets.
@@ -88,11 +90,17 @@ namespace HardArtcore.ShoreLine
             if (water == null) throw new ArgumentNullException(nameof(water));
             var speeds = new Vector4(normalSpeed, foamSpeed, shoreBandSpeed, causticsSpeed);
             var phase = water.GetVector(ScrollPhaseId);
+            string[] speedParameterNames =
+            {
+                nameof(normalSpeed), nameof(foamSpeed), nameof(shoreBandSpeed), nameof(causticsSpeed)
+            };
             for (int i = 0; i < 4; i++)
             {
                 float currentSpeed = water.GetFloat(ScrollSpeedIds[i]);
-                if (!IsFinite(speeds[i]) || !IsFinite(currentSpeed) || !IsFinite(phase[i]))
-                    throw new ArgumentOutOfRangeException(nameof(speeds), "Scroll speeds and existing phase values must be finite.");
+                if (!IsFinite(speeds[i]))
+                    throw new ArgumentOutOfRangeException(speedParameterNames[i], "Scroll speed must be finite.");
+                if (!IsFinite(currentSpeed) || !IsFinite(phase[i]))
+                    throw new InvalidOperationException("The existing water scroll speed/phase contains a non-finite value.");
             }
 
             double time = WaterSurface.ShaderTime;

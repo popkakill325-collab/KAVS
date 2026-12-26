@@ -323,7 +323,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** medium / water simulation and renderer robustness  
 **Evidence:** `WaterTuning.SetWaves` and `SetScrollSpeeds` wrote caller-provided floats/vectors directly into the shared material, then refreshed every matching `WaterSurface`. NaN/Infinity in a wave direction, wavelength, speed, phase, or scroll speed could poison CPU wave sampling, renderer bounds, and the matching shader properties. `SetWaves` also wrote material vectors during the loop, so an invalid later wave could leave a partially updated material.
 
-**Disposition:** validate all new wave packets and existing phase/material values before any write. Require finite values and positive wavelengths for newly supplied waves; allow finite zero-direction packets as disabled waves. Validate all four scroll speeds and existing phase values before updating. Invalid state now throws before mutating the material. Static review and Player build only; no dedicated WaterTuning Harness target exists.
+**Disposition:** validate all new wave packets and existing phase/material values before any write. Require finite values and positive wavelengths for newly supplied waves; allow finite zero-direction packets as disabled waves. Validate all four scroll speeds and existing phase values before updating. Invalid state now throws before mutating the material. Exception parameter names distinguish wave speed, anchor XZ, and each individual scroll speed. Static review and Player build only; no dedicated WaterTuning Harness target exists.
 
 ### AUD-C-045 — Rigidbody buoyancy exposed stale submersion after buoyancy was disabled
 
@@ -371,7 +371,7 @@ These are not treated as CI failures; they require the Unity Editor, a Windows P
 
 ## Commit log
 
-The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions runs #172–#177. Run #176 includes WaterTuning validation; run #177 includes the buoyancy-state correction. The latest completed Player build and all Harness steps passed in run #177 at `43f55f18`; this includes the buoyancy-state correction. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
+The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions runs #172–#177. Run #176 includes WaterTuning validation; run #177 includes the buoyancy-state correction. The latest completed Player build and all Harness steps passed in run #177 at `43f55f18`; this includes the buoyancy-state correction. The current head refines WaterTuning validation diagnostics and is awaiting CI. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
 - `e50e0f78` — establish the audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — add audit-branch push trigger and pull-request validation.
