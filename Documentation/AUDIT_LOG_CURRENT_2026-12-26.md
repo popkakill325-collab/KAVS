@@ -41,7 +41,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** medium / runtime robustness  
 **Evidence:** `KAVSWaterPhysicsMath.CalculateAcceleration` used `playerVelocity` and `waterVelocity` directly. If either vector contained NaN/Infinity, `relativeSpeed` could bypass the drag branch while component multiplication by zero still propagated NaN into the returned acceleration. The invalid-mass fallback was also `1 kg`, unlike the controller impulse API's 60 kg fallback, creating extreme buoyancy for an invalid player mass. Swimming thresholds were not validated.
 
-**Disposition:** fixed on the audit branch. Non-finite vector components are sanitized, non-finite magnitude is neutralized, invalid player mass falls back to 60 kg, and invalid swimming thresholds preserve the previous mode. Added Harness regression cases for each condition. Pending CI verification.
+**Disposition:** fixed on the audit branch. Non-finite vector components are sanitized, non-finite magnitude is neutralized, invalid player mass falls back to 60 kg, and invalid swimming thresholds preserve the previous mode. Added Harness regression cases for each condition. Included in the successful Unity Player build and Harness run #172. PlayMode behavior remains unverified.
 
 ### AUD-C-004 — Player prefab uses unnamed Unity layer 8
 
@@ -127,7 +127,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** clear water/swimming flags, wake/footstep distance accumulators, last-position tracking, and cached surface on disable. Because `FirstPersonController` caches the interface provider and can still invoke it while the component is disabled, `GetMovementAcceleration` also now returns zero unless `isActiveAndEnabled`. This prevents a disabled interactor from reasserting swimming or applying water forces.
 
-**Audit correction:** the first implementation referenced a nonexistent `hasBodyBounds` member. CI caught it; those invalid assignments were removed in `65b81d12`. The current implementation also guards the cached interface call described above. A clean Player build is required before this finding is considered verified.
+**Audit correction:** the first implementation referenced a nonexistent `hasBodyBounds` member. CI caught it; those invalid assignments were removed in `65b81d12`. The current implementation also guards the cached interface call described above. The current code is included in the successful Unity Player build and Harness run #172. Component disable/re-enable behavior still needs an in-Editor PlayMode test.
 
 ### AUD-C-017 — Resolution and window mode were not persisted
 
@@ -274,7 +274,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** medium / PC display settings  
 **Evidence:** the menu collapsed `Screen.resolutions` to unique width/height pairs and called the three-argument `Screen.SetResolution`. This discarded the refresh-rate variants exposed by Unity and did not let players explicitly select or persist the monitor's refresh rate. On high-refresh PC displays, the selected mode could therefore fall back to the platform's default refresh rate.
 
-**Disposition:** retain valid width/height/refresh-rate modes, show the refresh rate in the option label, persist the `RefreshRate` numerator/denominator, and use Unity's refresh-aware `Screen.SetResolution` overload. Add exclusive fullscreen alongside borderless/windowed so players can actually request a specific refresh rate; borderless/windowed remain available. When loading preferences from older builds, fall back to the saved width/height before falling back to the current mode. Static review only; verify the Windows build exposes and applies the monitor's native high-refresh mode.
+**Disposition:** retain valid width/height/refresh-rate modes, show the refresh rate in the option label, persist the `RefreshRate` numerator/denominator, and use Unity's refresh-aware `Screen.SetResolution` overload. Add exclusive fullscreen alongside borderless/windowed so players can actually request a specific refresh rate; borderless/windowed remain available. When loading preferences from older builds, fall back to the saved width/height before falling back to the current mode. If the saved refresh rate is no longer available, retain the saved resolution and choose its highest available refresh rate. The Unity Player build passed in run #172; actual Windows monitor-mode behavior still requires a PC runtime check.
 
 ### AUD-C-038 — Both PC cameras rendered without anti-aliasing
 
@@ -295,7 +295,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** high / persistent settings correctness  
 **Evidence:** `KavsMenu.BuildSettings` read PlayerPrefs to select the displayed resolution, fullscreen mode, graphics preset, VSync and master-volume options. The apply callbacks only ran after the user changed a control. No startup path called `KavsGraphicsSettings.Apply(CurrentPreset)`, restored the saved display mode/resolution, or applied saved VSync/master volume. The menu could therefore show a saved option while the running game still used startup defaults. The graphics preset's directional-light filtering also needed to be reapplied after each scene loaded.
 
-**Disposition:** restore saved resolution/refresh/fullscreen mode and global VSync/master volume when the menu is enabled. Register the graphics preset application for every loaded scene so the active URP asset and that scene's directional lights receive the saved preset. Static review only; verify persistence across a full process restart and MainMenu-to-GameWorld transition on Windows.
+**Disposition:** restore saved resolution/refresh/fullscreen mode and global VSync/master volume when the menu is enabled. Register the graphics preset application for every loaded scene so the active URP asset and that scene's directional lights receive the saved preset. Hardened the fallback so a monitor that no longer exposes the saved refresh rate keeps the saved resolution and selects its highest available refresh rate. The Unity Player build passed in run #172; persistence across a full process restart and actual Windows monitor-mode behavior still require a PC runtime check.
 
 ## Initial findings
 
@@ -304,7 +304,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** process / validation coverage  
 **Evidence:** the current feature-branch workflow triggers on pushes to `main`, `feature/reactive-water-surface-parity`, and `feature/player-physics`, plus manual dispatch. It has no `pull_request` trigger and does not include this audit branch.
 
-**Disposition:** resolved on this audit branch in commit `c72a8a6b7208b56d635dfd3a0e47df910874d469`. Added `audit/full-project-current-2026-12` to push triggers and added `pull_request` validation targeting `main`. The branch-specific Actions run is being monitored.
+**Disposition:** resolved on this audit branch in commit `c72a8a6b7208b56d635dfd3a0e47df910874d469`. Added `audit/full-project-current-2026-12` to push triggers and added `pull_request` validation targeting `main`. The current audit branch's Unity Player build and all Harness steps passed in Actions run #172.
 
 ### AUD-C-002 — Orphan Unity folder metadata under water footsteps
 
@@ -314,6 +314,8 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Disposition:** resolved on this audit branch in commit `08a077c8c4262c4bfed60cfcb13779be375e7a5d`. The GUID was not referenced in the current branch's changed files and the repository search on the base branch found no references; the orphan metadata was removed.
 
 ## Commit log
+
+The entries below identify the focused commits made on this audit branch. The current branch includes the successful Player build and Harness validation in Actions run #172; static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
 - `e50e0f78` — initial audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — CI push trigger for audit branch and PR validation added.
@@ -337,25 +339,25 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `65b81d12` — remove the invalid water-interactor lifecycle field reference caught by CI.
 - `30ff7d83` — prevent cached water-interface calls from applying forces while the interactor is disabled.
 - `cf581faf` — guard menu preview against a missing terrain-noise configuration.
-- Procedural props culling-bounds correction — pending commit SHA.
-- Water audio/visual FX decoupling — pending commit SHA.
+- `edc8ca36` — expanded procedural props renderer bounds.
+- `75446ae0` — decoupled water audio from visual FX availability.
 - `35ca705b` — prevent the singleton getter from returning a disabled water-FX source.
-- Disabled water-FX source/particle cleanup — pending commit SHA.
-- Calm-water custom material ownership correction — pending commit SHA.
-- Underwater camera handoff cleanup — pending commit SHA.
-- StartWorld callback failure recovery — pending commit SHA.
-- ShoreLine buffer center multi-water height selection — pending commit SHA.
-- Terrain Tools null-settings preview guard — pending commit SHA.
-- Airborne slope-slide deceleration correction — pending commit SHA.
-- Grass wind-bend bounds correction — pending commit SHA.
-- Grass job cleanup exception isolation — pending commit SHA.
-- Grass flower job output preallocation — pending commit SHA.
-- Ground footstep hitch-backlog correction — pending commit SHA.
-- Terrain mask scalar metallic/smoothness fallback — pending commit SHA.
-- Player physics integration delta-time cap — pending commit SHA.
-- Gameplay terrain-collider invariant — pending commit SHA.
-- Grass CPU/GPU timestamp clock alignment — pending commit SHA.
-- Display refresh-rate selection and persistence — pending commit SHA.
-- High-quality SMAA on gameplay and menu cameras — pending commit SHA.
-- Runtime Terrain shader variant preservation — pending commit SHA.
-- Startup restoration of saved display, graphics, VSync and master-volume settings — pending commit SHA.
+- `84ff3874` — stop particles and reject disabled FX calls.
+- `4e6e65c3` — preserve custom calm-water material ownership.
+- `2d709a50` — restore underwater camera state before handoff.
+- `e51e15de` — recover the menu after StartWorld callback failure.
+- `4f25fc47` — center ShoreLine effects on the nearest water level.
+- `76c087aa` — guard Terrain Tools preview against null settings.
+- `403c024c` — stop slope-slide friction after ground contact is lost.
+- `13420d6a` — include wind-bent grass in tile culling bounds.
+- `aab602b9` — make grass job cleanup resilient to failures.
+- `cee7f1a7` — preallocate grass flower job output.
+- `b8f19c4b` — discard excess ground footstep backlog after hitches.
+- `68eeffb4` — preserve scalar Terrain mask metallic and smoothness.
+- `c15cb188` — cap player physics integration after frame hitches.
+- `3d6de14d` — require Terrain colliders for gameplay spawn.
+- `d4d0d6e3` — align grass timestamps with URP shader time.
+- `7adc6722` — expose and persist display refresh rates.
+- `6ceb3be3` — enable high-quality SMAA on PC cameras.
+- `62c58dfd` — preserve runtime Terrain shader variants in builds.
+- `fa505fa1` — restore saved display, graphics, VSync and master-volume settings on startup.

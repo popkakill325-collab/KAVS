@@ -149,15 +149,21 @@ public partial class KavsMenu : MonoBehaviour
         Resolution[] resolutions = Screen.resolutions;
         Resolution? selected = null;
 
+        // Prefer the exact saved refresh rate. If the monitor no longer exposes it,
+        // retain the saved resolution and choose its highest available refresh rate.
         foreach (Resolution resolution in resolutions)
         {
             if (resolution.width != width || resolution.height != height) continue;
             if (numerator > 0 && denominator > 0 &&
-                (resolution.refreshRateRatio.numerator != (uint)numerator ||
-                 resolution.refreshRateRatio.denominator != (uint)denominator))
-                continue;
-            selected = resolution;
-            break;
+                resolution.refreshRateRatio.numerator == (uint)numerator &&
+                resolution.refreshRateRatio.denominator == (uint)denominator)
+            {
+                selected = resolution;
+                break;
+            }
+
+            if (selected == null || resolution.refreshRateRatio.value > selected.Value.refreshRateRatio.value)
+                selected = resolution;
         }
 
         if (selected.HasValue)
