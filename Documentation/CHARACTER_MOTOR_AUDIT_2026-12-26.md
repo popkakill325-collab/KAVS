@@ -2,7 +2,7 @@
 **Date:** 2026-12-26  
 **Status:** implementation in progress; not accepted or merged  
 **Working branch:** `feature/character-motor-2026-12-26`  
-**Working HEAD audited:** `de95b63b0adcc5bf596553e36625617ae6b96bb9`  
+**Working HEAD audited:** `07f56bc2bef69233ca4bad3e737cc76f04c31447`  
 **Base checkpoint / main at start:** `5695252763cbe347e07be5a4e1f3ad418c85008d`  
 **Audit branch:** `audit/character-motor-2026-12-26` (documentation-only branch)
 
@@ -121,6 +121,7 @@ This was a static architecture correction. The Unity build must still confirm th
 - `Assets/Starter Assets/Runtime/FirstPersonController/Scripts/FirstPersonController.cs`
 - `Assets/Game/World/Grass/Runtime/KavsGrass.cs`
 - `Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs`
+- `Assets/Game/World/Water/Runtime/KAVSWaterInteractor.cs`
 - `Assets/Starter Assets/Runtime/FirstPersonController/Prefabs/PlayerCapsule.prefab`
 - `Harness/Stubs/UnityEngine.cs`
 - `Harness/Tests/CharacterMovementMathTest.cs`
@@ -149,6 +150,7 @@ No world-generation algorithms, Terrain rendering/materials, water shaders, came
 17. `2c2cfe5ac564d516b83431548beebe0876135fcc` — Motor Stage 3.13: budget chunk-boundary refresh work
 18. `0e848405267b99758cdc42152530891e01c0168f` — Motor Stage 3.14: instrument movement costs and verify low-speed friction
 19. `de95b63b0adcc5bf596553e36625617ae6b96bb9` — Motor Stage 3.15: keep tangent normalization compatible with Harness
+20. `07f56bc2bef69233ca4bad3e737cc76f04c31447` — Motor Stage 3.16: preallocate refresh work and profile movement subsystems
 
 ## 7. Automated test coverage and current validation state
 
@@ -164,15 +166,18 @@ A new deterministic Harness suite covers:
 
 The Unity stubs were extended only for the vector/math methods required by these pure calculations. A first follow-up run exposed that the stub lacks `Vector3 / float`; the production code now normalizes by multiplying by the reciprocal, which is equivalent and keeps the Harness compatible. A regression case now verifies that kinetic friction can bring a near-zero downhill velocity to rest without reversing it in one integration step.
 
-The player motor now exposes Unity Profiler markers `KAVS.Player.GroundCheck`, `KAVS.Player.JumpAndGravity`, and `KAVS.Player.Move` so the cost of support sampling, jump integration, and the single CharacterController movement pass can be separated in a real capture.
+The player motor now exposes Unity Profiler markers `KAVS.Player.GroundCheck`, `KAVS.Player.JumpAndGravity`, `KAVS.Player.Move`, and nested `KAVS.Player.CharacterControllerMove` so support sampling, jump integration, managed movement, and the native controller solve can be separated in a real capture. Additional markers isolate `KAVS.Grass.UpdateTrail`, `KAVS.Grass.UpdateMaterial`, `KAVS.Grass.Draw`, `KAVS.Water.MovementAcceleration`, and `KAVS.Water.Interactor.LateUpdate`.
 
-**CI status at this audit revision:** run #219 for the earlier HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully. Run #220 for `c838074eb4e2e3c385b3c57a6de9042077efd7a9` completed with a Harness compile failure: Unity Player build and core terrain Harness passed, but the character-movement Harness stopped at `Vector3 / float` because the repository's test stub does not define that operator. The code now uses equivalent multiplication by the reciprocal in commit `de95b63`; the failure was not a Unity Player compile failure. Run #221 was cancelled after a newer push. Run #222 for the pre-fix instrumentation commit `0e848405267b99758cdc42152530891e01c0168f` was in progress; run #223 for the current fixed HEAD `de95b63b0adcc5bf596553e36625617ae6b96bb9` was pending.
+`InfiniteTerrain.Setup` preallocates the active/recycle snapshots and terrain/prop queues based on the configured preload/unload radius. `ClearAll` resets the incremental refresh indices and pending state, preventing stale work from surviving disable/rebuild cycles.
+
+**CI status at this audit revision:** run #219 for the earlier HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully. Run #220 for `c838074eb4e2e3c385b3c57a6de9042077efd7a9` completed with a Harness compile failure: Unity Player build and core terrain Harness passed, but the character-movement Harness stopped at `Vector3 / float` because the repository's test stub does not define that operator. The code now uses equivalent multiplication by the reciprocal in commit `de95b63`; the failure was not a Unity Player compile failure. Run #221 was cancelled after a newer push. Run #222 for the pre-fix instrumentation commit `0e848405267b99758cdc42152530891e01c0168f` completed with the same Harness stub operator failure. Run #223 for `de95b63b0adcc5bf596553e36625617ae6b96bb9` was in progress; run #224 for the current HEAD `07f56bc2bef69233ca4bad3e737cc76f04c31447` was pending.
 
 - Run #219: https://github.com/popkakill325-collab/KAVS/actions/runs/51971694338
 - Run #220: https://github.com/popkakill325-collab/KAVS/actions/runs/51975900232
 - Run #221: https://github.com/popkakill325-collab/KAVS/actions/runs/51976000994
 - Run #222: https://github.com/popkakill325-collab/KAVS/actions/runs/51976306709
 - Run #223: https://github.com/popkakill325-collab/KAVS/actions/runs/51976388774
+- Run #224: https://github.com/popkakill325-collab/KAVS/actions/runs/51976869899
 
 The Unity 6000.7.0f1 Linux x86_64 Player build passed. The core terrain algorithm Harness, character movement math Harness, terrain streaming integration Harness, ShoreLine water noise Harness, and water stamp CPU parity Harness all completed successfully. The job summary records every outcome as `success`.
 
