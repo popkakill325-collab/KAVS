@@ -1,5 +1,6 @@
 using System;
 using KAVS.Water;
+using UnityEngine;
 
 static class WaterStampParityTest
 {
@@ -84,6 +85,49 @@ static class WaterStampParityTest
             "crest transports water outward along the ring");
         Check(troughHeight < 0f && troughFlowX < 0f && Math.Abs(troughFlowZ) < 1e-6f,
             "trough reverses the local orbital flow");
+
+        const float fluidMass = 60f;
+        const float fluidVolume = 0.064f;
+        const float fluidDensity = 1000f;
+        const float fluidGravity = 15f;
+        const float dragArea = 0.08f;
+
+        Vector3 halfSubmerged = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, 0.5f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Vector3 fullySubmerged = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(Math.Abs(halfSubmerged.y - 8f) < 1e-4f &&
+              Math.Abs(fullySubmerged.y - 16f) < 1e-4f,
+            "buoyancy scales with submerged fraction for a 60 kg, 64 L body",
+            "half=" + halfSubmerged.y.ToString("F3") + " m/s^2, full=" +
+            fullySubmerged.y.ToString("F3") + " m/s^2");
+
+        Vector3 stillWaterDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(2f, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Vector3 movingWaterDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(2f, 0f, 0f), new Vector3(1f, 0f, 0f), 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(stillWaterDrag.x < 0f && Math.Abs(movingWaterDrag.x) < Math.Abs(stillWaterDrag.x),
+            "quadratic drag uses velocity relative to moving water",
+            "still=" + stillWaterDrag.x.ToString("F3") + ", current=" + movingWaterDrag.x.ToString("F3"));
+
+        Vector3 hitchDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(2f, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 2f);
+        float velocityAfterHitchDrag = 2f + hitchDrag.x * 2f;
+        Check(velocityAfterHitchDrag >= -1e-5f && velocityAfterHitchDrag <= 1e-5f,
+            "water drag cannot reverse relative velocity during a frame hitch",
+            "relative speed after drag=" + velocityAfterHitchDrag.ToString("F4") + " m/s");
+
+        Vector3 doubleMass = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, 1f, fluidMass * 2f, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(Math.Abs(doubleMass.y - 8f) < 1e-4f,
+            "buoyancy acceleration correctly scales inversely with body mass",
+            "120 kg full-submersion acceleration=" + doubleMass.y.ToString("F3") + " m/s^2");
 
         float walkSpacing = KAVSWaterStrideMath.StepSpacing(4f);
         float sprintSpacing = KAVSWaterStrideMath.StepSpacing(7f);
