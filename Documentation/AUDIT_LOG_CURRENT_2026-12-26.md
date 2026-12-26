@@ -276,6 +276,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** retain valid width/height/refresh-rate modes, show the refresh rate in the option label, persist the `RefreshRate` numerator/denominator, and use Unity's refresh-aware `Screen.SetResolution` overload. When loading preferences from older builds, fall back to the saved width/height before falling back to the current mode. Static review only; verify the Windows build exposes and applies the monitor's native high-refresh mode.
 
+### AUD-C-038 — Both PC cameras rendered without anti-aliasing
+
+**Severity:** medium / image quality  
+**Evidence:** both MainMenu and GameWorld cameras had post-processing enabled but `m_Antialiasing: 0`. The PC URP renderer is Deferred, so MSAA is not the applicable path; the renderer already has the post-process data needed for SMAA. The animated grass and prop shaders do not provide motion-vector passes, making temporal AA more likely to produce ghosting around moving foliage.
+
+**Disposition:** enable High-quality SMAA (`m_Antialiasing: 2`, quality already set to High) on both PC cameras. This improves geometric edge coverage without relying on temporal history or changing render scale/texture quality. Static review only; compare edge stability and GPU frame time in Unity at the target QHD resolution.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -335,3 +342,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Gameplay terrain-collider invariant — pending commit SHA.
 - Grass CPU/GPU timestamp clock alignment — pending commit SHA.
 - Display refresh-rate selection and persistence — pending commit SHA.
+- High-quality SMAA on gameplay and menu cameras — pending commit SHA.
