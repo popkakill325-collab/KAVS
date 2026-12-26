@@ -59,14 +59,17 @@ namespace KAVS.Water
             }
             float dragRate = 0f;
 
+            float submergedDragArea = dragArea * fraction;
             if (relativeSpeed > 1e-5f && IsFinitePositive(deltaTime) &&
-                IsFinitePositive(dragArea) && density > 0f)
+                IsFinitePositive(submergedDragArea) && density > 0f)
             {
                 // F_drag = -0.5 * rho * CdA * v_rel * |v_rel|.
+                // Scale the effective area with immersion so a small amount of water
+                // around the feet does not apply the full-body drag force.
                 // Dividing by mass turns force into acceleration. The effective
                 // drag rate is capped so drag alone cannot reverse relative velocity
                 // during a long frame or a hitch.
-                float dragCoefficient = 0.5f * density * dragArea / mass;
+                float dragCoefficient = 0.5f * density * submergedDragArea / mass;
                 dragRate = dragCoefficient * relativeSpeed;
                 float maximumNonReversingRate = 1f / deltaTime;
                 if (dragRate > maximumNonReversingRate)

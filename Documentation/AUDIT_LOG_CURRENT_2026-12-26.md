@@ -64,6 +64,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** the collision callback now retains the ground-contact latch but does not start a slide while vertical velocity is upward. The slide integrator also clears slide state during upward motion. Unity PlayMode verification is still required for jump/impulse-on-steep-slope scenarios.
 
+### AUD-C-007 — Quadratic drag applied full-body area at shallow immersion
+
+**Severity:** medium / water movement feel  
+**Evidence:** the water-force helper scaled buoyancy by `submergedFraction`, but used the full `dragArea` for every positive immersion. A 10 cm foot-level immersion therefore applied the same horizontal drag area as a fully submerged character, despite only a small fraction of the body being in water.
+
+**Disposition:** scale effective drag area linearly by submerged fraction. Added a Harness regression asserting 10 cm immersion produces the corresponding fractional drag rather than full-body drag. The simplified linear area model remains an approximation; final tuning still requires in-Editor movement tests.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -89,4 +96,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `37a3adcf` — named reserved layer 8 `Player`, preserving its numeric index.
 - `7eb61ccb` — sanitized non-finite water kinematics and added Harness regression tests.
 - `2e0adcea` — synchronize physics transforms after fall recovery.
-- Upward-motion slope-state guard — pending commit SHA.
+- `36bcf6b9` — prevent upward jumps/impulses from entering or retaining steep-slope slide state.
+- Shallow-water drag-area scaling — pending commit SHA.

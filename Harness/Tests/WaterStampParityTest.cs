@@ -117,6 +117,18 @@ static class WaterStampParityTest
             "fluid forces remain active before the swimming-control threshold",
             "10 cm immersion produces " + shallowSubmerged.y.ToString("F3") + " m/s^2 buoyancy");
 
+        Vector3 shallowWaterDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(4f, 0f, 0f), Vector3.zero, shallowSubmergedFraction, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Vector3 fullBodyDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(4f, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(shallowWaterDrag.x < 0f &&
+              Math.Abs(shallowWaterDrag.x / fullBodyDrag.x - shallowSubmergedFraction) < 1e-4f,
+            "quadratic drag area scales with the submerged body fraction",
+            "10 cm immersion drag=" + shallowWaterDrag.x.ToString("F3") +
+            ", full drag=" + fullBodyDrag.x.ToString("F3") + " m/s^2");
+
         Vector3 stillWaterDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
             new Vector3(2f, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
             fluidDensity, dragArea, fluidGravity, 1f / 60f);
