@@ -99,6 +99,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** retain the actual recovery destination/rotation as the safe anchor; the temporary lift is now only a spawn separation offset.
 
+### AUD-C-012 — TerrainNoise.ToParams did not enforce its own inspector constraints
+
+**Severity:** medium / generator robustness  
+**Evidence:** several serialized fields declare minimum/range constraints that the parameter conversion did not honor: e.g. `continentSize` (Min 200) was clamped only to 100, `oceanDepth` (Min 10) to 2, `terrainScale` (Min 20) to 10, and `bumpSize` (Min 2) to 1. More critically, `octaves` was passed through unbounded; zero/negative values make `Fbm` normalize by zero and can propagate NaN into terrain heightmaps. Several other range-constrained values were also passed through without sanitization.
+
+**Disposition:** `ToParams` now finite-sanitizes values and enforces the declared minimum/range constraints. Added a Harness regression using NaN, Infinity, and out-of-range values and verifies the resulting world-height sample is finite.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -129,4 +136,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `d0b1094a` — mark ShoreLine material vector edits dirty after Undo-backed changes.
 - `e3a5a411` — restore cursor state after F2 free-flight inspection.
 - `736635ec` — reject invalid submersion depth/body height before deriving buoyancy and drag fractions.
-- Fall-recovery safe-anchor correction — pending commit SHA.
+- `bf4ebbb9` — preserve the true recovery anchor instead of storing the temporary vertical lift.
+- TerrainNoise parameter sanitization — pending commit SHA.

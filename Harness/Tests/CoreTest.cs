@@ -15,12 +15,53 @@ public static class Program
     public static void Main()
     {
         var noise = new TerrainNoise().ToParams(1337);
+        TerrainNoiseSanitizationTest();
         GridBoundaryTest();
         TerrainHeightmapTest(noise);
         TerrainPaletteTest(noise);
         TerrainPresetTest();
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
+    }
+
+    static void TerrainNoiseSanitizationTest()
+    {
+        var malformed = new TerrainNoise
+        {
+            continentSize = float.NaN,
+            landAmount = float.PositiveInfinity,
+            oceanDepth = float.NaN,
+            erosionSize = 0f,
+            mountainAmount = float.NaN,
+            terrainScale = 0f,
+            octaves = 0,
+            lacunarity = float.NaN,
+            gain = float.PositiveInfinity,
+            warp = float.NaN,
+            bumpHeight = float.PositiveInfinity,
+            bumpSize = 0f,
+            terraceStep = float.NaN,
+            terraceStrength = float.PositiveInfinity
+        };
+
+        NoiseParams safe = malformed.ToParams(1337);
+        bool rangesValid =
+            safe.continentSize >= 200f && safe.oceanDepth >= 10f &&
+            safe.erosionSize >= 200f && safe.terrainScale >= 20f &&
+            safe.octaves >= 1 && safe.octaves <= 6 &&
+            safe.lacunarity >= 1.5f && safe.lacunarity <= 3f &&
+            safe.gain >= 0.2f && safe.gain <= 0.8f &&
+            safe.warp >= 0f && safe.warp <= 1.5f &&
+            safe.bumpHeight >= 0f && safe.bumpHeight <= 1.5f &&
+            safe.bumpSize >= 2f && safe.terraceStep == 0f &&
+            safe.terraceStrength >= 0f && safe.terraceStrength <= 1f;
+        float sample = WorldNoise.NaturalHeight(123f, -456f, safe);
+        bool finiteSample = !float.IsNaN(sample) && !float.IsInfinity(sample);
+
+        Check("TerrainNoise.ToParams sanitizes non-finite and out-of-range settings",
+            rangesValid && finiteSample,
+            "octaves=" + safe.octaves + " terrainScale=" + safe.terrainScale +
+            " sample=" + sample);
     }
 
     static void GridBoundaryTest()
