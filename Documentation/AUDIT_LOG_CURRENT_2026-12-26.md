@@ -262,6 +262,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** enforce TerrainCollider generation in the gameplay bootstrap before enabling/rebuilding terrain. The setting remains available for non-gameplay preview scenes, but the playable world now restores the collision invariant required by CharacterController movement. Static review only; verify startup with `colliders` deliberately disabled in the GameWorld scene.
 
+### AUD-C-036 — Grass cut/regrowth and trail timestamps used a different clock from the URP shader
+
+**Severity:** high / vegetation gameplay feedback  
+**Evidence:** `KavsGrass.Cut` and `UpdateTrail` stamped events with `Time.timeSinceLevelLoad`, while `KAVSGrass.shader` ages cuts and trail points using `_Time.y`. Unity 6 URP documents shader `_Time` as matching `Time.time` (application time), not `Time.timeSinceLevelLoad`. After the MainMenu-to-GameWorld scene load, the shader clock therefore included the time spent in the menu while the CPU timestamps reset to zero: fresh cuts could appear already regrown and fresh trails could appear expired.
+
+**Disposition:** use `Time.time` for both CPU cut timestamps and trail timestamps, matching URP's `_Time.y`. Update the job data comment to document the correct clock. Source: Unity 6 shader variable reference — https://docs.unity.com/en-us/engine/6000.0/manual/materials-and-shaders/shaders/reference/sl-unity-shader-variables. Static review only; verify cut persistence/regrowth and player trails after loading gameplay from the menu.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -319,3 +326,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Terrain mask scalar metallic/smoothness fallback — pending commit SHA.
 - Player physics integration delta-time cap — pending commit SHA.
 - Gameplay terrain-collider invariant — pending commit SHA.
+- Grass CPU/GPU timestamp clock alignment — pending commit SHA.

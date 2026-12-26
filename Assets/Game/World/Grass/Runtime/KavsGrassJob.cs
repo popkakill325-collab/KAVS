@@ -14,7 +14,7 @@ namespace KAVS.World
         public float height;
         public float width;
         public float rank;     // 0..1, порядок прореживания с расстоянием
-        public float cutTime;  // Time.timeSinceLevelLoad в момент покоса
+        public float cutTime;  // Time.time в момент покоса
         public float kind;      // 0 = трава, 1..4 = цвет цветка
         public float sunPatch;  // Static sun tint mask, precomputed once per clump.
         public const int Stride = 12 * sizeof(float);

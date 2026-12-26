@@ -218,7 +218,7 @@ namespace KAVS.World
         /// </summary>
         public int Cut(Vector3 center, float radius)
         {
-            float now = Time.timeSinceLevelLoad;
+            float now = Time.time;
             float regrowTotal = regrowDelay + regrowDuration;
             cuts.RemoveAll(c => now - c.time > regrowTotal);
             float2 c2 = new float2(center.x, center.z);
@@ -585,7 +585,7 @@ namespace KAVS.World
             // Высоко над землёй (полёт, прыжок со скалы) траву не мнём.
             if (p.y - ground > 2.6f) return;
             p.y = ground;
-            float now = Time.timeSinceLevelLoad;
+            float now = Time.time;
             Vector4 last = trail[trailHead];
             if (((Vector3)last - p).sqrMagnitude > TrailStep * TrailStep)
                 trailHead = (trailHead + 1) % TrailLength;
