@@ -189,6 +189,11 @@ namespace KAVS.Water
                 probeRadius = Mathf.Max(bounds.extents.y, 0.18f);
         }
 
+        void OnDisable()
+        {
+            submersion = 0f;
+        }
+
         void OnValidate()
         {
             bodyDensity = Mathf.Max(50f, bodyDensity);

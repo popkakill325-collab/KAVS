@@ -330,7 +330,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** low / runtime state consistency  
 **Evidence:** `KAVSBuoyancyBody.Submersion` is a public read-only state used to report the average immersed fraction. `FixedUpdate` returned immediately when the Rigidbody became kinematic, gravity was disabled, or probe data was unavailable, without clearing the previous submersion value. Consumers could continue to read a non-zero immersion value after buoyancy had stopped.
 
-**Disposition:** clear `submersion` on all early exits that disable buoyancy processing. Water lookup already clears it when no active surface covers the body. Static review and Player build only; verify a kinematic/gravity toggle in Unity Play Mode if this component is used by gameplay.
+**Disposition:** clear `submersion` on all early exits that disable buoyancy processing and in `OnDisable`, so a disabled component cannot expose stale immersion. Water lookup already clears it when no active surface covers the body. Static review and Player build only; verify a kinematic/gravity toggle in Unity Play Mode if this component is used by gameplay.
 
 ## Initial findings
 
@@ -371,7 +371,7 @@ These are not treated as CI failures; they require the Unity Editor, a Windows P
 
 ## Commit log
 
-The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions runs #172–#177. Run #176 includes WaterTuning validation; run #177 includes the buoyancy-state correction. The latest completed Player build and all Harness steps passed in run #177 at `43f55f18`; this includes the buoyancy-state correction. The current head refines WaterTuning validation diagnostics and is awaiting CI. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
+The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions runs #172–#177. Run #176 includes WaterTuning validation; run #177 includes the buoyancy-state correction. The latest completed Player build and all Harness steps passed in run #177 at `43f55f18`; this includes the buoyancy-state correction. The current head refines WaterTuning validation diagnostics and is awaiting CI. Rigidbody buoyancy now also clears its public submersion value when the component itself is disabled. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
 - `e50e0f78` — establish the audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — add audit-branch push trigger and pull-request validation.
