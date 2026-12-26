@@ -79,6 +79,18 @@ The sprint target-speed selection remains based on `_input.sprint` without a gro
 
 Status: pre-existing locomotion defect, still open. Air-control magnitude should be reviewed separately from the streaming regression.
 
+### 12. Chunk-boundary refresh bypasses the main-thread work budget
+
+`RefreshWanted` runs synchronously only when the player enters a different chunk. On that boundary frame it:
+- scans the active chunk dictionary to find and recycle out-of-range chunks;
+- rebuilds the wanted-coordinate queue by traversing every offset in the preload ring;
+- scans all active chunks again to change visibility, toggle colliders, clear props, and queue Terrain neighbor/LOD updates;
+- scans active chunks again to rebuild and sort the props queue.
+
+Unlike the later pumps, this method does not call `HasMainThreadWorkBudget()` or yield between chunk operations. The 1.5 ms work budget therefore does not protect the boundary-frame refresh itself. This is a credible cause of periodic chunk-boundary spikes, especially with larger view distances or many resident chunks. It is pre-existing at the exact pre-audit base, not a change introduced by the current audit.
+
+The existing `KAVS.Terrain.RefreshWanted` Profiler marker wraps the whole method. If that marker dominates the hitch frame, the correct next change is to split refresh into a nearest-first incremental queue with a bounded per-frame operation budget. That refactor must preserve immediate nearby visibility and collider correctness; it should not be attempted blindly without measuring this marker first.
+
 ### 9. New-chunk TerrainCollider activation could request unnecessary heightfield work
 
 Static call-order finding in the pre-fix code:
@@ -129,7 +141,7 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 
 ## Required next steps before accepting the branch
 
-1. Capture the long-frame CPU Timeline and GPU frame time with the current HEAD. Include the new `KAVS.Terrain.UpdateCollider` marker alongside terrain finish/create, SetHeights, alphamap upload, heightmap sync, props, and grass markers.
+1. Capture a long-frame CPU Timeline while crossing a chunk boundary. Compare `KAVS.Terrain.RefreshWanted` against `KAVS.Terrain.UpdateCollider`, `FinishTerrain`, `CreateSurface`, `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, props, and grass markers.
 2. Isolate the audit-only rendering changes: props bounds 8 m vs 5 m, SMAA on vs off, and selected graphics preset. Change one variable at a time.
 3. Compare the exact base `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9` against current HEAD under the same seed, view distance, graphics preset, camera route, and build configuration.
 4. Verify physics separately: sprint must not accelerate in air unless explicitly intended; air steering must have a deliberate, bounded control model; compare hitch behavior with and without the 50 ms integration cap.
