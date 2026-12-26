@@ -168,7 +168,7 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 - GitHub Actions run #180 passed for the earlier code HEAD `63b41e79e4e78b92c71c83292111922a5aa625ac`.
 - GitHub Actions run #181 completed successfully for the TerrainCollider activation fix at `98e40cb97c735c9e4c84f66a259f2728640860e9`.
 - GitHub Actions run #184 passed for the refresh subphase profiler-marker commit `8371bece354735265cd36640de221795c6831665`.
-- Run #185 built the Unity 6000.7.0f1 Player successfully for `a8dcd0182ada7b21e19e8105e03c341a07677697`; its Harness steps were still running when this report was updated.
+- Run #185 completed the Unity 6000.7.0f1 Player build and all configured Harness tests successfully for `a8dcd0182ada7b21e19e8105e03c341a07677697` (prop-queue sort removal).
 - Run #189 was queued for the latest code HEAD `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`; its result must be checked before calling the latest code CI-validated.
 - The intervening grass/cleanup instrumentation and final sprint-gating change are not yet covered by a completed run.
 - CI validates compilation and the configured Harness targets; it does not establish stable frame time, prove absence of streaming hitches, or validate TerrainCollider activation and grass buffer release cost in PlayMode.
