@@ -3,9 +3,10 @@
 ## Scope and comparison points
 
 - Review branch: `audit/full-project-current-2026-12`
-- Review HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
+- Initial comparison HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
+- Latest code fix: `98e40cb97c735c9e4c84f66a259f2728640860e9` (followed by comment-only clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`).
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
-- Difference: 62 commits ahead, 37 changed files.
+- Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
 - The remote repository currently exposes four branches: `main`, `feature/player-physics`, `audit/full-project-2026-12`, and `audit/full-project-current-2026-12`. No separate Claude tree-system branch is present in this remote branch list.
 
@@ -78,6 +79,40 @@ The sprint target-speed selection remains based on `_input.sprint` without a gro
 
 Status: pre-existing locomotion defect, still open. Air-control magnitude should be reviewed separately from the streaming regression.
 
+### 9. New-chunk TerrainCollider activation could request unnecessary heightfield work
+
+Static call-order finding in the pre-fix code:
+- `Terrain.CreateTerrainGameObject(data)` creates an active Terrain GameObject with a TerrainCollider.
+- The chunk root is hidden while data is prepared, but when the chunk becomes publishable the code previously activated the root before calling `UpdateCollider`.
+- `UpdateCollider` then disabled colliders outside `colliderRadius`. That ordering allowed a newly created, default-enabled TerrainCollider to become active briefly even when the chunk was not supposed to participate in gameplay physics.
+- Unity documents TerrainCollider as heightmap-based: PhysX generates its collision geometry from the assigned TerrainData heightmap, and Unity automatically generates Terrain colliders when creating a Terrain. This makes the transient activation a legitimate unnecessary-physics-work candidate, although documentation alone cannot prove its exact synchronous cost on this project/hardware.
+
+**Fix in `98e40cb9`:**
+- Deactivate the new Terrain surface during configuration.
+- Explicitly disable its TerrainCollider before assigning/publishing the TerrainData.
+- Keep the collider disabled while activating the chunk root, then let `UpdateCollider` enable it only when the chunk is inside the configured collider radius.
+- Add the `KAVS.Terrain.UpdateCollider` Profiler marker so the required collider-enable path can be measured separately.
+
+This does not reduce Terrain heightmap resolution, collider accuracy, view distance, vegetation density, or visual quality. It removes only the unnecessary activation path for chunks outside the collision radius. Colliders inside the required radius are still enabled normally.
+
+**Validation status:** source/diff reviewed; Unity Player build and Harness run #181 was still in progress at the time this note was written. Runtime Profiler A/B is still required to establish whether this was a material contributor to the reported hitch.
+
+### 10. The main-thread work budget is a soft budget, not a hard frame-time cap
+
+`HasMainThreadWorkBudget()` is checked before scheduling/applying work, but Unity API calls already in progress cannot be interrupted. In particular:
+- `FinishTerrain` rents/creates a Terrain chunk, copies 65×65 height samples into a managed array, and calls `TerrainData.SetHeightsDelayLOD`.
+- `PumpTerrainAlphamapApply` converts and uploads one 32-row alphamap batch per call.
+- `PumpTerrainHeightmapSync` calls `TerrainData.SyncHeightmap` before publishing the chunk.
+- `CreateUnityTerrainSurface` creates/configures Unity Terrain objects on the main thread.
+
+The current implementation already spreads alphamap uploads and heightmap synchronization across frames. The remaining indivisible native calls can still exceed the 1.5 ms budget individually. Do not lower heightmap/alphamap resolution to hide this. First measure the existing markers (`KAVS.Terrain.FinishTerrain`, `CreateSurface`, `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, and the new `UpdateCollider`) on a long frame.
+
+### 11. Terrain Jobs are Burst-compiled; ordinary completion is guarded by IsCompleted
+
+`BuildTerrainHeightmapJob` and `BuildTerrainAlphamapJob` are Burst-compiled `IJobParallelFor` jobs. The normal terrain and props pumps call `JobHandle.Complete` only after `IsCompleted` is true; Unity documents that `Complete` returns immediately for an already-completed job. This makes an unconditional main-thread wait in the ordinary chunk path less likely than a costly Unity native apply/activation call.
+
+The props builder is a Burst `IJob` (single Execute on one worker), while Terrain height and alphamap generation use parallel jobs. A long props job can still occupy a worker and delay other job chains; Unity recommends splitting long-running jobs because they do not yield. This remains a secondary profiler hypothesis, not a proven regression. The core `ChunkJobs.cs` file is byte-identical to the exact pre-audit base.
+
 ## Configuration clarification
 
 The GameWorld scene serializes `viewRadius: 22`, but `KavsGameWorldBootstrap.ApplyGraphicsSettings` overwrites it before rebuilding Terrain using the saved `kavs.viewDistance` preference. With the default preference index 1, the runtime value is 4 chunks; the available preset values are 2, 4, 6, 8, and 10. This behavior is present at the pre-audit base.
@@ -94,7 +129,7 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 
 ## Required next steps before accepting the branch
 
-1. Capture the long-frame CPU Timeline and GPU frame time with the current HEAD. Existing markers include terrain scheduling/completion, props completion, alphamap upload, heightmap sync, and grass work.
+1. Capture the long-frame CPU Timeline and GPU frame time with the current HEAD. Include the new `KAVS.Terrain.UpdateCollider` marker alongside terrain finish/create, SetHeights, alphamap upload, heightmap sync, props, and grass markers.
 2. Isolate the audit-only rendering changes: props bounds 8 m vs 5 m, SMAA on vs off, and selected graphics preset. Change one variable at a time.
 3. Compare the exact base `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9` against current HEAD under the same seed, view distance, graphics preset, camera route, and build configuration.
 4. Verify physics separately: sprint must not accelerate in air unless explicitly intended; air steering must have a deliberate, bounded control model; compare hitch behavior with and without the 50 ms integration cap.
@@ -102,4 +137,4 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 
 ## Current disposition
 
-**NOT READY FOR ACCEPTANCE.** The current evidence identifies plausible rendering-cost changes and an unresolved airborne sprint defect, but it does not yet prove the source of the reported streaming hitches. No code change is made in this report commit.
+**NOT READY FOR ACCEPTANCE.** A concrete unnecessary TerrainCollider activation path has been corrected, but its runtime impact is not yet measured. The main-thread Terrain apply calls and possible worker contention remain to be profiled. Graphics settings were not changed by the streaming fix. This report commit itself changes documentation only.
