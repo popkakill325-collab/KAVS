@@ -61,6 +61,7 @@ namespace KAVS.World
         static readonly ProfilerMarker ReadHeightmapMarker = new ProfilerMarker("KAVS.Grass.ReadTerrainHeightmap");
         static readonly ProfilerMarker CreateBufferMarker = new ProfilerMarker("KAVS.Grass.CreateBuffer");
         static readonly ProfilerMarker UploadBufferMarker = new ProfilerMarker("KAVS.Grass.UploadBufferData");
+        static readonly ProfilerMarker ApplyPendingCutsMarker = new ProfilerMarker("KAVS.Grass.ApplyPendingCuts");
 
         sealed class Tile
         {
@@ -550,6 +551,7 @@ namespace KAVS.World
 
             // Покос мог случиться, пока тайл строился: учитываем до единственной загрузки.
             int2 unused = Clean;
+            using (ApplyPendingCutsMarker.Auto())
             foreach (GrassCut relativeCut in cuts)
             {
                 // The scheduled job already applied the cut snapshot it received.
