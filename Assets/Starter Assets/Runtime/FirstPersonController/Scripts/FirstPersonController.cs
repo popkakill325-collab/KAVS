@@ -147,6 +147,7 @@ namespace StarterAssets
         private float _steepSlopeAngle;
         private float _timeSinceGrounded = 1f;
         private bool _hasCurrentGroundContact;
+        private bool _hadGroundContact;
         private bool _hasSteepSlopeContact;
         private bool _isSliding;
 
@@ -252,6 +253,7 @@ namespace StarterAssets
             _steepSlopeAngle = 0f;
             _timeSinceGrounded = GroundContactGrace + 1f;
             _hasCurrentGroundContact = false;
+            _hadGroundContact = false;
             _hasSteepSlopeContact = false;
             _isSliding = false;
             Grounded = false;
@@ -286,14 +288,16 @@ namespace StarterAssets
                 transform.position.y - GroundedOffset,
                 transform.position.z);
 
-            bool wasGrounded = Grounded;
             bool hasGroundContact = Physics.CheckSphere(
                 spherePosition, GroundedRadius, GroundLayers, QueryTriggerInteraction.Ignore);
 
             if (_controller != null && _controller.enabled && _controller.isGrounded)
                 hasGroundContact = true;
 
+            bool landedThisFrame = hasGroundContact && !_hadGroundContact;
             _hasCurrentGroundContact = hasGroundContact;
+            _hadGroundContact = hasGroundContact;
+
             if (hasGroundContact)
                 _timeSinceGrounded = 0f;
             else
@@ -301,7 +305,7 @@ namespace StarterAssets
 
             Grounded = hasGroundContact || _timeSinceGrounded <= GroundContactGrace;
 
-            if (!wasGrounded && hasGroundContact)
+            if (landedThisFrame)
             {
                 if (_suppressNextLandingEvent)
                     _suppressNextLandingEvent = false;
@@ -327,9 +331,11 @@ namespace StarterAssets
             if (contactHeight > _controller.radius * 1.25f)
                 return;
 
+            bool landedThisFrame = !_hadGroundContact;
             _hasCurrentGroundContact = true;
+            _hadGroundContact = true;
             _timeSinceGrounded = 0f;
-            if (!Grounded)
+            if (landedThisFrame)
             {
                 if (_suppressNextLandingEvent)
                     _suppressNextLandingEvent = false;
