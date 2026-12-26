@@ -150,6 +150,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** resolve one non-null `TerrainNoise` instance at the start of the preview search and pass it to the fallback search. Both candidate evaluation and fallback now use the same shape instance for that search. Static review only; the MainMenu scene still needs a Unity runtime check with a null shape reference.
 
+### AUD-C-020 — Procedural props mesh bounds were too small for generated tree crowns
+
+**Severity:** medium / renderer culling correctness  
+**Evidence:** `FinishProps` assigned a fixed 5 m horizontal padding around each chunk mesh. The actual generated geometry can extend farther: an oak crown's second blob can reach about 5.93 m from its trunk at maximum scale, and an acacia canopy can reach about 6.9 m. A tree placed near a chunk boundary could therefore lie outside the renderer's local bounds and be culled prematurely by frustum/occlusion culling.
+
+**Disposition:** increase horizontal mesh-bounds padding to 8 m. This covers the measured worst-case tree canopy and boulder-cluster extents without changing generated geometry or density. Requires visual verification at chunk edges in Unity.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -189,4 +196,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `e7c3f7e8` — reuse sanitized palette parameters during menu world search.
 - `65b81d12` — remove the invalid water-interactor lifecycle field reference caught by CI.
 - `30ff7d83` — prevent cached water-interface calls from applying forces while the interactor is disabled.
-- Menu preview null-shape fallback — pending commit SHA.
+- `cf581faf` — guard menu preview against a missing terrain-noise configuration.
+- Procedural props culling-bounds correction — pending commit SHA.

@@ -1841,8 +1841,14 @@ namespace KAVS.World
                         using (UploadPropsIndicesMarker.Auto())
                             m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
                     }
+                    // The largest acacia/oak crowns and clustered boulders can extend
+                    // more than 5 m beyond a chunk edge. Include their full generated footprint
+                    // so renderer frustum/occlusion culling does not pop edge vegetation.
+                    const float propsBoundsPadding = 8f;
                     var b = new Bounds();
-                    b.SetMinMax(new Vector3(-5f, info.y - 1f, -5f), new Vector3(chunkSize + 5f, info.z + 1f, chunkSize + 5f));
+                    b.SetMinMax(
+                        new Vector3(-propsBoundsPadding, info.y - 1f, -propsBoundsPadding),
+                        new Vector3(chunkSize + propsBoundsPadding, info.z + 1f, chunkSize + propsBoundsPadding));
                     m.bounds = b;
                     ch.propGO.SetActive(true);
                 }
