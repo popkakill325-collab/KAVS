@@ -106,6 +106,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** `ToParams` now finite-sanitizes values and enforces the declared minimum/range constraints. Added a Harness regression using NaN, Infinity, and out-of-range values and verifies the resulting world-height sample is finite.
 
+### AUD-C-013 — Zero sand width could create a degenerate smoothstep transition
+
+**Severity:** medium / terrain alphamap correctness  
+**Evidence:** `TerrainPalette.sandWidth` had no minimum constraint. `TerrainColor.Blend` uses it to form both edges of a smoothstep; zero width makes the edges equal, and negative width reverses them. `TerrainPalette.ToParams` also passed non-finite palette heights/slopes and colors into the Burst alphamap path without sanitization.
+
+**Disposition:** enforce a 0.1 m minimum sand width, sanitize non-finite palette channels and scalar parameters, and preserve ordered forest/rock/snow thresholds. Added Harness coverage verifying finite, normalized five-layer weights for malformed palette input.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -137,4 +144,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `e3a5a411` — restore cursor state after F2 free-flight inspection.
 - `736635ec` — reject invalid submersion depth/body height before deriving buoyancy and drag fractions.
 - `bf4ebbb9` — preserve the true recovery anchor instead of storing the temporary vertical lift.
-- TerrainNoise parameter sanitization — pending commit SHA.
+- `e5891de7` — sanitize TerrainNoise values, enforce declared inspector ranges, and test finite generated height.
+- TerrainPalette sanitization and non-degenerate sand-width guard — pending commit SHA.

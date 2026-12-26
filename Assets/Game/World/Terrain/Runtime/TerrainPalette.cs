@@ -32,28 +32,50 @@ namespace KAVS.World
         [Header("Высоты (метры)")]
         [Tooltip("Средний уровень открытого моря. Спокойные озёра и пруды задают свою высоту отдельно через KAVSCalmWaterBody.")]
         public float waterLevel = 0f;
-        public float sandWidth = 1.5f;
+        [Min(0.1f)] public float sandWidth = 1.5f;
         public float forestFrom = 4f, forestTo = 16f;
         public float rockFrom = 62f;
         public float snowFrom = 88f;
         [Tooltip("Склон, на котором начинается голый камень (грунт появляется раньше)")]
         [Range(0.1f, 0.7f)] public float rockSlope = 0.26f;
 
+        static float FiniteOr(float value, float fallback)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value) ? value : fallback;
+        }
+
         static float3 C(Color c)
         {
+            c.r = FiniteOr(c.r, 0f);
+            c.g = FiniteOr(c.g, 0f);
+            c.b = FiniteOr(c.b, 0f);
             if (QualitySettings.activeColorSpace == ColorSpace.Linear) c = c.linear;
             return new float3(c.r, c.g, c.b);
         }
 
-        public PaletteParams ToParams() => new PaletteParams
+        public PaletteParams ToParams()
         {
-            grass = C(grass), soil = C(soil), rock = C(rock), sand = C(sand), snow = C(snow),
-            forest = C(forest),
-            trunk = C(trunk), birch = C(birch), leaves = C(leaves), birchLeaves = C(birchLeaves),
-            acacia = C(acacia), pine = C(pine),
-            waterLevel = waterLevel, sandWidth = sandWidth, forestFrom = forestFrom, forestTo = forestTo,
-            rockFrom = rockFrom, snowFrom = snowFrom, rockSlope = rockSlope
-        };
+            float safeWaterLevel = FiniteOr(waterLevel, 0f);
+            float safeSandWidth = Mathf.Max(0.1f, FiniteOr(sandWidth, 1.5f));
+            float safeForestFrom = FiniteOr(forestFrom, 4f);
+            float safeForestTo = Mathf.Max(
+                FiniteOr(forestTo, 16f),
+                Mathf.Max(safeForestFrom + 0.1f, safeWaterLevel + safeSandWidth * 0.25f + 0.1f));
+            float safeRockFrom = FiniteOr(rockFrom, 62f);
+
+            return new PaletteParams
+            {
+                grass = C(grass), soil = C(soil), rock = C(rock), sand = C(sand), snow = C(snow),
+                forest = C(forest),
+                trunk = C(trunk), birch = C(birch), leaves = C(leaves), birchLeaves = C(birchLeaves),
+                acacia = C(acacia), pine = C(pine),
+                waterLevel = safeWaterLevel, sandWidth = safeSandWidth,
+                forestFrom = safeForestFrom, forestTo = safeForestTo,
+                rockFrom = safeRockFrom,
+                snowFrom = Mathf.Max(FiniteOr(snowFrom, 88f), safeRockFrom),
+                rockSlope = Mathf.Clamp(FiniteOr(rockSlope, 0.26f), 0.1f, 0.7f)
+            };
+        }
     }
 
     public struct PaletteParams

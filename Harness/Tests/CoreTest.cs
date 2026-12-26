@@ -16,6 +16,7 @@ public static class Program
     {
         var noise = new TerrainNoise().ToParams(1337);
         TerrainNoiseSanitizationTest();
+        TerrainPaletteSanitizationTest();
         GridBoundaryTest();
         TerrainHeightmapTest(noise);
         TerrainPaletteTest(noise);
@@ -62,6 +63,34 @@ public static class Program
             rangesValid && finiteSample,
             "octaves=" + safe.octaves + " terrainScale=" + safe.terrainScale +
             " sample=" + sample);
+    }
+
+    static void TerrainPaletteSanitizationTest()
+    {
+        var malformed = new TerrainPalette
+        {
+            grass = new UnityEngine.Color(float.NaN, 0.5f, 0.5f),
+            waterLevel = float.NaN,
+            sandWidth = 0f,
+            forestFrom = 100f,
+            forestTo = -100f,
+            rockFrom = 60f,
+            snowFrom = -100f,
+            rockSlope = float.NaN
+        };
+
+        PaletteParams safe = malformed.ToParams();
+        PaletteBlend blend = TerrainColor.Blend(0f, 1f, 0f, safe);
+        TerrainColor.Weights(blend, out float4 w0, out float4 w1);
+        float sum = w0.x + w0.y + w0.z + w0.w + w1.x;
+        bool finite = !float.IsNaN(safe.grass.x) && !float.IsInfinity(safe.grass.x) &&
+                      !float.IsNaN(sum) && !float.IsInfinity(sum);
+        Check("TerrainPalette.ToParams prevents degenerate sand transitions and invalid palette values",
+            finite && safe.sandWidth >= 0.1f && safe.forestTo > safe.forestFrom &&
+            safe.snowFrom >= safe.rockFrom && Math.Abs(sum - 1f) < 1e-5f,
+            "sandWidth=" + safe.sandWidth + " forest=" + safe.forestFrom + "/" +
+            safe.forestTo + " snow/rock=" + safe.snowFrom + "/" + safe.rockFrom +
+            " weightSum=" + sum);
     }
 
     static void GridBoundaryTest()
