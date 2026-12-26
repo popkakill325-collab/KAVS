@@ -87,7 +87,7 @@ Directional air steering remains unchanged: the controller still applies movemen
 - scans the active chunk dictionary to find and recycle out-of-range chunks;
 - rebuilds the wanted-coordinate queue by traversing every offset in the preload ring;
 - scans all active chunks again to change visibility, toggle colliders, clear props, and queue Terrain neighbor/LOD updates;
-- scans active chunks again to rebuild and sort the props queue.
+- scans active chunks again to clear props outside the retention radius, then rebuilds the nearest-first props queue from pre-sorted offsets (the repeated per-boundary sort has since been removed in commits `a8dcd018` / `c2ddb5a2`).
 
 Unlike the later pumps, this method does not call `HasMainThreadWorkBudget()` or yield between chunk operations. The 1.5 ms work budget therefore does not protect the boundary-frame refresh itself. This is a credible cause of periodic chunk-boundary spikes, especially with larger view distances or many resident chunks. It is pre-existing at the exact pre-audit base, not a change introduced by the current audit.
 
