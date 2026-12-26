@@ -175,6 +175,19 @@ namespace StarterAssets
 
         private const float _threshold = 0.01f;
 
+        // Gravity is serialized as a negative acceleration. Sanitize inspector/runtime
+        // edits so a positive or non-finite value can never invert gravity or NaN a jump.
+        private float EffectiveGravity
+        {
+            get
+            {
+                float magnitude = Mathf.Abs(Gravity);
+                if (float.IsNaN(magnitude) || float.IsInfinity(magnitude))
+                    magnitude = 15f;
+                return -Mathf.Max(0.01f, magnitude);
+            }
+        }
+
         private bool _hasAnimator;
         private bool _animatorSearchCompleted;
         private bool _suppressNextLandingEvent;
@@ -274,6 +287,40 @@ namespace StarterAssets
                 _input.jump = false;
                 _input.sprint = false;
             }
+        }
+
+        /// <summary>
+        /// Applies an instantaneous external impulse in newton-seconds.
+        /// The resulting velocity change is impulse / BodyMassKg and is integrated
+        /// by this controller on its next movement update.
+        /// </summary>
+        public void AddImpulse(Vector3 impulseNewtonSeconds)
+        {
+            if (!IsFinite(impulseNewtonSeconds))
+                return;
+
+            float mass = BodyMassKg;
+            if (float.IsNaN(mass) || float.IsInfinity(mass) || mass < 1f)
+                mass = 60f;
+
+            _physicsVelocity += impulseNewtonSeconds / mass;
+
+            if (impulseNewtonSeconds.y > 0.01f)
+            {
+                _groundContactFromLastMove = false;
+                _hasCurrentGroundContact = false;
+                _hasBeenGrounded = true;
+                _hasBeenAirborne = true;
+                _timeSinceGrounded = CoyoteTime + 1f;
+                Grounded = false;
+            }
+        }
+
+        private static bool IsFinite(Vector3 value)
+        {
+            return !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+                   !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+                   !float.IsNaN(value.z) && !float.IsInfinity(value.z);
         }
 
         private void AssignAnimationIDs()
@@ -401,7 +448,7 @@ namespace StarterAssets
                     Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal);
                     if (downhill.sqrMagnitude > 0.0001f)
                     {
-                        float gravityAlongSlope = Mathf.Abs(Gravity) * Mathf.Sin(angle * Mathf.Deg2Rad);
+                        float gravityAlongSlope = -EffectiveGravity * Mathf.Sin(angle * Mathf.Deg2Rad);
                         float acceleration = Mathf.Min(Mathf.Max(0f, SlopeSlideAcceleration), gravityAlongSlope);
                         _lastSlideNormal = normal;
                         _isSliding = true;
@@ -472,7 +519,7 @@ namespace StarterAssets
             Vector3 waterProbeVelocity = wasSwimming ? _physicsVelocity : actualVelocity;
             Vector3 waterAcceleration = _waterMovement != null
                 ? _waterMovement.GetMovementAcceleration(
-                    waterProbeVelocity, BodyMassKg, Mathf.Abs(Gravity), deltaTime)
+                    waterProbeVelocity, BodyMassKg, -EffectiveGravity, deltaTime)
                 : Vector3.zero;
             bool swimming = IsSwimming;
 
@@ -536,7 +583,7 @@ namespace StarterAssets
             }
 
             Vector3 slopeAcceleration = GetSlopeAcceleration();
-            Vector3 totalAcceleration = Vector3.up * Gravity + waterAcceleration +
+            Vector3 totalAcceleration = Vector3.up * EffectiveGravity + waterAcceleration +
                                         slopeAcceleration + swimPropulsionAcceleration;
 
             if (_hasCurrentGroundContact && swimming && _physicsVelocity.y < 0f)
@@ -619,7 +666,10 @@ namespace StarterAssets
             bool canCoyoteJump = _timeSinceGrounded <= CoyoteTime;
             if (_input.jump && canCoyoteJump && _jumpTimeoutDelta <= 0f)
             {
-                _physicsVelocity.y = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+                float jumpHeight = JumpHeight;
+                if (float.IsNaN(jumpHeight) || float.IsInfinity(jumpHeight) || jumpHeight < 0f)
+                    jumpHeight = 0f;
+                _physicsVelocity.y = Mathf.Sqrt(jumpHeight * -2f * EffectiveGravity);
                 _timeSinceGrounded = CoyoteTime + 1f;
                 _hasCurrentGroundContact = false;
                 _hasBeenGrounded = true;
