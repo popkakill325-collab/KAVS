@@ -227,6 +227,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** isolate job completion and each output-list disposal, log failed jobs, and continue releasing the remaining pending jobs and tiles. This keeps cleanup progressing even when one Burst job reports an exception. Static review only; exercise a forced job failure and component disable in Unity Editor to confirm native allocations are released.
 
+### AUD-C-031 — Grass flower output NativeList was under-allocated for every tile
+
+**Severity:** low / job allocation performance  
+**Evidence:** each grass job reserved only 64 `GrassInstance` slots for flowers, while the same job could emit up to `area * 1.2 * flowerAmount` candidates (about 184 at the current 16 m tile and default amount). NativeList therefore had to grow/reallocate its persistent backing storage from inside the scheduled job for typical tiles.
+
+**Disposition:** calculate the flower candidate count before scheduling and allocate the output NativeList to that capacity. This removes avoidable per-tile reallocation from the Burst job without changing flower density or placement. Static review only; profile grass tile generation in Unity to quantify the allocation reduction.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -279,3 +286,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Airborne slope-slide deceleration correction — pending commit SHA.
 - Grass wind-bend bounds correction — pending commit SHA.
 - Grass job cleanup exception isolation — pending commit SHA.
+- Grass flower job output preallocation — pending commit SHA.

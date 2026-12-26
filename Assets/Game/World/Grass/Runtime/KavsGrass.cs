@@ -389,12 +389,15 @@ namespace KAVS.World
 
                 float area = tileSize * tileSize;
                 int bladeCandidates = Mathf.RoundToInt(area * clumpsPerSquareMetre * PresetDensity[preset]);
+                int flowerCandidates = Mathf.Max(0, Mathf.RoundToInt(area * 1.2f * flowerAmount));
                 item = new Pending
                 {
                     key = key,
                     blades = new NativeList<GrassInstance>(bladeCandidates, Allocator.Persistent)
                 };
-                item.flowers = new NativeList<GrassInstance>(64, Allocator.Persistent);
+                // The job may emit up to flowerCandidates entries. Pre-size the persistent list
+                // instead of forcing NativeList to reallocate from inside the scheduled job.
+                item.flowers = new NativeList<GrassInstance>(flowerCandidates, Allocator.Persistent);
 
                 // Unity Terrain ignores parent rotation and scale; use its actual world position.
                 float x0 = terrainPosition.x + local.x * tileSize;
@@ -419,7 +422,7 @@ namespace KAVS.World
                     noiseP = noiseP,
                     pal = pal,
                     bladeCandidates = bladeCandidates,
-                    flowerCandidates = Mathf.RoundToInt(area * 1.2f * flowerAmount),
+                    flowerCandidates = flowerCandidates,
                     seed = math.hash(new int3(key, terrain.seed)) | 1u,
                     blades = item.blades,
                     flowers = item.flowers
