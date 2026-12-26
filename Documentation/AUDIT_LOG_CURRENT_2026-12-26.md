@@ -1,0 +1,57 @@
+# KAVS — full project audit (current development line)
+
+**Status:** in progress  
+**Audit branch:** `audit/full-project-current-2026-12`  
+**Audit base:** `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`  
+**Started:** 2026-12-26
+
+## Branch selection
+
+The current development line is `feature/player-physics`, which is 14 commits ahead of `main`. Those commits contain the active CharacterController/water-physics integration. The separate `audit/full-project-2026-12` branch remains a preliminary audit of the older `main` baseline; it is not the final audit target.
+
+This branch was created from the exact current feature HEAD. Neither `main` nor `feature/player-physics` is modified by this audit.
+
+## Repository inventory
+
+The complete Git tree at the audit base contains 998 entries (874 blobs), including 63 C# files, 23 shader/HLSL files, 10 Harness files, two Unity scenes, and the Unity package/project configuration. The tree response is complete (`truncated=false`).
+
+## Validation scope
+
+- Unity editor version: 6000.7.0f1.
+- URP: 17.7.0.
+- The CI workflow builds a Linux x86_64 Player and runs the standalone .NET Harness.
+- Harness tests use Unity API stubs. They do not prove PlayMode physics, Burst job behavior, GPU rendering, audio playback, or visual correctness.
+- Every change will be isolated in a focused commit and recorded below with its verification scope.
+
+## Audit work plan
+
+1. Repository integrity, LFS, Unity GUIDs, package/project settings, and scene/prefab references.
+2. Player locomotion, CharacterController contact state, slopes, jumping, impulses, and water coupling.
+3. Water interactor, buoyancy math, wake/splash effects, CPU/GPU parity, and underwater rendering.
+4. Terrain generation, chunk streaming, jobs, mesh capacity, memory ownership, and prop generation.
+5. Grass generation, native memory lifecycle, culling, wind, trails, and GPU draw behavior.
+6. Audio runtime, surface mapping, clip library, mixer routing, and import settings.
+7. UI, world preview, settings persistence, runtime bootstrap, recovery, and developer tools.
+8. URP assets, shaders, materials, scene configuration, quality/performance settings.
+9. Editor tooling, Harness design, CI coverage, documentation accuracy, and repository hygiene.
+10. Final verification matrix with confirmed fixes, remaining risks, and checks not available outside Unity Editor.
+
+## Initial findings
+
+### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
+
+**Severity:** process / validation coverage  
+**Evidence:** the current feature-branch workflow triggers on pushes to `main`, `feature/reactive-water-surface-parity`, and `feature/player-physics`, plus manual dispatch. It has no `pull_request` trigger and does not include this audit branch.
+
+**Disposition:** open at audit start. Add this audit branch to push triggers and add PR validation targeting `main`; verify the resulting GitHub Actions run.
+
+### AUD-C-002 — Orphan Unity folder metadata under water footsteps
+
+**Severity:** low / repository hygiene  
+**Evidence:** `Assets/Game/Audio/Player/Footsteps/Water/Walk/Footsteps_Water_Walk.meta` is tracked, but the corresponding folder is absent from the tree. Its GUID must be checked for references before deletion.
+
+**Disposition:** open at audit start.
+
+## Commit log
+
+- Initial current-line audit baseline: repository tree and branch ancestry recorded.
