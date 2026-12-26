@@ -206,6 +206,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** resolve local fallback noise and palette objects before building the preview. The editor tool now uses the same sanitization path as runtime generation without mutating the generator asset. Static review only; verify the Terrain Tools window with null settings in Unity Editor.
 
+### AUD-C-028 — Slope-slide deceleration continued after the character left the ground
+
+**Severity:** medium / locomotion physics  
+**Evidence:** `GetSlopeAcceleration` applied the previous slide's tangent deceleration whenever `_isSliding` remained true, even when the current frame had no ground contact. Walking off a steep ledge therefore applied an artificial horizontal braking force in mid-air until the residual slide speed reached zero.
+
+**Disposition:** gate the slide integrator on `_hasCurrentGroundContact`. When ground contact is lost, clear the slide state and preserve airborne horizontal momentum. Hysteresis deceleration remains active while the character is still supported by a lower-angle slope/ground. Static review only; verify walking and sliding off slope edges in Unity Play Mode.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -255,3 +262,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - StartWorld callback failure recovery — pending commit SHA.
 - ShoreLine buffer center multi-water height selection — pending commit SHA.
 - Terrain Tools null-settings preview guard — pending commit SHA.
+- Airborne slope-slide deceleration correction — pending commit SHA.

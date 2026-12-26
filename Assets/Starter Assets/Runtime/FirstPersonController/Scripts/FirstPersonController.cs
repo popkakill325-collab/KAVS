@@ -450,6 +450,15 @@ namespace StarterAssets
                 return Vector3.zero;
             }
 
+            // Slide friction is a ground-contact force. Do not keep applying it after
+            // walking/falling off the slope; preserve horizontal momentum in the air.
+            if (!_hasCurrentGroundContact)
+            {
+                _isSliding = false;
+                _lastSlideNormal = Vector3.zero;
+                return Vector3.zero;
+            }
+
             if (hasContact)
             {
                 float startAngle = _controller != null ? _controller.slopeLimit : 55f;
