@@ -147,8 +147,8 @@ A new deterministic Harness suite covers:
 
 The Unity stubs were extended only for the vector/math methods required by these pure calculations.
 
-**CI status at audit time:** latest run #218 for working HEAD `32c2923d4582bc93b9a993f90ebee9af30c5c2b9` is pending:
-https://github.com/popkakill325-collab/KAVS/actions/runs/51971384524
+**CI status at audit time:** latest run #219 for working HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` is pending/queued:
+https://github.com/popkakill325-collab/KAVS/actions/runs/51971694338
 
 Earlier runs were cancelled while the branch's queued runs were superseded by later commits. The initial run #205 is still reported as in progress for an older commit and is not evidence that the final working HEAD passed. The current final HEAD must complete Unity Player build and all Harness steps before marking the automated validation as passed.
 
