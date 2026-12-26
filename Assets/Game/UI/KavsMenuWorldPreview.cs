@@ -388,6 +388,9 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         fallbackCandidate = null;
 
         System.Random random = CreateRandom();
+        PaletteParams paletteParams = terrain.palette != null
+            ? terrain.palette.ToParams()
+            : new TerrainPalette().ToParams();
         int gridCount = Mathf.FloorToInt((searchRadius * 2f) / gridSpacing) + 1;
         int processedSamples = 0;
         float frameStartedAt = Time.realtimeSinceStartup;
@@ -405,7 +408,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
                 for (int gridX = 0; gridX < gridCount; gridX++)
                 {
                     float x = -searchRadius + gridX * gridSpacing;
-                    EvaluateSample(x, z, seed, noise);
+                    EvaluateSample(x, z, seed, noise, paletteParams);
 
                     processedSamples++;
                     if (processedSamples % samplesPerFrame == 0 ||
@@ -458,9 +461,12 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
     {
         int seed = forcedSeed == 0 ? random.Next(1, 1000000) : forcedSeed;
         NoiseParams noise = terrain.shape.ToParams(seed);
+        PaletteParams paletteParams = terrain.palette != null
+            ? terrain.palette.ToParams()
+            : new TerrainPalette().ToParams();
         Candidate best = null;
         float bestScore = float.NegativeInfinity;
-        float waterLevel = terrain.palette != null ? terrain.palette.waterLevel : 0f;
+        float waterLevel = paletteParams.waterLevel;
         float frameStartedAt = Time.realtimeSinceStartup;
 
         // Relaxed fallback: prefer low, flat land even when no coastline was found nearby.
@@ -539,9 +545,10 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         fallbackCandidate = best;
     }
 
-    private void EvaluateSample(float x, float z, int seed, in NoiseParams noise)
+    private void EvaluateSample(
+        float x, float z, int seed, in NoiseParams noise, in PaletteParams paletteParams)
     {
-        float waterLevel = terrain.palette != null ? terrain.palette.waterLevel : 0f;
+        float waterLevel = paletteParams.waterLevel;
         float height = WorldNoise.Height(x, z, noise);
         float aboveSea = height - waterLevel;
 
@@ -577,9 +584,6 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
             // Evaluate it once, lazily, only when this sample has a valid coastal candidate.
             if (!moistureEvaluated)
             {
-                PaletteParams paletteParams = terrain.palette != null
-                    ? terrain.palette.ToParams()
-                    : new TerrainPalette().ToParams();
                 moisture = WorldNoise.Moisture(x, z, height, noise, paletteParams);
                 moistureEvaluated = true;
             }

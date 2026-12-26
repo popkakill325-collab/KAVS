@@ -134,6 +134,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** persist width/height and window mode, restore them when the settings page is built, and sort available resolutions deterministically. If a previously saved resolution is unavailable, fall back to the current supported resolution.
 
+### AUD-C-018 — Menu world search repeatedly converted the palette and read unsanitized sea level
+
+**Severity:** medium / preview determinism and search cost  
+**Evidence:** `EvaluateSample` read raw `terrain.palette.waterLevel` for coast tests, then called `TerrainPalette.ToParams()` for each candidate sample. The fallback search also read the raw water level. This bypassed the newly added palette sanitization and repeated color-space conversion thousands of times during menu world selection.
+
+**Disposition:** compute one sanitized `PaletteParams` per search pass, pass it into `EvaluateSample`, and use its sanitized water level for coast/fallback calculations. This removes repeated palette conversion from the inner sample loop and keeps preview scoring aligned with runtime generation.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -169,4 +176,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `c8f05e1d` — sanitize palette values, enforce non-degenerate sand width, and test finite normalized layer weights.
 - Terrain bounds now use sanitized noise parameters — pending commit SHA.
 - `89c7aafa` — clear stale water/swimming state when the interactor is disabled.
-- Display resolution/window-mode persistence — pending commit SHA.
+- `ed40e0d5` — persist display resolution and window mode across menu sessions.
+- Menu world-search palette caching and sanitized water level — pending commit SHA.
