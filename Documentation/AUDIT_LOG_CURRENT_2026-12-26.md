@@ -350,10 +350,11 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 ## Repository integrity checks
 
-- Git tree: 874 blobs (complete recursive tree response).
+- Git tree: 874 blobs (complete recursive tree response): 63 C# files, 23 shader/HLSL/compute files, 2 scenes, 2 prefabs, 30 materials, 30 texture files and 166 audio files.
 - Unity metadata: 428 tracked `.meta` files; no orphan metadata was found.
 - Every non-`.meta`, non-`.gitkeep` asset under `Assets/` has a matching `.meta`.
 - `.gitattributes` declares Git LFS for textures, audio, models and Unity packages; the validation workflow checks out with `lfs: true`.
+- The audio library contains 166 unique AudioClip GUID references for 166 tracked audio files; no clip GUID is duplicated in the library. Snow arrays are intentionally empty and resolve to Rock recordings, as designed.
 - The ShoreLine archive is intentionally an LFS pointer (1,753,233-byte payload) and remains required only as a recovery source when the integrated `Assets/HardArtcore/ShoreLine/Runtime` folder is absent.
 
 ## Open validation items
@@ -428,3 +429,4 @@ The entries below identify the focused commits made on this audit branch. Unity 
 - `43f55f18` — clear stale buoyancy state when Rigidbody buoyancy is inactive.
 - `a273cdf6` — record successful water-stride Harness validation.
 - `e81498c6` — record WaterTuning and buoyancy validation status.
+- `386e40d7` — document completed CI validation, open PlayMode/GPU/audio checks, and grass shadow-casting limitation.
