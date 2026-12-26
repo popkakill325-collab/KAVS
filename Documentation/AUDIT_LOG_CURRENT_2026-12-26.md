@@ -304,6 +304,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** resolve the surface at the camera's actual world position through `WaterSurface.Find`. That method checks finite-surface XZ bounds and falls back to the nearest ocean surface, so buffer centering now uses the water that covers the camera. Static review only; verify shoreline wakes/ripples while the camera is over the ocean with a separate elevated pond elsewhere, and while the camera is inside that pond.
 
+### AUD-C-042 — Current architecture documentation contradicted the five-layer Terrain runtime
+
+**Severity:** low / documentation accuracy  
+**Evidence:** `Documentation/ASSET_AND_SYSTEM_BOUNDARIES.md` still described an eight-layer runtime palette (separate bright/dark grass, dry/lowland soil, and coastal/underwater sand), while `TerrainColor.LayerCount`, `TerrainPalette`, the runtime TerrainLayer setup, `README.md`, and `TERRAIN_MATERIALS.md` all define five layers: GRAS, SOIL, LIMESTONE, SAND, SNOW. The project structure document also claimed historical `.ptex` files existed at repository root, but all six maintained graphs are under `Tools/MaterialMaker/KAVS_Terrain_PBR/`. The project overview still identified `main` and 24 December as its current snapshot.
+
+**Disposition:** align the asset-boundary document with the five-layer runtime, remove the nonexistent root-level graph entry, and update the overview to the current `feature/player-physics` development line and 26 December snapshot. Historical dated audit reports remain unchanged.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -319,6 +326,14 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Evidence:** `Assets/Game/Audio/Player/Footsteps/Water/Walk/Footsteps_Water_Walk.meta` is tracked, but the corresponding folder is absent from the tree. Its GUID must be checked for references before deletion.
 
 **Disposition:** resolved on this audit branch in commit `08a077c8c4262c4bfed60cfcb13779be375e7a5d`. The GUID was not referenced in the current branch's changed files and the repository search on the base branch found no references; the orphan metadata was removed.
+
+## Repository integrity checks
+
+- Git tree: 874 blobs (complete recursive tree response).
+- Unity metadata: 428 tracked `.meta` files; no orphan metadata was found.
+- Every non-`.meta`, non-`.gitkeep` asset under `Assets/` has a matching `.meta`.
+- `.gitattributes` declares Git LFS for textures, audio, models and Unity packages; the validation workflow checks out with `lfs: true`.
+- The ShoreLine archive is intentionally an LFS pointer (1,753,233-byte payload) and remains required only as a recovery source when the integrated `Assets/HardArtcore/ShoreLine/Runtime` folder is absent.
 
 ## Commit log
 
@@ -373,3 +388,5 @@ The entries below identify the focused commits made on this audit branch. Unity 
 - `4b3fa880` — add exclusive fullscreen mode for monitor refresh-rate control.
 - `fa505fa1` — restore saved display, graphics, VSync and master-volume settings on startup.
 - `d6929171` — fall back to the highest supported refresh rate for a saved resolution.
+- `3ba765e6` — resolve the ShoreLine effects-buffer water level from the surface covering the camera.
+- Documentation reconciliation for the five-layer runtime, current development branch, and repository tree — this commit.
