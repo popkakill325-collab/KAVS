@@ -2,7 +2,7 @@
 **Date:** 2026-12-26  
 **Status:** implementation in progress; not accepted or merged  
 **Working branch:** `feature/character-motor-2026-12-26`  
-**Working HEAD audited:** `07f56bc2bef69233ca4bad3e737cc76f04c31447`  
+**Working HEAD audited:** `a630964687fc96c3ce5bea5b965b5416d647ed4f`  
 **Base checkpoint / main at start:** `5695252763cbe347e07be5a4e1f3ad418c85008d`  
 **Audit branch:** `audit/character-motor-2026-12-26` (documentation-only branch)
 
@@ -151,6 +151,7 @@ No world-generation algorithms, Terrain rendering/materials, water shaders, came
 18. `0e848405267b99758cdc42152530891e01c0168f` — Motor Stage 3.14: instrument movement costs and verify low-speed friction
 19. `de95b63b0adcc5bf596553e36625617ae6b96bb9` — Motor Stage 3.15: keep tangent normalization compatible with Harness
 20. `07f56bc2bef69233ca4bad3e737cc76f04c31447` — Motor Stage 3.16: preallocate refresh work and profile movement subsystems
+21. `a630964687fc96c3ce5bea5b965b5416d647ed4f` — Motor Stage 3.17: avoid profiler local name collision in water interactor
 
 ## 7. Automated test coverage and current validation state
 
@@ -168,9 +169,9 @@ The Unity stubs were extended only for the vector/math methods required by these
 
 The player motor now exposes Unity Profiler markers `KAVS.Player.GroundCheck`, `KAVS.Player.JumpAndGravity`, `KAVS.Player.Move`, and nested `KAVS.Player.CharacterControllerMove` so support sampling, jump integration, managed movement, and the native controller solve can be separated in a real capture. Additional markers isolate `KAVS.Grass.UpdateTrail`, `KAVS.Grass.UpdateMaterial`, `KAVS.Grass.Draw`, `KAVS.Water.MovementAcceleration`, and `KAVS.Water.Interactor.LateUpdate`.
 
-`InfiniteTerrain.Setup` preallocates the active/recycle snapshots and terrain/prop queues based on the configured preload/unload radius. `ClearAll` resets the incremental refresh indices and pending state, preventing stale work from surviving disable/rebuild cycles.
+`InfiniteTerrain.Setup` preallocates the active/recycle snapshots and terrain/prop queues based on the configured preload/unload radius. `ClearAll` resets the incremental refresh indices and pending state, preventing stale work from surviving disable/rebuild cycles. The water interactor's LateUpdate profiler scope uses a distinct local name from its surface-sample buffer; this was caught by static review and corrected before the current validation run.
 
-**CI status at this audit revision:** run #219 for the earlier HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully. Run #220 for `c838074eb4e2e3c385b3c57a6de9042077efd7a9` completed with a Harness compile failure: Unity Player build and core terrain Harness passed, but the character-movement Harness stopped at `Vector3 / float` because the repository's test stub does not define that operator. The code now uses equivalent multiplication by the reciprocal in commit `de95b63`; the failure was not a Unity Player compile failure. Run #221 was cancelled after a newer push. Run #222 for the pre-fix instrumentation commit `0e848405267b99758cdc42152530891e01c0168f` completed with the same Harness stub operator failure. Run #223 for `de95b63b0adcc5bf596553e36625617ae6b96bb9` was in progress; run #224 for the current HEAD `07f56bc2bef69233ca4bad3e737cc76f04c31447` was pending.
+**CI status at this audit revision:** run #219 for the earlier HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully. Run #220 for `c838074eb4e2e3c385b3c57a6de9042077efd7a9` completed with a Harness compile failure: Unity Player build and core terrain Harness passed, but the character-movement Harness stopped at `Vector3 / float` because the repository's test stub does not define that operator. The code now uses equivalent multiplication by the reciprocal in commit `de95b63`; the failure was not a Unity Player compile failure. Run #221 was cancelled after a newer push. Run #222 for the pre-fix instrumentation commit `0e848405267b99758cdc42152530891e01c0168f` completed with the same Harness stub operator failure. Run #223 for `de95b63b0adcc5bf596553e36625617ae6b96bb9` was in progress; run #224 for `07f56bc2bef69233ca4bad3e737cc76f04c31447` was cancelled after the subsequent profiler-name correction; run #225 for the current HEAD `a630964687fc96c3ce5bea5b965b5416d647ed4f` was pending.
 
 - Run #219: https://github.com/popkakill325-collab/KAVS/actions/runs/51971694338
 - Run #220: https://github.com/popkakill325-collab/KAVS/actions/runs/51975900232
@@ -178,6 +179,7 @@ The player motor now exposes Unity Profiler markers `KAVS.Player.GroundCheck`, `
 - Run #222: https://github.com/popkakill325-collab/KAVS/actions/runs/51976306709
 - Run #223: https://github.com/popkakill325-collab/KAVS/actions/runs/51976388774
 - Run #224: https://github.com/popkakill325-collab/KAVS/actions/runs/51976869899
+- Run #225: https://github.com/popkakill325-collab/KAVS/actions/runs/51977147477
 
 The Unity 6000.7.0f1 Linux x86_64 Player build passed. The core terrain algorithm Harness, character movement math Harness, terrain streaming integration Harness, ShoreLine water noise Harness, and water stamp CPU parity Harness all completed successfully. The job summary records every outcome as `success`.
 
