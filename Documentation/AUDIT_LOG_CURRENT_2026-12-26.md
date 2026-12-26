@@ -318,6 +318,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** add deterministic Harness checks for walking/sprint spacing, linear interpolation, step-crossing position, hitch event cap with preserved fractional remainder, and invalid spacing recovery. These tests run in the existing water-stamp Harness target; they do not simulate actual CharacterController or audio playback.
 
+### AUD-C-044 — Public water tuning API accepted non-finite wave and scroll values
+
+**Severity:** medium / water simulation and renderer robustness  
+**Evidence:** `WaterTuning.SetWaves` and `SetScrollSpeeds` wrote caller-provided floats/vectors directly into the shared material, then refreshed every matching `WaterSurface`. NaN/Infinity in a wave direction, wavelength, speed, phase, or scroll speed could poison CPU wave sampling, renderer bounds, and the matching shader properties. `SetWaves` also wrote material vectors during the loop, so an invalid later wave could leave a partially updated material.
+
+**Disposition:** validate all new wave packets and existing phase/material values before any write. Require finite values and positive wavelengths for newly supplied waves; allow finite zero-direction packets as disabled waves. Validate all four scroll speeds and existing phase values before updating. Invalid state now throws before mutating the material. Static review and Player build only; no dedicated WaterTuning Harness target exists.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
