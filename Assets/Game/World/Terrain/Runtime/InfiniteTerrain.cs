@@ -261,6 +261,7 @@ namespace KAVS.World
         static readonly ProfilerMarker TerrainMaskReadbackMarker = new ProfilerMarker("KAVS.Terrain.MaskReadback");
         static readonly ProfilerMarker SetHeightsMarker = new ProfilerMarker("KAVS.Terrain.SetHeightsDelayLOD");
         static readonly ProfilerMarker SyncHeightmapMarker = new ProfilerMarker("KAVS.Terrain.SyncHeightmap");
+        static readonly ProfilerMarker UpdateColliderMarker = new ProfilerMarker("KAVS.Terrain.UpdateCollider");
         static readonly ProfilerMarker SetAlphamapsMarker = new ProfilerMarker("KAVS.Terrain.SetAlphamaps");
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
         static readonly ProfilerMarker CreatePropsObjectMarker = new ProfilerMarker("KAVS.Props.CreateObject");
@@ -1537,6 +1538,11 @@ namespace KAVS.World
                 // Publish only after heightmap and alphamap are complete. Chunks outside
                 // the visible radius stay inactive but resident in the prepared Terrain set.
                 bool visible = D2(coord, lastCenter) <= visibleRadiusSquared;
+                // A newly created TerrainCollider defaults to enabled. Keep it disabled while
+                // activating the chunk root so chunks outside colliderRadius never enter PhysX,
+                // even transiently, and cannot trigger an unnecessary heightfield build.
+                if (ch.terrainCollider != null)
+                    ch.terrainCollider.enabled = false;
                 ch.go.SetActive(visible);
                 active[coord] = ch;
                 UpdateCollider(ch, lastCenter);
@@ -2043,6 +2049,9 @@ namespace KAVS.World
                 data.terrainLayers = runtimeTerrainLayers;
 
                 surface = Terrain.CreateTerrainGameObject(data);
+                // Terrain.CreateTerrainGameObject returns an active Terrain + TerrainCollider.
+                // Deactivate it immediately while the streamed heightmap is still uninitialized.
+                surface.SetActive(false);
                 surface.name = "Terrain";
                 surface.transform.SetParent(ch.go.transform, false);
                 surface.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
@@ -2058,7 +2067,11 @@ namespace KAVS.World
                     terrain.materialTemplate = runtimeUnityTerrainMaterial;
 
                 var terrainCollider = surface.GetComponent<TerrainCollider>();
+                terrainCollider.enabled = false;
                 terrainCollider.terrainData = data;
+                // Restore the child active state while its parent chunk remains inactive.
+                // The renderer can be published later; collision is enabled separately by radius.
+                surface.SetActive(true);
 
                 ch.terrainGO = surface;
                 ch.terrain = terrain;
@@ -2088,6 +2101,7 @@ namespace KAVS.World
 
         void UpdateCollider(Chunk ch, int2 center)
         {
+            using var sample = UpdateColliderMarker.Auto();
             if (ch.terrainCollider == null) return;
             bool terrainWanted = colliders && ch.go != null && ch.go.activeSelf &&
                                  D2(ch.coord, center) <= colliderRadius * colliderRadius;
