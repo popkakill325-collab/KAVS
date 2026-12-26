@@ -213,6 +213,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** gate the slide integrator on `_hasCurrentGroundContact`. When ground contact is lost, clear the slide state and preserve airborne horizontal momentum. Hysteresis deceleration remains active while the character is still supported by a lower-angle slope/ground. Static review only; verify walking and sliding off slope edges in Unity Play Mode.
 
+### AUD-C-029 — Grass tile bounds did not fully include maximum wind-bent blade extent
+
+**Severity:** low / vegetation culling  
+**Evidence:** each grass tile used a horizontal bounds margin of 0.5 m per side (`tileSize + 1`). The shader clamps combined wind/trail bend length to 1.2 and can displace the tip by roughly 0.56 m at the maximum serialized blade height, before accounting for blade width. Edge blades could therefore extend slightly outside the renderer bounds and be culled at grazing frustum edges.
+
+**Disposition:** increase total horizontal padding to 1.5 m (0.75 m per side). The vertical bounds already include a 1.5 m height allowance and remain unchanged. Static review only; verify tile-edge vegetation at grazing camera angles in Unity.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -263,3 +270,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - ShoreLine buffer center multi-water height selection — pending commit SHA.
 - Terrain Tools null-settings preview guard — pending commit SHA.
 - Airborne slope-slide deceleration correction — pending commit SHA.
+- Grass wind-bend bounds correction — pending commit SHA.

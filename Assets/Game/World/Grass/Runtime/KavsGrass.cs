@@ -387,7 +387,7 @@ namespace KAVS.World
                 float high = terrainPosition.y + max * range + 1.5f;
                 item.bounds = new Bounds(
                     new Vector3(x0 + tileSize * 0.5f, (low + high) * 0.5f, z0 + tileSize * 0.5f),
-                    new Vector3(tileSize + 1f, high - low, tileSize + 1f));
+                    new Vector3(tileSize + 1.5f, high - low, tileSize + 1.5f));
 
                 handle = new BuildGrassTileJob
                 {
