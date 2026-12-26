@@ -311,6 +311,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** align the asset-boundary document with the five-layer runtime, remove the nonexistent root-level graph entry, and update the overview to the current `feature/player-physics` development line and 26 December snapshot. Historical dated audit reports remain unchanged.
 
+### AUD-C-043 — Water stride scheduler had no regression coverage
+
+**Severity:** low / test coverage  
+**Evidence:** `KAVSWaterStrideMath` is compiled into the water runtime and controls walking/running footstep spacing, per-frame contact positions, hitch event caps, and fractional stride phase. The existing water Harness covered buoyancy/drag and stamp CPU/GPU parity, but did not call the stride scheduler.
+
+**Disposition:** add deterministic Harness checks for walking/sprint spacing, linear interpolation, step-crossing position, hitch event cap with preserved fractional remainder, and invalid spacing recovery. These tests run in the existing water-stamp Harness target; they do not simulate actual CharacterController or audio playback.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -337,7 +344,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 ## Commit log
 
-The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions run #172 at `fa505fa1`. The latest completed Player build and Harness run is #173; see the individual finding notes for remaining Unity runtime checks. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
+The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions run #172 at `fa505fa1`. The latest completed Player build and Harness run is #174; see the individual finding notes for remaining Unity runtime checks. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
 - `e50e0f78` — establish the audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — add audit-branch push trigger and pull-request validation.
@@ -389,4 +396,5 @@ The entries below identify the focused commits made on this audit branch. Unity 
 - `fa505fa1` — restore saved display, graphics, VSync and master-volume settings on startup.
 - `d6929171` — fall back to the highest supported refresh rate for a saved resolution.
 - `3ba765e6` — resolve the ShoreLine effects-buffer water level from the surface covering the camera.
+- `6ddadde3` — reconcile five-layer Terrain documentation, development-branch metadata and repository structure.
 - Documentation reconciliation for the five-layer runtime, current development branch, and repository tree — this commit.

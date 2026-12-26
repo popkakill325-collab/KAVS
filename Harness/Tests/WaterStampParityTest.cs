@@ -17,6 +17,33 @@ static class WaterStampParityTest
         !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
         !float.IsNaN(value.z) && !float.IsInfinity(value.z);
 
+    static void TestWaterStrideMath()
+    {
+        float walkSpacing = KAVSWaterStrideMath.StepSpacing(4f);
+        float sprintSpacing = KAVSWaterStrideMath.StepSpacing(7f);
+        float midpointSpacing = KAVSWaterStrideMath.StepSpacing(5.5f);
+        Check(Math.Abs(walkSpacing - 1.02f) < 1e-5f &&
+              Math.Abs(sprintSpacing - 1.40f) < 1e-5f &&
+              Math.Abs(midpointSpacing - 1.21f) < 1e-5f,
+            "water stride spacing matches walking, sprinting and linear speed blend");
+
+        float fraction = KAVSWaterStrideMath.StepFraction(0.5f, 1f, 1, 2f);
+        Check(Math.Abs(fraction - 0.25f) < 1e-5f,
+            "water footstep fraction locates threshold crossing along movement segment");
+
+        float remainder = 0.5f;
+        int steps = KAVSWaterStrideMath.ConsumeSteps(ref remainder, 2.7f, 1f, 2);
+        Check(steps == 2 && Math.Abs(remainder - 0.2f) < 1e-5f,
+            "water stride scheduler caps events after a hitch and preserves fractional phase",
+            "steps=" + steps + " remainder=" + remainder.ToString("F3"));
+
+        remainder = 0.6f;
+        steps = KAVSWaterStrideMath.ConsumeSteps(ref remainder, 0.2f, float.NaN, 2);
+        Check(steps == 0 && remainder == 0f,
+            "invalid water stride spacing clears stale accumulated distance");
+    }
+
+
     static float HeightAt(float x, float z, float age, float life, float radius,
         float amplitude, float ringSpeed, float wavelength)
     {
@@ -27,6 +54,8 @@ static class WaterStampParityTest
 
     static int Main()
     {
+        TestWaterStrideMath();
+
         const float life = 2.2f;
         const float age = 0.85f;
         const float radius = 6f;
