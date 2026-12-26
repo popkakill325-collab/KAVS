@@ -241,6 +241,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** after the two-event cap, discard any remaining whole steps with modulo while preserving the fractional distance remainder. This prevents delayed audio bursts without changing normal cadence. Static review only; verify with a simulated long frame hitch in Unity.
 
+### AUD-C-033 — AO/height-only Terrain mask maps erased scalar metallic and smoothness
+
+**Severity:** medium / terrain material correctness  
+**Evidence:** `CreateTerrainMaskMap` creates a packed mask whenever any of metallic-smoothness, occlusion, or height textures exists. But `TerrainMaskPack.shader` multiplied metallic and smoothness by `_HasMetallicSmoothness`; when a layer had only AO/height textures, the generated mask wrote metallic=0 and smoothness=0, overriding the scalar `_Metallic`/`_Smoothness` values assigned to the TerrainLayer.
+
+**Disposition:** when no metallic-smoothness texture exists, pack the material's scalar metallic and smoothness values. When the texture exists, continue multiplying its R/A channels by the corresponding scalar. This preserves the source material's intended values for partially mapped layers. Static review only; verify with a TerrainLayer that has AO but no metallic-smoothness texture in Unity.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -295,3 +302,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Grass job cleanup exception isolation — pending commit SHA.
 - Grass flower job output preallocation — pending commit SHA.
 - Ground footstep hitch-backlog correction — pending commit SHA.
+- Terrain mask scalar metallic/smoothness fallback — pending commit SHA.

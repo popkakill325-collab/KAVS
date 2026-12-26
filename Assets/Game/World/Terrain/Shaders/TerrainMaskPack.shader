@@ -41,8 +41,10 @@ Shader "Hidden/KAVS/TerrainMaskPack"
                 float4 occlusionSample = tex2D(_OcclusionTex, input.uv);
                 float heightSample = tex2D(_HeightTex, input.uv).r;
 
-                float metallic = metallicSmoothness.r * _Metallic * _HasMetallicSmoothness;
-                float smoothness = metallicSmoothness.a * _Smoothness * _HasMetallicSmoothness;
+                // If this layer has AO/height but no packed metallic-smoothness map,
+                // preserve the material's scalar metallic/smoothness instead of writing zero.
+                float metallic = lerp(_Metallic, metallicSmoothness.r * _Metallic, _HasMetallicSmoothness);
+                float smoothness = lerp(_Smoothness, metallicSmoothness.a * _Smoothness, _HasMetallicSmoothness);
                 float ao = lerp(1.0, occlusionSample.g, _HasOcclusion);
                 ao = lerp(1.0, ao, saturate(_OcclusionStrength));
                 float height = lerp(0.5, heightSample, _HasHeight);
