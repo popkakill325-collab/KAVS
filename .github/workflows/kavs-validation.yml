@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/reactive-water-surface-parity
+      - feature/player-physics
     paths:
       - '.github/workflows/kavs-validation.yml'
       - 'Assets/**'

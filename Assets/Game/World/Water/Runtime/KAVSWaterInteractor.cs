@@ -145,6 +145,12 @@ namespace KAVS.Water
                 }
             }
 
+            if (!hasBounds && characterController != null && characterController.enabled)
+            {
+                bounds = characterController.bounds;
+                hasBounds = true;
+            }
+
             bottomOffset = hasBounds ? bounds.min.y - rootPosition.y : 0f;
             if (autoHalfWidth)
                 halfWidth = hasBounds ? Mathf.Max(bounds.extents.x, bounds.extents.z) : 0.3f;
@@ -210,9 +216,8 @@ namespace KAVS.Water
             }
 
             float submergedDepth = surfaceY - bodyBounds.min.y;
-            swimming = swimming
-                ? submergedDepth > swimmingExitDepth
-                : submergedDepth > swimmingEnterDepth;
+            swimming = KAVSWaterPhysicsMath.UpdateSwimmingState(
+                swimming, submergedDepth, swimmingEnterDepth, swimmingExitDepth);
             if (!swimming)
                 return Vector3.zero;
 
@@ -364,7 +369,7 @@ namespace KAVS.Water
 
             bool groundedCharacter = characterController != null && characterController.enabled &&
                                      (movementController != null
-                                         ? movementController.HasGroundContact
+                                         ? movementController.HasGroundContact && !movementController.IsSwimming
                                          : characterController.isGrounded);
             // Unknown ground depth is not treated as shallow water; retain the broad body wake until Terrain is available.
             bool shallowFootContact = groundedCharacter && terrain != null && column <= MaxFootstepWaterDepth;

@@ -129,6 +129,17 @@ static class WaterStampParityTest
             "buoyancy acceleration correctly scales inversely with body mass",
             "120 kg full-submersion acceleration=" + doubleMass.y.ToString("F3") + " m/s^2");
 
+        bool swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(false, 1.14f, 1.15f, 0.9f);
+        Check(!swimmingState, "swimming does not enter below the 1.15 m threshold");
+        swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(swimmingState, 1.16f, 1.15f, 0.9f);
+        Check(swimmingState, "swimming enters above the 1.15 m threshold");
+        swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(swimmingState, 1.0f, 1.15f, 0.9f);
+        Check(swimmingState, "swimming remains active inside the 1.15/0.9 m hysteresis band");
+        swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(swimmingState, 0.9f, 1.15f, 0.9f);
+        Check(!swimmingState, "swimming exits at or below the 0.9 m threshold");
+        swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(swimmingState, 1.0f, 1.15f, 0.9f);
+        Check(!swimmingState, "swimming stays inactive inside the hysteresis band after exit");
+
         float walkSpacing = KAVSWaterStrideMath.StepSpacing(4f);
         float sprintSpacing = KAVSWaterStrideMath.StepSpacing(7f);
         Check(Math.Abs(walkSpacing - 1.02f) < 1e-5f && sprintSpacing > walkSpacing &&

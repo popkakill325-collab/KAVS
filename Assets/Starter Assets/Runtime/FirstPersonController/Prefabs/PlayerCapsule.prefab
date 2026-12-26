@@ -216,6 +216,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   BodyMassKg: 60
+  SwimmingMoveSpeed: 2.4
+  SwimmingSprintSpeed: 3.6
+  SwimmingAcceleration: 12
   MoveSpeed: 4
   SprintSpeed: 7
   RotationSpeed: 1

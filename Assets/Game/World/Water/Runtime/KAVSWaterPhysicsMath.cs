@@ -8,6 +8,18 @@ namespace KAVS.Water
     /// </summary>
     internal static class KAVSWaterPhysicsMath
     {
+        public static bool UpdateSwimmingState(
+            bool wasSwimming, float submergedDepth, float enterDepth, float exitDepth)
+        {
+            if (float.IsNaN(submergedDepth) || float.IsInfinity(submergedDepth))
+                return false;
+
+            float enterThreshold = Mathf.Max(0f, enterDepth);
+            float exitThreshold = Mathf.Clamp(exitDepth, 0f, enterThreshold);
+            float threshold = wasSwimming ? exitThreshold : enterThreshold;
+            return submergedDepth > threshold;
+        }
+
         public static Vector3 CalculateAcceleration(
             Vector3 playerVelocity,
             Vector3 waterVelocity,

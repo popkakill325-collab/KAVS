@@ -53,6 +53,16 @@ namespace StarterAssets
         [Tooltip("Time required to pass before entering the fall state. Useful for walking down stairs")]
         public float FallTimeout = 0.15f;
 
+        [Header("Swimming Movement")]
+        [Tooltip("Target horizontal speed while swimming without sprint.")]
+        [Min(0f)] public float SwimmingMoveSpeed = 2.4f;
+
+        [Tooltip("Target horizontal speed while sprinting in water.")]
+        [Min(0f)] public float SwimmingSprintSpeed = 3.6f;
+
+        [Tooltip("Maximum acceleration available from swimming input.")]
+        [Min(0f)] public float SwimmingAcceleration = 12f;
+
         [Header("Slope Movement")]
         [Tooltip("Acceleration applied downhill on surfaces steeper than the CharacterController slope limit.")]
         [Min(0f)] public float SlopeSlideAcceleration = 8f;
@@ -82,7 +92,8 @@ namespace StarterAssets
         [Tooltip("Air deceleration for residual environmental velocity after leaving water.")]
         [Min(0f)] public float AirExternalFriction = 0.8f;
 
-        [Header("Player Grounded")]        [Tooltip("If the character is grounded or not. Not part of the CharacterController built in grounded check")]
+        [Header("Player Grounded")]
+        [Tooltip("If the character is grounded or not. Not part of the CharacterController built in grounded check")]
         public bool Grounded = true;
 
         [Tooltip("Useful for rough ground")]
@@ -282,6 +293,7 @@ namespace StarterAssets
             if (_hasAnimator)
                 _animator.SetBool(_animIDGrounded, Grounded);
         }
+
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
             if (_controller == null || hit.normal.y <= 0.05f)
@@ -370,6 +382,7 @@ namespace StarterAssets
             _lastSlideNormal = Vector3.zero;
             return Vector3.zero;
         }
+
         private void CameraRotation()
         {
             if (_input == null || CinemachineCameraTarget == null)
@@ -405,19 +418,40 @@ namespace StarterAssets
 
         private void Move()
         {
-            float targetSpeed = _input.sprint ? SprintSpeed : MoveSpeed;
+            float deltaTime = Mathf.Max(Time.deltaTime, 1e-5f);
+            Vector3 direction = transform.right * _input.move.x + transform.forward * _input.move.y;
+            if (direction.sqrMagnitude > 1f)
+                direction.Normalize();
+
+            bool wasSwimming = IsSwimming;
+            float previousTargetSpeed = _input.sprint
+                ? (wasSwimming ? SwimmingSprintSpeed : SprintSpeed)
+                : (wasSwimming ? SwimmingMoveSpeed : MoveSpeed);
+            if (_input.move == Vector2.zero)
+                previousTargetSpeed = 0f;
+
+            Vector3 probeControlledVelocity = direction * previousTargetSpeed;
+            Vector3 waterProbeVelocity = _physicsVelocity + (wasSwimming ? Vector3.zero : probeControlledVelocity);
+            Vector3 waterAcceleration = _waterInteractor != null
+                ? _waterInteractor.GetMovementAcceleration(
+                    waterProbeVelocity, BodyMassKg, Mathf.Abs(Gravity), deltaTime)
+                : Vector3.zero;
+            bool swimming = IsSwimming;
+
+            float targetSpeed = _input.sprint
+                ? (swimming ? SwimmingSprintSpeed : SprintSpeed)
+                : (swimming ? SwimmingMoveSpeed : MoveSpeed);
             if (_input.move == Vector2.zero)
                 targetSpeed = 0f;
 
             float currentHorizontalSpeed = new Vector3(_controller.velocity.x, 0f, _controller.velocity.z).magnitude;
             float inputMagnitude = _input.analogMovement ? _input.move.magnitude : 1f;
             const float speedOffset = 0.1f;
-
             if (currentHorizontalSpeed < targetSpeed - speedOffset ||
                 currentHorizontalSpeed > targetSpeed + speedOffset)
             {
                 _speed = Mathf.Lerp(currentHorizontalSpeed, targetSpeed * inputMagnitude,
-                    Time.deltaTime * SpeedChangeRate);
+                    deltaTime * SpeedChangeRate);
                 _speed = Mathf.Round(_speed * 1000f) / 1000f;
             }
             else
@@ -425,27 +459,25 @@ namespace StarterAssets
                 _speed = targetSpeed;
             }
 
-            _animationBlend = Mathf.Lerp(_animationBlend, targetSpeed, Time.deltaTime * SpeedChangeRate);
+            _animationBlend = Mathf.Lerp(_animationBlend, targetSpeed, deltaTime * SpeedChangeRate);
             if (_animationBlend < 0.01f)
                 _animationBlend = 0f;
 
-            Vector3 direction = transform.right * _input.move.x + transform.forward * _input.move.y;
-            if (direction.sqrMagnitude > 1f)
-                direction.Normalize();
-
-            float deltaTime = Time.deltaTime;
             Vector3 controlledVelocity = direction * _speed;
-            Vector3 currentVelocity = controlledVelocity + _physicsVelocity;
+            Vector3 swimPropulsionAcceleration = Vector3.zero;
+            if (swimming)
+            {
+                // Swimming input is propulsion, while water drag still opposes the body's
+                // actual velocity. MoveTowards bounds the available thrust in m/s^2.
+                Vector3 currentSwimVelocity = new Vector3(_physicsVelocity.x, 0f, _physicsVelocity.z);
+                Vector3 nextSwimVelocity = Vector3.MoveTowards(
+                    currentSwimVelocity, controlledVelocity, Mathf.Max(0f, SwimmingAcceleration) * deltaTime);
+                swimPropulsionAcceleration = (nextSwimVelocity - currentSwimVelocity) / deltaTime;
+            }
 
-            // Every physical influence is expressed as acceleration (m/s^2) and
-            // integrated here before the only CharacterController.Move call.
-            Vector3 waterAcceleration = _waterInteractor != null
-                ? _waterInteractor.GetMovementAcceleration(
-                    currentVelocity, BodyMassKg, Mathf.Abs(Gravity), deltaTime)
-                : Vector3.zero;
-            bool swimming = IsSwimming;
             Vector3 slopeAcceleration = GetSlopeAcceleration();
-            Vector3 totalAcceleration = Vector3.up * Gravity + waterAcceleration + slopeAcceleration;
+            Vector3 totalAcceleration = Vector3.up * Gravity + waterAcceleration +
+                                        slopeAcceleration + swimPropulsionAcceleration;
 
             if (_hasCurrentGroundContact && swimming && _physicsVelocity.y < 0f)
                 _physicsVelocity.y = 0f;
@@ -480,8 +512,8 @@ namespace StarterAssets
                 }
             }
 
-            Vector3 movementVelocity = controlledVelocity + _physicsVelocity;
-            _controller.Move(movementVelocity * deltaTime);
+            Vector3 movementVelocity = swimming ? _physicsVelocity : controlledVelocity + _physicsVelocity;
+            _controller.Move(movementVelocity * Time.deltaTime);
 
             if (_hasAnimator)
             {
@@ -489,6 +521,7 @@ namespace StarterAssets
                 _animator.SetFloat(_animIDMotionSpeed, inputMagnitude);
             }
         }
+
         private void CacheAnimator()
         {
             if (_animatorSearchCompleted)
@@ -545,6 +578,7 @@ namespace StarterAssets
             if (!Grounded && !jumped && !canCoyoteJump)
                 _input.jump = false;
         }
+
         private static float ClampAngle(float lfAngle, float lfMin, float lfMax)
         {
             if (lfAngle < -360f) lfAngle += 360f;
