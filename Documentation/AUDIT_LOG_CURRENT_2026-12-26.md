@@ -283,6 +283,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** enable High-quality SMAA (`m_Antialiasing: 2`, quality already set to High) on both PC cameras. This improves geometric edge coverage without relying on temporal history or changing render scale/texture quality. Static review only; compare edge stability and GPU frame time in Unity at the target QHD resolution.
 
+### AUD-C-039 — Runtime-created Terrain material depended on shader-feature variants that could be stripped
+
+**Severity:** high / player-build rendering robustness  
+**Evidence:** `InfiniteTerrain.SetupUnityTerrain` constructs the custom Terrain material at runtime with `new Material(terrainLitShader)`. The shader's normal-map, mask-map, height-blend, and per-pixel-normal keywords were declared with `shader_feature_local`. No material asset or ShaderVariantCollection references those runtime keyword combinations, so a player build could strip variants that the Terrain system enables dynamically. The same issue applied to the custom basemap-generation shader.
+
+**Disposition:** change Terrain runtime feature keywords to `multi_compile_local` (fragment variants where appropriate) so the required combinations remain available in player builds. Keep the editor-only visualization keyword as a shader feature. This modestly increases build-time variant count but avoids missing Terrain normal/mask/basemap variants at runtime. CI Player Build will validate shader compilation; actual Windows rendering still requires a runtime check.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -343,3 +350,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Grass CPU/GPU timestamp clock alignment — pending commit SHA.
 - Display refresh-rate selection and persistence — pending commit SHA.
 - High-quality SMAA on gameplay and menu cameras — pending commit SHA.
+- Runtime Terrain shader variant preservation — pending commit SHA.
