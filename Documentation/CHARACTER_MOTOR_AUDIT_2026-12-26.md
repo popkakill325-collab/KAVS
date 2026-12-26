@@ -68,7 +68,7 @@ The support-plane calculation uses:
 
 At rest, sliding starts only when tangential gravity exceeds static friction. Once moving, acceleration uses kinetic friction. The helper now receives the integration delta time and limits only the kinetic-friction impulse so it cannot reverse a near-zero tangent velocity in a single frame; gravity and quadratic drag remain active. Coefficients are currently provisional:
 - fallback static friction: 0.95;
-- fallback kinetic friction: 0.75 (shared with ordinary ground braking);
+- fallback kinetic friction: 0.75 for steep-slope sliding; ordinary grounded braking uses a separate 1.15 fallback;
 - quadratic slope drag coefficient: 0.15 m⁻¹.
 
 If a support collider has a Physics Material, its static and dynamic friction are read from that support-side material. This is a motor-level surface profile, **not** a reproduction of PhysX's effective pair friction: the current implementation does not combine the character's and support collider's materials through `frictionCombine`. TerrainLayer-specific friction sampling is not implemented; Unity Terrain currently uses its TerrainCollider material or the shared fallback value.
@@ -119,12 +119,14 @@ This was a static architecture correction. The Unity build must still confirm th
 - `Assets/Game/Player/Runtime/KAVSCharacterMovementMath.cs` (+ meta)
 - `Assets/Starter Assets/Runtime/Unity.StarterAssets.asmdef`
 - `Assets/Starter Assets/Runtime/FirstPersonController/Scripts/FirstPersonController.cs`
+- `Assets/Game/World/Grass/Runtime/KavsGrass.cs`
+- `Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs`
 - `Assets/Starter Assets/Runtime/FirstPersonController/Prefabs/PlayerCapsule.prefab`
 - `Harness/Stubs/UnityEngine.cs`
 - `Harness/Tests/CharacterMovementMathTest.cs`
 - `.github/workflows/kavs-validation.yml`
 
-No world generation, Terrain rendering/materials, chunk streaming, grass, water shaders, camera rig or input bindings were changed.
+No world-generation algorithms, Terrain rendering/materials, water shaders, camera rig or input bindings were changed. Runtime chunk-refresh scheduling and grass-tile cleanup were changed to spread their Unity-side work across frames.
 
 ## 6. Commits
 
