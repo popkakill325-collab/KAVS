@@ -218,7 +218,10 @@ namespace KAVS.Water
             float submergedDepth = surfaceY - bodyBounds.min.y;
             swimming = KAVSWaterPhysicsMath.UpdateSwimmingState(
                 swimming, submergedDepth, swimmingEnterDepth, swimmingExitDepth);
-            if (!swimming)
+
+            // Fluid forces begin as soon as any part of the body is submerged.
+            // Swimming is a separate control mode with its own enter/exit hysteresis.
+            if (submergedDepth <= 0f)
                 return Vector3.zero;
 
             float bodyHeight = Mathf.Max(bodyBounds.size.y, 0.1f);
