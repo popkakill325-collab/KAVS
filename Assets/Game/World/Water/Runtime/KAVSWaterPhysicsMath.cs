@@ -11,8 +11,10 @@ namespace KAVS.Water
         public static bool UpdateSwimmingState(
             bool wasSwimming, float submergedDepth, float enterDepth, float exitDepth)
         {
-            if (float.IsNaN(submergedDepth) || float.IsInfinity(submergedDepth))
+            if (!IsFinite(submergedDepth))
                 return false;
+            if (!IsFinite(enterDepth) || !IsFinite(exitDepth))
+                return wasSwimming;
 
             float enterThreshold = Mathf.Max(0f, enterDepth);
             float exitThreshold = Mathf.Clamp(exitDepth, 0f, enterThreshold);
@@ -31,7 +33,9 @@ namespace KAVS.Water
             float gravityMagnitude,
             float deltaTime)
         {
-            float mass = IsFinitePositive(bodyMassKg) ? bodyMassKg : 1f;
+            // The player profile is 60 kg. Match the impulse API's fallback rather than
+            // turning a bad mass value into a 1 kg body with extreme buoyancy acceleration.
+            float mass = IsFinitePositive(bodyMassKg) ? bodyMassKg : 60f;
             float density = IsFinitePositive(waterDensity) ? waterDensity : 0f;
             float volume = IsFinitePositive(fullySubmergedVolume) ? fullySubmergedVolume : 0f;
             float fraction = IsFinite(submergedFraction) ? Mathf.Clamp01(submergedFraction) : 0f;
@@ -39,9 +43,20 @@ namespace KAVS.Water
 
             // Archimedes: displaced-water weight divided by the character mass.
             float buoyancyAcceleration = density * gravity * volume * fraction / mass;
+            if (!IsFinite(buoyancyAcceleration))
+                buoyancyAcceleration = 0f;
 
+            // This acceleration is integrated directly into CharacterController velocity.
+            // A non-finite current or velocity must never poison the controller state.
+            playerVelocity = FiniteOrZero(playerVelocity);
+            waterVelocity = FiniteOrZero(waterVelocity);
             Vector3 relativeVelocity = playerVelocity - waterVelocity;
             float relativeSpeed = relativeVelocity.magnitude;
+            if (!IsFinite(relativeSpeed))
+            {
+                relativeVelocity = Vector3.zero;
+                relativeSpeed = 0f;
+            }
             float dragRate = 0f;
 
             if (relativeSpeed > 1e-5f && IsFinitePositive(deltaTime) &&
@@ -67,6 +82,14 @@ namespace KAVS.Water
         static bool IsFinitePositive(float value)
         {
             return value > 0f && IsFinite(value);
+        }
+
+        static Vector3 FiniteOrZero(Vector3 value)
+        {
+            return new Vector3(
+                IsFinite(value.x) ? value.x : 0f,
+                IsFinite(value.y) ? value.y : 0f,
+                IsFinite(value.z) ? value.z : 0f);
         }
 
         static bool IsFinite(float value)

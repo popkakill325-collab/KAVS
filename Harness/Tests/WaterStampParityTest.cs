@@ -12,6 +12,11 @@ static class WaterStampParityTest
         if (!condition) failures++;
     }
 
+    static bool IsFinite(Vector3 value) =>
+        !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+        !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+        !float.IsNaN(value.z) && !float.IsInfinity(value.z);
+
     static float HeightAt(float x, float z, float age, float life, float radius,
         float amplitude, float ringSpeed, float wavelength)
     {
@@ -136,6 +141,27 @@ static class WaterStampParityTest
         Check(Math.Abs(doubleMass.y - 8f) < 1e-4f,
             "buoyancy acceleration correctly scales inversely with body mass",
             "120 kg full-submersion acceleration=" + doubleMass.y.ToString("F3") + " m/s^2");
+
+        Vector3 invalidPlayerVelocity = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(float.NaN, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Vector3 invalidWaterVelocity = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(1f, 0f, 0f), new Vector3(float.NaN, 0f, 0f), 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(IsFinite(invalidPlayerVelocity) && IsFinite(invalidWaterVelocity),
+            "non-finite player/current velocity cannot poison water acceleration");
+
+        Vector3 invalidMass = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, 1f, float.NaN, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(Math.Abs(invalidMass.y - 16f) < 1e-4f,
+            "invalid body mass falls back to the 60 kg player profile",
+            "fallback acceleration=" + invalidMass.y.ToString("F3") + " m/s^2");
+
+        bool preservedSwimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(
+            true, 1f, float.NaN, 0.9f);
+        Check(preservedSwimmingState,
+            "invalid swimming thresholds preserve the previous mode instead of forcing a transition");
 
         bool swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(false, 1.14f, 1.15f, 0.9f);
         Check(!swimmingState, "swimming does not enter below the 1.15 m threshold");
