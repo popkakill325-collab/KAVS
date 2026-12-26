@@ -71,6 +71,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** scale effective drag area linearly by submerged fraction. Added a Harness regression asserting 10 cm immersion produces the corresponding fractional drag rather than full-body drag. The simplified linear area model remains an approximation; final tuning still requires in-Editor movement tests.
 
+### AUD-C-008 — ShoreLine wave vector edits were not explicitly marked dirty
+
+**Severity:** low / Editor workflow persistence  
+**Evidence:** `WaterInspectorMath.ApplyVectorComponent` and `ApplyDirection` modify material vectors after recording Undo, but unlike the adjacent fade-edit methods they did not call `EditorUtility.SetDirty`. These methods are used by the ShoreLine material inspector for wave direction, steepness, wavelength, and vector components.
+
+**Disposition:** explicitly mark each edited material dirty after writing its vector. This makes persistence behavior consistent with the neighboring inspector operations. Editor GUI save/undo behavior still needs a Unity Editor verification pass.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -97,4 +104,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `7eb61ccb` — sanitized non-finite water kinematics and added Harness regression tests.
 - `2e0adcea` — synchronize physics transforms after fall recovery.
 - `36bcf6b9` — prevent upward jumps/impulses from entering or retaining steep-slope slide state.
-- Shallow-water drag-area scaling — pending commit SHA.
+- `6db386ff` — scale quadratic water drag area with submerged fraction and add a regression test.
+- ShoreLine editor material dirty-state fix — pending commit SHA.
