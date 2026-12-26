@@ -41,7 +41,9 @@ namespace KAVS.World
 
         const int TilesPerChunk = 4;
         const int TrailLength = 8;
-        const int MaxCachedHeightmaps = 8;
+        // A 75 m grass radius can intersect up to a 4x4 neighborhood of 64 m Terrain chunks.
+        // Retain that full neighborhood so interleaved tile scheduling does not reread the same heightmaps.
+        const int MaxCachedHeightmaps = 16;
         const float TrailStep = 0.45f;
         const float TrailLife = 2.5f;
 
