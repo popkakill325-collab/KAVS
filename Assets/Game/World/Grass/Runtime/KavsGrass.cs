@@ -243,8 +243,10 @@ namespace KAVS.World
                 if (center.x + radius < b.min.x || center.x - radius > b.max.x ||
                     center.z + radius < b.min.z || center.z - radius > b.max.z)
                     continue;
-                count += CutArray(tile.blades.AsArray(), ref tile.bladeDirty, c2, radius * radius, now, grown);
-                CutArray(tile.flowers.AsArray(), ref tile.flowerDirty, c2, radius * radius, now, grown);
+                if (tile.blades.IsCreated)
+                    count += CutArray(tile.blades.AsArray(), ref tile.bladeDirty, c2, radius * radius, now, grown);
+                if (tile.flowers.IsCreated)
+                    CutArray(tile.flowers.AsArray(), ref tile.flowerDirty, c2, radius * radius, now, grown);
             }
             return count;
         }
@@ -278,8 +280,10 @@ namespace KAVS.World
         {
             foreach (Tile tile in tiles.Values)
             {
-                Flush(tile.blades.AsArray(), tile.bladeBuffer, ref tile.bladeDirty);
-                Flush(tile.flowers.AsArray(), tile.flowerBuffer, ref tile.flowerDirty);
+                if (tile.blades.IsCreated)
+                    Flush(tile.blades.AsArray(), tile.bladeBuffer, ref tile.bladeDirty);
+                if (tile.flowers.IsCreated)
+                    Flush(tile.flowers.AsArray(), tile.flowerBuffer, ref tile.flowerDirty);
             }
         }
 
@@ -493,12 +497,29 @@ namespace KAVS.World
                 ready.handle.Complete();
                 // Transfer NativeList ownership from the completed job to the resident tile.
                 // This avoids allocating and copying a second persistent array on the main thread.
-                tile.blades = ready.blades;
-                ready.blades = default;
-                tile.flowers = ready.flowers;
-                ready.flowers = default;
-                Upload(tile.blades, out tile.bladeBuffer, out tile.bladeBlock);
-                Upload(tile.flowers, out tile.flowerBuffer, out tile.flowerBlock);
+                if (ready.blades.IsCreated && ready.blades.Length > 0)
+                {
+                    tile.blades = ready.blades;
+                    ready.blades = default;
+                    Upload(tile.blades, out tile.bladeBuffer, out tile.bladeBlock);
+                }
+                else if (ready.blades.IsCreated)
+                {
+                    ready.blades.Dispose();
+                    ready.blades = default;
+                }
+
+                if (ready.flowers.IsCreated && ready.flowers.Length > 0)
+                {
+                    tile.flowers = ready.flowers;
+                    ready.flowers = default;
+                    Upload(tile.flowers, out tile.flowerBuffer, out tile.flowerBlock);
+                }
+                else if (ready.flowers.IsCreated)
+                {
+                    ready.flowers.Dispose();
+                    ready.flowers = default;
+                }
                 tiles[ready.key] = tile;
             }
             catch
@@ -582,7 +603,7 @@ namespace KAVS.World
                 if (distance > radius) continue;
 
                 parameters.worldBounds = tile.bounds;
-                if (tile.bladeBuffer != null)
+                if (tile.blades.IsCreated && tile.bladeBuffer != null)
                 {
                     // Та же формула, что keepAt() в шейдере, поэтому прореживание без скачков.
                     float keep = math.lerp(1f, 0.3f, math.smoothstep(16f, 48f, distance));
@@ -590,7 +611,7 @@ namespace KAVS.World
                     parameters.matProps = tile.bladeBlock;
                     Graphics.RenderMeshPrimitives(parameters, distance < 23f ? nearMesh : farMesh, 0, count);
                 }
-                if (tile.flowerBuffer != null)
+                if (tile.flowers.IsCreated && tile.flowerBuffer != null)
                 {
                     parameters.matProps = tile.flowerBlock;
                     Graphics.RenderMeshPrimitives(parameters, flowerMesh, 0, tile.flowers.Length);
