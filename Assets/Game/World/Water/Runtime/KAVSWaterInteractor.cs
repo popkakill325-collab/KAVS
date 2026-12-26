@@ -240,7 +240,6 @@ namespace KAVS.Water
             hasLastPosition = false;
             inWater = false;
             swimming = false;
-            hasBodyBounds = false;
             distanceSinceWake = 0f;
             distanceSinceFootstep = 0f;
             nextFootIsLeft = true;
@@ -254,7 +253,6 @@ namespace KAVS.Water
             inWater = false;
             swimming = false;
             hasLastPosition = false;
-            hasBodyBounds = false;
             distanceSinceWake = 0f;
             distanceSinceFootstep = 0f;
             water = null;

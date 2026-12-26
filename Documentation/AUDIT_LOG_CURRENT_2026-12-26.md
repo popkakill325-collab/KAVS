@@ -125,7 +125,9 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** low / component lifecycle correctness  
 **Evidence:** `KAVSWaterInteractor` reset `inWater` and `swimming` in `OnEnable`, but had no `OnDisable`. Disabling only this component could leave the movement controller in swimming mode and audio consumers believing the player remained in water.
 
-**Disposition:** clear water/swimming flags, body-bounds validity, wake/footstep distance accumulators, last-position tracking, and cached surface on disable. Parent GameObject deactivation remains safe because all dependent components are disabled together.
+**Disposition:** clear water/swimming flags, wake/footstep distance accumulators, last-position tracking, and cached surface on disable. Parent GameObject deactivation remains safe because all dependent components are disabled together.
+
+**Audit correction:** the first implementation referenced a nonexistent `hasBodyBounds` member. The CI compiler caught it. The invalid assignments have been removed; no body-bounds validity field is needed because bounds are recomputed by `RefreshBodyBounds` on demand. A clean Player build is required before this finding is considered verified.
 
 ### AUD-C-017 — Resolution and window mode were not persisted
 
@@ -174,7 +176,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `bf4ebbb9` — preserve the true recovery anchor instead of storing the temporary vertical lift.
 - `e5891de7` — sanitize TerrainNoise values, enforce declared inspector ranges, and test finite generated height.
 - `c8f05e1d` — sanitize palette values, enforce non-degenerate sand width, and test finite normalized layer weights.
-- Terrain bounds now use sanitized noise parameters — pending commit SHA.
+- `6181a3b8` — derive TerrainData vertical bounds from the sanitized noise parameters used by the height jobs.
 - `89c7aafa` — clear stale water/swimming state when the interactor is disabled.
 - `ed40e0d5` — persist display resolution and window mode across menu sessions.
-- Menu world-search palette caching and sanitized water level — pending commit SHA.
+- `e7c3f7e8` — reuse sanitized palette parameters during menu world search.
