@@ -6,6 +6,20 @@ using UnityEngine.Rendering.Universal;
 public static class KavsGraphicsSettings
 {
     public const string PresetKey = "kavs.graphicsPreset";
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void RegisterSceneSettings()
+    {
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+        UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    static void OnSceneLoaded(
+        UnityEngine.SceneManagement.Scene scene,
+        UnityEngine.SceneManagement.LoadSceneMode mode)
+    {
+        Apply(CurrentPreset);
+    }
     public const int DefaultPreset = 2;
     public static event Action<int> PresetChanged;
     public static int CurrentPreset => Mathf.Clamp(PlayerPrefs.GetInt(PresetKey, DefaultPreset), 0, 3);

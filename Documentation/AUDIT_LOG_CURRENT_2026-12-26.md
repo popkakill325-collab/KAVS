@@ -290,6 +290,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** change Terrain runtime feature keywords to `multi_compile_local` (fragment variants where appropriate) so the required combinations remain available in player builds. Keep the editor-only visualization keyword as a shader feature. This modestly increases build-time variant count but avoids missing Terrain normal/mask/basemap variants at runtime. CI Player Build will validate shader compilation; actual Windows rendering still requires a runtime check.
 
+### AUD-C-040 — Saved PC settings were displayed but not restored on a fresh launch
+
+**Severity:** high / persistent settings correctness  
+**Evidence:** `KavsMenu.BuildSettings` read PlayerPrefs to select the displayed resolution, fullscreen mode, graphics preset, VSync and master-volume options. The apply callbacks only ran after the user changed a control. No startup path called `KavsGraphicsSettings.Apply(CurrentPreset)`, restored the saved display mode/resolution, or applied saved VSync/master volume. The menu could therefore show a saved option while the running game still used startup defaults. The graphics preset's directional-light filtering also needed to be reapplied after each scene loaded.
+
+**Disposition:** restore saved resolution/refresh/fullscreen mode and global VSync/master volume when the menu is enabled. Register the graphics preset application for every loaded scene so the active URP asset and that scene's directional lights receive the saved preset. Static review only; verify persistence across a full process restart and MainMenu-to-GameWorld transition on Windows.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -351,3 +358,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Display refresh-rate selection and persistence — pending commit SHA.
 - High-quality SMAA on gameplay and menu cameras — pending commit SHA.
 - Runtime Terrain shader variant preservation — pending commit SHA.
+- Startup restoration of saved display, graphics, VSync and master-volume settings — pending commit SHA.

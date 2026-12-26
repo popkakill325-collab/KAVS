@@ -58,6 +58,10 @@ public partial class KavsMenu : MonoBehaviour
 
     void OnEnable()
     {
+        ApplySavedDisplaySettings();
+        QualitySettings.vSyncCount = Mathf.Clamp(PlayerPrefs.GetInt("kavs.vsync", 0), 0, 1);
+        AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetInt("kavs.master", 8) / 10f);
+
         busy = false;
         first.Clear();
         var document = GetComponent<UIDocument>();
@@ -114,6 +118,57 @@ public partial class KavsMenu : MonoBehaviour
         root.UnregisterCallback<NavigationCancelEvent>(HandleNavigationCancel, TrickleDown.TrickleDown);
         root.RegisterCallback<NavigationCancelEvent>(HandleNavigationCancel, TrickleDown.TrickleDown);
         Show(main);
+    }
+
+    void ApplySavedDisplaySettings()
+    {
+        FullScreenMode[] modes =
+        {
+            FullScreenMode.FullScreenWindow,
+            FullScreenMode.Windowed,
+            FullScreenMode.ExclusiveFullScreen
+        };
+        int modeIndex = Mathf.Clamp(
+            PlayerPrefs.GetInt(FullScreenModeKey,
+                Screen.fullScreenMode == FullScreenMode.Windowed ? 1 :
+                Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 2 : 0),
+            0, modes.Length - 1);
+        FullScreenMode mode = modes[modeIndex];
+
+        if (!PlayerPrefs.HasKey(ResolutionWidthKey) || !PlayerPrefs.HasKey(ResolutionHeightKey))
+        {
+            if (PlayerPrefs.HasKey(FullScreenModeKey))
+                Screen.SetResolution(Screen.width, Screen.height, mode);
+            return;
+        }
+
+        int width = PlayerPrefs.GetInt(ResolutionWidthKey, Screen.width);
+        int height = PlayerPrefs.GetInt(ResolutionHeightKey, Screen.height);
+        int numerator = PlayerPrefs.GetInt(ResolutionRefreshNumeratorKey, 0);
+        int denominator = PlayerPrefs.GetInt(ResolutionRefreshDenominatorKey, 0);
+        Resolution[] resolutions = Screen.resolutions;
+        Resolution? selected = null;
+
+        foreach (Resolution resolution in resolutions)
+        {
+            if (resolution.width != width || resolution.height != height) continue;
+            if (numerator > 0 && denominator > 0 &&
+                (resolution.refreshRateRatio.numerator != (uint)numerator ||
+                 resolution.refreshRateRatio.denominator != (uint)denominator))
+                continue;
+            selected = resolution;
+            break;
+        }
+
+        if (selected.HasValue)
+        {
+            Resolution resolution = selected.Value;
+            Screen.SetResolution(resolution.width, resolution.height, mode, resolution.refreshRateRatio);
+        }
+        else if (PlayerPrefs.HasKey(FullScreenModeKey))
+        {
+            Screen.SetResolution(Screen.width, Screen.height, mode);
+        }
     }
 
     void HandleNavigationCancel(NavigationCancelEvent evt)
