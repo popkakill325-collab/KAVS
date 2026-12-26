@@ -253,7 +253,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** high / character physics stability  
 **Evidence:** `FirstPersonController.Move` used an unbounded `Time.deltaTime` for gravity, water acceleration, swim propulsion, friction, and final `CharacterController.Move` displacement. Water drag's anti-reversal limit was based on that same delta, so it prevented drag overshoot but did not bound the overall movement integration. A long frame (up to Unity's configured maximum delta) could apply a large gravity/propulsion step and move the capsule a large distance in one call.
 
-**Disposition:** cap the movement integration delta to 50 ms and use that same capped value for acceleration integration and the single `CharacterController.Move` displacement. Coyote/fall/jump timers continue using real elapsed `Time.deltaTime`, so their timing does not slow down after a hitch. Static review only; verify jump height, swimming drag, slope response, and frame-hitch recovery in Unity Play Mode.
+**Disposition:** cap the movement integration delta to 50 ms and use that same capped value for acceleration integration, slope-slide deceleration limits, and the single `CharacterController.Move` displacement. Coyote/fall/jump timers continue using real elapsed `Time.deltaTime`, so their timing does not slow down after a hitch. Static review only; verify jump height, swimming drag, slope response, and frame-hitch recovery in Unity Play Mode.
 
 ## Initial findings
 

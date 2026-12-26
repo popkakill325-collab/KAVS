@@ -431,7 +431,7 @@ namespace StarterAssets
             _isSliding = true;
         }
 
-        private Vector3 GetSlopeAcceleration()
+        private Vector3 GetSlopeAcceleration(float deltaTime)
         {
             bool wasSliding = _isSliding;
             bool hasContact = _hasSteepSlopeContact;
@@ -440,7 +440,7 @@ namespace StarterAssets
             _hasSteepSlopeContact = false;
             _steepSlopeAngle = 0f;
 
-            float deltaTime = Mathf.Max(Time.deltaTime, 1e-5f);
+            deltaTime = Mathf.Max(deltaTime, 1e-5f);
             if (IsSwimming || _physicsVelocity.y > 0.1f)
             {
                 // A rising character must not inherit or start a downhill slide from
@@ -607,7 +607,7 @@ namespace StarterAssets
                 swimPropulsionAcceleration = (nextSwimVelocity - currentSwimVelocity) / deltaTime;
             }
 
-            Vector3 slopeAcceleration = GetSlopeAcceleration();
+            Vector3 slopeAcceleration = GetSlopeAcceleration(deltaTime);
             Vector3 totalAcceleration = Vector3.up * EffectiveGravity + waterAcceleration +
                                         slopeAcceleration + swimPropulsionAcceleration;
 
