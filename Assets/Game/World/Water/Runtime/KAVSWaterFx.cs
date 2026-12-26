@@ -51,7 +51,10 @@ namespace KAVS.Water
         {
             get
             {
-                if (instance == null && !quitting)
+                if (quitting)
+                    return null;
+
+                if (instance == null)
                     instance = new GameObject("KAVS Water FX").AddComponent<KAVSWaterFx>();
 
                 // A disabled singleton must stay disabled: returning it would let Add()
