@@ -156,3 +156,10 @@ The user reported `CS1002: ; expected` at `KAVSRigidbodyMotor.cs:58`. The declar
 The same review confirmed that `Character_LowPoly.fbx` was added at repository root rather than under `Assets/`, with no adjacent `.meta`. It therefore is not imported/referenced by the Unity player yet. The experiment player prefab still has its Capsule mesh and no Animator component. The separate Capguy sample package's animation assets are Generic-rig assets, and its controller uses parameter names incompatible with the current KAVS motor. No attempt was made to force those clips onto the new FBX.
 
 No Unity compile, build, Editor, PlayMode, Harness, or other tests were run. This remains a source/repository inspection only. `main` remains unchanged at `5695252763cbe347e07be5a4e1f3ad418c85008d`.
+
+
+## 10. Follow-up audio compile error (2026-12-26)
+
+The user reported `CS1002: ; expected` at `Assets/Game/Audio/Runtime/KAVSPlayerAudio.cs:21`. The current feature-branch source contained `const int WorldEmitterCount = 8` without a terminating semicolon. Corrected to `const int WorldEmitterCount = 8;` in implementation commit `7b35119c55733c0b1fdb0d6aeef11e181efabb93`.
+
+The exact source line was re-fetched after the update. No Unity compile/build/editor/test was run; this confirms the repository source correction only, not the local Editor state. `main` remains unchanged.
