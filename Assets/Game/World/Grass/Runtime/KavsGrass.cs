@@ -505,8 +505,9 @@ namespace KAVS.World
                 }
                 else if (ready.blades.IsCreated)
                 {
-                    ready.blades.Dispose();
+                    NativeList<GrassInstance> emptyBlades = ready.blades;
                     ready.blades = default;
+                    emptyBlades.Dispose();
                 }
 
                 if (ready.flowers.IsCreated && ready.flowers.Length > 0)
@@ -517,8 +518,9 @@ namespace KAVS.World
                 }
                 else if (ready.flowers.IsCreated)
                 {
-                    ready.flowers.Dispose();
+                    NativeList<GrassInstance> emptyFlowers = ready.flowers;
                     ready.flowers = default;
+                    emptyFlowers.Dispose();
                 }
                 tiles[ready.key] = tile;
             }
