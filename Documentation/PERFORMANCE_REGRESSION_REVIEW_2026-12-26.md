@@ -4,7 +4,7 @@
 
 - Review branch: `audit/full-project-current-2026-12`
 - Initial comparison HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
-- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`, and zero-copy ownership transfer for completed grass job lists `807fdb1ee610d0a623011037aa2979d047bc6555`.
+- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`, zero-copy ownership transfer for completed grass job lists `807fdb1ee610d0a623011037aa2979d047bc6555`, grass heightmap cache expansion `4c19f41ccb526ad875a671ea03caaba0d9589476`, and empty-list ownership cleanup `2ddffbdfd2440ad6ef9d923aa29a2bba22c16075` / `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`.
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
 - Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
@@ -171,6 +171,12 @@ This removes one full CPU copy and one extra persistent allocation per non-empty
 
 **Validation status:** source-level ownership/lifetime review completed. GitHub Actions run #190 is queued for this change; no completed Unity build/Harness result yet. PlayMode profiling is still required to quantify the frame-time improvement.
 
+### 17. Grass heightmap cache now covers the maximum nearby Terrain footprint
+
+The grass radius can reach 75 m. With the enforced minimum Terrain chunk size of 64 m and four grass tiles per side, the radius can intersect a 4×4 Terrain-chunk neighborhood. The previous cache held only eight complete Terrain heightmaps, so an interleaved nearest-first tile schedule could evict a still-needed chunk heightmap and call `TerrainData.GetHeights` again later.
+
+The cache is now bounded at 16 entries, enough for that maximum 4×4 neighborhood. At the project's 65×65 heightmap resolution, the raw height samples occupy about 265 KiB for all 16 entries. This does not change terrain resolution or grass generation; it only retains already-read CPU heightmaps longer. The `KAVS.Grass.ReadTerrainHeightmap` marker can verify whether misses fall in the actual player path.
+
 ## Configuration clarification
 
 The GameWorld scene serializes `viewRadius: 22`, but `KavsGameWorldBootstrap.ApplyGraphicsSettings` overwrites it before rebuilding Terrain using the saved `kavs.viewDistance` preference. With the default preference index 1, the runtime value is 4 chunks; the available preset values are 2, 4, 6, 8, and 10. This behavior is present at the pre-audit base.
@@ -185,8 +191,9 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 - GitHub Actions run #181 completed successfully for the TerrainCollider activation fix at `98e40cb97c735c9e4c84f66a259f2728640860e9`.
 - GitHub Actions run #184 passed for the refresh subphase profiler-marker commit `8371bece354735265cd36640de221795c6831665`.
 - Run #185 completed the Unity 6000.7.0f1 Player build and all configured Harness tests successfully for `a8dcd0182ada7b21e19e8105e03c341a07677697` (prop-queue sort removal).
-- Run #189 is validating the airborne sprint gating at `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac` (Unity Player build currently in progress).
-- Run #190 is queued for the latest grass NativeList ownership-transfer commit `807fdb1ee610d0a623011037aa2979d047bc6555`; its result must be checked before calling that change CI-validated.
+- Run #189 passed the Unity 6000.7.0f1 Player build and all configured Harness tests for airborne sprint gating at `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`.
+- Runs #190–#192 were cancelled by subsequent pushes while queued.
+- Run #193 is queued for the latest grass NativeList ownership, cache-size, and empty-list cleanup changes at `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`; its result must be checked before calling those changes CI-validated.
 - The intervening grass/cleanup instrumentation and final sprint-gating change are not yet covered by a completed run.
 - CI validates compilation and the configured Harness targets; it does not establish stable frame time, prove absence of streaming hitches, or validate TerrainCollider activation and grass buffer release cost in PlayMode.
 - No Unity Profiler capture or A/B runtime result is available in this review.
