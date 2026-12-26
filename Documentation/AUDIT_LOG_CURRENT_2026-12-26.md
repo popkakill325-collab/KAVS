@@ -274,7 +274,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** medium / PC display settings  
 **Evidence:** the menu collapsed `Screen.resolutions` to unique width/height pairs and called the three-argument `Screen.SetResolution`. This discarded the refresh-rate variants exposed by Unity and did not let players explicitly select or persist the monitor's refresh rate. On high-refresh PC displays, the selected mode could therefore fall back to the platform's default refresh rate.
 
-**Disposition:** retain distinct width/height/refresh-rate modes, show the refresh rate in the option label, persist the `RefreshRate` numerator/denominator, and use Unity's refresh-aware `Screen.SetResolution` overload. Static review only; verify the Windows build exposes and applies the monitor's native high-refresh mode.
+**Disposition:** retain valid width/height/refresh-rate modes, show the refresh rate in the option label, persist the `RefreshRate` numerator/denominator, and use Unity's refresh-aware `Screen.SetResolution` overload. When loading preferences from older builds, fall back to the saved width/height before falling back to the current mode. Static review only; verify the Windows build exposes and applies the monitor's native high-refresh mode.
 
 ## Initial findings
 

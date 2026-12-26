@@ -160,6 +160,8 @@ public partial class KavsMenu : MonoBehaviour
         Open(graphics);
 
         var displayModes = Screen.resolutions
+            .Where(r => r.width > 0 && r.height > 0 &&
+                        r.refreshRateRatio.numerator > 0 && r.refreshRateRatio.denominator > 0)
             .OrderBy(r => r.width)
             .ThenBy(r => r.height)
             .ThenByDescending(r => r.refreshRateRatio.value)
@@ -178,6 +180,9 @@ public partial class KavsMenu : MonoBehaviour
             r.width == savedWidth && r.height == savedHeight &&
             r.refreshRateRatio.numerator == (uint)Mathf.Max(0, savedRefreshNumerator) &&
             r.refreshRateRatio.denominator == (uint)Mathf.Max(0, savedRefreshDenominator));
+        // Preserve resolutions saved by older builds that did not persist refresh rate.
+        if (now < 0)
+            now = displayModes.FindIndex(r => r.width == savedWidth && r.height == savedHeight);
         if (now < 0)
             now = displayModes.FindIndex(r =>
                 r.width == Screen.width && r.height == Screen.height &&
