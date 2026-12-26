@@ -2,7 +2,7 @@
 **Date:** 2026-12-26  
 **Status:** implementation in progress; not accepted or merged  
 **Working branch:** `feature/character-motor-2026-12-26`  
-**Working HEAD audited:** `479a76aa6eb7a7d46219241979d6de0c1864b2f7`  
+**Working HEAD audited:** `2c2cfe5ac564d516b83431548beebe0876135fcc`  
 **Base checkpoint / main at start:** `5695252763cbe347e07be5a4e1f3ad418c85008d`  
 **Audit branch:** `audit/character-motor-2026-12-26` (documentation-only branch)
 
@@ -49,7 +49,12 @@ The prefab's native `CharacterController.slopeLimit` is set to 89° so Unity's b
 - Walk and sprint targets remain 4 and 7 m/s.
 - Ground steering uses `GroundAcceleration = 28 m/s²` toward the requested tangent velocity.
 - Releasing input no longer applies an arbitrary fixed deceleration. Residual momentum is reduced by kinetic friction using `a_f = μ_k g_n`, where `g_n` is the gravity component normal to the current support plane.
-- Ground fallback kinetic friction is 0.75; a collider's Physics Material dynamic friction is used when available.
+- Ordinary grounded braking now has a separate fallback kinetic-friction coefficient of 1.15; steep-slope sliding retains 0.75. A collider's Physics Material dynamic friction overrides the corresponding fallback when available.
+
+### Input noise and idle drift
+
+- Ground movement now applies a 0.15 stick/input dead zone before building a requested velocity. Analog input is remapped across the remaining range; non-analog input becomes full magnitude only after crossing the dead zone.
+- This is intended to reject controller noise that previously turned any non-zero input value into a full-speed request. Actual device-level drift still requires runtime validation.
 
 ### Slope sliding
 
@@ -61,7 +66,7 @@ The support-plane calculation uses:
 - kinetic friction once sliding has begun;
 - quadratic resistance opposing sufficiently fast tangential velocity.
 
-At rest, sliding starts only when tangential gravity exceeds static friction. Once moving, acceleration uses kinetic friction. Coefficients are currently provisional:
+At rest, sliding starts only when tangential gravity exceeds static friction. Once moving, acceleration uses kinetic friction. The helper now receives the integration delta time and limits only the kinetic-friction impulse so it cannot reverse a near-zero tangent velocity in a single frame; gravity and quadratic drag remain active. Coefficients are currently provisional:
 - fallback static friction: 0.95;
 - fallback kinetic friction: 0.75 (shared with ordinary ground braking);
 - quadratic slope drag coefficient: 0.15 m⁻¹.
@@ -83,7 +88,13 @@ Air resistance is quadratic and split by axis:
 - vertical coefficient: 0.005 m⁻¹;
 - horizontal coefficient: 0.02 m⁻¹.
 
-There is no hard terminal-velocity clamp. With gravity magnitude 15 m/s², the idealized vertical equilibrium is approximately 54.8 m/s. With 7 m/s² sustained horizontal air-sprint acceleration and coefficient 0.02 m⁻¹, the idealized horizontal drag equilibrium is approximately 18.7 m/s. These are mathematical equilibria, not velocity caps.
+There is no hard terminal-velocity clamp. Jump is allowed from a valid steep support while sliding; it adds upward takeoff velocity without replacing the existing tangent momentum. With gravity magnitude 15 m/s², the idealized vertical equilibrium is approximately 54.8 m/s. With 7 m/s² sustained horizontal air-sprint acceleration and coefficient 0.02 m⁻¹, the idealized horizontal drag equilibrium is approximately 18.7 m/s. These are mathematical equilibria, not velocity caps.
+
+### Frame-budgeted streaming cleanup
+
+- `InfiniteTerrain.RefreshWanted` now snapshots recycle/active candidates and processes chunk recycling, visibility/collider/LOD updates, and prop-queue construction incrementally through the existing `mainThreadWorkBudgetMilliseconds` budget. Queue construction remains a bounded synchronous pass over the already distance-sorted ring offsets.
+- `KavsGrass.Unload` now releases at most one stale tile per `LateUpdate`. A stale tile is already excluded from rendering by the distance test in `Draw`, so deferred disposal temporarily retains memory but does not intentionally keep out-of-range grass visible.
+- These changes remove unbounded batches of Unity-side chunk operations and GPU buffer releases from a single frame. They are code-level mitigations; only a Unity Profiler capture and high-speed traversal can establish the actual frame-time improvement.
 
 ### Water and prop interactions
 
@@ -132,6 +143,8 @@ No world generation, Terrain rendering/materials, chunk streaming, grass, water 
 13. `2034b4de6585a5d4e4aef48a252cbb2bed9bdacd` — Motor Stage 3.9: enable light Rigidbody prop pushing
 14. `32c2923d4582bc93b9a993f90ebee9af30c5c2b9` — Motor Stage 3.10: resolve character math assembly dependency
 15. `479a76aa6eb7a7d46219241979d6de0c1864b2f7` — Motor Stage 3.11: use one surface kinetic-friction profile
+16. `c838074eb4e2e3c385b3c57a6de9042077efd7a9` — Motor Stage 3.12: remove idle input drift and bound friction and grass cleanup
+17. `2c2cfe5ac564d516b83431548beebe0876135fcc` — Motor Stage 3.13: budget chunk-boundary refresh work
 
 ## 7. Automated test coverage and current validation state
 
@@ -147,7 +160,10 @@ A new deterministic Harness suite covers:
 
 The Unity stubs were extended only for the vector/math methods required by these pure calculations.
 
-**CI status:** run #219 for the exact working HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully:
+**Previous CI status:** run #219 for the earlier HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully. The follow-up validation run #221 for `2c2cfe5ac564d516b83431548beebe0876135fcc` was pending when this audit revision was written:
+https://github.com/popkakill325-collab/KAVS/actions/runs/51976000994
+
+Earlier run #219:
 https://github.com/popkakill325-collab/KAVS/actions/runs/51971694338
 
 The Unity 6000.7.0f1 Linux x86_64 Player build passed. The core terrain algorithm Harness, character movement math Harness, terrain streaming integration Harness, ShoreLine water noise Harness, and water stamp CPU parity Harness all completed successfully. The job summary records every outcome as `success`.
@@ -164,11 +180,12 @@ No Unity Editor PlayMode session, real in-game movement test, Physics Profiler c
 2. **Steep support geometry:** test 55°, 70°, 85°, 88°, 89° and 90° slopes using real Terrain and mesh colliders. Twelve vertical probes are a better sample than the old sphere overlap but have not yet been validated against every steep orientation.
 3. **Contact bias:** `GroundStickSpeed = 2 m/s` is currently applied as a movement bias along the support normal, not stored velocity. Verify it does not cause artificial motion on steep slopes or at Terrain seams.
 4. **Frame-hitch integration:** `MaxPhysicsDeltaTime = 0.05 s` limits the integration interval after a long frame. It is not a speed cap, but time beyond the cap is not integrated. Compare this with the previous movement response under controlled frame hitches.
-5. **Surface friction:** TerrainLayer-specific friction is not resolved. Terrain without a collider Physics Material uses the fallback kinetic/static coefficients.
-6. **Water transition timing:** the water movement provider updates its swimming state while its acceleration is queried during `Move`; verify entering/exiting water and surface impulses do not create a one-frame state transition artifact.
-7. **Air tuning:** horizontal/vertical drag, air-sprint acceleration and slope resistance values are mathematical starting points. Tune them by in-game scenarios rather than changing them from intuition alone.
-8. **Physics Material behavior:** verify the chosen static/dynamic friction values and combination settings on the actual colliders. Current code reads the support collider's material values directly.
-9. **Push interaction:** verify Default-layer dynamic props receive a small impulse and the player remains fully kinematic. Non-Default layers are intentionally excluded.
+5. **Surface friction:** TerrainLayer-specific friction is not resolved. Ordinary ground braking now uses a firmer fallback, but any explicit TerrainCollider Physics Material still overrides it.
+6. **Streaming budget validation:** the new incremental refresh and one-tile unload limits have not yet been measured in Unity Profiler. Check `KAVS.Terrain.RefreshWanted`, `KAVS.Grass.Unload`, and `KAVS.Grass.ReleaseTile` under continuous walking, sprinting, and repeated jumps. Terrain without a collider Physics Material uses the fallback kinetic/static coefficients.
+7. **Water transition timing:** the water movement provider updates its swimming state while its acceleration is queried during `Move`; verify entering/exiting water and surface impulses do not create a one-frame state transition artifact.
+8. **Air tuning:** horizontal/vertical drag, air-sprint acceleration and slope resistance values are mathematical starting points. Tune them by in-game scenarios rather than changing them from intuition alone.
+9. **Physics Material behavior:** verify the chosen static/dynamic friction values and combination settings on the actual colliders. Current code reads the support collider's material values directly.
+10. **Push interaction:** verify Default-layer dynamic props receive a small impulse and the player remains fully kinematic. Non-Default layers are intentionally excluded.
 
 ## 9. Official Unity references
 
