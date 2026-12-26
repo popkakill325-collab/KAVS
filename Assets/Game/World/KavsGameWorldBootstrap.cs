@@ -176,8 +176,11 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         Physics.SyncTransforms();
         if (movementController != null) movementController.ResetAfterTeleport();
 
-        lastSafePosition = playerRoot.position;
-        lastSafeRotation = playerRoot.rotation;
+        // Store the actual recovery anchor, not the temporary 0.25 m lift used to
+        // separate the CharacterController from the ground. Otherwise repeated
+        // recoveries can ratchet the saved position upward.
+        lastSafePosition = destination;
+        lastSafeRotation = rotation;
         hasSafePosition = true;
         recoveryCooldownUntil = Time.unscaledTime + 1.5f;
 

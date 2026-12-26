@@ -92,6 +92,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** centralized submersion-fraction calculation in `KAVSWaterPhysicsMath`; invalid/non-positive depth or invalid body height now yields zero fraction and clears swimming. Added Harness regression cases for NaN/Infinity and partial immersion.
 
+### AUD-C-011 — Fall recovery stored the temporary lift as the next safe anchor
+
+**Severity:** low / recovery consistency  
+**Evidence:** recovery teleported to `lastSafePosition + 0.25 m` to avoid immediate CharacterController overlap, then stored that lifted position back into `lastSafePosition`. Repeated recoveries before a grounded update could ratchet the saved anchor upward.
+
+**Disposition:** retain the actual recovery destination/rotation as the safe anchor; the temporary lift is now only a spawn separation offset.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -121,4 +128,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `6db386ff` — scale quadratic water drag area with submerged fraction and add a regression test.
 - `d0b1094a` — mark ShoreLine material vector edits dirty after Undo-backed changes.
 - `e3a5a411` — restore cursor state after F2 free-flight inspection.
-- Non-finite submersion-depth guard — pending commit SHA.
+- `736635ec` — reject invalid submersion depth/body height before deriving buoyancy and drag fractions.
+- Fall-recovery safe-anchor correction — pending commit SHA.
