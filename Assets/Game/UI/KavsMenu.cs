@@ -191,11 +191,13 @@ public partial class KavsMenu : MonoBehaviour
         if (now < 0)
             now = Mathf.Max(0, displayModes.FindIndex(r => r.width == Screen.width && r.height == Screen.height));
 
+        int selectedDisplayModeIndex = now;
         Choice(graphics, "Разрешение", displayModes
                 .Select(r => $"{r.width} × {r.height} @ {Mathf.RoundToInt((float)r.refreshRateRatio.value)} Гц")
                 .ToArray(), now,
             i =>
             {
+                selectedDisplayModeIndex = i;
                 Resolution mode = displayModes[i];
                 PlayerPrefs.SetInt(ResolutionWidthKey, mode.width);
                 PlayerPrefs.SetInt(ResolutionHeightKey, mode.height);
@@ -204,11 +206,22 @@ public partial class KavsMenu : MonoBehaviour
                 Screen.SetResolution(mode.width, mode.height, Screen.fullScreenMode, mode.refreshRateRatio);
             });
 
-        var modes = new[] { FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
-        int currentMode = Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0;
+        var modes = new[]
+        {
+            FullScreenMode.FullScreenWindow,
+            FullScreenMode.Windowed,
+            FullScreenMode.ExclusiveFullScreen
+        };
+        int currentMode = Screen.fullScreenMode == FullScreenMode.Windowed
+            ? 1
+            : Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 2 : 0;
         Saved(graphics, "Режим окна", FullScreenModeKey,
-            new[] { "Без рамки", "В окне" }, currentMode,
-            i => Screen.fullScreenMode = modes[i]);
+            new[] { "Без рамки", "В окне", "Полный экран" }, currentMode,
+            i =>
+            {
+                Resolution mode = displayModes[Mathf.Clamp(selectedDisplayModeIndex, 0, displayModes.Count - 1)];
+                Screen.SetResolution(mode.width, mode.height, modes[i], mode.refreshRateRatio);
+            });
 
         Saved(graphics, "Пресет графики", KavsGraphicsSettings.PresetKey,
             new[] { "Низкая", "Средняя", "Высокая", "Ультра" },
