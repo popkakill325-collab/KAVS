@@ -174,7 +174,10 @@ namespace KAVS.Water
         public Vector3 GetMovementAcceleration(
             Vector3 playerVelocity, float bodyMassKg, float gravityMagnitude, float deltaTime)
         {
-            if (deltaTime <= 1e-5f || characterController == null || !characterController.enabled)
+            // FirstPersonController caches this provider interface and may still call it
+            // after this MonoBehaviour is disabled independently of the player object.
+            if (!isActiveAndEnabled || deltaTime <= 1e-5f ||
+                characterController == null || !characterController.enabled)
             {
                 swimming = false;
                 return Vector3.zero;

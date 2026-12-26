@@ -125,9 +125,9 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** low / component lifecycle correctness  
 **Evidence:** `KAVSWaterInteractor` reset `inWater` and `swimming` in `OnEnable`, but had no `OnDisable`. Disabling only this component could leave the movement controller in swimming mode and audio consumers believing the player remained in water.
 
-**Disposition:** clear water/swimming flags, wake/footstep distance accumulators, last-position tracking, and cached surface on disable. Parent GameObject deactivation remains safe because all dependent components are disabled together.
+**Disposition:** clear water/swimming flags, wake/footstep distance accumulators, last-position tracking, and cached surface on disable. Because `FirstPersonController` caches the interface provider and can still invoke it while the component is disabled, `GetMovementAcceleration` also now returns zero unless `isActiveAndEnabled`. This prevents a disabled interactor from reasserting swimming or applying water forces.
 
-**Audit correction:** the first implementation referenced a nonexistent `hasBodyBounds` member. The CI compiler caught it. The invalid assignments have been removed; no body-bounds validity field is needed because bounds are recomputed by `RefreshBodyBounds` on demand. A clean Player build is required before this finding is considered verified.
+**Audit correction:** the first implementation referenced a nonexistent `hasBodyBounds` member. CI caught it; those invalid assignments were removed in `65b81d12`. The current implementation also guards the cached interface call described above. A clean Player build is required before this finding is considered verified.
 
 ### AUD-C-017 — Resolution and window mode were not persisted
 
