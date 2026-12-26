@@ -199,6 +199,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** select the active water surface whose height is nearest to the camera instead of relying on list order. The view-ray buffer center is now deterministic with respect to the camera and current water levels. Static review only; verify shoreline wakes/ripples in the ocean and an elevated pond with an orthographic camera.
 
+### AUD-C-027 — Terrain Tools preview dereferenced nullable generator settings
+
+**Severity:** low / Editor tooling robustness  
+**Evidence:** runtime terrain setup and the menu preview now tolerate missing serialized `TerrainNoise`/`TerrainPalette` references, but `TerrainToolsWindow.BuildPreview` still called `gen.shape.ToParams` and `gen.palette.ToParams` directly. Opening the editor preview for a generator with either reference unset caused an Inspector/EditorWindow exception instead of showing the fallback world.
+
+**Disposition:** resolve local fallback noise and palette objects before building the preview. The editor tool now uses the same sanitization path as runtime generation without mutating the generator asset. Static review only; verify the Terrain Tools window with null settings in Unity Editor.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -247,3 +254,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Underwater camera handoff cleanup — pending commit SHA.
 - StartWorld callback failure recovery — pending commit SHA.
 - ShoreLine buffer center multi-water height selection — pending commit SHA.
+- Terrain Tools null-settings preview guard — pending commit SHA.

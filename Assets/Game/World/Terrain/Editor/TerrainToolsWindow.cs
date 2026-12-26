@@ -165,8 +165,10 @@ namespace KAVS.World.EditorTools
             }
 
             int n = Res, m = Res + 2;
-            NoiseParams np = gen.shape.ToParams(gen.seed);
-            PaletteParams pp = gen.palette.ToParams();
+            TerrainNoise noiseShape = gen.shape ?? new TerrainNoise();
+            TerrainPalette terrainPalette = gen.palette ?? new TerrainPalette();
+            NoiseParams np = noiseShape.ToParams(gen.seed);
+            PaletteParams pp = terrainPalette.ToParams();
             float cell = area / n;
             var h = new float[m * m];
             for (int j = 0; j < m; j++)
