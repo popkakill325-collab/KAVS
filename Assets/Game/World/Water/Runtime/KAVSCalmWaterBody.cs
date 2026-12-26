@@ -20,11 +20,8 @@ namespace KAVS.Water
         bool initialized;
         bool missingMeshWarningLogged;
 
-        bool usesGraphicsPreset;
-
         void OnEnable()
         {
-            usesGraphicsPreset = stillMaterial == null;
             KavsGraphicsSettings.PresetChanged += ApplyGraphicsPreset;
             initialized = false;
             TryInitializeSurface();
@@ -37,7 +34,9 @@ namespace KAVS.Water
 
         void ApplyGraphicsPreset(int presetIndex)
         {
-            if (!usesGraphicsPreset)
+            // The material can be assigned after OnEnable (for example through the Inspector).
+            // Treat the current serialized reference as the source of truth, not a cached flag.
+            if (stillMaterial != null)
                 return;
             string resourceName = KavsGraphicsSettings.GetStillWaterResourceName();
             if (string.IsNullOrEmpty(resourceName))

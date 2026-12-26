@@ -171,6 +171,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** the singleton getter now returns null while the stored component is not active and enabled. `Add` and droplet emission also reject calls while disabled, and `OnDisable` clears active particles. This prevents a cached reference from re-registering the disabled source or leaving droplets visible. Static review only; verify disable/re-enable behavior in Unity.
 
+### AUD-C-023 — Calm-water graphics preset could overwrite a later custom material assignment
+
+**Severity:** low / material ownership  
+**Evidence:** `KAVSCalmWaterBody.OnEnable` cached `stillMaterial == null` in `usesGraphicsPreset`. If a custom material was assigned later while the component remained enabled, `OnValidate` applied it to the renderer but the cached flag stayed true; the next graphics-preset change replaced the user's material with a preset material.
+
+**Disposition:** remove the stale cached flag and check the current `stillMaterial` reference when applying a preset. A non-null custom material is now always respected; clearing it restores preset-driven selection. Static review only; verify in the Inspector and by changing the graphics preset in Play Mode.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -215,3 +222,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Water audio/visual FX decoupling — pending commit SHA.
 - `35ca705b` — prevent the singleton getter from returning a disabled water-FX source.
 - Disabled water-FX source/particle cleanup — pending commit SHA.
+- Calm-water custom material ownership correction — pending commit SHA.
