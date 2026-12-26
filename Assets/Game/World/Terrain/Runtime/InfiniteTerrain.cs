@@ -268,6 +268,7 @@ namespace KAVS.World
         static readonly ProfilerMarker UpdateColliderMarker = new ProfilerMarker("KAVS.Terrain.UpdateCollider");
         static readonly ProfilerMarker SetAlphamapsMarker = new ProfilerMarker("KAVS.Terrain.SetAlphamaps");
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
+        static readonly ProfilerMarker ClearPropsMarker = new ProfilerMarker("KAVS.Props.Clear");
         static readonly ProfilerMarker CreatePropsObjectMarker = new ProfilerMarker("KAVS.Props.CreateObject");
         static readonly ProfilerMarker UploadPropsMeshMarker = new ProfilerMarker("KAVS.Props.UploadMesh");
         static readonly ProfilerMarker UploadPropsVerticesMarker = new ProfilerMarker("KAVS.Props.Upload.Vertices");
@@ -1960,6 +1961,7 @@ namespace KAVS.World
 
         void ClearProps(Chunk ch)
         {
+            using var sample = ClearPropsMarker.Auto();
             ch.hasProps = false;
             if (ch.propMesh != null) ch.propMesh.Clear();
             if (ch.propGO != null) ch.propGO.SetActive(false);
