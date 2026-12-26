@@ -388,6 +388,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         fallbackCandidate = null;
 
         System.Random random = CreateRandom();
+        TerrainNoise noiseShape = terrain.shape ?? new TerrainNoise();
         PaletteParams paletteParams = terrain.palette != null
             ? terrain.palette.ToParams()
             : new TerrainPalette().ToParams();
@@ -399,7 +400,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         for (int seedIndex = 0; seedIndex < passCount; seedIndex++)
         {
             int seed = forcedSeed == 0 ? random.Next(1, 1000000) : forcedSeed;
-            NoiseParams noise = terrain.shape.ToParams(seed);
+            NoiseParams noise = noiseShape.ToParams(seed);
 
             for (int gridZ = 0; gridZ < gridCount; gridZ++)
             {
@@ -435,7 +436,7 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         }
         else
         {
-            yield return FindFallbackWorld(random, forcedSeed);
+            yield return FindFallbackWorld(random, forcedSeed, noiseShape);
             chosen = fallbackCandidate;
         }
 
@@ -457,10 +458,10 @@ public sealed class KavsMenuWorldPreview : MonoBehaviour
         }
     }
 
-    private IEnumerator FindFallbackWorld(System.Random random, int forcedSeed)
+    private IEnumerator FindFallbackWorld(System.Random random, int forcedSeed, TerrainNoise noiseShape)
     {
         int seed = forcedSeed == 0 ? random.Next(1, 1000000) : forcedSeed;
-        NoiseParams noise = terrain.shape.ToParams(seed);
+        NoiseParams noise = noiseShape.ToParams(seed);
         PaletteParams paletteParams = terrain.palette != null
             ? terrain.palette.ToParams()
             : new TerrainPalette().ToParams();

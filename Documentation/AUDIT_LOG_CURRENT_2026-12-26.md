@@ -143,6 +143,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** compute one sanitized `PaletteParams` per search pass, pass it into `EvaluateSample`, and use its sanitized water level for coast/fallback calculations. This removes repeated palette conversion from the inner sample loop and keeps preview scoring aligned with runtime generation.
 
+### AUD-C-019 — Menu preview dereferenced a nullable terrain-noise configuration before terrain setup
+
+**Severity:** medium / menu startup robustness  
+**Evidence:** the menu preview disables `InfiniteTerrain` in `Awake` and runs its seed search before the terrain's normal `Setup` path. Although `InfiniteTerrain.Setup` now creates a fallback `TerrainNoise` when its serialized reference is null, `KavsMenuWorldPreview.ChooseRandomWorld` and its fallback search directly called `terrain.shape.ToParams`. A missing/null inspector reference could therefore abort the menu coroutine before the runtime terrain fallback was reached.
+
+**Disposition:** resolve one non-null `TerrainNoise` instance at the start of the preview search and pass it to the fallback search. Both candidate evaluation and fallback now use the same shape instance for that search. Static review only; the MainMenu scene still needs a Unity runtime check with a null shape reference.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -180,3 +187,6 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `89c7aafa` — clear stale water/swimming state when the interactor is disabled.
 - `ed40e0d5` — persist display resolution and window mode across menu sessions.
 - `e7c3f7e8` — reuse sanitized palette parameters during menu world search.
+- `65b81d12` — remove the invalid water-interactor lifecycle field reference caught by CI.
+- `30ff7d83` — prevent cached water-interface calls from applying forces while the interactor is disabled.
+- Menu preview null-shape fallback — pending commit SHA.
