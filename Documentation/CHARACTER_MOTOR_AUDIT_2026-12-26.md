@@ -3,7 +3,7 @@
 **Date:** 2026-12-26  
 **Status:** experimental; not accepted or merged  
 **Implementation branch:** `feature/character-motor-2026-12-26`  
-**Implementation HEAD after this pass:** `5ca34cf843f89f7891579f61bfd5fbbab23c2b2a`  
+**Implementation HEAD after this pass:** `e95137629f68d93ab9545ebef01027fd3a3e01a5`  
 **Audit branch:** `audit/character-motor-2026-12-26`  
 **Main:** `5695252763cbe347e07be5a4e1f3ad418c85008d` (unchanged)
 
@@ -163,3 +163,115 @@ No Unity compile, build, Editor, PlayMode, Harness, or other tests were run. Thi
 The user reported `CS1002: ; expected` at `Assets/Game/Audio/Runtime/KAVSPlayerAudio.cs:21`. The current feature-branch source contained `const int WorldEmitterCount = 8` without a terminating semicolon. Corrected to `const int WorldEmitterCount = 8;` in implementation commit `7b35119c55733c0b1fdb0d6aeef11e181efabb93`.
 
 The exact source line was re-fetched after the update. No Unity compile/build/editor/test was run; this confirms the repository source correction only, not the local Editor state. `main` remains unchanged.
+
+
+## 11. Full audit of the actual GameWorld movement path
+
+**Important correction to the earlier Rigidbody-focused pass:** the active player in `Assets/Game/Scenes/GameWorld.unity` is the ordinary Starter Assets `PlayerCapsule`, not `PlayerCapsule_RigidbodyExperiment`. The scene prefab instance references GUID `c5efc39a8aaf6e64ea40e9ad573e9b47`, which matches `PlayerCapsule.prefab.meta`. The Rigidbody experiment has a different GUID (`b8c5f124d90347f8a6e2c10b5d7a9341`) and is not referenced by GameWorld. Therefore changes made only to `KAVSRigidbodyMotor.cs` could not change the character controlled by this scene. The live movement owner is `FirstPersonController` + `CharacterController`.
+
+### 11.1 Runtime ownership and movement path
+
+Reviewed the GameWorld scene and both player prefabs, including their component flags and meta GUIDs:
+- `GameWorld.unity` instantiates `PlayerCapsule`.
+- Its root has an enabled `CharacterController`, enabled `FirstPersonController`, `StarterAssetsInputs`, `PlayerInput`, `BasicRigidBodyPush`, and the KAVS water interactor. It does not have a Rigidbody.
+- The separate Rigidbody experiment has its own Rigidbody motor and disabled legacy CharacterController/FirstPersonController components. It is not the active scene player.
+- `KavsGameWorldBootstrap.Start` disables the active controller while Terrain is prepared, places the player at the selected spawn, then re-enables it and invokes `ResetAfterTeleport`. Later it only relocates the player on below-terrain recovery. It is not a per-frame locomotion owner.
+- `InfiniteTerrain.LiftTarget` can move a target once during initial setup, but GameWorld bootstrap explicitly sets `liftTargetAboveGround = false` before rebuilding the gameplay Terrain.
+- `FirstPersonController.Update` is the active movement loop: `GroundedCheck`, `JumpAndGravity`, then one `CharacterController.Move` in `Move`. The persistent `_physicsVelocity` is integrated there. Unity's CharacterController is not force-driven; movement occurs through its Move call.
+- `KAVSWaterInteractor.GetMovementAcceleration` returns acceleration; it does not move the root Transform. In the dry state it returns zero. Its serialized water velocity defaults to zero.
+- `KAVSPlayerAudio`, grass, camera/underwater FX, and the water wake code read the player/camera Transform for effects but do not write player position or velocity.
+- `BasicRigidBodyPush` applies an impulse to a *hit dynamic Rigidbody*, not to the CharacterController player.
+- No separate root Transform writer or `AddImpulse` caller was found in the Assets C# sweep. Terrain chunks, camera rigs, water surfaces, particle emitters, and preview cameras move their own transforms only.
+
+### 11.2 Confirmed input and idle-motion issues
+
+1. **The active motor's grounded braking was too dependent on material friction.** The active `PlayerCapsule` has no Physics Material on the CharacterController, and runtime TerrainCollider creation does not assign one. The fallback `DefaultGroundKineticFriction = 1.15` at gravity 15 m/s² gives roughly 17.25 m/s² on level ground. That is finite braking, but it leaves an unnecessarily long coast after a sprint. Added `GroundStopDeceleration = 32` and use the greater of this value and the computed kinetic-friction deceleration in the grounded, no-input branch. `Vector3.MoveTowards` still limits the braking step to the remaining tangent speed, so the velocity cannot reverse. The separate steep-slope sliding path is unchanged. Approximate stop times on flat ground: 7 m/s → 0.22 s; 4 m/s → 0.13 s, assuming continuous grounded state and zero input.
+
+2. **The CharacterController received a support-bias Move delta even after input had been released.** The grounded path always added `-groundNormal * GroundStickSpeed` to the per-frame Move vector. That vector is intended to keep a moving capsule attached to uneven ground, but there is no need to keep issuing an extra support displacement while the player is idle and the horizontal motor is braking. The final implementation applies the support bias in the ordinary walkable-ground path only while `inputMagnitude > 0`. The steep-slope sliding path retains its normal-directed support bias so the slope solver remains independent. This change does not directly set the root Transform and does not erase stored horizontal momentum; it removes the extra idle Move component.
+
+3. **The active prefab had analog movement disabled.** With `analogMovement = 0`, any analog vector above the motor deadzone was promoted to full movement magnitude. The active action asset is `StarterAssets.inputactions` (GUID `4419d82f33d36e848b3ed5af4c8da37e`), not the separate `Assets/Game/Input/InputSystem_Actions.inputactions`; the active left-stick binding already has `StickDeadzone`. The prefab now sets `analogMovement = 1`, so movement magnitude is preserved after that processor/deadzone. Keyboard composite values remain full magnitude.
+
+4. **Input state was not explicitly cleared on application focus loss or input-device loss.** `StarterAssetsInputs.OnApplicationFocus` previously updated only cursor state; there was no `PlayerInput.OnDeviceLost` handler. A lost release/device event could leave the cached `move` or `sprint` state set. Added one `ClearInputState` method and invoke it when focus is lost, the Input System reports device loss, and UI focus is enabled. This is input-state hardening, distinct from physical braking.
+
+### 11.3 Final files changed in this audit
+
+- `Assets/Starter Assets/Runtime/FirstPersonController/Scripts/FirstPersonController.cs`: serialized `GroundStopDeceleration`; grounded no-input braking; support bias is no longer issued during idle on walkable ground.
+- `Assets/Starter Assets/Runtime/FirstPersonController/Prefabs/PlayerCapsule.prefab`: serializes `GroundStopDeceleration: 32` and `analogMovement: 1` on the prefab actually instantiated by GameWorld.
+- `Assets/Starter Assets/Runtime/InputSystem/StarterAssetsInputs.cs`: clears cached input when the app loses focus or PlayerInput loses its device, and reuses the same clearing method when UI takes focus.
+
+Implementation commits:
+- `7e5fdbdaa1920c01edda41ff3aa01fd6d6bfe76b` — `Fix grounded CharacterController drift` (braking field + no-input braking; the intermediate world-down support-bias experiment was subsequently corrected).
+- `f7a81ae8314d8f6a2c8077685f164c5cef09fcdf` — `Tune PlayerCapsule grounded stop and analog input`.
+- `ee10c4880392398c1a8b841cb3dd5ea1c1f5feeb` and `a359bbb8eaf3edf218fe3560901863f04cab3edf` — final support-bias condition: preserve normal-directed bias for steep sliding, apply it on walkable ground only while moving.
+- `e95137629f68d93ab9545ebef01027fd3a3e01a5` — `Clear stale player input on focus or device loss`.
+
+### 11.4 Source inventory checked
+
+All 57 C# files under `Assets/` were swept for direct root-transform, CharacterController.Move, Rigidbody velocity/force, MovePosition/MoveRotation, and AddImpulse writers. The active movement/input, water acceleration, bootstrap, Terrain target, push, audio, grass, and camera paths were then inspected in depth. The sweep found no second per-frame player-root movement owner beyond `FirstPersonController`; matches in Terrain, camera, water, and FX code were writes to their own environment/effect transforms.
+
+- `Assets/Editor/KavsPlayModeBootstrap.cs`
+- `Assets/Editor/KavsShoreLinePackageInstaller.cs`
+- `Assets/Game/Audio/Editor/KAVSAudioLibraryBuilder.cs`
+- `Assets/Game/Audio/Runtime/KAVSAudioLibrary.cs`
+- `Assets/Game/Audio/Runtime/KAVSPlayerAudio.cs`
+- `Assets/Game/Player/Runtime/KAVSCharacterMovementMath.cs`
+- `Assets/Game/UI/KavsMenu.cs`
+- `Assets/Game/UI/KavsMenuWorldPreview.cs`
+- `Assets/Game/World/Grass/Runtime/KavsGrass.cs`
+- `Assets/Game/World/Grass/Runtime/KavsGrassJob.cs`
+- `Assets/Game/World/KavsGameWorldBootstrap.cs`
+- `Assets/Game/World/KavsGraphicsSettings.cs`
+- `Assets/Game/World/Terrain/Editor/KAVSTerrainSetup.cs`
+- `Assets/Game/World/Terrain/Editor/TerrainToolsWindow.cs`
+- `Assets/Game/World/Terrain/Runtime/ChunkJobs.cs`
+- `Assets/Game/World/Terrain/Runtime/FlyCamera.cs`
+- `Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs`
+- `Assets/Game/World/Terrain/Runtime/TerrainPalette.cs`
+- `Assets/Game/World/Terrain/Runtime/TerrainPresets.cs`
+- `Assets/Game/World/Terrain/Runtime/TerrainRuntimePanel.cs`
+- `Assets/Game/World/Terrain/Runtime/WorldField.cs`
+- `Assets/Game/World/Terrain/Runtime/WorldNoise.cs`
+- `Assets/Game/World/Water/Editor/KavsShoreLineRendererInstaller.cs`
+- `Assets/Game/World/Water/Runtime/KAVSBuoyancyBody.cs`
+- `Assets/Game/World/Water/Runtime/KAVSCalmWaterBody.cs`
+- `Assets/Game/World/Water/Runtime/KAVSUnderwaterController.cs`
+- `Assets/Game/World/Water/Runtime/KAVSWaterFx.cs`
+- `Assets/Game/World/Water/Runtime/KAVSWaterInteractor.cs`
+- `Assets/Game/World/Water/Runtime/KAVSWaterPhysicsMath.cs`
+- `Assets/Game/World/Water/Runtime/KAVSWaterStampMath.cs`
+- `Assets/Game/World/Water/Runtime/KAVSWaterStrideMath.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/AssemblyInfo.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/CoreDefines.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/ShoreLineSetup.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/ShoreLineShaderGUI.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/WaterInspectorMath.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/WaterInspectorStyles.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/WaterMeshWindow.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/WaterSurfaceEditor.cs`
+- `Assets/HardArtcore/ShoreLine/Editor/WaveCardDrawer.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/Effects/ShoreLineFeature.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/Effects/WaterEffectSource.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/Effects/WaterEffects.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/Effects/WaterSample.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/GerstnerWaves.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/KAVSNoiseWaves.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/OceanLod.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/ShoreLineInfo.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/WaterMeshBuilder.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/WaterQuality.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/WaterSurface.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/WaterTuning.cs`
+- `Assets/HardArtcore/ShoreLine/Runtime/WaveDistance.cs`
+- `Assets/Starter Assets/Runtime/Common/BasicRigidBodyPush.cs`
+- `Assets/Starter Assets/Runtime/FirstPersonController/Scripts/FirstPersonController.cs`
+- `Assets/Starter Assets/Runtime/FirstPersonController/Scripts/KAVSRigidbodyMotor.cs`
+- `Assets/Starter Assets/Runtime/InputSystem/StarterAssetsInputs.cs`
+
+### 11.5 Documentation and verification boundary
+
+Unity documentation consulted:
+- CharacterController.Move: https://docs.unity.com/en-us/engine/6000.6/script-reference/unityengine/charactercontroller/move — `Move` accepts a movement delta and does not apply gravity.
+- CharacterController: https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/charactercontroller — CharacterController movement is performed through explicit movement calls; it is not driven by Rigidbody forces.
+- OnControllerColliderHit: https://docs.unity.cn/6000.6/Documentation/ScriptReference/MonoBehaviour.OnControllerColliderHit.html — collision callback occurs during CharacterController movement and is used by the push/contact logic.
+
+The source and prefab files were fetched again after the updates and the final declarations/conditions were confirmed in repository content. **No Unity compile, build, Editor, PlayMode, Harness, CI, or other tests were run**, per the repository testing constraint. This is a static source/configuration correction, not a claim that runtime movement has been verified on the user's machine. The active feature branch is `e95137629f68d93ab9545ebef01027fd3a3e01a5`; `main` remains `5695252763cbe347e07be5a4e1f3ad418c85008d` and unchanged. No branch was created.
