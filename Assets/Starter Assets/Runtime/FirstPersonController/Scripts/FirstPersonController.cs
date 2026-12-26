@@ -305,7 +305,7 @@ namespace StarterAssets
 
             _physicsVelocity += impulseNewtonSeconds / mass;
 
-            if (impulseNewtonSeconds.y > 0.01f)
+            if (_physicsVelocity.y > 0.1f)
             {
                 _groundContactFromLastMove = false;
                 _hasCurrentGroundContact = false;
@@ -350,6 +350,11 @@ namespace StarterAssets
             // sphere probe briefly misses an uneven slope or terrain seam.
             hasGroundContact |= _groundContactFromLastMove;
             _groundContactFromLastMove = false;
+
+            // A positive vertical velocity means the character has left the surface.
+            // Ignore the probe's small overlap while jumping or being launched upward.
+            if (_physicsVelocity.y > 0.1f)
+                hasGroundContact = false;
 
             bool landedThisFrame = hasGroundContact && _hasBeenAirborne;
             _hasCurrentGroundContact = hasGroundContact;
