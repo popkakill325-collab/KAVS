@@ -152,6 +152,7 @@ GameObject:
   - component: {fileID: 1978471637655604388}
   - component: {fileID: 5420857361349278248}
   - component: {fileID: 8616685848737228376}
+  - component: {fileID: 7183649912365041287}
   m_Layer: 8
   m_Name: PlayerCapsule
   m_TagString: Player
@@ -226,6 +227,12 @@ MonoBehaviour:
   SlopeSlideAcceleration: 8
   SlopeSlideMaxSpeed: 8
   SlopeSlideStopDeceleration: 16
+  SlopeSlideStopHysteresisDegrees: 3
+  GroundContactGrace: 0.08
+  CoyoteTime: 0.12
+  GroundStickSpeed: 2
+  GroundExternalFriction: 14
+  AirExternalFriction: 0.8
   Grounded: 1
   GroundedOffset: -0.14
   GroundedRadius: 0.28
@@ -371,3 +378,27 @@ MonoBehaviour:
   m_DefaultActionMap: Player
   m_SplitScreenIndex: -1
   m_Camera: {fileID: 0}
+--- !u!114 &7183649912365041287
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8616685848737228372}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d22cb23acab4bf9ba66e6713bfbf36d, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  fullySubmergedBodyVolume: 0.064
+  waterDensity: 1000
+  waterDragArea: 0.08
+  waterVelocity: {x: 0, y: 0, z: 0}
+  swimmingEnterDepth: 1.15
+  swimmingExitDepth: 0.9
+  splashMinSpeed: 0.75
+  wakeMinSpeed: 0.35
+  wakeSpacing: 0.45
+  idleRipples: 1
+  halfWidth: 0
+

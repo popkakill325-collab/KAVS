@@ -23,7 +23,7 @@ namespace StarterAssets
         public bool HasGroundContact => _hasCurrentGroundContact;
         public bool IsSwimming => _waterInteractor != null && _waterInteractor.IsSwimming;
         public bool CanPlayFootsteps =>
-            _hasCurrentGroundContact && !_isSliding && !IsSwimming && _verticalVelocity <= 0.1f;
+            _hasCurrentGroundContact && !_isSliding && !IsSwimming && _physicsVelocity.y <= 0.1f;
 
         [Header("Physical Profile")]
         [Tooltip("Reference body mass in kilograms. CharacterController is kinematic and does not use mass for locomotion.")]
@@ -118,11 +118,10 @@ namespace StarterAssets
         // player
         private float _speed;
         private float _animationBlend;
-        private float _verticalVelocity;
-        private float _terminalVelocity = -53.0f;
-        private Vector3 _externalVelocity;
-        private Vector3 _slopeSlideVelocity;
+        private const float TerminalVelocity = -53f;
+        private Vector3 _physicsVelocity;
         private Vector3 _steepSlopeNormal;
+        private Vector3 _lastSlideNormal;
         private float _steepSlopeAngle;
         private float _timeSinceGrounded = 1f;
         private bool _hasCurrentGroundContact;
@@ -217,10 +216,9 @@ namespace StarterAssets
         /// <summary>Clears residual movement after a recovery or scripted teleport.</summary>
         public void ResetAfterTeleport()
         {
-            _verticalVelocity = 0f;
-            _externalVelocity = Vector3.zero;
-            _slopeSlideVelocity = Vector3.zero;
+            _physicsVelocity = Vector3.zero;
             _steepSlopeNormal = Vector3.zero;
+            _lastSlideNormal = Vector3.zero;
             _steepSlopeAngle = 0f;
             _timeSinceGrounded = GroundContactGrace + 1f;
             _hasCurrentGroundContact = false;
@@ -304,7 +302,8 @@ namespace StarterAssets
 
             float startAngle = _controller.slopeLimit;
             float stopAngle = Mathf.Max(0f, startAngle - SlopeSlideStopHysteresisDegrees);
-            bool wasSliding = _isSliding || _slopeSlideVelocity.sqrMagnitude > 0.25f;
+            bool wasSliding = _isSliding ||
+                              (_lastSlideNormal.sqrMagnitude > 0.0001f && _physicsVelocity.sqrMagnitude > 0.25f);
             float threshold = wasSliding ? stopAngle : startAngle;
             if (angle <= threshold)
                 return;
@@ -315,21 +314,28 @@ namespace StarterAssets
                 _steepSlopeAngle = angle;
                 _hasSteepSlopeContact = true;
             }
-
+            _lastSlideNormal = hit.normal;
             _isSliding = true;
         }
 
-        private void UpdateSlopeSlide()
+        private Vector3 GetSlopeAcceleration()
         {
-            bool wasSliding = _isSliding || _slopeSlideVelocity.sqrMagnitude > 0.25f;
+            bool wasSliding = _isSliding;
             bool hasContact = _hasSteepSlopeContact;
             Vector3 normal = _steepSlopeNormal;
             float angle = _steepSlopeAngle;
             _hasSteepSlopeContact = false;
             _steepSlopeAngle = 0f;
 
-            float deltaTime = Time.deltaTime;
-            if (!IsSwimming && hasContact && _verticalVelocity <= 0.1f)
+            float deltaTime = Mathf.Max(Time.deltaTime, 1e-5f);
+            if (IsSwimming)
+            {
+                _isSliding = false;
+                _lastSlideNormal = Vector3.zero;
+                return Vector3.zero;
+            }
+
+            if (hasContact && _physicsVelocity.y <= 0.1f)
             {
                 float startAngle = _controller != null ? _controller.slopeLimit : 55f;
                 float stopAngle = Mathf.Max(0f, startAngle - SlopeSlideStopHysteresisDegrees);
@@ -341,20 +347,28 @@ namespace StarterAssets
                     {
                         float gravityAlongSlope = Mathf.Abs(Gravity) * Mathf.Sin(angle * Mathf.Deg2Rad);
                         float acceleration = Mathf.Min(Mathf.Max(0f, SlopeSlideAcceleration), gravityAlongSlope);
-                        _slopeSlideVelocity = Vector3.ProjectOnPlane(_slopeSlideVelocity, normal);
-                        _slopeSlideVelocity = Vector3.ClampMagnitude(
-                            _slopeSlideVelocity + downhill.normalized * acceleration * deltaTime,
-                            Mathf.Max(0f, SlopeSlideMaxSpeed));
+                        _lastSlideNormal = normal;
                         _isSliding = true;
-                        return;
+                        return downhill.normalized * acceleration;
                     }
                 }
             }
 
-            float stopDeceleration = Mathf.Max(0f, SlopeSlideStopDeceleration);
-            _slopeSlideVelocity = Vector3.MoveTowards(
-                _slopeSlideVelocity, Vector3.zero, stopDeceleration * deltaTime);
-            _isSliding = _slopeSlideVelocity.sqrMagnitude > 0.25f;
+            if (wasSliding && _lastSlideNormal.sqrMagnitude > 0.0001f)
+            {
+                Vector3 tangentVelocity = Vector3.ProjectOnPlane(_physicsVelocity, _lastSlideNormal);
+                float tangentSpeed = tangentVelocity.magnitude;
+                if (tangentSpeed > 0.01f)
+                {
+                    _isSliding = true;
+                    float deceleration = Mathf.Min(Mathf.Max(0f, SlopeSlideStopDeceleration), tangentSpeed / deltaTime);
+                    return -tangentVelocity.normalized * deceleration;
+                }
+            }
+
+            _isSliding = false;
+            _lastSlideNormal = Vector3.zero;
+            return Vector3.zero;
         }
         private void CameraRotation()
         {
@@ -421,52 +435,52 @@ namespace StarterAssets
 
             float deltaTime = Time.deltaTime;
             Vector3 controlledVelocity = direction * _speed;
-            Vector3 currentVelocity = controlledVelocity + _externalVelocity +
-                                      Vector3.up * _verticalVelocity + _slopeSlideVelocity;
+            Vector3 currentVelocity = controlledVelocity + _physicsVelocity;
 
-            // The water system returns acceleration only. This controller integrates it
-            // and remains the sole owner of the single CharacterController.Move call.
-            if (_waterInteractor != null)
-            {
-                Vector3 waterAcceleration = _waterInteractor.GetMovementAcceleration(
-                    currentVelocity, BodyMassKg, Mathf.Abs(Gravity), deltaTime);
-                _externalVelocity += waterAcceleration * deltaTime;
-            }
-
+            // Every physical influence is expressed as acceleration (m/s^2) and
+            // integrated here before the only CharacterController.Move call.
+            Vector3 waterAcceleration = _waterInteractor != null
+                ? _waterInteractor.GetMovementAcceleration(
+                    currentVelocity, BodyMassKg, Mathf.Abs(Gravity), deltaTime)
+                : Vector3.zero;
             bool swimming = IsSwimming;
-            if (_hasCurrentGroundContact && swimming &&
-                _verticalVelocity + _externalVelocity.y < 0f)
+            Vector3 slopeAcceleration = GetSlopeAcceleration();
+            Vector3 totalAcceleration = Vector3.up * Gravity + waterAcceleration + slopeAcceleration;
+
+            if (_hasCurrentGroundContact && swimming && _physicsVelocity.y < 0f)
+                _physicsVelocity.y = 0f;
+            else if (_hasCurrentGroundContact && !swimming && _physicsVelocity.y < 0f)
+                _physicsVelocity.y = -Mathf.Max(0f, GroundStickSpeed);
+
+            _physicsVelocity += totalAcceleration * deltaTime;
+            _physicsVelocity.y = Mathf.Max(TerminalVelocity, _physicsVelocity.y);
+
+            if (_isSliding && _lastSlideNormal.sqrMagnitude > 0.0001f)
             {
-                // The ground supports downward weight while submerged; positive buoyancy
-                // remains free to lift the character off the bottom.
-                _verticalVelocity = 0f;
-                _externalVelocity.y = 0f;
-            }
-            else if (_hasCurrentGroundContact && !swimming)
-            {
-                _externalVelocity.y = 0f;
+                Vector3 normalVelocity = Vector3.Project(_physicsVelocity, _lastSlideNormal);
+                Vector3 tangentVelocity = Vector3.ProjectOnPlane(_physicsVelocity, _lastSlideNormal);
+                float maxSlideSpeed = Mathf.Max(0f, SlopeSlideMaxSpeed);
+                if (tangentVelocity.magnitude > maxSlideSpeed)
+                    _physicsVelocity = normalVelocity + tangentVelocity.normalized * maxSlideSpeed;
             }
 
-            if (!swimming)
+            if (!swimming && !_isSliding)
             {
                 float friction = _hasCurrentGroundContact
                     ? Mathf.Max(0f, GroundExternalFriction)
                     : Mathf.Max(0f, AirExternalFriction);
-                Vector3 horizontalExternal = new Vector3(_externalVelocity.x, 0f, _externalVelocity.z);
-                float externalSpeed = horizontalExternal.magnitude;
-                if (externalSpeed > 1e-5f && friction > 0f)
+                Vector3 horizontalVelocity = new Vector3(_physicsVelocity.x, 0f, _physicsVelocity.z);
+                float horizontalSpeed = horizontalVelocity.magnitude;
+                if (horizontalSpeed > 1e-5f && friction > 0f)
                 {
-                    float remainingSpeed = Mathf.Max(0f, externalSpeed - friction * deltaTime);
-                    float scale = remainingSpeed / externalSpeed;
-                    _externalVelocity.x *= scale;
-                    _externalVelocity.z *= scale;
+                    float remainingSpeed = Mathf.Max(0f, horizontalSpeed - friction * deltaTime);
+                    float scale = remainingSpeed / horizontalSpeed;
+                    _physicsVelocity.x *= scale;
+                    _physicsVelocity.z *= scale;
                 }
             }
 
-            UpdateSlopeSlide();
-
-            Vector3 movementVelocity = controlledVelocity + _externalVelocity +
-                                       Vector3.up * _verticalVelocity + _slopeSlideVelocity;
+            Vector3 movementVelocity = controlledVelocity + _physicsVelocity;
             _controller.Move(movementVelocity * deltaTime);
 
             if (_hasAnimator)
@@ -497,8 +511,8 @@ namespace StarterAssets
                     _animator.SetBool(_animIDFreeFall, false);
                 }
 
-                if (_verticalVelocity < 0f)
-                    _verticalVelocity = IsSwimming ? 0f : -Mathf.Max(0f, GroundStickSpeed);
+                if (_physicsVelocity.y < 0f)
+                    _physicsVelocity.y = IsSwimming ? 0f : -Mathf.Max(0f, GroundStickSpeed);
             }
             else
             {
@@ -512,7 +526,7 @@ namespace StarterAssets
             bool canCoyoteJump = _timeSinceGrounded <= CoyoteTime;
             if (_input.jump && canCoyoteJump && _jumpTimeoutDelta <= 0f)
             {
-                _verticalVelocity = Mathf.Sqrt(JumpHeight * -2f * Gravity);
+                _physicsVelocity.y = Mathf.Sqrt(JumpHeight * -2f * Gravity);
                 _timeSinceGrounded = CoyoteTime + 1f;
                 _hasCurrentGroundContact = false;
                 Grounded = false;
@@ -530,9 +544,6 @@ namespace StarterAssets
 
             if (!Grounded && !jumped && !canCoyoteJump)
                 _input.jump = false;
-
-            if (_verticalVelocity > _terminalVelocity)
-                _verticalVelocity += Gravity * deltaTime;
         }
         private static float ClampAngle(float lfAngle, float lfMin, float lfMax)
         {

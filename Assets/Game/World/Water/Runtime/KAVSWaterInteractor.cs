@@ -48,7 +48,8 @@ namespace KAVS.Water
         [Tooltip("Leave swimming only after the submerged depth falls below this value.")]
         [SerializeField, Min(0f)] float swimmingExitDepth = 0.9f;
 
-        [Header("Всплеск")]        [Tooltip("Скорость входа в воду (м/с), ниже которой всплеска нет. Падение считается полностью, горизонтальная скорость — с коэффициентом 0.55.")]
+        [Header("Всплеск")]
+        [Tooltip("Скорость входа в воду (м/с), ниже которой всплеска нет. Падение считается полностью, горизонтальная скорость — с коэффициентом 0.55.")]
         [Min(0f)] public float splashMinSpeed = 0.75f;
 
         [Header("След")]
@@ -222,6 +223,7 @@ namespace KAVS.Water
                 fullySubmergedBodyVolume, waterDensity, waterDragArea,
                 gravityMagnitude, deltaTime);
         }
+
         void OnEnable()
         {
             hasLastPosition = false;
@@ -250,6 +252,7 @@ namespace KAVS.Water
                 if (delta.sqrMagnitude > TeleportDistance * TeleportDistance)
                 {
                     inWater = false; // respawned: start over
+                    swimming = false;
                     distanceSinceWake = 0f;
                     distanceSinceFootstep = 0f;
                 }
