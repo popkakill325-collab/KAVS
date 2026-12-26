@@ -2,7 +2,7 @@
 **Date:** 2026-12-26  
 **Status:** implementation in progress; not accepted or merged  
 **Working branch:** `feature/character-motor-2026-12-26`  
-**Working HEAD audited:** `32c2923d4582bc93b9a993f90ebee9af30c5c2b9`  
+**Working HEAD audited:** `479a76aa6eb7a7d46219241979d6de0c1864b2f7`  
 **Base checkpoint / main at start:** `5695252763cbe347e07be5a4e1f3ad418c85008d`  
 **Audit branch:** `audit/character-motor-2026-12-26` (documentation-only branch)
 
@@ -49,7 +49,7 @@ The prefab's native `CharacterController.slopeLimit` is set to 89° so Unity's b
 - Walk and sprint targets remain 4 and 7 m/s.
 - Ground steering uses `GroundAcceleration = 28 m/s²` toward the requested tangent velocity.
 - Releasing input no longer applies an arbitrary fixed deceleration. Residual momentum is reduced by kinetic friction using `a_f = μ_k g_n`, where `g_n` is the gravity component normal to the current support plane.
-- Ground fallback kinetic friction is 0.6; a collider's Physics Material dynamic friction is used when available.
+- Ground fallback kinetic friction is 0.75; a collider's Physics Material dynamic friction is used when available.
 
 ### Slope sliding
 
@@ -63,7 +63,7 @@ The support-plane calculation uses:
 
 At rest, sliding starts only when tangential gravity exceeds static friction. Once moving, acceleration uses kinetic friction. Coefficients are currently provisional:
 - fallback static friction: 0.95;
-- fallback kinetic friction: 0.75;
+- fallback kinetic friction: 0.75 (shared with ordinary ground braking);
 - quadratic slope drag coefficient: 0.15 m⁻¹.
 
 If a support collider has a Physics Material, its static and dynamic friction are read from that material. TerrainLayer-specific friction sampling is not implemented; Unity Terrain currently uses its TerrainCollider material or the fallback values.
@@ -131,6 +131,7 @@ No world generation, Terrain rendering/materials, chunk streaming, grass, water 
 12. `80c81463d02438bc1c0542ea47643f1ed63c8116` — Motor Stage 3.8: apply kinetic friction after breakaway
 13. `2034b4de6585a5d4e4aef48a252cbb2bed9bdacd` — Motor Stage 3.9: enable light Rigidbody prop pushing
 14. `32c2923d4582bc93b9a993f90ebee9af30c5c2b9` — Motor Stage 3.10: resolve character math assembly dependency
+15. `479a76aa6eb7a7d46219241979d6de0c1864b2f7` — Motor Stage 3.11: use one surface kinetic-friction profile
 
 ## 7. Automated test coverage and current validation state
 
