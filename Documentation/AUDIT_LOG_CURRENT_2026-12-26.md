@@ -43,15 +43,17 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** process / validation coverage  
 **Evidence:** the current feature-branch workflow triggers on pushes to `main`, `feature/reactive-water-surface-parity`, and `feature/player-physics`, plus manual dispatch. It has no `pull_request` trigger and does not include this audit branch.
 
-**Disposition:** open at audit start. Add this audit branch to push triggers and add PR validation targeting `main`; verify the resulting GitHub Actions run.
+**Disposition:** resolved on this audit branch in commit `c72a8a6b7208b56d635dfd3a0e47df910874d469`. Added `audit/full-project-current-2026-12` to push triggers and added `pull_request` validation targeting `main`. The branch-specific Actions run is being monitored.
 
 ### AUD-C-002 — Orphan Unity folder metadata under water footsteps
 
 **Severity:** low / repository hygiene  
 **Evidence:** `Assets/Game/Audio/Player/Footsteps/Water/Walk/Footsteps_Water_Walk.meta` is tracked, but the corresponding folder is absent from the tree. Its GUID must be checked for references before deletion.
 
-**Disposition:** open at audit start.
+**Disposition:** resolved on this audit branch in commit `08a077c8c4262c4bfed60cfcb13779be375e7a5d`. The GUID was not referenced in the current branch's changed files and the repository search on the base branch found no references; the orphan metadata was removed.
 
 ## Commit log
 
-- Initial current-line audit baseline: repository tree and branch ancestry recorded.
+- `e50e0f78` — initial audit baseline from current `feature/player-physics` HEAD.
+- `c72a8a6b` — CI push trigger for audit branch and PR validation added.
+- `08a077c8` — removed the unreferenced orphan Water/Walk folder metadata.
