@@ -192,6 +192,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** catch subscriber exceptions, log them against the menu component, restore overlay visibility, and clear the busy state. Successful dispatch still hides the menu as before. Static review only; verify a deliberately failing StartWorld subscriber in Unity Play Mode.
 
+### AUD-C-026 — Surface-effects buffer used the first enabled water surface as its height reference
+
+**Severity:** medium / multi-water rendering correctness  
+**Evidence:** `ShoreLineFeature.BufferCenter` used `WaterSurface.Active[0]` to choose the water plane for the camera's view-ray intersection. The active list is populated by component enable order, not by camera proximity. With the ocean and one or more elevated calm-water bodies, the first surface could be at a different height from the water nearest the camera; orthographic cameras could then shift the effects buffer away from the visible water.
+
+**Disposition:** select the active water surface whose height is nearest to the camera instead of relying on list order. The view-ray buffer center is now deterministic with respect to the camera and current water levels. Static review only; verify shoreline wakes/ripples in the ocean and an elevated pond with an orthographic camera.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -239,3 +246,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Calm-water custom material ownership correction — pending commit SHA.
 - Underwater camera handoff cleanup — pending commit SHA.
 - StartWorld callback failure recovery — pending commit SHA.
+- ShoreLine buffer center multi-water height selection — pending commit SHA.
