@@ -173,6 +173,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         playerRoot.SetPositionAndRotation(destination + Vector3.up * 0.25f, rotation);
 
         if (controllerWasEnabled) characterController.enabled = true;
+        Physics.SyncTransforms();
         if (movementController != null) movementController.ResetAfterTeleport();
 
         lastSafePosition = playerRoot.position;

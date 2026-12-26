@@ -50,6 +50,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** named layer 8 `Player` without changing its numeric index or collision matrix. This preserves runtime layer masks while making the project configuration explicit.
 
+### AUD-C-005 — Fall recovery did not synchronize the relocated CharacterController
+
+**Severity:** medium / collision-state correctness  
+**Evidence:** initial spawn explicitly calls `Physics.SyncTransforms()` after moving the player and before enabling the CharacterController. The fall-recovery path disabled the controller, changed the player transform, re-enabled it, and immediately resumed movement without synchronizing physics transforms.
+
+**Disposition:** added `Physics.SyncTransforms()` after restoring the controller's enabled state and before resetting movement state. This aligns recovery with the spawn path. Verification is static/code-review only; the recovery scenario still needs an in-Editor PlayMode test.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -72,4 +79,6 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `c72a8a6b` — CI push trigger for audit branch and PR validation added.
 - `08a077c8` — removed the unreferenced orphan Water/Walk folder metadata.
 - `7eb61ccb` — sanitize non-finite water kinematics and align invalid-mass fallback with the 60 kg player profile; add Harness regression cases.
-- Player layer naming fix — pending commit SHA.
+- `37a3adcf` — named reserved layer 8 `Player`, preserving its numeric index.
+- `7eb61ccb` — sanitized non-finite water kinematics and added Harness regression tests.
+- Fall-recovery transform synchronization — pending commit SHA.
