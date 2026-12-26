@@ -113,10 +113,24 @@ namespace KAVS.Water
             if (camera == null) return;
             if (targetCamera != camera)
             {
-                // Do not leave the depth-texture request on a camera this controller no longer owns.
-                if (targetCamera != null && cameraStateCaptured)
-                    targetCamera.depthTextureMode = originalDepthTextureMode;
+                // Restore every camera/global property before transferring ownership. Restoring only
+                // depthTextureMode leaves the previous camera with the underwater clear/background.
+                if (cameraStateCaptured)
+                {
+                    RestoreEnvironment();
+                    if (targetCamera != null)
+                        targetCamera.depthTextureMode = originalDepthTextureMode;
+                }
+
                 cameraStateCaptured = false;
+                submerged = false;
+                blend = 0f;
+                if (underwaterVolume != null)
+                    underwaterVolume.weight = 0f;
+                if (causticsOverlay != null)
+                    causticsOverlay.SetActive(false);
+                if (suspendedParticles != null)
+                    suspendedParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             }
             targetCamera = camera;
             CaptureCameraState();

@@ -178,6 +178,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** remove the stale cached flag and check the current `stillMaterial` reference when applying a preset. A non-null custom material is now always respected; clearing it restores preset-driven selection. Static review only; verify in the Inspector and by changing the graphics preset in Play Mode.
 
+### AUD-C-024 — Underwater camera reconfiguration restored only the depth-texture request
+
+**Severity:** medium / camera lifecycle correctness  
+**Evidence:** when `KAVSUnderwaterController.Configure` switched to a different camera, it restored the old camera's `depthTextureMode` but left its underwater `clearFlags` and `backgroundColor` in place. If a camera switch occurred while submerged, the previous camera could remain tinted/cleared after the controller moved to the new camera. The global underwater fog and overlay state also needed a clean handoff.
+
+**Disposition:** restore the full dry environment on the old camera before transferring ownership, restore its depth-texture mode, reset blend/submersion and disable the old underwater visuals, then capture/reparent against the new camera. Static review only; verify camera switching while submerged in Unity.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -223,3 +230,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `35ca705b` — prevent the singleton getter from returning a disabled water-FX source.
 - Disabled water-FX source/particle cleanup — pending commit SHA.
 - Calm-water custom material ownership correction — pending commit SHA.
+- Underwater camera handoff cleanup — pending commit SHA.
