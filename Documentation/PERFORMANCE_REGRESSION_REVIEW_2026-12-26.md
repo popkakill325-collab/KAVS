@@ -4,7 +4,7 @@
 
 - Review branch: `audit/full-project-current-2026-12`
 - Initial comparison HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
-- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, and airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`.
+- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`, and zero-copy ownership transfer for completed grass job lists `807fdb1ee610d0a623011037aa2979d047bc6555`.
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
 - Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
@@ -155,6 +155,22 @@ The previous target-speed selection applied `SprintSpeed` whenever Shift was hel
 
 This removes the sprint multiplier while airborne. It does **not** yet change directional air steering: the controller still applies the current movement direction as direct horizontal control in the air. That is a separate locomotion behavior and requires its own controlled tuning/PlayMode verification rather than being conflated with sprint.
 
+### 16. Remove the second persistent grass-instance copy during tile publication
+
+Before the fix, a completed grass job held its output in persistent `NativeList<GrassInstance>` buffers. `TryApplyNext` then allocated new persistent `NativeArray<GrassInstance>` buffers, copied every blade and flower into them, uploaded those copies with `GraphicsBuffer.SetData`, and finally disposed the job lists.
+
+That meant the main thread performed an avoidable full CPU copy and persistent allocation for every published grass tile, while both source and destination allocations were alive.
+
+The new ownership flow transfers the completed job's `NativeList` storage directly to the resident `Tile`:
+- call `Complete` before transferring ownership;
+- assign each completed list to the tile and reset the pending owner's field to `default`;
+- use `NativeList.AsArray()` for CPU cuts, dirty-range uploads, and `GraphicsBuffer.SetData`;
+- dispose transferred lists through `Tile.Dispose`, while the pending `finally` block disposes only lists that were not transferred.
+
+This removes one full CPU copy and one extra persistent allocation per non-empty grass buffer without changing generated instances, their order, density, positions, colors, or GPU buffer contents. The required GPU upload remains. Error paths were checked: if either upload fails, the tile disposes any storage already transferred, and the pending object disposes any storage it still owns.
+
+**Validation status:** source-level ownership/lifetime review completed. GitHub Actions run #190 is queued for this change; no completed Unity build/Harness result yet. PlayMode profiling is still required to quantify the frame-time improvement.
+
 ## Configuration clarification
 
 The GameWorld scene serializes `viewRadius: 22`, but `KavsGameWorldBootstrap.ApplyGraphicsSettings` overwrites it before rebuilding Terrain using the saved `kavs.viewDistance` preference. With the default preference index 1, the runtime value is 4 chunks; the available preset values are 2, 4, 6, 8, and 10. This behavior is present at the pre-audit base.
@@ -169,7 +185,8 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 - GitHub Actions run #181 completed successfully for the TerrainCollider activation fix at `98e40cb97c735c9e4c84f66a259f2728640860e9`.
 - GitHub Actions run #184 passed for the refresh subphase profiler-marker commit `8371bece354735265cd36640de221795c6831665`.
 - Run #185 completed the Unity 6000.7.0f1 Player build and all configured Harness tests successfully for `a8dcd0182ada7b21e19e8105e03c341a07677697` (prop-queue sort removal).
-- Run #189 was queued for the latest code HEAD `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`; its result must be checked before calling the latest code CI-validated.
+- Run #189 is validating the airborne sprint gating at `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac` (Unity Player build currently in progress).
+- Run #190 is queued for the latest grass NativeList ownership-transfer commit `807fdb1ee610d0a623011037aa2979d047bc6555`; its result must be checked before calling that change CI-validated.
 - The intervening grass/cleanup instrumentation and final sprint-gating change are not yet covered by a completed run.
 - CI validates compilation and the configured Harness targets; it does not establish stable frame time, prove absence of streaming hitches, or validate TerrainCollider activation and grass buffer release cost in PlayMode.
 - No Unity Profiler capture or A/B runtime result is available in this review.
@@ -184,4 +201,4 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 
 ## Current disposition
 
-**NOT READY FOR ACCEPTANCE.** The unnecessary TerrainCollider activation path is corrected; the per-boundary prop-queue sort is removed; airborne sprint is gated. Their runtime impact and the remaining unbudgeted refresh/Unity API costs still require Unity PlayMode profiling. Graphics settings were not changed. This report commit itself changes documentation only.
+**NOT READY FOR ACCEPTANCE.** The unnecessary TerrainCollider activation path is corrected; the per-boundary prop-queue sort is removed; airborne sprint is gated; and the redundant grass CPU copy is removed. Runtime impact and the remaining unbudgeted refresh/Unity API costs still require Unity PlayMode profiling. Graphics settings were not changed. This report commit itself changes documentation only.
