@@ -109,7 +109,13 @@ static class WaterStampParityTest
             "half=" + halfSubmerged.y.ToString("F3") + " m/s^2, full=" +
             fullySubmerged.y.ToString("F3") + " m/s^2");
 
-        float shallowSubmergedFraction = Mathf.Clamp01(0.1f / 1.7f);
+        float shallowSubmergedFraction = KAVSWaterPhysicsMath.CalculateSubmergedFraction(0.1f, 1.7f);
+        Check(Math.Abs(shallowSubmergedFraction - (0.1f / 1.7f)) < 1e-5f,
+            "submerged fraction is proportional to finite partial body depth");
+        Check(KAVSWaterPhysicsMath.CalculateSubmergedFraction(float.NaN, 1.7f) == 0f &&
+              KAVSWaterPhysicsMath.CalculateSubmergedFraction(float.PositiveInfinity, 1.7f) == 0f &&
+              KAVSWaterPhysicsMath.CalculateSubmergedFraction(0.1f, float.NaN) == 0f,
+            "invalid submersion depth or body height produces zero submerged fraction");
         Vector3 shallowSubmerged = KAVSWaterPhysicsMath.CalculateAcceleration(
             Vector3.zero, Vector3.zero, shallowSubmergedFraction, fluidMass, fluidVolume,
             fluidDensity, dragArea, fluidGravity, 1f / 60f);

@@ -8,6 +8,14 @@ namespace KAVS.Water
     /// </summary>
     internal static class KAVSWaterPhysicsMath
     {
+        public static float CalculateSubmergedFraction(float submergedDepth, float bodyHeight)
+        {
+            if (!IsFinite(submergedDepth) || submergedDepth <= 0f || !IsFinitePositive(bodyHeight))
+                return 0f;
+
+            return Mathf.Clamp01(submergedDepth / bodyHeight);
+        }
+
         public static bool UpdateSwimmingState(
             bool wasSwimming, float submergedDepth, float enterDepth, float exitDepth)
         {

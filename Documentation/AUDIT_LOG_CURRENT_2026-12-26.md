@@ -85,6 +85,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** capture the cursor lock/visibility before entering free flight and restore it on exit. If the F1 panel is open at exit, keep the cursor visible for the panel. Runtime verification in the MainMenu scene is still required.
 
+### AUD-C-010 — Infinite submersion depth could be clamped to full immersion
+
+**Severity:** medium / water-state robustness  
+**Evidence:** the interactor divided `submergedDepth` by body height and immediately called `Mathf.Clamp01`. A positive infinite depth could therefore become a full submerged fraction even though `UpdateSwimmingState` rejected non-finite depth. The controller could receive full buoyancy/drag from invalid water-surface data.
+
+**Disposition:** centralized submersion-fraction calculation in `KAVSWaterPhysicsMath`; invalid/non-positive depth or invalid body height now yields zero fraction and clears swimming. Added Harness regression cases for NaN/Infinity and partial immersion.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -113,4 +120,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `36bcf6b9` — prevent upward jumps/impulses from entering or retaining steep-slope slide state.
 - `6db386ff` — scale quadratic water drag area with submerged fraction and add a regression test.
 - `d0b1094a` — mark ShoreLine material vector edits dirty after Undo-backed changes.
-- F2 free-flight cursor-state restoration — pending commit SHA.
+- `e3a5a411` — restore cursor state after F2 free-flight inspection.
+- Non-finite submersion-depth guard — pending commit SHA.
