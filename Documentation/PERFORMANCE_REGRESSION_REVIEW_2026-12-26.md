@@ -4,7 +4,7 @@
 
 - Review branch: `audit/full-project-current-2026-12`
 - Initial comparison HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
-- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`, zero-copy ownership transfer for completed grass job lists `807fdb1ee610d0a623011037aa2979d047bc6555`, grass heightmap cache expansion `4c19f41ccb526ad875a671ea03caaba0d9589476`, and empty-list ownership cleanup `2ddffbdfd2440ad6ef9d923aa29a2bba22c16075` / `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`.
+- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`, zero-copy ownership transfer for completed grass job lists `807fdb1ee610d0a623011037aa2979d047bc6555`, grass heightmap cache expansion `4c19f41ccb526ad875a671ea03caaba0d9589476`, empty-list ownership cleanup `2ddffbdfd2440ad6ef9d923aa29a2bba22c16075` / `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`, cut-snapshot revision filtering `6b45ef0ff3b0e63dd94f3fd6a52484578cd3dbda` / `b4aeaa1c3162203bb8da180c1c45f69d43128157`, and pending-cut profiler marker `4bc0b8adc587267ecb5647618d0ddb02a9eb65f2`.
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
 - Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
@@ -73,11 +73,13 @@ This bounds movement after a long frame but discards the portion of elapsed fram
 
 Status: needs PlayMode verification; do not describe it as a performance fix. Compare movement with the exact base under controlled frame hitches.
 
-### 8. Airborne sprint is still present in the exact base and remains unresolved
+### 8. Airborne sprint was pre-existing and is now corrected
 
-The sprint target-speed selection remains based on `_input.sprint` without a grounded-state condition in both the pre-audit base and current HEAD. This audit did not introduce that behavior, but it also did not fix it.
+The exact pre-audit base selected `SprintSpeed` whenever `_input.sprint` was held, regardless of ground contact. This was not introduced by the audit, but it was an unresolved defect reported during testing.
 
-Status: pre-existing locomotion defect, still open. Air-control magnitude should be reviewed separately from the streaming regression.
+Commit `7cf269cb` gates sprint speed and the public `IsSprinting` state to grounded movement or swimming. Jumping now removes the sprint multiplier immediately; swimming retains its separate sprint mode. Run #189 passed the Unity Player build and configured Harness tests for this change.
+
+Directional air steering remains unchanged: the controller still applies movement input directly in the air. That is a separate behavior requiring a deliberate control model and PlayMode tuning.
 
 ### 12. Chunk-boundary refresh bypasses the main-thread work budget
 
@@ -133,7 +135,7 @@ These operations do not change Terrain heightmap generation, but their timing ca
 
 **Instrumentation in `078f50b1`:** added nested markers `KAVS.Grass.Unload`, `KAVS.Grass.ReleaseTile`, `KAVS.Grass.ReadTerrainHeightmap`, `KAVS.Grass.CreateBuffer`, and `KAVS.Grass.UploadBufferData`. The existing `KAVS.Grass.Apply` marker remains the outer apply scope. These markers do not change grass density, geometry, draw behavior, or buffer lifetime.
 
-Status: static finding; the marker-only commit has not yet been included in a Unity CI run. Do not introduce pooling or defer releases until the Profiler shows that tile release or buffer creation is materially contributing to the long frame.
+Status: instrumentation is included in successful Unity CI run #189 (the earlier nested markers) and later refresh/cleanup marker commits. The markers only establish compilation; they do not prove the measured cost. Do not introduce pooling or defer releases until the Profiler shows that tile release or buffer creation is materially contributing to the long frame.
 
 ### 14. Remove per-boundary prop-queue sort without changing candidate membership
 
@@ -169,13 +171,23 @@ The new ownership flow transfers the completed job's `NativeList` storage direct
 
 This removes one full CPU copy and one extra persistent allocation per non-empty grass buffer without changing generated instances, their order, density, positions, colors, or GPU buffer contents. The required GPU upload remains. Error paths were checked: if either upload fails, the tile disposes any storage already transferred, and the pending object disposes any storage it still owns.
 
-**Validation status:** source-level ownership/lifetime review completed. GitHub Actions run #190 is queued for this change; no completed Unity build/Harness result yet. PlayMode profiling is still required to quantify the frame-time improvement.
+**Validation status:** source-level ownership/lifetime review completed. Empty output lists are released instead of being retained as unused tile capacity. Non-empty NativeLists retain their preallocated candidate capacity, which can exceed their final length; this trades some bounded resident CPU memory for removing the main-thread copy/allocation. Run #196 is queued for the latest ownership/cut-filtering code. PlayMode profiling is still required to quantify the frame-time improvement.
 
 ### 17. Grass heightmap cache now covers the maximum nearby Terrain footprint
 
 The grass radius can reach 75 m. With the enforced minimum Terrain chunk size of 64 m and four grass tiles per side, the radius can intersect a 4×4 Terrain-chunk neighborhood. The previous cache held only eight complete Terrain heightmaps, so an interleaved nearest-first tile schedule could evict a still-needed chunk heightmap and call `TerrainData.GetHeights` again later.
 
 The cache is now bounded at 16 entries, enough for that maximum 4×4 neighborhood. At the project's 65×65 heightmap resolution, the raw height samples occupy about 265 KiB for all 16 entries. This does not change terrain resolution or grass generation; it only retains already-read CPU heightmaps longer. The `KAVS.Grass.ReadTerrainHeightmap` marker can verify whether misses fall in the actual player path.
+
+### 18. Do not reapply cuts already included in a grass job snapshot
+
+The grass job copies the current `cuts` list into a NativeArray and applies those cuts in `BuildGrassTileJob.CutTimeAt`. Before this fix, `Upload` then iterated the entire current `cuts` list again and scanned every emitted blade/flower instance for every historical cut, even though the job had already applied all cuts present when it was scheduled.
+
+Each cut now receives a monotonically increasing revision. The pending tile records the revision included in its job snapshot. During publication, the main thread applies only cuts with a newer revision—the cuts that could have happened while the job was running. This preserves the race-safe behavior for mowing during generation while avoiding repeated full instance scans for old cuts.
+
+The `KAVS.Grass.ApplyPendingCuts` marker isolates the remaining post-snapshot work. The job still applies its captured cuts exactly as before; no cut geometry or regrowth timing is changed.
+
+**Validation status:** static ordering/ownership review completed; the latest Unity CI run is queued. PlayMode testing should include mowing while a tile job is pending to verify that the newly added cut is applied on publication.
 
 ## Configuration clarification
 
@@ -193,8 +205,8 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 - Run #185 completed the Unity 6000.7.0f1 Player build and all configured Harness tests successfully for `a8dcd0182ada7b21e19e8105e03c341a07677697` (prop-queue sort removal).
 - Run #189 passed the Unity 6000.7.0f1 Player build and all configured Harness tests for airborne sprint gating at `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`.
 - Runs #190–#192 were cancelled by subsequent pushes while queued.
-- Run #193 is queued for the latest grass NativeList ownership, cache-size, and empty-list cleanup changes at `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`; its result must be checked before calling those changes CI-validated.
-- The intervening grass/cleanup instrumentation and final sprint-gating change are not yet covered by a completed run.
+- Run #193 is still in progress for grass NativeList ownership, cache-size, and empty-list cleanup changes at `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`.
+- Run #196 is queued for the latest code HEAD `4bc0b8adc587267ecb5647618d0ddb02a9eb65f2`, including post-snapshot cut filtering and its profiler marker. This is the run that must pass before the latest grass code is called CI-validated.
 - CI validates compilation and the configured Harness targets; it does not establish stable frame time, prove absence of streaming hitches, or validate TerrainCollider activation and grass buffer release cost in PlayMode.
 - No Unity Profiler capture or A/B runtime result is available in this review.
 
