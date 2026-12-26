@@ -52,6 +52,9 @@ return Debug.isDebugBuild && activePanel != null && activePanel.open;
         bool freeFlight;
         bool cameraBrainWasEnabled;
         bool playerControllerWasEnabled;
+        bool freeFlightCursorStateCaptured;
+        CursorLockMode freeFlightPreviousCursorLockState;
+        bool freeFlightPreviousCursorVisible;
 
         void Awake()
         {
@@ -197,7 +200,16 @@ if (Debug.isDebugBuild)
 
                 // Close the settings panel, keep player input suppressed, and lock the mouse for RMB look.
                 if (open) SetOpen(false);
-                if (playerInputs != null) playerInputs.SetUiFocus(true);
+                if (playerInputs != null)
+                {
+                    playerInputs.SetUiFocus(true);
+                }
+                else
+                {
+                    freeFlightPreviousCursorLockState = Cursor.lockState;
+                    freeFlightPreviousCursorVisible = Cursor.visible;
+                    freeFlightCursorStateCaptured = true;
+                }
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
             }
@@ -228,11 +240,20 @@ if (Debug.isDebugBuild)
                 if (controlledPlayer != null) controlledPlayer.enabled = playerControllerWasEnabled;
 
                 freeFlight = false;
-                if (playerInputs != null) playerInputs.SetUiFocus(open);
-                else
+                if (playerInputs != null)
                 {
-                    Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
-                    Cursor.visible = open;
+                    playerInputs.SetUiFocus(open);
+                }
+                else if (open)
+                {
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
+                else if (freeFlightCursorStateCaptured)
+                {
+                    Cursor.lockState = freeFlightPreviousCursorLockState;
+                    Cursor.visible = freeFlightPreviousCursorVisible;
+                    freeFlightCursorStateCaptured = false;
                 }
             }
         }

@@ -78,6 +78,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** explicitly mark each edited material dirty after writing its vector. This makes persistence behavior consistent with the neighboring inspector operations. Editor GUI save/undo behavior still needs a Unity Editor verification pass.
 
+### AUD-C-009 — F2 free-flight forced a locked cursor in generator-only scenes
+
+**Severity:** low / developer-tool usability  
+**Evidence:** when no active `StarterAssetsInputs` existed (notably the menu preview, whose gameplay root is inactive), free flight locked and hid the cursor. On exit it unconditionally restored to Locked/hidden whenever the F1 panel was closed, rather than restoring the cursor state from before F2 was enabled.
+
+**Disposition:** capture the cursor lock/visibility before entering free flight and restore it on exit. If the F1 panel is open at exit, keep the cursor visible for the panel. Runtime verification in the MainMenu scene is still required.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -105,4 +112,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `2e0adcea` — synchronize physics transforms after fall recovery.
 - `36bcf6b9` — prevent upward jumps/impulses from entering or retaining steep-slope slide state.
 - `6db386ff` — scale quadratic water drag area with submerged fraction and add a regression test.
-- ShoreLine editor material dirty-state fix — pending commit SHA.
+- `d0b1094a` — mark ShoreLine material vector edits dirty after Undo-backed changes.
+- F2 free-flight cursor-state restoration — pending commit SHA.
