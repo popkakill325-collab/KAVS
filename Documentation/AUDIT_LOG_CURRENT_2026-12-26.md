@@ -120,6 +120,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** ensure fallback shape/palette instances exist and derive the TerrainData bounds exclusively from the sanitized `noiseParams` passed to the jobs. This keeps normalization and sampled heights on the same parameter set. Requires Unity terrain-generation verification.
 
+### AUD-C-016 — Water interactor retained stale state when disabled independently
+
+**Severity:** low / component lifecycle correctness  
+**Evidence:** `KAVSWaterInteractor` reset `inWater` and `swimming` in `OnEnable`, but had no `OnDisable`. Disabling only this component could leave the movement controller in swimming mode and audio consumers believing the player remained in water.
+
+**Disposition:** clear water/swimming flags, body-bounds validity, wake/footstep distance accumulators, last-position tracking, and cached surface on disable. Parent GameObject deactivation remains safe because all dependent components are disabled together.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -154,3 +161,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `e5891de7` — sanitize TerrainNoise values, enforce declared inspector ranges, and test finite generated height.
 - `c8f05e1d` — sanitize palette values, enforce non-degenerate sand width, and test finite normalized layer weights.
 - Terrain bounds now use sanitized noise parameters — pending commit SHA.
+- Water-interactor disable-state cleanup — pending commit SHA.

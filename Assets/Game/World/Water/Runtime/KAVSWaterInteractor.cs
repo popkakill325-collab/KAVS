@@ -240,10 +240,24 @@ namespace KAVS.Water
             hasLastPosition = false;
             inWater = false;
             swimming = false;
+            hasBodyBounds = false;
             distanceSinceWake = 0f;
             distanceSinceFootstep = 0f;
             nextFootIsLeft = true;
             idleTimer = 0f;
+        }
+
+        void OnDisable()
+        {
+            // Do not leave stale water-state flags for movement/audio consumers
+            // if this component is disabled independently of the player GameObject.
+            inWater = false;
+            swimming = false;
+            hasLastPosition = false;
+            hasBodyBounds = false;
+            distanceSinceWake = 0f;
+            distanceSinceFootstep = 0f;
+            water = null;
         }
 
         void LateUpdate()
