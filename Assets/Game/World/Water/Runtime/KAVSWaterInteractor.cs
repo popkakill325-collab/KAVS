@@ -15,7 +15,7 @@ namespace KAVS.Water
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(100)]
     [AddComponentMenu("KAVS/Water/Взаимодействие с водой")]
-    public sealed class KAVSWaterInteractor : MonoBehaviour
+    public sealed class KAVSWaterInteractor : MonoBehaviour, ICharacterWaterMovement
     {
         // Enter/leave with a margin so a wave bobbing past the feet doesn't toggle the splash.
         const float EnterMargin = 0.02f;

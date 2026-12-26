@@ -1,5 +1,4 @@
 ﻿using System;
-using KAVS.Water;
 using UnityEngine;
 using UnityEngine.Rendering;
 #if ENABLE_INPUT_SYSTEM
@@ -10,6 +9,18 @@ using UnityEngine.InputSystem;
 
 namespace StarterAssets
 {
+    /// <summary>
+    /// Contract between the Starter Assets controller and optional game-specific fluid movement.
+    /// The provider returns acceleration in m/s^2 and never moves the character.
+    /// </summary>
+    public interface ICharacterWaterMovement
+    {
+        bool IsSwimming { get; }
+        Vector3 WaterVelocity { get; }
+        Vector3 GetMovementAcceleration(
+            Vector3 playerVelocity, float bodyMassKg, float gravityMagnitude, float deltaTime);
+    }
+
     [RequireComponent(typeof(CharacterController))]
 #if ENABLE_INPUT_SYSTEM
     [RequireComponent(typeof(PlayerInput))]
@@ -21,7 +32,7 @@ namespace StarterAssets
         public bool IsSprinting => _input != null && _input.sprint;
         public bool IsSliding => _isSliding;
         public bool HasGroundContact => _hasCurrentGroundContact;
-        public bool IsSwimming => _waterInteractor != null && _waterInteractor.IsSwimming;
+        public bool IsSwimming => _waterMovement != null && _waterMovement.IsSwimming;
         public bool CanPlayFootsteps =>
             _hasCurrentGroundContact && !_isSliding && !IsSwimming && _physicsVelocity.y <= 0.1f;
 
@@ -157,7 +168,7 @@ namespace StarterAssets
         private Animator _animator;
         private CharacterController _controller;
         private StarterAssetsInputs _input;
-        private KAVSWaterInteractor _waterInteractor;
+        private ICharacterWaterMovement _waterMovement;
 
         private const float _threshold = 0.01f;
 
@@ -178,7 +189,15 @@ namespace StarterAssets
         {
             _controller = GetComponent<CharacterController>();
             _input = GetComponent<StarterAssetsInputs>();
-            _waterInteractor = GetComponent<KAVSWaterInteractor>();
+            MonoBehaviour[] movementComponents = GetComponents<MonoBehaviour>();
+            for (int i = 0; i < movementComponents.Length; i++)
+            {
+                if (movementComponents[i] is ICharacterWaterMovement waterMovement)
+                {
+                    _waterMovement = waterMovement;
+                    break;
+                }
+            }
             _timeSinceGrounded = GroundContactGrace + 1f;
 
             if (_controller == null || _input == null || CinemachineCameraTarget == null)
@@ -439,8 +458,8 @@ namespace StarterAssets
 
             Vector3 probeControlledVelocity = direction * previousTargetSpeed;
             Vector3 waterProbeVelocity = _physicsVelocity + (wasSwimming ? Vector3.zero : probeControlledVelocity);
-            Vector3 waterAcceleration = _waterInteractor != null
-                ? _waterInteractor.GetMovementAcceleration(
+            Vector3 waterAcceleration = _waterMovement != null
+                ? _waterMovement.GetMovementAcceleration(
                     waterProbeVelocity, BodyMassKg, Mathf.Abs(Gravity), deltaTime)
                 : Vector3.zero;
             bool swimming = IsSwimming;
@@ -477,8 +496,8 @@ namespace StarterAssets
                 // Swimming input is propulsion, while water drag still opposes the body's
                 // actual velocity. MoveTowards bounds the available thrust in m/s^2.
                 Vector3 currentSwimVelocity = new Vector3(_physicsVelocity.x, 0f, _physicsVelocity.z);
-                Vector3 currentWaterVelocity = _waterInteractor != null
-                    ? _waterInteractor.WaterVelocity
+                Vector3 currentWaterVelocity = _waterMovement != null
+                    ? _waterMovement.WaterVelocity
                     : Vector3.zero;
                 Vector3 targetSwimVelocity = new Vector3(
                     currentWaterVelocity.x + controlledVelocity.x,
