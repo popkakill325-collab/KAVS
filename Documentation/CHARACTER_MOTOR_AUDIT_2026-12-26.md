@@ -3,7 +3,7 @@
 **Date:** 2026-12-26  
 **Status:** experimental; not accepted or merged  
 **Implementation branch:** `feature/character-motor-2026-12-26`  
-**Implementation HEAD after this pass:** `91e2d706d0289bb6ab2e7ad5af1622413fc7609a`  
+**Implementation HEAD after this pass:** `5ca34cf843f89f7891579f61bfd5fbbab23c2b2a`  
 **Audit branch:** `audit/character-motor-2026-12-26`  
 **Main:** `5695252763cbe347e07be5a4e1f3ad418c85008d` (unchanged)
 
@@ -85,14 +85,25 @@ The intended result is a short-lived, localized footprint trail, not a radial fo
 Commit:
 - `91e2d706d0289bb6ab2e7ad5af1622413fc7609a` — Rigidbody experiment — tighten grounding, footsteps and grass trails
 
-## 4. Character visual / Unity Robot
+## 4. Character visual / newly added FBX
 
-The current repository tree contains no Unity Robot / Robot Kyle model or prefab. The Rigidbody experiment prefab's child `Capsule` contains Unity's built-in capsule mesh renderer, which explains the primitive-looking body. The collider and renderer are currently on the same child object; hiding the renderer does not require disabling the CapsuleCollider.
+A later user commit `1ca69ebb077f4337c1f6e7c56da790cd738a4beb` adds `Character_LowPoly.fbx` at the repository root. The file is stored through Git LFS. However, the current path is outside Unity's `Assets/` folder, so Unity will not import it as a project asset. There is also no adjacent `.meta` file, no prefab reference to this FBX, and the current Rigidbody experiment prefab still contains the built-in capsule mesh with no child Animator.
 
-Unity's official Asset Store listing for **First Person + Third Person | Character Controllers** is free, lists URP compatibility through Unity 6000.3, and its package content includes a Robot Kyle character controller according to the package description. The listing currently shows package v2.0.2 (Oct 26, 2026), 76.6 MB, and a non-standard EULA. It is not present in the KAVS repository, so no robot mesh can be referenced safely yet and no third-party mesh was fabricated as a placeholder.
+The repository does contain the separate Character Movement Fundamentals / Capguy sample package, including animation FBXs and a `CapguyAnimator.controller`. This is not a drop-in animation set for the newly added model:
+- the Capguy model and its animation clips use `ModelImporter.animationType: 2`, which Unity defines as `Generic`, not Humanoid;
+- Generic animation clips depend on the matching source skeleton/bone hierarchy and are not automatically retargetable to an unrelated FBX;
+- the existing Capguy controller parameters (`HorizontalSpeed`, `VerticalSpeed`, `OnLand`, `IsGrounded`, etc.) do not match the KAVS motor's current Animator parameter contract (`Speed`, `Grounded`, `Jump`, `FreeFall`, `MotionSpeed`).
 
-Before a robot prefab can be integrated, import that official package into the project and confirm its actual asset paths/metadata. Then create a child visual rig, exclude its renderers from the first-person camera's culling mask (while retaining Scene View visibility), and keep the Rigidbody + CapsuleCollider as the only physics body. Do not put colliders or a second Rigidbody on the visual rig.
+Consequently, the newly added FBX is a possible visual candidate, but it is not yet a usable Unity project asset and its rig/scale/mesh quality cannot be confirmed from the LFS pointer alone. Do not copy the Capguy controller onto it or attach the sample controller/motor; that would be an unsafe assumption about rig compatibility.
 
+Next integration step once the asset is placed under `Assets/` with a committed Unity-generated `.meta`:
+1. Inspect the imported FBX Rig tab and determine whether its skeleton is Generic or can validly be configured as Humanoid.
+2. Select animation clips that match the chosen rig type (or obtain compatible clips for this exact skeleton).
+3. Add a visual-only model child to the Rigidbody player, align its origin/scale to the capsule, and keep the physics root as the only Rigidbody/CapsuleCollider.
+4. Add an Animator Controller whose parameters match the KAVS motor, then hide the visual mesh from the first-person Game camera without disabling it for Scene View.
+
+Do not create a second physics body for the visual rig.
+ 
 ## 5. Static review notes / remaining risks
 
 - `Rigidbody.useGravity = false` is intentional: the motor applies gravity once through `AddForce(..., ForceMode.Acceleration)`, and the water provider returns acceleration rather than moving the body.
@@ -103,7 +114,7 @@ Before a robot prefab can be integrated, import that official package into the p
 - Water acceleration is queried before ground-state classification. The provider's current contract is acceleration-only, but entry/exit timing and buoyancy response still need in-game inspection.
 - Audio is still emitted from fixed world-space contact points. The emitter pool no longer forcibly truncates active one-shots, but clip duration, perceived stereo placement, mixer routing, and the actual walk/run cadence need listening review.
 - Grass trail is sourced from `terrain.target` (the first-person camera target), not an animated foot bone. It is a path-based approximation, not foot IK. It should no longer remain active at idle, but it can still look less convincing than footfall-driven deformation.
-- No Unity Robot model is currently available inside the repository.
+- The candidate `Character_LowPoly.fbx` is currently stored outside `Assets/`, has no committed `.meta`, and is not referenced by the player prefab.
 - No automated or runtime tests were run by request. No claim is made that the code compiles or that the movement/audio/grass feel is accepted.
 
 ## 6. Unity documentation consulted
@@ -136,3 +147,12 @@ A second source review found two related edge cases and they were corrected in i
 - The previous footstep accumulator could emit up to two catch-up steps in one LateUpdate after a frame hitch. It now emits at most one audible step per rendered frame and discards whole-step backlog after a hitch, preventing clustered catch-up bursts.
 
 The latest implementation HEAD is now `6354e05f817750d6e89eeb7ae328f56f250d6e94`. No tests were run.
+
+
+## 9. Compile error and FBX follow-up (2026-12-26)
+
+The user reported `CS1002: ; expected` at `KAVSRigidbodyMotor.cs:58`. The declaration of `groundProbeDistance` lacked its terminating semicolon. Corrected in implementation commit `5ca34cf843f89f7891579f61bfd5fbbab23c2b2a` (`Fix missing semicolon in Rigidbody motor`). The updated source was fetched again and the semicolon is present.
+
+The same review confirmed that `Character_LowPoly.fbx` was added at repository root rather than under `Assets/`, with no adjacent `.meta`. It therefore is not imported/referenced by the Unity player yet. The experiment player prefab still has its Capsule mesh and no Animator component. The separate Capguy sample package's animation assets are Generic-rig assets, and its controller uses parameter names incompatible with the current KAVS motor. No attempt was made to force those clips onto the new FBX.
+
+No Unity compile, build, Editor, PlayMode, Harness, or other tests were run. This remains a source/repository inspection only. `main` remains unchanged at `5695252763cbe347e07be5a4e1f3ad418c85008d`.
