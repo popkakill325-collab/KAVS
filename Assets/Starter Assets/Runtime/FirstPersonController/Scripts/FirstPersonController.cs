@@ -450,14 +450,8 @@ namespace StarterAssets
                 direction.Normalize();
 
             bool wasSwimming = IsSwimming;
-            float previousTargetSpeed = _input.sprint
-                ? (wasSwimming ? SwimmingSprintSpeed : SprintSpeed)
-                : (wasSwimming ? SwimmingMoveSpeed : MoveSpeed);
-            if (_input.move == Vector2.zero)
-                previousTargetSpeed = 0f;
-
-            Vector3 probeControlledVelocity = direction * previousTargetSpeed;
-            Vector3 waterProbeVelocity = _physicsVelocity + (wasSwimming ? Vector3.zero : probeControlledVelocity);
+            Vector3 actualVelocity = _controller.velocity;
+            Vector3 waterProbeVelocity = wasSwimming ? _physicsVelocity : actualVelocity;
             Vector3 waterAcceleration = _waterMovement != null
                 ? _waterMovement.GetMovementAcceleration(
                     waterProbeVelocity, BodyMassKg, Mathf.Abs(Gravity), deltaTime)
@@ -490,6 +484,20 @@ namespace StarterAssets
                 _animationBlend = 0f;
 
             Vector3 controlledVelocity = direction * _speed;
+
+            // Preserve actual momentum when crossing between direct ground control
+            // and force-integrated swimming control. This avoids a velocity snap.
+            if (!wasSwimming && swimming)
+            {
+                _physicsVelocity.x = actualVelocity.x;
+                _physicsVelocity.z = actualVelocity.z;
+            }
+            else if (wasSwimming && !swimming)
+            {
+                _physicsVelocity.x = actualVelocity.x - controlledVelocity.x;
+                _physicsVelocity.z = actualVelocity.z - controlledVelocity.z;
+            }
+
             Vector3 swimPropulsionAcceleration = Vector3.zero;
             if (swimming)
             {
