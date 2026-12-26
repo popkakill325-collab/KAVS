@@ -1538,9 +1538,9 @@ namespace KAVS.World
                 // Publish only after heightmap and alphamap are complete. Chunks outside
                 // the visible radius stay inactive but resident in the prepared Terrain set.
                 bool visible = D2(coord, lastCenter) <= visibleRadiusSquared;
-                // A newly created TerrainCollider defaults to enabled. Keep it disabled while
-                // activating the chunk root so chunks outside colliderRadius never enter PhysX,
-                // even transiently, and cannot trigger an unnecessary heightfield build.
+                // A newly created TerrainCollider defaults to enabled. Keep it disabled before
+                // activating the chunk root so chunks outside colliderRadius are never briefly
+                // re-enabled for collision and do not request an unnecessary heightfield build.
                 if (ch.terrainCollider != null)
                     ch.terrainCollider.enabled = false;
                 ch.go.SetActive(visible);
