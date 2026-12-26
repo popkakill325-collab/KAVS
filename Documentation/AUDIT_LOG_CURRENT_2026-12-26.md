@@ -220,6 +220,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** increase total horizontal padding to 1.5 m (0.75 m per side). The vertical bounds already include a 1.5 m height allowance and remain unchanged. Static review only; verify tile-edge vegetation at grazing camera angles in Unity.
 
+### AUD-C-030 — Grass cleanup could leak native allocations after a failed job
+
+**Severity:** medium / native-memory lifecycle  
+**Evidence:** `KavsGrass.Clear` called `JobHandle.Complete()` and then disposed the two output NativeLists without exception isolation. If a scheduled grass job failed during completion, cleanup aborted before disposing its output buffers, clearing the dictionaries, disposing tiles, or destroying runtime meshes/materials in `OnDisable`.
+
+**Disposition:** isolate job completion and each output-list disposal, log failed jobs, and continue releasing the remaining pending jobs and tiles. This keeps cleanup progressing even when one Burst job reports an exception. Static review only; exercise a forced job failure and component disable in Unity Editor to confirm native allocations are released.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -271,3 +278,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Terrain Tools null-settings preview guard — pending commit SHA.
 - Airborne slope-slide deceleration correction — pending commit SHA.
 - Grass wind-bend bounds correction — pending commit SHA.
+- Grass job cleanup exception isolation — pending commit SHA.

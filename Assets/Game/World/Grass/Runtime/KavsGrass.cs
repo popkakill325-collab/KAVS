@@ -131,12 +131,28 @@ namespace KAVS.World
         {
             foreach (Pending p in pending.Values)
             {
-                p.handle.Complete();
-                p.blades.Dispose();
-                p.flowers.Dispose();
+                try { p.handle.Complete(); }
+                catch (System.Exception exception)
+                {
+                    Debug.LogError($"[KAVS Grass] Grass job failed while clearing tile {p.key.x},{p.key.y}.", this);
+                    Debug.LogException(exception, this);
+                }
+
+                // Complete may throw for a failed job, but its output lists still need
+                // releasing. Dispose each list independently so one cleanup failure
+                // cannot leak the other allocation or prevent remaining tiles clearing.
+                try { if (p.blades.IsCreated) p.blades.Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception, this); }
+                try { if (p.flowers.IsCreated) p.flowers.Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception, this); }
             }
             pending.Clear();
-            foreach (Tile t in tiles.Values) t.Dispose();
+
+            foreach (Tile t in tiles.Values)
+            {
+                try { t.Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception, this); }
+            }
             tiles.Clear();
             heightmapCache.Clear();
         }
