@@ -477,8 +477,16 @@ namespace StarterAssets
                 // Swimming input is propulsion, while water drag still opposes the body's
                 // actual velocity. MoveTowards bounds the available thrust in m/s^2.
                 Vector3 currentSwimVelocity = new Vector3(_physicsVelocity.x, 0f, _physicsVelocity.z);
+                Vector3 currentWaterVelocity = _waterInteractor != null
+                    ? _waterInteractor.WaterVelocity
+                    : Vector3.zero;
+                Vector3 targetSwimVelocity = new Vector3(
+                    currentWaterVelocity.x + controlledVelocity.x,
+                    0f,
+                    currentWaterVelocity.z + controlledVelocity.z);
                 Vector3 nextSwimVelocity = Vector3.MoveTowards(
-                    currentSwimVelocity, controlledVelocity, Mathf.Max(0f, SwimmingAcceleration) * deltaTime);
+                    currentSwimVelocity, targetSwimVelocity,
+                    Mathf.Max(0f, SwimmingAcceleration) * deltaTime);
                 swimPropulsionAcceleration = (nextSwimVelocity - currentSwimVelocity) / deltaTime;
             }
 
