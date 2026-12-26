@@ -1,5 +1,6 @@
 using System;
 using KAVS.Water;
+using UnityEngine;
 
 static class WaterStampParityTest
 {
@@ -11,6 +12,38 @@ static class WaterStampParityTest
         if (!condition) failures++;
     }
 
+    static bool IsFinite(Vector3 value) =>
+        !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+        !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+        !float.IsNaN(value.z) && !float.IsInfinity(value.z);
+
+    static void TestWaterStrideMath()
+    {
+        float walkSpacing = KAVSWaterStrideMath.StepSpacing(4f);
+        float sprintSpacing = KAVSWaterStrideMath.StepSpacing(7f);
+        float midpointSpacing = KAVSWaterStrideMath.StepSpacing(5.5f);
+        Check(Math.Abs(walkSpacing - 1.02f) < 1e-5f &&
+              Math.Abs(sprintSpacing - 1.40f) < 1e-5f &&
+              Math.Abs(midpointSpacing - 1.21f) < 1e-5f,
+            "water stride spacing matches walking, sprinting and linear speed blend");
+
+        float fraction = KAVSWaterStrideMath.StepFraction(0.5f, 1f, 1, 2f);
+        Check(Math.Abs(fraction - 0.25f) < 1e-5f,
+            "water footstep fraction locates threshold crossing along movement segment");
+
+        float remainder = 0.5f;
+        int steps = KAVSWaterStrideMath.ConsumeSteps(ref remainder, 2.7f, 1f, 2);
+        Check(steps == 2 && Math.Abs(remainder - 0.2f) < 1e-5f,
+            "water stride scheduler caps events after a hitch and preserves fractional phase",
+            "steps=" + steps + " remainder=" + remainder.ToString("F3"));
+
+        remainder = 0.6f;
+        steps = KAVSWaterStrideMath.ConsumeSteps(ref remainder, 0.2f, float.NaN, 2);
+        Check(steps == 0 && remainder == 0f,
+            "invalid water stride spacing clears stale accumulated distance");
+    }
+
+
     static float HeightAt(float x, float z, float age, float life, float radius,
         float amplitude, float ringSpeed, float wavelength)
     {
@@ -21,6 +54,8 @@ static class WaterStampParityTest
 
     static int Main()
     {
+        TestWaterStrideMath();
+
         const float life = 2.2f;
         const float age = 0.85f;
         const float radius = 6f;
@@ -85,10 +120,111 @@ static class WaterStampParityTest
         Check(troughHeight < 0f && troughFlowX < 0f && Math.Abs(troughFlowZ) < 1e-6f,
             "trough reverses the local orbital flow");
 
-        float walkSpacing = KAVSWaterStrideMath.StepSpacing(1.7f);
-        float sprintSpacing = KAVSWaterStrideMath.StepSpacing(3.5f);
-        Check(Math.Abs(walkSpacing - 0.58f) < 1e-5f && sprintSpacing > walkSpacing &&
-              Math.Abs(sprintSpacing - 0.78f) < 1e-5f,
+        const float fluidMass = 60f;
+        const float fluidVolume = 0.064f;
+        const float fluidDensity = 1000f;
+        const float fluidGravity = 15f;
+        const float dragArea = 0.08f;
+
+        Vector3 halfSubmerged = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, 0.5f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Vector3 fullySubmerged = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(Math.Abs(halfSubmerged.y - 8f) < 1e-4f &&
+              Math.Abs(fullySubmerged.y - 16f) < 1e-4f,
+            "buoyancy scales with submerged fraction for a 60 kg, 64 L body",
+            "half=" + halfSubmerged.y.ToString("F3") + " m/s^2, full=" +
+            fullySubmerged.y.ToString("F3") + " m/s^2");
+
+        float shallowSubmergedFraction = KAVSWaterPhysicsMath.CalculateSubmergedFraction(0.1f, 1.7f);
+        Check(Math.Abs(shallowSubmergedFraction - (0.1f / 1.7f)) < 1e-5f,
+            "submerged fraction is proportional to finite partial body depth");
+        Check(KAVSWaterPhysicsMath.CalculateSubmergedFraction(float.NaN, 1.7f) == 0f &&
+              KAVSWaterPhysicsMath.CalculateSubmergedFraction(float.PositiveInfinity, 1.7f) == 0f &&
+              KAVSWaterPhysicsMath.CalculateSubmergedFraction(0.1f, float.NaN) == 0f,
+            "invalid submersion depth or body height produces zero submerged fraction");
+        Vector3 shallowSubmerged = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, shallowSubmergedFraction, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(shallowSubmerged.y > 0f && shallowSubmerged.y < halfSubmerged.y,
+            "fluid forces remain active before the swimming-control threshold",
+            "10 cm immersion produces " + shallowSubmerged.y.ToString("F3") + " m/s^2 buoyancy");
+
+        Vector3 shallowWaterDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(4f, 0f, 0f), Vector3.zero, shallowSubmergedFraction, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Vector3 fullBodyDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(4f, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(shallowWaterDrag.x < 0f &&
+              Math.Abs(shallowWaterDrag.x / fullBodyDrag.x - shallowSubmergedFraction) < 1e-4f,
+            "quadratic drag area scales with the submerged body fraction",
+            "10 cm immersion drag=" + shallowWaterDrag.x.ToString("F3") +
+            ", full drag=" + fullBodyDrag.x.ToString("F3") + " m/s^2");
+
+        Vector3 stillWaterDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(2f, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Vector3 movingWaterDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(2f, 0f, 0f), new Vector3(1f, 0f, 0f), 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(stillWaterDrag.x < 0f && Math.Abs(movingWaterDrag.x) < Math.Abs(stillWaterDrag.x),
+            "quadratic drag uses velocity relative to moving water",
+            "still=" + stillWaterDrag.x.ToString("F3") + ", current=" + movingWaterDrag.x.ToString("F3"));
+
+        Vector3 hitchDrag = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(2f, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 2f);
+        float velocityAfterHitchDrag = 2f + hitchDrag.x * 2f;
+        Check(velocityAfterHitchDrag >= -1e-5f && velocityAfterHitchDrag <= 1e-5f,
+            "water drag cannot reverse relative velocity during a frame hitch",
+            "relative speed after drag=" + velocityAfterHitchDrag.ToString("F4") + " m/s");
+
+        Vector3 doubleMass = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, 1f, fluidMass * 2f, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(Math.Abs(doubleMass.y - 8f) < 1e-4f,
+            "buoyancy acceleration correctly scales inversely with body mass",
+            "120 kg full-submersion acceleration=" + doubleMass.y.ToString("F3") + " m/s^2");
+
+        Vector3 invalidPlayerVelocity = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(float.NaN, 0f, 0f), Vector3.zero, 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Vector3 invalidWaterVelocity = KAVSWaterPhysicsMath.CalculateAcceleration(
+            new Vector3(1f, 0f, 0f), new Vector3(float.NaN, 0f, 0f), 1f, fluidMass, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(IsFinite(invalidPlayerVelocity) && IsFinite(invalidWaterVelocity),
+            "non-finite player/current velocity cannot poison water acceleration");
+
+        Vector3 invalidMass = KAVSWaterPhysicsMath.CalculateAcceleration(
+            Vector3.zero, Vector3.zero, 1f, float.NaN, fluidVolume,
+            fluidDensity, dragArea, fluidGravity, 1f / 60f);
+        Check(Math.Abs(invalidMass.y - 16f) < 1e-4f,
+            "invalid body mass falls back to the 60 kg player profile",
+            "fallback acceleration=" + invalidMass.y.ToString("F3") + " m/s^2");
+
+        bool preservedSwimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(
+            true, 1f, float.NaN, 0.9f);
+        Check(preservedSwimmingState,
+            "invalid swimming thresholds preserve the previous mode instead of forcing a transition");
+
+        bool swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(false, 1.14f, 1.15f, 0.9f);
+        Check(!swimmingState, "swimming does not enter below the 1.15 m threshold");
+        swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(swimmingState, 1.16f, 1.15f, 0.9f);
+        Check(swimmingState, "swimming enters above the 1.15 m threshold");
+        swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(swimmingState, 1.0f, 1.15f, 0.9f);
+        Check(swimmingState, "swimming remains active inside the 1.15/0.9 m hysteresis band");
+        swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(swimmingState, 0.9f, 1.15f, 0.9f);
+        Check(!swimmingState, "swimming exits at or below the 0.9 m threshold");
+        swimmingState = KAVSWaterPhysicsMath.UpdateSwimmingState(swimmingState, 1.0f, 1.15f, 0.9f);
+        Check(!swimmingState, "swimming stays inactive inside the hysteresis band after exit");
+
+        float walkSpacing = KAVSWaterStrideMath.StepSpacing(4f);
+        float sprintSpacing = KAVSWaterStrideMath.StepSpacing(7f);
+        Check(Math.Abs(walkSpacing - 1.02f) < 1e-5f && sprintSpacing > walkSpacing &&
+              Math.Abs(sprintSpacing - 1.40f) < 1e-5f,
             "footstep spacing scales from walking to sprint speed");
 
         float strideRemainder = 0f;

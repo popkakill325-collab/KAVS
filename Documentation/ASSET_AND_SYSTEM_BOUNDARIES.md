@@ -34,7 +34,7 @@ Assets/Starter Assets/Runtime/ содержит используемые player 
 - Tools/MaterialGeneration/ — генератор и curated candidate set; его PNG artifacts не автоматически интегрируются в игру.
 - Корневые .ptex — сохранённые графы/эксперименты, не runtime assets. Их назначение следует выяснить до удаления.
 
-В текущем runtime Terrain palette имеет восемь слоёв: bright grass, dark grass, limestone, dry soil, coastal sand, underwater sand, lowland soil и snow. Granite не является отдельным runtime Terrain layer. См. Terrain/TERRAIN_MATERIALS.md.
+В текущем runtime Terrain palette имеет пять слоёв в фиксированном порядке: GRAS, SOIL, LIMESTONE, SAND и SNOW. Bright/dark grass объединены в GRAS; dry/lowland soil — в SOIL; coastal/underwater sand — в SAND. Granite не является отдельным runtime Terrain layer. См. Terrain/TERRAIN_MATERIALS.md.
 
 ## Дизайн, документация и тесты
 

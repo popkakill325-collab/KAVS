@@ -38,7 +38,7 @@ KAVS/
 ├── Tools/
 │   ├── MaterialGeneration/             # Python generator, curated candidates, workflow
 │   └── MaterialMaker/KAVS_Terrain_PBR/ # Maintained .ptex source graphs
-└── *.ptex                              # Historical/root-level graph experiments
+└── (root)                              # Unity project files and configuration
 ```
 
 ## Границы ответственности

@@ -15,12 +15,82 @@ public static class Program
     public static void Main()
     {
         var noise = new TerrainNoise().ToParams(1337);
+        TerrainNoiseSanitizationTest();
+        TerrainPaletteSanitizationTest();
         GridBoundaryTest();
         TerrainHeightmapTest(noise);
         TerrainPaletteTest(noise);
         TerrainPresetTest();
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
+    }
+
+    static void TerrainNoiseSanitizationTest()
+    {
+        var malformed = new TerrainNoise
+        {
+            continentSize = float.NaN,
+            landAmount = float.PositiveInfinity,
+            oceanDepth = float.NaN,
+            erosionSize = 0f,
+            mountainAmount = float.NaN,
+            terrainScale = 0f,
+            octaves = 0,
+            lacunarity = float.NaN,
+            gain = float.PositiveInfinity,
+            warp = float.NaN,
+            bumpHeight = float.PositiveInfinity,
+            bumpSize = 0f,
+            terraceStep = float.NaN,
+            terraceStrength = float.PositiveInfinity
+        };
+
+        NoiseParams safe = malformed.ToParams(1337);
+        bool rangesValid =
+            safe.continentSize >= 200f && safe.oceanDepth >= 10f &&
+            safe.erosionSize >= 200f && safe.terrainScale >= 20f &&
+            safe.octaves >= 1 && safe.octaves <= 6 &&
+            safe.lacunarity >= 1.5f && safe.lacunarity <= 3f &&
+            safe.gain >= 0.2f && safe.gain <= 0.8f &&
+            safe.warp >= 0f && safe.warp <= 1.5f &&
+            safe.bumpHeight >= 0f && safe.bumpHeight <= 1.5f &&
+            safe.bumpSize >= 2f && safe.terraceStep == 0f &&
+            safe.terraceStrength >= 0f && safe.terraceStrength <= 1f;
+        float sample = WorldNoise.NaturalHeight(123f, -456f, safe);
+        bool finiteSample = !float.IsNaN(sample) && !float.IsInfinity(sample);
+
+        Check("TerrainNoise.ToParams sanitizes non-finite and out-of-range settings",
+            rangesValid && finiteSample,
+            "octaves=" + safe.octaves + " terrainScale=" + safe.terrainScale +
+            " sample=" + sample);
+    }
+
+    static void TerrainPaletteSanitizationTest()
+    {
+        var malformed = new TerrainPalette
+        {
+            grass = new UnityEngine.Color(float.NaN, 0.5f, 0.5f),
+            waterLevel = float.NaN,
+            sandWidth = 0f,
+            forestFrom = 100f,
+            forestTo = -100f,
+            rockFrom = 60f,
+            snowFrom = -100f,
+            rockSlope = float.NaN
+        };
+
+        PaletteParams safe = malformed.ToParams();
+        PaletteBlend blend = TerrainColor.Blend(0f, 1f, 0f, safe);
+        TerrainColor.Weights(blend, out float4 w0, out float4 w1);
+        float sum = w0.x + w0.y + w0.z + w0.w + w1.x;
+        bool finite = !float.IsNaN(safe.grass.x) && !float.IsInfinity(safe.grass.x) &&
+                      !float.IsNaN(sum) && !float.IsInfinity(sum);
+        Check("TerrainPalette.ToParams prevents degenerate sand transitions and invalid palette values",
+            finite && safe.sandWidth >= 0.1f && safe.forestTo > safe.forestFrom &&
+            safe.snowFrom >= safe.rockFrom && Math.Abs(sum - 1f) < 1e-5f,
+            "sandWidth=" + safe.sandWidth + " forest=" + safe.forestFrom + "/" +
+            safe.forestTo + " snow/rock=" + safe.snowFrom + "/" + safe.rockFrom +
+            " weightSum=" + sum);
     }
 
     static void GridBoundaryTest()

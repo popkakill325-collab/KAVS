@@ -53,8 +53,17 @@ namespace KAVS.Water
 
         void FixedUpdate()
         {
-            if (body == null || body.isKinematic || !body.useGravity || worldProbePoints == null || worldProbePoints.Length == 0)
+            if (body == null)
+            {
+                submersion = 0f;
                 return;
+            }
+
+            if (body.isKinematic || !body.useGravity || worldProbePoints == null || worldProbePoints.Length == 0)
+            {
+                submersion = 0f;
+                return;
+            }
 
             // Re-resolve every physics step: a body may leave a finite water surface.
             water = WaterSurface.Find(body.worldCenterOfMass);
@@ -178,6 +187,11 @@ namespace KAVS.Water
             waterDepths = new float[localProbePoints.Length];
             if (probeRadius <= 0f)
                 probeRadius = Mathf.Max(bounds.extents.y, 0.18f);
+        }
+
+        void OnDisable()
+        {
+            submersion = 0f;
         }
 
         void OnValidate()

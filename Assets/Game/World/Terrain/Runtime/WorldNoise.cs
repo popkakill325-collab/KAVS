@@ -40,30 +40,37 @@ namespace KAVS.World
         public float terraceStep = 0f;
         [Range(0f, 1f)] public float terraceStrength = 0.5f;
 
+        static float FiniteOr(float value, float fallback)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value) ? value : fallback;
+        }
+
         public NoiseParams ToParams(int seed)
         {
-            var rng = new Unity.Mathematics.Random(((uint)(seed * 2 + 1) * 2654435761u) | 1u);
+            uint seedBits = unchecked((uint)seed);
+            uint randomSeed = unchecked((seedBits * 2u + 1u) * 2654435761u) | 1u;
+            var rng = new Unity.Mathematics.Random(randomSeed);
             return new NoiseParams
             {
                 offset = rng.NextFloat2(new float2(-5000f), new float2(5000f)),
-                continentSize = Mathf.Max(100f, continentSize),
-                landAmount = landAmount,
-                oceanDepth = Mathf.Max(2f, oceanDepth),
-                plainsHeight = plainsHeight,
-                plainsRoll = plainsRoll,
-                erosionSize = Mathf.Max(100f, erosionSize),
-                mountainAmount = mountainAmount,
-                hillHeight = hillHeight,
-                mountainHeight = mountainHeight,
-                terrainScale = Mathf.Max(10f, terrainScale),
-                octaves = octaves,
-                lacunarity = lacunarity,
-                gain = gain,
-                warp = warp,
-                bumpHeight = bumpHeight,
-                bumpSize = Mathf.Max(1f, bumpSize),
-                terraceStep = terraceStep,
-                terraceStrength = terraceStrength
+                continentSize = Mathf.Max(200f, FiniteOr(continentSize, 4500f)),
+                landAmount = Mathf.Clamp(FiniteOr(landAmount, 0.05f), -0.5f, 0.5f),
+                oceanDepth = Mathf.Max(10f, FiniteOr(oceanDepth, 34f)),
+                plainsHeight = FiniteOr(plainsHeight, 7f),
+                plainsRoll = FiniteOr(plainsRoll, 2.5f),
+                erosionSize = Mathf.Max(200f, FiniteOr(erosionSize, 2300f)),
+                mountainAmount = Mathf.Clamp(FiniteOr(mountainAmount, 0.15f), -0.6f, 0.6f),
+                hillHeight = FiniteOr(hillHeight, 20f),
+                mountainHeight = FiniteOr(mountainHeight, 120f),
+                terrainScale = Mathf.Max(20f, FiniteOr(terrainScale, 160f)),
+                octaves = Mathf.Clamp(octaves, 1, 6),
+                lacunarity = Mathf.Clamp(FiniteOr(lacunarity, 2f), 1.5f, 3f),
+                gain = Mathf.Clamp(FiniteOr(gain, 0.5f), 0.2f, 0.8f),
+                warp = Mathf.Clamp(FiniteOr(warp, 0.35f), 0f, 1.5f),
+                bumpHeight = Mathf.Clamp(FiniteOr(bumpHeight, 0.35f), 0f, 1.5f),
+                bumpSize = Mathf.Max(2f, FiniteOr(bumpSize, 7f)),
+                terraceStep = Mathf.Max(0f, FiniteOr(terraceStep, 0f)),
+                terraceStrength = Mathf.Clamp(FiniteOr(terraceStrength, 0.5f), 0f, 1f)
             };
         }
     }

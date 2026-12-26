@@ -41,7 +41,9 @@ namespace KAVS.World
 
         const int TilesPerChunk = 4;
         const int TrailLength = 8;
-        const int MaxCachedHeightmaps = 8;
+        // A 75 m grass radius can intersect up to a 4x4 neighborhood of 64 m Terrain chunks.
+        // Retain that full neighborhood so interleaved tile scheduling does not reread the same heightmaps.
+        const int MaxCachedHeightmaps = 16;
         const float TrailStep = 0.45f;
         const float TrailLife = 2.5f;
 
@@ -50,12 +52,21 @@ namespace KAVS.World
         static readonly float[] PresetDensity = { 0.5f, 0.7f, 1f, 1.15f };
 
         static readonly int2 Clean = new int2(int.MaxValue, -1);
+        static readonly ProfilerMarker ClearMarker = new ProfilerMarker("KAVS.Grass.Clear");
+        static readonly ProfilerMarker FindNextTileMarker = new ProfilerMarker("KAVS.Grass.FindNextTile");
         static readonly ProfilerMarker ScheduleMarker = new ProfilerMarker("KAVS.Grass.Schedule");
         static readonly ProfilerMarker ApplyMarker = new ProfilerMarker("KAVS.Grass.Apply");
+        static readonly ProfilerMarker UnloadMarker = new ProfilerMarker("KAVS.Grass.Unload");
+        static readonly ProfilerMarker ReleaseTileMarker = new ProfilerMarker("KAVS.Grass.ReleaseTile");
+        static readonly ProfilerMarker ReadHeightmapMarker = new ProfilerMarker("KAVS.Grass.ReadTerrainHeightmap");
+        static readonly ProfilerMarker CreateBufferMarker = new ProfilerMarker("KAVS.Grass.CreateBuffer");
+        static readonly ProfilerMarker UploadBufferMarker = new ProfilerMarker("KAVS.Grass.UploadBufferData");
+        static readonly ProfilerMarker ApplyPendingCutsMarker = new ProfilerMarker("KAVS.Grass.ApplyPendingCuts");
 
         sealed class Tile
         {
-            public NativeArray<GrassInstance> blades, flowers;
+            // Keep the completed job lists as tile-owned storage; do not copy them into second persistent arrays.
+            public NativeList<GrassInstance> blades, flowers;
             public GraphicsBuffer bladeBuffer, flowerBuffer;
             public MaterialPropertyBlock bladeBlock, flowerBlock;
             public Bounds bounds;
@@ -77,6 +88,7 @@ namespace KAVS.World
             public JobHandle handle;
             public NativeList<GrassInstance> blades, flowers;
             public Bounds bounds;
+            public int cutRevisionAtSchedule;
         }
 
         sealed class HeightmapCacheEntry
@@ -95,6 +107,7 @@ namespace KAVS.World
         readonly List<int2> scratch = new List<int2>();
         readonly Dictionary<int2, HeightmapCacheEntry> heightmapCache = new Dictionary<int2, HeightmapCacheEntry>();
         int heightmapCacheClock;
+        int cutRevision;
         readonly List<GrassCut> cuts = new List<GrassCut>(); // центры в XZ относительно позиции корня
         readonly Vector4[] trail = new Vector4[TrailLength]; // xyz = точка, w = время
         int trailHead;
@@ -129,14 +142,31 @@ namespace KAVS.World
 
         void Clear()
         {
+            using var sample = ClearMarker.Auto();
             foreach (Pending p in pending.Values)
             {
-                p.handle.Complete();
-                p.blades.Dispose();
-                p.flowers.Dispose();
+                try { p.handle.Complete(); }
+                catch (System.Exception exception)
+                {
+                    Debug.LogError($"[KAVS Grass] Grass job failed while clearing tile {p.key.x},{p.key.y}.", this);
+                    Debug.LogException(exception, this);
+                }
+
+                // Complete may throw for a failed job, but its output lists still need
+                // releasing. Dispose each list independently so one cleanup failure
+                // cannot leak the other allocation or prevent remaining tiles clearing.
+                try { if (p.blades.IsCreated) p.blades.Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception, this); }
+                try { if (p.flowers.IsCreated) p.flowers.Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception, this); }
             }
             pending.Clear();
-            foreach (Tile t in tiles.Values) t.Dispose();
+
+            foreach (Tile t in tiles.Values)
+            {
+                try { t.Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception, this); }
+            }
             tiles.Clear();
             heightmapCache.Clear();
         }
@@ -202,11 +232,12 @@ namespace KAVS.World
         /// </summary>
         public int Cut(Vector3 center, float radius)
         {
-            float now = Time.timeSinceLevelLoad;
+            float now = Time.time;
             float regrowTotal = regrowDelay + regrowDuration;
             cuts.RemoveAll(c => now - c.time > regrowTotal);
             float2 c2 = new float2(center.x, center.z);
-            cuts.Add(new GrassCut { center = ToRootRelativeXZ(c2), radiusSq = radius * radius, time = now });
+            int revision = ++cutRevision;
+            cuts.Add(new GrassCut { center = ToRootRelativeXZ(c2), radiusSq = radius * radius, time = now, revision = revision });
 
             int count = 0;
             float grown = regrowDelay + regrowDuration * 0.5f;
@@ -216,8 +247,10 @@ namespace KAVS.World
                 if (center.x + radius < b.min.x || center.x - radius > b.max.x ||
                     center.z + radius < b.min.z || center.z - radius > b.max.z)
                     continue;
-                count += CutArray(tile.blades, ref tile.bladeDirty, c2, radius * radius, now, grown);
-                CutArray(tile.flowers, ref tile.flowerDirty, c2, radius * radius, now, grown);
+                if (tile.blades.IsCreated)
+                    count += CutArray(tile.blades.AsArray(), ref tile.bladeDirty, c2, radius * radius, now, grown);
+                if (tile.flowers.IsCreated)
+                    CutArray(tile.flowers.AsArray(), ref tile.flowerDirty, c2, radius * radius, now, grown);
             }
             return count;
         }
@@ -251,8 +284,10 @@ namespace KAVS.World
         {
             foreach (Tile tile in tiles.Values)
             {
-                Flush(tile.blades, tile.bladeBuffer, ref tile.bladeDirty);
-                Flush(tile.flowers, tile.flowerBuffer, ref tile.flowerDirty);
+                if (tile.blades.IsCreated)
+                    Flush(tile.blades.AsArray(), tile.bladeBuffer, ref tile.bladeDirty);
+                if (tile.flowers.IsCreated)
+                    Flush(tile.flowers.AsArray(), tile.flowerBuffer, ref tile.flowerDirty);
             }
         }
 
@@ -270,6 +305,7 @@ namespace KAVS.World
         /// <summary>Ставит job для ближайшего недостающего тайла. false - ставить нечего или занято.</summary>
         internal bool TryScheduleNext(int maxPendingJobs)
         {
+            using var sample = FindNextTileMarker.Auto();
             SyncWorld();
             Camera cam = ViewCamera();
             if (cam == null || pending.Count >= Mathf.Max(1, maxPendingJobs)) return false;
@@ -315,7 +351,9 @@ namespace KAVS.World
             }
 
             int resolution = data.heightmapResolution;
-            float[,] heights = data.GetHeights(0, 0, resolution, resolution);
+            float[,] heights;
+            using (ReadHeightmapMarker.Auto())
+                heights = data.GetHeights(0, 0, resolution, resolution);
             heightmapCache[chunkKey] = new HeightmapCacheEntry
             {
                 source = data,
@@ -373,12 +411,16 @@ namespace KAVS.World
 
                 float area = tileSize * tileSize;
                 int bladeCandidates = Mathf.RoundToInt(area * clumpsPerSquareMetre * PresetDensity[preset]);
+                int flowerCandidates = Mathf.Max(0, Mathf.RoundToInt(area * 1.2f * flowerAmount));
                 item = new Pending
                 {
                     key = key,
+                    cutRevisionAtSchedule = cutRevision,
                     blades = new NativeList<GrassInstance>(bladeCandidates, Allocator.Persistent)
                 };
-                item.flowers = new NativeList<GrassInstance>(64, Allocator.Persistent);
+                // The job may emit up to flowerCandidates entries. Pre-size the persistent list
+                // instead of forcing NativeList to reallocate from inside the scheduled job.
+                item.flowers = new NativeList<GrassInstance>(flowerCandidates, Allocator.Persistent);
 
                 // Unity Terrain ignores parent rotation and scale; use its actual world position.
                 float x0 = terrainPosition.x + local.x * tileSize;
@@ -387,7 +429,7 @@ namespace KAVS.World
                 float high = terrainPosition.y + max * range + 1.5f;
                 item.bounds = new Bounds(
                     new Vector3(x0 + tileSize * 0.5f, (low + high) * 0.5f, z0 + tileSize * 0.5f),
-                    new Vector3(tileSize + 1f, high - low, tileSize + 1f));
+                    new Vector3(tileSize + 1.5f, high - low, tileSize + 1.5f));
 
                 handle = new BuildGrassTileJob
                 {
@@ -403,7 +445,7 @@ namespace KAVS.World
                     noiseP = noiseP,
                     pal = pal,
                     bladeCandidates = bladeCandidates,
-                    flowerCandidates = Mathf.RoundToInt(area * 1.2f * flowerAmount),
+                    flowerCandidates = flowerCandidates,
                     seed = math.hash(new int3(key, terrain.seed)) | 1u,
                     blades = item.blades,
                     flowers = item.flowers
@@ -458,8 +500,33 @@ namespace KAVS.World
             try
             {
                 ready.handle.Complete();
-                Upload(ready.blades, out tile.blades, out tile.bladeBuffer, out tile.bladeBlock);
-                Upload(ready.flowers, out tile.flowers, out tile.flowerBuffer, out tile.flowerBlock);
+                // Transfer NativeList ownership from the completed job to the resident tile.
+                // This avoids allocating and copying a second persistent array on the main thread.
+                if (ready.blades.IsCreated && ready.blades.Length > 0)
+                {
+                    tile.blades = ready.blades;
+                    ready.blades = default;
+                    Upload(tile.blades, ready.cutRevisionAtSchedule, out tile.bladeBuffer, out tile.bladeBlock);
+                }
+                else if (ready.blades.IsCreated)
+                {
+                    NativeList<GrassInstance> emptyBlades = ready.blades;
+                    ready.blades = default;
+                    emptyBlades.Dispose();
+                }
+
+                if (ready.flowers.IsCreated && ready.flowers.Length > 0)
+                {
+                    tile.flowers = ready.flowers;
+                    ready.flowers = default;
+                    Upload(tile.flowers, ready.cutRevisionAtSchedule, out tile.flowerBuffer, out tile.flowerBlock);
+                }
+                else if (ready.flowers.IsCreated)
+                {
+                    NativeList<GrassInstance> emptyFlowers = ready.flowers;
+                    ready.flowers = default;
+                    emptyFlowers.Dispose();
+                }
                 tiles[ready.key] = tile;
             }
             catch
@@ -469,38 +536,58 @@ namespace KAVS.World
             }
             finally
             {
-                ready.blades.Dispose();
-                ready.flowers.Dispose();
+                if (ready.blades.IsCreated) ready.blades.Dispose();
+                if (ready.flowers.IsCreated) ready.flowers.Dispose();
             }
             return true;
         }
 
-        void Upload(NativeList<GrassInstance> source, out NativeArray<GrassInstance> copy,
-            out GraphicsBuffer buffer, out MaterialPropertyBlock block)
+        void Upload(NativeList<GrassInstance> source, int cutRevisionAtSchedule, out GraphicsBuffer buffer, out MaterialPropertyBlock block)
         {
-            copy = default;
             buffer = null;
             block = null;
             if (source.Length == 0) return;
-            copy = new NativeArray<GrassInstance>(source.Length, Allocator.Persistent);
-            copy.CopyFrom(source.AsArray());
+            NativeArray<GrassInstance> data = source.AsArray();
 
             // Покос мог случиться, пока тайл строился: учитываем до единственной загрузки.
-            int2 unused = Clean;
-            foreach (GrassCut relativeCut in cuts)
+            if (cutRevision > cutRevisionAtSchedule && cuts.Count > 0)
             {
-                GrassCut worldCut = ToWorld(relativeCut);
-                CutArray(copy, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
+                // Cuts are appended with increasing revisions; RemoveAll preserves that order.
+                // Binary-search the first cut missing from this job's snapshot.
+                int low = 0;
+                int high = cuts.Count;
+                while (low < high)
+                {
+                    int middle = low + (high - low) / 2;
+                    if (cuts[middle].revision <= cutRevisionAtSchedule)
+                        low = middle + 1;
+                    else
+                        high = middle;
+                }
+
+                if (low < cuts.Count)
+                {
+                    int2 unused = Clean;
+                    using (ApplyPendingCutsMarker.Auto())
+                    for (int i = low; i < cuts.Count; i++)
+                    {
+                        GrassCut worldCut = ToWorld(cuts[i]);
+                        CutArray(data, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
+                    }
+                }
             }
 
-            buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, source.Length, GrassInstance.Stride);
-            buffer.SetData(copy);
+            using (CreateBufferMarker.Auto())
+                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, source.Length, GrassInstance.Stride);
+            using (UploadBufferMarker.Auto())
+                buffer.SetData(data);
             block = new MaterialPropertyBlock();
             block.SetBuffer("_Grass", buffer);
         }
 
         void Unload(Vector3 eye, float tileSize, float radius)
         {
+            using var unloadSample = UnloadMarker.Auto();
             scratch.Clear();
             foreach (int2 key in tiles.Keys)
                 if (!TryGetTile(key, tileSize, out _, out Vector3 terrainPosition) ||
@@ -508,7 +595,8 @@ namespace KAVS.World
                     scratch.Add(key);
             foreach (int2 key in scratch)
             {
-                tiles[key].Dispose();
+                using (ReleaseTileMarker.Auto())
+                    tiles[key].Dispose();
                 tiles.Remove(key);
             }
         }
@@ -542,7 +630,7 @@ namespace KAVS.World
                 if (distance > radius) continue;
 
                 parameters.worldBounds = tile.bounds;
-                if (tile.bladeBuffer != null)
+                if (tile.blades.IsCreated && tile.bladeBuffer != null)
                 {
                     // Та же формула, что keepAt() в шейдере, поэтому прореживание без скачков.
                     float keep = math.lerp(1f, 0.3f, math.smoothstep(16f, 48f, distance));
@@ -550,7 +638,7 @@ namespace KAVS.World
                     parameters.matProps = tile.bladeBlock;
                     Graphics.RenderMeshPrimitives(parameters, distance < 23f ? nearMesh : farMesh, 0, count);
                 }
-                if (tile.flowerBuffer != null)
+                if (tile.flowers.IsCreated && tile.flowerBuffer != null)
                 {
                     parameters.matProps = tile.flowerBlock;
                     Graphics.RenderMeshPrimitives(parameters, flowerMesh, 0, tile.flowers.Length);
@@ -566,7 +654,7 @@ namespace KAVS.World
             // Высоко над землёй (полёт, прыжок со скалы) траву не мнём.
             if (p.y - ground > 2.6f) return;
             p.y = ground;
-            float now = Time.timeSinceLevelLoad;
+            float now = Time.time;
             Vector4 last = trail[trailHead];
             if (((Vector3)last - p).sqrMagnitude > TrailStep * TrailStep)
                 trailHead = (trailHead + 1) % TrailLength;

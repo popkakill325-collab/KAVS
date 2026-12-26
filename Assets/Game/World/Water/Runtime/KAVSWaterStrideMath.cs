@@ -5,6 +5,8 @@ namespace KAVS.Water
     /// <summary>Deterministic distance-domain scheduler for alternating CharacterController foot contacts.</summary>
     internal static class KAVSWaterStrideMath
     {
+        const float WalkingSpeed = 4f;
+        const float SprintSpeed = 7f;
         const float WalkingStepSpacing = 1.02f;
         const float SprintStepSpacing = 1.40f;
 
@@ -13,7 +15,8 @@ namespace KAVS.Water
             if (float.IsNaN(horizontalSpeed) || float.IsInfinity(horizontalSpeed))
                 return WalkingStepSpacing;
 
-            float blend = (float)Math.Max(0.0, Math.Min(1.0, (horizontalSpeed - 1.7f) / (3.5f - 1.7f)));
+            float blend = (float)Math.Max(0.0, Math.Min(1.0,
+                (horizontalSpeed - WalkingSpeed) / (SprintSpeed - WalkingSpeed)));
             return WalkingStepSpacing + (SprintStepSpacing - WalkingStepSpacing) * blend;
         }
 

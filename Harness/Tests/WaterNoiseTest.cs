@@ -66,10 +66,9 @@ static class WaterNoiseTest
             {
                 float x = -800f + 0.83f * k, z = 640f - 0.61f * k;
                 float a = H(x, z, 20f, alive, out _), b = H(x, z, 20f + dt, alive, out _);
-                float c = H(x - sx, z - sz, 20f + dt, alive, out _);
-                float aa = a;
-                same += aa * b; shifted += aa * H(x + sx, z + sz, 20f + dt, alive, out _); norm += aa * aa;
-                _ = c;
+                same += a * b;
+                shifted += a * H(x + sx, z + sz, 20f + dt, alive, out _);
+                norm += a * a;
             }
             Check(shifted / norm > same / norm, $"pattern travels downwind (corr shifted {shifted / norm:F3} > in place {same / norm:F3})");
         }

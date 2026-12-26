@@ -248,6 +248,10 @@ namespace KAVS.World
         float[,,] alphamapScratch;
         float[,] heightsScratch;
         static readonly ProfilerMarker RefreshWantedMarker = new ProfilerMarker("KAVS.Terrain.RefreshWanted");
+        static readonly ProfilerMarker RefreshRecycleMarker = new ProfilerMarker("KAVS.Terrain.RefreshRecycle");
+        static readonly ProfilerMarker RefreshQueueMarker = new ProfilerMarker("KAVS.Terrain.RefreshQueue");
+        static readonly ProfilerMarker RefreshActiveMarker = new ProfilerMarker("KAVS.Terrain.RefreshActive");
+        static readonly ProfilerMarker RefreshPropsQueueMarker = new ProfilerMarker("KAVS.Terrain.RefreshPropsQueue");
         static readonly ProfilerMarker RecycleChunkMarker = new ProfilerMarker("KAVS.Terrain.RecycleChunk");
         static readonly ProfilerMarker RefreshNeighborsMarker = new ProfilerMarker("KAVS.Terrain.RefreshNeighbors");
         static readonly ProfilerMarker TerrainLodRefreshMarker = new ProfilerMarker("KAVS.Terrain.RefreshLodError");
@@ -261,8 +265,10 @@ namespace KAVS.World
         static readonly ProfilerMarker TerrainMaskReadbackMarker = new ProfilerMarker("KAVS.Terrain.MaskReadback");
         static readonly ProfilerMarker SetHeightsMarker = new ProfilerMarker("KAVS.Terrain.SetHeightsDelayLOD");
         static readonly ProfilerMarker SyncHeightmapMarker = new ProfilerMarker("KAVS.Terrain.SyncHeightmap");
+        static readonly ProfilerMarker UpdateColliderMarker = new ProfilerMarker("KAVS.Terrain.UpdateCollider");
         static readonly ProfilerMarker SetAlphamapsMarker = new ProfilerMarker("KAVS.Terrain.SetAlphamaps");
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
+        static readonly ProfilerMarker ClearPropsMarker = new ProfilerMarker("KAVS.Props.Clear");
         static readonly ProfilerMarker CreatePropsObjectMarker = new ProfilerMarker("KAVS.Props.CreateObject");
         static readonly ProfilerMarker UploadPropsMeshMarker = new ProfilerMarker("KAVS.Props.UploadMesh");
         static readonly ProfilerMarker UploadPropsVerticesMarker = new ProfilerMarker("KAVS.Props.Upload.Vertices");
@@ -457,6 +463,8 @@ namespace KAVS.World
 
         void Setup()
         {
+            if (shape == null) shape = new TerrainNoise();
+            if (palette == null) palette = new TerrainPalette();
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
             chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize,
@@ -505,16 +513,19 @@ namespace KAVS.World
 
         void SetupUnityTerrain()
         {
-            float oceanDepth = Mathf.Max(2f, shape.oceanDepth);
-            float landLow = Mathf.Min(shape.plainsHeight * 0.3f, shape.plainsHeight * 1.15f);
-            float landHigh = Mathf.Max(shape.plainsHeight * 0.3f, shape.plainsHeight * 1.15f);
+            // Use the sanitized parameters that are also passed to the height jobs.
+            // Reading raw inspector values here could reintroduce NaN/Infinity into the
+            // shared TerrainData height range after ToParams had already sanitized them.
+            float oceanDepth = Mathf.Max(10f, noiseParams.oceanDepth);
+            float landLow = Mathf.Min(noiseParams.plainsHeight * 0.3f, noiseParams.plainsHeight * 1.15f);
+            float landHigh = Mathf.Max(noiseParams.plainsHeight * 0.3f, noiseParams.plainsHeight * 1.15f);
             float baseMin = Mathf.Min(-oceanDepth, landLow);
             float baseMax = Mathf.Max(-1.2f, landHigh);
-            float roll = Mathf.Max(Mathf.Abs(shape.plainsRoll), Mathf.Abs(shape.hillHeight));
-            float mountainMin = Mathf.Min(0f, shape.mountainHeight);
-            float mountainMax = Mathf.Max(0f, shape.mountainHeight);
-            float bump = Mathf.Abs(shape.bumpHeight);
-            float terraceDrop = Mathf.Max(0f, shape.terraceStep) * Mathf.Clamp01(shape.terraceStrength);
+            float roll = Mathf.Max(Mathf.Abs(noiseParams.plainsRoll), Mathf.Abs(noiseParams.hillHeight));
+            float mountainMin = Mathf.Min(0f, noiseParams.mountainHeight);
+            float mountainMax = Mathf.Max(0f, noiseParams.mountainHeight);
+            float bump = Mathf.Abs(noiseParams.bumpHeight);
+            float terraceDrop = Mathf.Max(0f, noiseParams.terraceStep) * Mathf.Clamp01(noiseParams.terraceStrength);
 
             // One shared vertical range is mandatory: per-chunk normalization would create edge cliffs.
             terrainMinHeight = baseMin - roll + mountainMin - bump - terraceDrop - 1f;
@@ -1017,22 +1028,29 @@ namespace KAVS.World
             double unload2 = unload * unload;
             double visible2 = (double)visibleRadius * visibleRadius;
 
-            tmpKeys.Clear();
-            foreach (var kv in active)
-                if (D2(kv.Key, center) > unload2) tmpKeys.Add(kv.Key);
-            for (int i = 0; i < tmpKeys.Count; i++) Recycle(tmpKeys[i]);
-
-            queue.Clear();
-            queueHead = 0;
-            for (int i = 0; i < ringOffsets.Count; i++)
+            using (RefreshRecycleMarker.Auto())
             {
-                int2 coord = center + ringOffsets[i];
-                if (!active.ContainsKey(coord) && !pendingSet.Contains(coord) &&
-                    !terrainAlphamapApplySet.Contains(coord) &&
-                    !terrainHeightmapSyncSet.Contains(coord))
-                    queue.Add(coord);
+                tmpKeys.Clear();
+                foreach (var kv in active)
+                    if (D2(kv.Key, center) > unload2) tmpKeys.Add(kv.Key);
+                for (int i = 0; i < tmpKeys.Count; i++) Recycle(tmpKeys[i]);
             }
 
+            using (RefreshQueueMarker.Auto())
+            {
+                queue.Clear();
+                queueHead = 0;
+                for (int i = 0; i < ringOffsets.Count; i++)
+                {
+                    int2 coord = center + ringOffsets[i];
+                    if (!active.ContainsKey(coord) && !pendingSet.Contains(coord) &&
+                        !terrainAlphamapApplySet.Contains(coord) &&
+                        !terrainHeightmapSyncSet.Contains(coord))
+                        queue.Add(coord);
+                }
+            }
+
+            using (RefreshActiveMarker.Auto())
             foreach (var kv in active)
             {
                 Chunk ch = kv.Value;
@@ -1063,28 +1081,42 @@ namespace KAVS.World
                 }
             }
 
-            propQueue.Clear();
-            propQueueHead = 0;
-            if (trees || rocks)
+            using (RefreshPropsQueueMarker.Auto())
             {
-                int tr2 = treeRadius * treeRadius;
-                int drop2 = (treeRadius + 1) * (treeRadius + 1);
-                foreach (var kv in active)
+                propQueue.Clear();
+                propQueueHead = 0;
+                if (trees || rocks)
                 {
-                    double dd = D2(kv.Key, center);
-                    Chunk ch = kv.Value;
-                    bool visible = ch.go != null && ch.go.activeSelf;
-                    if (visible && dd <= tr2)
+                    int tr2 = treeRadius * treeRadius;
+                    int drop2 = (treeRadius + 1) * (treeRadius + 1);
+
+                    // First release foliage that is no longer in its retention radius.
+                    // Queue ordering is built separately from the already distance-sorted ringOffsets.
+                    foreach (var kv in active)
                     {
-                        if (!ch.hasProps && !propPendingSet.Contains(kv.Key))
-                            propQueue.Add(kv.Key);
+                        Chunk ch = kv.Value;
+                        bool visible = ch.go != null && ch.go.activeSelf;
+                        if ((!visible || D2(kv.Key, center) > drop2) && ch.hasProps)
+                            ClearProps(ch);
                     }
-                    else if ((!visible || dd > drop2) && ch.hasProps)
+
+                    // ringOffsets is sorted once during Setup. Reuse that ordering instead of
+                    // sorting the active dictionary's candidates on every chunk-boundary crossing.
+                    for (int i = 0; i < ringOffsets.Count; i++)
                     {
-                        ClearProps(ch);
+                        int2 offset = ringOffsets[i];
+                        if (offset.x * offset.x + offset.y * offset.y > tr2)
+                            break;
+
+                        int2 coord = center + offset;
+                        if (!active.TryGetValue(coord, out Chunk ch) ||
+                            ch.go == null || !ch.go.activeSelf ||
+                            ch.hasProps || propPendingSet.Contains(coord))
+                            continue;
+
+                        propQueue.Add(coord);
                     }
                 }
-                propQueue.Sort((a, b) => D2(a, lastCenter).CompareTo(D2(b, lastCenter)));
             }
         }
 
@@ -1532,6 +1564,11 @@ namespace KAVS.World
                 // Publish only after heightmap and alphamap are complete. Chunks outside
                 // the visible radius stay inactive but resident in the prepared Terrain set.
                 bool visible = D2(coord, lastCenter) <= visibleRadiusSquared;
+                // A newly created TerrainCollider defaults to enabled. Keep it disabled before
+                // activating the chunk root so chunks outside colliderRadius are never briefly
+                // re-enabled for collision and do not request an unnecessary heightfield build.
+                if (ch.terrainCollider != null)
+                    ch.terrainCollider.enabled = false;
                 ch.go.SetActive(visible);
                 active[coord] = ch;
                 UpdateCollider(ch, lastCenter);
@@ -1836,8 +1873,14 @@ namespace KAVS.World
                         using (UploadPropsIndicesMarker.Auto())
                             m.SetIndices(j.buffers.indices, 0, count, MeshTopology.Triangles, 0, false);
                     }
+                    // The largest acacia/oak crowns and clustered boulders can extend
+                    // more than 5 m beyond a chunk edge. Include their full generated footprint
+                    // so renderer frustum/occlusion culling does not pop edge vegetation.
+                    const float propsBoundsPadding = 8f;
                     var b = new Bounds();
-                    b.SetMinMax(new Vector3(-5f, info.y - 1f, -5f), new Vector3(chunkSize + 5f, info.z + 1f, chunkSize + 5f));
+                    b.SetMinMax(
+                        new Vector3(-propsBoundsPadding, info.y - 1f, -propsBoundsPadding),
+                        new Vector3(chunkSize + propsBoundsPadding, info.z + 1f, chunkSize + propsBoundsPadding));
                     m.bounds = b;
                     ch.propGO.SetActive(true);
                 }
@@ -1918,6 +1961,7 @@ namespace KAVS.World
 
         void ClearProps(Chunk ch)
         {
+            using var sample = ClearPropsMarker.Auto();
             ch.hasProps = false;
             if (ch.propMesh != null) ch.propMesh.Clear();
             if (ch.propGO != null) ch.propGO.SetActive(false);
@@ -2032,6 +2076,9 @@ namespace KAVS.World
                 data.terrainLayers = runtimeTerrainLayers;
 
                 surface = Terrain.CreateTerrainGameObject(data);
+                // Terrain.CreateTerrainGameObject returns an active Terrain + TerrainCollider.
+                // Deactivate it immediately while the streamed heightmap is still uninitialized.
+                surface.SetActive(false);
                 surface.name = "Terrain";
                 surface.transform.SetParent(ch.go.transform, false);
                 surface.transform.localPosition = new Vector3(0f, terrainMinHeight, 0f);
@@ -2047,7 +2094,11 @@ namespace KAVS.World
                     terrain.materialTemplate = runtimeUnityTerrainMaterial;
 
                 var terrainCollider = surface.GetComponent<TerrainCollider>();
+                terrainCollider.enabled = false;
                 terrainCollider.terrainData = data;
+                // Restore the child active state while its parent chunk remains inactive.
+                // The renderer can be published later; collision is enabled separately by radius.
+                surface.SetActive(true);
 
                 ch.terrainGO = surface;
                 ch.terrain = terrain;
@@ -2077,6 +2128,7 @@ namespace KAVS.World
 
         void UpdateCollider(Chunk ch, int2 center)
         {
+            using var sample = UpdateColliderMarker.Auto();
             if (ch.terrainCollider == null) return;
             bool terrainWanted = colliders && ch.go != null && ch.go.activeSelf &&
                                  D2(ch.coord, center) <= colliderRadius * colliderRadius;

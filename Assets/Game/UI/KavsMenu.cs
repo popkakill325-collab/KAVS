@@ -25,6 +25,11 @@ public partial class KavsMenu : MonoBehaviour
     public static event Action<WorldSettings, bool> StartWorld;
 
     public const string SaveKey = "kavs.world";
+    const string ResolutionWidthKey = "kavs.resolutionWidth";
+    const string ResolutionHeightKey = "kavs.resolutionHeight";
+    const string ResolutionRefreshNumeratorKey = "kavs.resolutionRefreshNumerator";
+    const string ResolutionRefreshDenominatorKey = "kavs.resolutionRefreshDenominator";
+    const string FullScreenModeKey = "kavs.fullScreenMode";
     private const string RuntimeThemeResourceName = "KavsRuntimeTheme";
 
     PanelSettings runtimePanelSettings;
@@ -53,6 +58,10 @@ public partial class KavsMenu : MonoBehaviour
 
     void OnEnable()
     {
+        ApplySavedDisplaySettings();
+        QualitySettings.vSyncCount = Mathf.Clamp(PlayerPrefs.GetInt("kavs.vsync", 0), 0, 1);
+        AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetInt("kavs.master", 8) / 10f);
+
         busy = false;
         first.Clear();
         var document = GetComponent<UIDocument>();
@@ -111,6 +120,63 @@ public partial class KavsMenu : MonoBehaviour
         Show(main);
     }
 
+    void ApplySavedDisplaySettings()
+    {
+        FullScreenMode[] modes =
+        {
+            FullScreenMode.FullScreenWindow,
+            FullScreenMode.Windowed,
+            FullScreenMode.ExclusiveFullScreen
+        };
+        int modeIndex = Mathf.Clamp(
+            PlayerPrefs.GetInt(FullScreenModeKey,
+                Screen.fullScreenMode == FullScreenMode.Windowed ? 1 :
+                Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 2 : 0),
+            0, modes.Length - 1);
+        FullScreenMode mode = modes[modeIndex];
+
+        if (!PlayerPrefs.HasKey(ResolutionWidthKey) || !PlayerPrefs.HasKey(ResolutionHeightKey))
+        {
+            if (PlayerPrefs.HasKey(FullScreenModeKey))
+                Screen.SetResolution(Screen.width, Screen.height, mode);
+            return;
+        }
+
+        int width = PlayerPrefs.GetInt(ResolutionWidthKey, Screen.width);
+        int height = PlayerPrefs.GetInt(ResolutionHeightKey, Screen.height);
+        int numerator = PlayerPrefs.GetInt(ResolutionRefreshNumeratorKey, 0);
+        int denominator = PlayerPrefs.GetInt(ResolutionRefreshDenominatorKey, 0);
+        Resolution[] resolutions = Screen.resolutions;
+        Resolution? selected = null;
+
+        // Prefer the exact saved refresh rate. If the monitor no longer exposes it,
+        // retain the saved resolution and choose its highest available refresh rate.
+        foreach (Resolution resolution in resolutions)
+        {
+            if (resolution.width != width || resolution.height != height) continue;
+            if (numerator > 0 && denominator > 0 &&
+                resolution.refreshRateRatio.numerator == (uint)numerator &&
+                resolution.refreshRateRatio.denominator == (uint)denominator)
+            {
+                selected = resolution;
+                break;
+            }
+
+            if (selected == null || resolution.refreshRateRatio.value > selected.Value.refreshRateRatio.value)
+                selected = resolution;
+        }
+
+        if (selected.HasValue)
+        {
+            Resolution resolution = selected.Value;
+            Screen.SetResolution(resolution.width, resolution.height, mode, resolution.refreshRateRatio);
+        }
+        else if (PlayerPrefs.HasKey(FullScreenModeKey))
+        {
+            Screen.SetResolution(Screen.width, Screen.height, mode);
+        }
+    }
+
     void HandleNavigationCancel(NavigationCancelEvent evt)
     {
         if (!busy && mainPage != null)
@@ -154,15 +220,69 @@ public partial class KavsMenu : MonoBehaviour
         Btn(bar, "Управление", () => Open(controls));
         Open(graphics);
 
-        var sizes = Screen.resolutions.Select(r => new Vector2Int(r.width, r.height)).Distinct().ToList();
-        if (sizes.Count == 0) sizes.Add(new Vector2Int(Screen.width, Screen.height));
-        int now = sizes.IndexOf(new Vector2Int(Screen.width, Screen.height));
-        Choice(graphics, "Разрешение", sizes.Select(s => $"{s.x} × {s.y}").ToArray(), now < 0 ? sizes.Count - 1 : now,
-            i => Screen.SetResolution(sizes[i].x, sizes[i].y, Screen.fullScreenMode));
+        var displayModes = Screen.resolutions
+            .Where(r => r.width > 0 && r.height > 0 &&
+                        r.refreshRateRatio.numerator > 0 && r.refreshRateRatio.denominator > 0)
+            .OrderBy(r => r.width)
+            .ThenBy(r => r.height)
+            .ThenByDescending(r => r.refreshRateRatio.value)
+            .ToList();
+        if (displayModes.Count == 0) displayModes.Add(Screen.currentResolution);
 
-        var modes = new[] { FullScreenMode.FullScreenWindow, FullScreenMode.Windowed };
-        Choice(graphics, "Режим окна", new[] { "Без рамки", "В окне" }, Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0,
-            i => Screen.fullScreenMode = modes[i]);
+        RefreshRate currentRefreshRate = Screen.currentResolution.refreshRateRatio;
+        int savedWidth = PlayerPrefs.GetInt(ResolutionWidthKey, Screen.width);
+        int savedHeight = PlayerPrefs.GetInt(ResolutionHeightKey, Screen.height);
+        int savedRefreshNumerator = PlayerPrefs.GetInt(
+            ResolutionRefreshNumeratorKey, (int)currentRefreshRate.numerator);
+        int savedRefreshDenominator = PlayerPrefs.GetInt(
+            ResolutionRefreshDenominatorKey, (int)currentRefreshRate.denominator);
+
+        int now = displayModes.FindIndex(r =>
+            r.width == savedWidth && r.height == savedHeight &&
+            r.refreshRateRatio.numerator == (uint)Mathf.Max(0, savedRefreshNumerator) &&
+            r.refreshRateRatio.denominator == (uint)Mathf.Max(0, savedRefreshDenominator));
+        // Preserve resolutions saved by older builds that did not persist refresh rate.
+        if (now < 0)
+            now = displayModes.FindIndex(r => r.width == savedWidth && r.height == savedHeight);
+        if (now < 0)
+            now = displayModes.FindIndex(r =>
+                r.width == Screen.width && r.height == Screen.height &&
+                r.refreshRateRatio.numerator == currentRefreshRate.numerator &&
+                r.refreshRateRatio.denominator == currentRefreshRate.denominator);
+        if (now < 0)
+            now = Mathf.Max(0, displayModes.FindIndex(r => r.width == Screen.width && r.height == Screen.height));
+
+        int selectedDisplayModeIndex = now;
+        Choice(graphics, "Разрешение", displayModes
+                .Select(r => $"{r.width} × {r.height} @ {Mathf.RoundToInt((float)r.refreshRateRatio.value)} Гц")
+                .ToArray(), now,
+            i =>
+            {
+                selectedDisplayModeIndex = i;
+                Resolution mode = displayModes[i];
+                PlayerPrefs.SetInt(ResolutionWidthKey, mode.width);
+                PlayerPrefs.SetInt(ResolutionHeightKey, mode.height);
+                PlayerPrefs.SetInt(ResolutionRefreshNumeratorKey, (int)mode.refreshRateRatio.numerator);
+                PlayerPrefs.SetInt(ResolutionRefreshDenominatorKey, (int)mode.refreshRateRatio.denominator);
+                Screen.SetResolution(mode.width, mode.height, Screen.fullScreenMode, mode.refreshRateRatio);
+            });
+
+        var modes = new[]
+        {
+            FullScreenMode.FullScreenWindow,
+            FullScreenMode.Windowed,
+            FullScreenMode.ExclusiveFullScreen
+        };
+        int currentMode = Screen.fullScreenMode == FullScreenMode.Windowed
+            ? 1
+            : Screen.fullScreenMode == FullScreenMode.ExclusiveFullScreen ? 2 : 0;
+        Saved(graphics, "Режим окна", FullScreenModeKey,
+            new[] { "Без рамки", "В окне", "Полный экран" }, currentMode,
+            i =>
+            {
+                Resolution mode = displayModes[Mathf.Clamp(selectedDisplayModeIndex, 0, displayModes.Count - 1)];
+                Screen.SetResolution(mode.width, mode.height, modes[i], mode.refreshRateRatio);
+            });
 
         Saved(graphics, "Пресет графики", KavsGraphicsSettings.PresetKey,
             new[] { "Низкая", "Средняя", "Высокая", "Ультра" },
@@ -293,7 +413,21 @@ public partial class KavsMenu : MonoBehaviour
         fade.AddToClassList("on");
         root.schedule.Execute(() =>
         {
-            StartWorld?.Invoke(w, isNew);
+            try
+            {
+                StartWorld?.Invoke(w, isNew);
+            }
+            catch (Exception exception)
+            {
+                // A failed scene/bootstrap callback must not strand the menu behind
+                // its loading overlay or leave the settings UI permanently busy.
+                Debug.LogException(exception, this);
+                busy = false;
+                fade.style.visibility = Visibility.Hidden;
+                fade.RemoveFromClassList("on");
+                return;
+            }
+
             gameObject.SetActive(false);
         }).ExecuteLater(800);
     }

@@ -122,6 +122,7 @@ namespace HardArtcore.ShoreLine.Editor
                 var v = m.GetVector(property);
                 v[component] = value;
                 m.SetVector(property, v);
+                EditorUtility.SetDirty(m);
             }
         }
 
@@ -136,6 +137,7 @@ namespace HardArtcore.ShoreLine.Editor
                 v.x = dir.x;
                 v.y = dir.y;
                 m.SetVector(property, v);
+                EditorUtility.SetDirty(m);
             }
         }
 

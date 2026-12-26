@@ -37,11 +37,36 @@ namespace HardArtcore.ShoreLine
         {
             if (water == null) throw new ArgumentNullException(nameof(water));
             if (waves.Length < 1 || waves.Length > 4) throw new ArgumentOutOfRangeException(nameof(waves), "1 to 4 waves");
+            if (!IsFinite(waveSpeed))
+                throw new ArgumentOutOfRangeException(nameof(waveSpeed), "Wave speed must be finite.");
+            if (!IsFinite(anchorWS.x) || !IsFinite(anchorWS.z))
+                throw new ArgumentOutOfRangeException(nameof(anchorWS), "Wave anchor XZ must be finite.");
+
+            // Validate every input and the material's phase basis before writing anything. A partial update
+            // would leave CPU sampling and the GPU material using different wave packets.
+            for (int i = 0; i < waves.Length; i++)
+            {
+                Vector4 wave = waves[i];
+                if (!IsFinite(wave.x) || !IsFinite(wave.y) || !IsFinite(wave.z) ||
+                    !IsFinite(wave.w) || wave.w <= 0f)
+                    throw new ArgumentOutOfRangeException(nameof(waves), $"Wave {i} must contain finite values and a positive wavelength.");
+            }
 
             double time = WaterSurface.ShaderTime;
             var anchor = new Vector2(anchorWS.x, anchorWS.z);
             float oldSpeed = water.GetFloat(WaveSpeedId);
             var phase = water.GetVector(WavePhaseId);
+            if (!IsFinite(oldSpeed) || !IsFinite(phase.x) || !IsFinite(phase.y) ||
+                !IsFinite(phase.z) || !IsFinite(phase.w))
+                throw new InvalidOperationException("The existing water wave speed/phase contains a non-finite value.");
+            for (int i = 0; i < 4; i++)
+            {
+                Vector4 currentWave = water.GetVector(WaveIds[i]);
+                if (!IsFinite(currentWave.x) || !IsFinite(currentWave.y) ||
+                    !IsFinite(currentWave.z) || !IsFinite(currentWave.w))
+                    throw new InvalidOperationException($"The existing water wave {i} contains a non-finite value.");
+            }
+
             for (int i = 0; i < waves.Length; i++)
             {
                 double before = GerstnerWaves.RawPhase(water.GetVector(WaveIds[i]), oldSpeed, time, anchor);
@@ -63,17 +88,33 @@ namespace HardArtcore.ShoreLine
         public static void SetScrollSpeeds(Material water, float normalSpeed, float foamSpeed, float shoreBandSpeed, float causticsSpeed)
         {
             if (water == null) throw new ArgumentNullException(nameof(water));
-            double time = WaterSurface.ShaderTime;
-            var phase = water.GetVector(ScrollPhaseId);
             var speeds = new Vector4(normalSpeed, foamSpeed, shoreBandSpeed, causticsSpeed);
+            var phase = water.GetVector(ScrollPhaseId);
+            string[] speedParameterNames =
+            {
+                nameof(normalSpeed), nameof(foamSpeed), nameof(shoreBandSpeed), nameof(causticsSpeed)
+            };
             for (int i = 0; i < 4; i++)
             {
+                float currentSpeed = water.GetFloat(ScrollSpeedIds[i]);
+                if (!IsFinite(speeds[i]))
+                    throw new ArgumentOutOfRangeException(speedParameterNames[i], "Scroll speed must be finite.");
+                if (!IsFinite(currentSpeed) || !IsFinite(phase[i]))
+                    throw new InvalidOperationException("The existing water scroll speed/phase contains a non-finite value.");
+            }
+
+            double time = WaterSurface.ShaderTime;
+            for (int i = 0; i < 4; i++)
+            {
+                float currentSpeed = water.GetFloat(ScrollSpeedIds[i]);
                 // Each scroll is speed * time + phase: keep it the same at this moment.
-                phase[i] = (float)(phase[i] + (water.GetFloat(ScrollSpeedIds[i]) - (double)speeds[i]) * time);
+                phase[i] = (float)(phase[i] + (currentSpeed - (double)speeds[i]) * time);
                 water.SetFloat(ScrollSpeedIds[i], speeds[i]);
             }
             water.SetVector(ScrollPhaseId, phase);
         }
+
+        static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         static float Wrap(double radians) => (float)(radians - 2.0 * Math.PI * Math.Floor(radians / (2.0 * Math.PI)));
 

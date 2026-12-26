@@ -124,7 +124,13 @@ namespace HardArtcore.ShoreLine
             var pos = t.position;
             var forward = t.forward;
             var center = new Vector2(pos.x, pos.z);
-            float waterY = WaterSurface.Active.Count > 0 ? WaterSurface.Active[0].transform.position.y : 0f;
+            // Multiple surfaces can coexist (ocean plus elevated ponds). Active[0] is
+            // scene-enable order, not necessarily the water level this camera is nearest to.
+            // Resolve the water that actually covers this XZ position. A vertically
+            // closer elevated pond elsewhere must not displace the ocean's effects buffer.
+            WaterSurface water = WaterSurface.Find(pos);
+            float waterY = water != null ? water.transform.position.y : 0f;
+
             if (forward.y < -1e-3f)
             {
                 float distance = (waterY - pos.y) / forward.y;

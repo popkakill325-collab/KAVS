@@ -100,6 +100,17 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
 
         terrain.treeDensity = Mathf.Clamp01(settings.trees / 100f);
         terrain.rockDensity = Mathf.Clamp01(settings.resources / 100f);
+
+        // CharacterController spawning cannot complete without a TerrainCollider.
+        // This is a gameplay invariant, not an optional visual/streaming quality setting.
+        if (!terrain.colliders)
+        {
+            Debug.LogWarning(
+                "[KAVS World Bootstrap] Terrain colliders were disabled; enabling them for player movement.",
+                this);
+            terrain.colliders = true;
+        }
+
         terrain.enabled = true;
         terrain.Rebuild();
 
@@ -173,10 +184,14 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         playerRoot.SetPositionAndRotation(destination + Vector3.up * 0.25f, rotation);
 
         if (controllerWasEnabled) characterController.enabled = true;
+        Physics.SyncTransforms();
         if (movementController != null) movementController.ResetAfterTeleport();
 
-        lastSafePosition = playerRoot.position;
-        lastSafeRotation = playerRoot.rotation;
+        // Store the actual recovery anchor, not the temporary 0.25 m lift used to
+        // separate the CharacterController from the ground. Otherwise repeated
+        // recoveries can ratchet the saved position upward.
+        lastSafePosition = destination;
+        lastSafeRotation = rotation;
         hasSafePosition = true;
         recoveryCooldownUntil = Time.unscaledTime + 1.5f;
 

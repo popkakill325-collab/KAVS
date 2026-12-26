@@ -5,6 +5,17 @@ on:
     branches:
       - main
       - feature/reactive-water-surface-parity
+      - feature/player-physics
+      - audit/full-project-current-2026-12
+    paths:
+      - '.github/workflows/kavs-validation.yml'
+      - 'Assets/**'
+      - 'Packages/**'
+      - 'ProjectSettings/**'
+      - 'Harness/**'
+  pull_request:
+    branches:
+      - main
     paths:
       - '.github/workflows/kavs-validation.yml'
       - 'Assets/**'

@@ -163,6 +163,11 @@ namespace KAVS.Audio
                 PlayGroundFootstep(running, stepPosition);
                 stepsPlayed++;
             }
+
+            // Do not carry extra whole steps after a long frame hitch; otherwise the
+            // next movement frame emits delayed footsteps at the same position.
+            if (stepsPlayed >= 2 && distanceSinceStep >= stepDistance)
+                distanceSinceStep %= stepDistance;
         }
 
         void LoadLibrary()
