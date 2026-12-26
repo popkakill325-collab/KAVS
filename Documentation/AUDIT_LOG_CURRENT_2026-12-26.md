@@ -358,7 +358,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 ## Commit log
 
-The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions run #172 at `fa505fa1`. The latest completed Player build and Harness run is #175; see the individual finding notes for remaining Unity runtime checks. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
+The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions runs #172–#176; run #176 includes WaterTuning validation. The latest completed Player build and Harness run is #176 at `8932b0f8`; all steps passed. Run #177 validates the buoyancy-state correction. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
 - `e50e0f78` — establish the audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — add audit-branch push trigger and pull-request validation.
@@ -413,5 +413,5 @@ The entries below identify the focused commits made on this audit branch. Unity 
 - `6ddadde3` — reconcile five-layer Terrain documentation, development-branch metadata and repository structure.
 - `e3c5c705` — add deterministic water stride scheduler regression tests and remove a stale root-level graph entry.
 - `8932b0f8` — reject non-finite WaterTuning API values before material mutation.
-- Buoyancy early-return state correction — this commit.
-- Documentation reconciliation for the five-layer runtime, current development branch, and repository tree — this commit.
+- `43f55f18` — clear stale buoyancy state when Rigidbody buoyancy is inactive.
+- `a273cdf6` — record successful water-stride Harness validation.
