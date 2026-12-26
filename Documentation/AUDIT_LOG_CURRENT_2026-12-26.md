@@ -325,6 +325,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** validate all new wave packets and existing phase/material values before any write. Require finite values and positive wavelengths for newly supplied waves; allow finite zero-direction packets as disabled waves. Validate all four scroll speeds and existing phase values before updating. Invalid state now throws before mutating the material. Static review and Player build only; no dedicated WaterTuning Harness target exists.
 
+### AUD-C-045 — Rigidbody buoyancy exposed stale submersion after buoyancy was disabled
+
+**Severity:** low / runtime state consistency  
+**Evidence:** `KAVSBuoyancyBody.Submersion` is a public read-only state used to report the average immersed fraction. `FixedUpdate` returned immediately when the Rigidbody became kinematic, gravity was disabled, or probe data was unavailable, without clearing the previous submersion value. Consumers could continue to read a non-zero immersion value after buoyancy had stopped.
+
+**Disposition:** clear `submersion` on all early exits that disable buoyancy processing. Water lookup already clears it when no active surface covers the body. Static review and Player build only; verify a kinematic/gravity toggle in Unity Play Mode if this component is used by gameplay.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -405,4 +412,6 @@ The entries below identify the focused commits made on this audit branch. Unity 
 - `3ba765e6` — resolve the ShoreLine effects-buffer water level from the surface covering the camera.
 - `6ddadde3` — reconcile five-layer Terrain documentation, development-branch metadata and repository structure.
 - `e3c5c705` — add deterministic water stride scheduler regression tests and remove a stale root-level graph entry.
+- `8932b0f8` — reject non-finite WaterTuning API values before material mutation.
+- Buoyancy early-return state correction — this commit.
 - Documentation reconciliation for the five-layer runtime, current development branch, and repository tree — this commit.
