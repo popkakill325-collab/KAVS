@@ -147,7 +147,9 @@ namespace StarterAssets
         private float _steepSlopeAngle;
         private float _timeSinceGrounded = 1f;
         private bool _hasCurrentGroundContact;
-        private bool _hadGroundContact;
+        private bool _groundContactFromLastMove;
+        private bool _hasBeenGrounded;
+        private bool _hasBeenAirborne;
         private bool _hasSteepSlopeContact;
         private bool _isSliding;
 
@@ -253,7 +255,9 @@ namespace StarterAssets
             _steepSlopeAngle = 0f;
             _timeSinceGrounded = GroundContactGrace + 1f;
             _hasCurrentGroundContact = false;
-            _hadGroundContact = false;
+            _groundContactFromLastMove = false;
+            _hasBeenGrounded = false;
+            _hasBeenAirborne = false;
             _hasSteepSlopeContact = false;
             _isSliding = false;
             Grounded = false;
@@ -294,23 +298,37 @@ namespace StarterAssets
             if (_controller != null && _controller.enabled && _controller.isGrounded)
                 hasGroundContact = true;
 
-            bool landedThisFrame = hasGroundContact && !_hadGroundContact;
+            // CharacterController callbacks arrive during Move(), after this check.
+            // Carry that contact into the next frame instead of losing it when the
+            // sphere probe briefly misses an uneven slope or terrain seam.
+            hasGroundContact |= _groundContactFromLastMove;
+            _groundContactFromLastMove = false;
+
+            bool landedThisFrame = hasGroundContact && _hasBeenAirborne;
             _hasCurrentGroundContact = hasGroundContact;
-            _hadGroundContact = hasGroundContact;
 
             if (hasGroundContact)
+            {
                 _timeSinceGrounded = 0f;
+                _hasBeenGrounded = true;
+            }
             else
+            {
                 _timeSinceGrounded += Time.deltaTime;
+                if (_hasBeenGrounded && _timeSinceGrounded > GroundContactGrace)
+                    _hasBeenAirborne = true;
+            }
 
             Grounded = hasGroundContact || _timeSinceGrounded <= GroundContactGrace;
 
-            if (landedThisFrame)
+            if (hasGroundContact)
             {
                 if (_suppressNextLandingEvent)
                     _suppressNextLandingEvent = false;
-                else
+                else if (landedThisFrame)
                     Landed?.Invoke();
+
+                _hasBeenAirborne = false;
             }
 
             if (_hasAnimator)
@@ -331,17 +349,11 @@ namespace StarterAssets
             if (contactHeight > _controller.radius * 1.25f)
                 return;
 
-            bool landedThisFrame = !_hadGroundContact;
+            // This callback runs inside CharacterController.Move(). Latch the
+            // contact for the next GroundedCheck; do not emit landing events here.
+            _groundContactFromLastMove = true;
             _hasCurrentGroundContact = true;
-            _hadGroundContact = true;
             _timeSinceGrounded = 0f;
-            if (landedThisFrame)
-            {
-                if (_suppressNextLandingEvent)
-                    _suppressNextLandingEvent = false;
-                else
-                    Landed?.Invoke();
-            }
             Grounded = true;
 
             float startAngle = _controller.slopeLimit;
@@ -610,6 +622,8 @@ namespace StarterAssets
                 _physicsVelocity.y = Mathf.Sqrt(JumpHeight * -2f * Gravity);
                 _timeSinceGrounded = CoyoteTime + 1f;
                 _hasCurrentGroundContact = false;
+                _hasBeenGrounded = true;
+                _hasBeenAirborne = true;
                 Grounded = false;
                 _jumpTimeoutDelta = JumpTimeout;
                 _suppressNextLandingEvent = false;
