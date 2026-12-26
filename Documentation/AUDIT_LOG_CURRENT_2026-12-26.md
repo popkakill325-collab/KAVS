@@ -356,9 +356,21 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `.gitattributes` declares Git LFS for textures, audio, models and Unity packages; the validation workflow checks out with `lfs: true`.
 - The ShoreLine archive is intentionally an LFS pointer (1,753,233-byte payload) and remains required only as a recovery source when the integrated `Assets/HardArtcore/ShoreLine/Runtime` folder is absent.
 
+## Open validation items
+
+These are not treated as CI failures; they require the Unity Editor, a Windows PC build, actual playback, or a GPU profiler:
+
+- Player PlayMode: jump height/coyote timing, 55° slope start/52° stop hysteresis, impulse behavior, frame-hitch recovery, and shallow/deep-water transition.
+- Terrain runtime: spawn readiness with colliders deliberately disabled, chunk streaming while moving, and scene reload with saved world settings.
+- Water visuals: finite-pond lookup, ShoreLine buffer selection over multiple water bodies, caustics under the player, and CPU/GPU wave parity in a rendered scene.
+- Grass: the current shader has ForwardLit, DepthOnly and DepthNormals passes but no ShadowCaster pass; grass receives shadows but does not cast them. This is a visual/performance trade-off to assess on the target PC before adding a shadow pass.
+- Audio: the library has populated Grass/Mud/Rock/Sand/Water sets and intentionally empty Snow arrays with Rock fallback; actual clip playback, mixer routing, and first-play loading behavior still need an Editor/Player listening test.
+- Display: verify saved refresh rate, borderless/windowed/exclusive fullscreen behavior and recovery from an unsupported monitor mode on Windows.
+- Visual/GPU: compare SMAA, Terrain shader variants, water effects and grass frame time in the actual target resolution. CI confirms compilation, not rendered image quality or performance.
+
 ## Commit log
 
-The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions runs #172–#176; run #176 includes WaterTuning validation. The latest completed Player build and Harness run is #176 at `8932b0f8`; all steps passed. Run #177 validates the buoyancy-state correction. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
+The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions runs #172–#177. Run #176 includes WaterTuning validation; run #177 includes the buoyancy-state correction. The latest completed Player build and all Harness steps passed in run #177 at `43f55f18`; this includes the buoyancy-state correction. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
 - `e50e0f78` — establish the audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — add audit-branch push trigger and pull-request validation.
@@ -415,3 +427,4 @@ The entries below identify the focused commits made on this audit branch. Unity 
 - `8932b0f8` — reject non-finite WaterTuning API values before material mutation.
 - `43f55f18` — clear stale buoyancy state when Rigidbody buoyancy is inactive.
 - `a273cdf6` — record successful water-stride Harness validation.
+- `e81498c6` — record WaterTuning and buoyancy validation status.
