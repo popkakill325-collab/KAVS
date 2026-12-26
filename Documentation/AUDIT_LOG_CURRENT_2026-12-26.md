@@ -169,7 +169,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 **Severity:** medium / component lifecycle correctness  
 **Evidence:** `KAVSWaterFx.OnDisable` unregisters the source, but the static `Instance` getter returned the disabled component as long as its Unity object still existed. A later interactor call reached `Add`, which registered the disabled component again through `WaterEffects.Register`. The source could therefore continue participating in rendering/CPU surface queries after being disabled.
 
-**Disposition:** the singleton getter now returns null while the stored component is not active and enabled. The interactor's visual calls are already null-guarded, so disabled visual FX remain disabled while audio continues independently. Static review only; verify disable/re-enable behavior in Unity.
+**Disposition:** the singleton getter now returns null while the stored component is not active and enabled. `Add` and droplet emission also reject calls while disabled, and `OnDisable` clears active particles. This prevents a cached reference from re-registering the disabled source or leaving droplets visible. Static review only; verify disable/re-enable behavior in Unity.
 
 ## Initial findings
 
@@ -213,4 +213,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `cf581faf` — guard menu preview against a missing terrain-noise configuration.
 - Procedural props culling-bounds correction — pending commit SHA.
 - Water audio/visual FX decoupling — pending commit SHA.
-- Disabled water-FX singleton lifecycle guard — pending commit SHA.
+- `35ca705b` — prevent the singleton getter from returning a disabled water-FX source.
+- Disabled water-FX source/particle cleanup — pending commit SHA.

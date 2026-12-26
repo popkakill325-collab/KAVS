@@ -115,6 +115,8 @@ namespace KAVS.Water
         {
             WaterEffects.Unregister(this);
             registered = false;
+            if (droplets != null)
+                droplets.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             if (stamps == null) return;
 
             for (int i = 0; i < stamps.Length; i++)
@@ -241,7 +243,7 @@ namespace KAVS.Water
 
         void Add(Vector3 position, float life, float ringSpeed, float amplitude, float wavelength, float foam, float foamRadius, Rigidbody owner)
         {
-            if (material == null || stamps == null) return;
+            if (!isActiveAndEnabled || material == null || stamps == null) return;
 
             float now = Time.time;
             ref Stamp s = ref stamps[nextSlot];
@@ -428,7 +430,7 @@ namespace KAVS.Water
 
         void EmitDroplets(Vector3 position, float strength)
         {
-            if (droplets == null || dropletMesh == null || dropletMaterial == null)
+            if (!isActiveAndEnabled || droplets == null || dropletMesh == null || dropletMaterial == null)
                 return;
 
             if (!droplets.isPlaying)
