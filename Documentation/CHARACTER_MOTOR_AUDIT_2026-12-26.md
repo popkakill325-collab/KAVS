@@ -2,7 +2,7 @@
 **Date:** 2026-12-26  
 **Status:** implementation in progress; not accepted or merged  
 **Working branch:** `feature/character-motor-2026-12-26`  
-**Working HEAD audited:** `2c2cfe5ac564d516b83431548beebe0876135fcc`  
+**Working HEAD audited:** `0e848405267b99758cdc42152530891e01c0168f`  
 **Base checkpoint / main at start:** `5695252763cbe347e07be5a4e1f3ad418c85008d`  
 **Audit branch:** `audit/character-motor-2026-12-26` (documentation-only branch)
 
@@ -147,6 +147,7 @@ No world-generation algorithms, Terrain rendering/materials, water shaders, came
 15. `479a76aa6eb7a7d46219241979d6de0c1864b2f7` — Motor Stage 3.11: use one surface kinetic-friction profile
 16. `c838074eb4e2e3c385b3c57a6de9042077efd7a9` — Motor Stage 3.12: remove idle input drift and bound friction and grass cleanup
 17. `2c2cfe5ac564d516b83431548beebe0876135fcc` — Motor Stage 3.13: budget chunk-boundary refresh work
+18. `0e848405267b99758cdc42152530891e01c0168f` — Motor Stage 3.14: instrument movement costs and verify low-speed friction
 
 ## 7. Automated test coverage and current validation state
 
@@ -160,13 +161,16 @@ A new deterministic Harness suite covers:
 - vertical falling equilibrium without a hard clamp;
 - horizontal air-sprint drag equilibrium.
 
-The Unity stubs were extended only for the vector/math methods required by these pure calculations.
+The Unity stubs were extended only for the vector/math methods required by these pure calculations. A regression case now verifies that kinetic friction can bring a near-zero downhill velocity to rest without reversing it in one integration step.
 
-**Previous CI status:** run #219 for the earlier HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully. The follow-up validation run #221 for `2c2cfe5ac564d516b83431548beebe0876135fcc` was pending when this audit revision was written:
-https://github.com/popkakill325-collab/KAVS/actions/runs/51976000994
+The player motor now exposes Unity Profiler markers `KAVS.Player.GroundCheck`, `KAVS.Player.JumpAndGravity`, and `KAVS.Player.Move` so the cost of support sampling, jump integration, and the single CharacterController movement pass can be separated in a real capture.
 
-Earlier run #219:
-https://github.com/popkakill325-collab/KAVS/actions/runs/51971694338
+**CI status at this audit revision:** run #219 for the earlier HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully. Run #220 for `c838074eb4e2e3c385b3c57a6de9042077efd7a9` was in progress; run #221 for `2c2cfe5ac564d516b83431548beebe0876135fcc` was cancelled after a newer push; run #222 for the current HEAD `0e848405267b99758cdc42152530891e01c0168f` was pending.
+
+- Run #219: https://github.com/popkakill325-collab/KAVS/actions/runs/51971694338
+- Run #220: https://github.com/popkakill325-collab/KAVS/actions/runs/51975900232
+- Run #221: https://github.com/popkakill325-collab/KAVS/actions/runs/51976000994
+- Run #222: https://github.com/popkakill325-collab/KAVS/actions/runs/51976306709
 
 The Unity 6000.7.0f1 Linux x86_64 Player build passed. The core terrain algorithm Harness, character movement math Harness, terrain streaming integration Harness, ShoreLine water noise Harness, and water stamp CPU parity Harness all completed successfully. The job summary records every outcome as `success`.
 
