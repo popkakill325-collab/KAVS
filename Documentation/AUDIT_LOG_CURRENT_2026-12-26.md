@@ -157,6 +157,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** increase horizontal mesh-bounds padding to 8 m. This covers the measured worst-case tree canopy and boulder-cluster extents without changing generated geometry or density. Requires visual verification at chunk edges in Unity.
 
+### AUD-C-021 — Missing visual water FX suppressed water audio
+
+**Severity:** medium / audio-system isolation  
+**Evidence:** after detecting water contact, `KAVSWaterInteractor.LateUpdate` returned immediately when `KAVSWaterFx.Instance` was null. All subsequent wading footsteps, water footsteps, and splash audio were dispatched below that return, so disabling or failing to initialize the visual-effects singleton also muted the audio system.
+
+**Disposition:** remove the early return and guard each visual wake/ripple/splash/footprint call independently. Audio dispatch remains active even when the visual-effects component is unavailable. Static review only; verify in Unity by disabling the visual FX owner while testing water footsteps and splashes.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -198,3 +205,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `30ff7d83` — prevent cached water-interface calls from applying forces while the interactor is disabled.
 - `cf581faf` — guard menu preview against a missing terrain-noise configuration.
 - Procedural props culling-bounds correction — pending commit SHA.
+- Water audio/visual FX decoupling — pending commit SHA.

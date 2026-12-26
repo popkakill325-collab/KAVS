@@ -358,9 +358,9 @@ namespace KAVS.Water
                 return;
             }
 
+            // Visual water FX are optional. Their absence must not suppress the
+            // independently configured water footsteps and splash audio.
             KAVSWaterFx fx = KAVSWaterFx.Instance;
-            if (fx == null) return;
-
             float massScale = ImpactMassScale;
 
             if (inWater && !wasInWater)
@@ -373,7 +373,7 @@ namespace KAVS.Water
                     bool bigSplash = (terrain != null && column > MaxFootstepWaterDepth) ||
                                      entry >= BigSplashImpactSpeed;
                     playerAudio?.PlayWaterSplash(bigSplash, surfacePoint);
-                    fx.Splash(surfacePoint, strength, effectOwner, halfWidth);
+                    if (fx != null) fx.Splash(surfacePoint, strength, effectOwner, halfWidth);
                     splashReadyAt = Time.time + SplashCooldown;
                 }
                 distanceSinceWake = 0f;
@@ -428,7 +428,7 @@ namespace KAVS.Water
                             Vector3 contactPoint = Vector3.Lerp(movementStart, position, stepFraction);
                             contactPoint.y = surfacePoint.y;
                             Vector3 at = contactPoint + right * (side * lateralOffset);
-                            fx.Footstep(at, strength, effectOwner);
+                            if (fx != null) fx.Footstep(at, strength, effectOwner);
                             // Visual ripples alternate by foot; the sound remains centered at the contact area.
                             Vector3 audioPoint = new Vector3(contactPoint.x, surfacePoint.y, contactPoint.z);
                             playerAudio?.PlayWaterFootstep(false, audioPoint);
@@ -443,7 +443,7 @@ namespace KAVS.Water
                     if (idleTimer >= 1.8f)
                     {
                         idleTimer = 0f;
-                        fx.Ripple(surfacePoint, 0.5f, effectOwner);
+                        if (fx != null) fx.Ripple(surfacePoint, 0.5f, effectOwner);
                     }
                 }
             }
@@ -475,7 +475,7 @@ namespace KAVS.Water
                     {
                         distanceSinceWake -= wakeSpacing;
                         Vector3 at = surfacePoint + new Vector3(back.x, 0f, back.y) * (halfWidth * 0.6f);
-                        fx.Wake(at, strength, halfWidth, effectOwner);
+                        if (fx != null) fx.Wake(at, strength, halfWidth, effectOwner);
                     }
                     if (distanceSinceWake > wakeSpacing) distanceSinceWake = 0f; // don't carry a backlog
                     idleTimer = 0f;
@@ -486,7 +486,7 @@ namespace KAVS.Water
                     if (idleTimer >= 1.8f)
                     {
                         idleTimer = 0f;
-                        fx.Ripple(surfacePoint, 0.5f, effectOwner);
+                        if (fx != null) fx.Ripple(surfacePoint, 0.5f, effectOwner);
                     }
                 }
             }
