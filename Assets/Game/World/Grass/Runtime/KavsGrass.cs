@@ -550,15 +550,18 @@ namespace KAVS.World
             NativeArray<GrassInstance> data = source.AsArray();
 
             // Покос мог случиться, пока тайл строился: учитываем до единственной загрузки.
-            int2 unused = Clean;
-            using (ApplyPendingCutsMarker.Auto())
-            foreach (GrassCut relativeCut in cuts)
+            if (cutRevision > cutRevisionAtSchedule)
             {
-                // The scheduled job already applied the cut snapshot it received.
-                // Only apply cuts created after that snapshot to avoid rescanning every instance.
-                if (relativeCut.revision <= cutRevisionAtSchedule) continue;
-                GrassCut worldCut = ToWorld(relativeCut);
-                CutArray(data, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
+                int2 unused = Clean;
+                using (ApplyPendingCutsMarker.Auto())
+                foreach (GrassCut relativeCut in cuts)
+                {
+                    // The scheduled job already applied the cut snapshot it received.
+                    // Only apply cuts created after that snapshot to avoid rescanning every instance.
+                    if (relativeCut.revision <= cutRevisionAtSchedule) continue;
+                    GrassCut worldCut = ToWorld(relativeCut);
+                    CutArray(data, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
+                }
             }
 
             using (CreateBufferMarker.Auto())
