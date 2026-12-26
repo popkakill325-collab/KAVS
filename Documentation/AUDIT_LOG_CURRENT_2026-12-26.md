@@ -248,6 +248,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** when no metallic-smoothness texture exists, pack the material's scalar metallic and smoothness values. When the texture exists, continue multiplying its R/A channels by the corresponding scalar. This preserves the source material's intended values for partially mapped layers. Static review only; verify with a TerrainLayer that has AO but no metallic-smoothness texture in Unity.
 
+### AUD-C-034 — Player movement integrated a full hitch delta despite water-drag safety limits
+
+**Severity:** high / character physics stability  
+**Evidence:** `FirstPersonController.Move` used an unbounded `Time.deltaTime` for gravity, water acceleration, swim propulsion, friction, and final `CharacterController.Move` displacement. Water drag's anti-reversal limit was based on that same delta, so it prevented drag overshoot but did not bound the overall movement integration. A long frame (up to Unity's configured maximum delta) could apply a large gravity/propulsion step and move the capsule a large distance in one call.
+
+**Disposition:** cap the movement integration delta to 50 ms and use that same capped value for acceleration integration and the single `CharacterController.Move` displacement. Coyote/fall/jump timers continue using real elapsed `Time.deltaTime`, so their timing does not slow down after a hitch. Static review only; verify jump height, swimming drag, slope response, and frame-hitch recovery in Unity Play Mode.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -303,3 +310,4 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - Grass flower job output preallocation — pending commit SHA.
 - Ground footstep hitch-backlog correction — pending commit SHA.
 - Terrain mask scalar metallic/smoothness fallback — pending commit SHA.
+- Player physics integration delta-time cap — pending commit SHA.

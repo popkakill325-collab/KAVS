@@ -528,9 +528,13 @@ namespace StarterAssets
                 _input.look = Vector2.zero;
         }
 
+        private const float MaxPhysicsDeltaTime = 0.05f;
+
         private void Move()
         {
-            float deltaTime = Mathf.Max(Time.deltaTime, 1e-5f);
+            // Keep the single CharacterController.Move integration bounded after a frame hitch.
+            // Timers still use real Time.deltaTime; only velocity/acceleration integration is capped.
+            float deltaTime = Mathf.Clamp(Time.deltaTime, 1e-5f, MaxPhysicsDeltaTime);
             Vector3 direction = transform.right * _input.move.x + transform.forward * _input.move.y;
             if (direction.sqrMagnitude > 1f)
                 direction.Normalize();
@@ -641,7 +645,7 @@ namespace StarterAssets
             }
 
             Vector3 movementVelocity = swimming ? _physicsVelocity : controlledVelocity + _physicsVelocity;
-            _controller.Move(movementVelocity * Time.deltaTime);
+            _controller.Move(movementVelocity * deltaTime);
 
             if (_hasAnimator)
             {
