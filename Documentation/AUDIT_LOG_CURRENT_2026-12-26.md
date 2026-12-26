@@ -43,6 +43,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** fixed on the audit branch. Non-finite vector components are sanitized, non-finite magnitude is neutralized, invalid player mass falls back to 60 kg, and invalid swimming thresholds preserve the previous mode. Added Harness regression cases for each condition. Pending CI verification.
 
+### AUD-C-004 — Player prefab uses unnamed Unity layer 8
+
+**Severity:** low / configuration consistency  
+**Evidence:** both the `PlayerCapsule` root and its capsule-geometry child are serialized on layer index 8, while `ProjectSettings/TagManager.asset` left that slot unnamed. No other scene or prefab in the project uses layer 8. The player tag is already assigned, and the layer index is clearly reserved for the player.
+
+**Disposition:** named layer 8 `Player` without changing its numeric index or collision matrix. This preserves runtime layer masks while making the project configuration explicit.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -64,4 +71,5 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 - `e50e0f78` — initial audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — CI push trigger for audit branch and PR validation added.
 - `08a077c8` — removed the unreferenced orphan Water/Walk folder metadata.
-- Water physics robustness fix and regression tests — pending commit SHA.
+- `7eb61ccb` — sanitize non-finite water kinematics and align invalid-mass fallback with the 60 kg player profile; add Harness regression cases.
+- Player layer naming fix — pending commit SHA.
