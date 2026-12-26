@@ -62,7 +62,8 @@ namespace KAVS.World
 
         sealed class Tile
         {
-            public NativeArray<GrassInstance> blades, flowers;
+            // Keep the completed job lists as tile-owned storage; do not copy them into second persistent arrays.
+            public NativeList<GrassInstance> blades, flowers;
             public GraphicsBuffer bladeBuffer, flowerBuffer;
             public MaterialPropertyBlock bladeBlock, flowerBlock;
             public Bounds bounds;
@@ -240,8 +241,8 @@ namespace KAVS.World
                 if (center.x + radius < b.min.x || center.x - radius > b.max.x ||
                     center.z + radius < b.min.z || center.z - radius > b.max.z)
                     continue;
-                count += CutArray(tile.blades, ref tile.bladeDirty, c2, radius * radius, now, grown);
-                CutArray(tile.flowers, ref tile.flowerDirty, c2, radius * radius, now, grown);
+                count += CutArray(tile.blades.AsArray(), ref tile.bladeDirty, c2, radius * radius, now, grown);
+                CutArray(tile.flowers.AsArray(), ref tile.flowerDirty, c2, radius * radius, now, grown);
             }
             return count;
         }
@@ -275,8 +276,8 @@ namespace KAVS.World
         {
             foreach (Tile tile in tiles.Values)
             {
-                Flush(tile.blades, tile.bladeBuffer, ref tile.bladeDirty);
-                Flush(tile.flowers, tile.flowerBuffer, ref tile.flowerDirty);
+                Flush(tile.blades.AsArray(), tile.bladeBuffer, ref tile.bladeDirty);
+                Flush(tile.flowers.AsArray(), tile.flowerBuffer, ref tile.flowerDirty);
             }
         }
 
@@ -488,8 +489,14 @@ namespace KAVS.World
             try
             {
                 ready.handle.Complete();
-                Upload(ready.blades, out tile.blades, out tile.bladeBuffer, out tile.bladeBlock);
-                Upload(ready.flowers, out tile.flowers, out tile.flowerBuffer, out tile.flowerBlock);
+                // Transfer NativeList ownership from the completed job to the resident tile.
+                // This avoids allocating and copying a second persistent array on the main thread.
+                tile.blades = ready.blades;
+                ready.blades = default;
+                tile.flowers = ready.flowers;
+                ready.flowers = default;
+                Upload(tile.blades, out tile.bladeBuffer, out tile.bladeBlock);
+                Upload(tile.flowers, out tile.flowerBuffer, out tile.flowerBlock);
                 tiles[ready.key] = tile;
             }
             catch
@@ -499,34 +506,31 @@ namespace KAVS.World
             }
             finally
             {
-                ready.blades.Dispose();
-                ready.flowers.Dispose();
+                if (ready.blades.IsCreated) ready.blades.Dispose();
+                if (ready.flowers.IsCreated) ready.flowers.Dispose();
             }
             return true;
         }
 
-        void Upload(NativeList<GrassInstance> source, out NativeArray<GrassInstance> copy,
-            out GraphicsBuffer buffer, out MaterialPropertyBlock block)
+        void Upload(NativeList<GrassInstance> source, out GraphicsBuffer buffer, out MaterialPropertyBlock block)
         {
-            copy = default;
             buffer = null;
             block = null;
             if (source.Length == 0) return;
-            copy = new NativeArray<GrassInstance>(source.Length, Allocator.Persistent);
-            copy.CopyFrom(source.AsArray());
+            NativeArray<GrassInstance> data = source.AsArray();
 
             // Покос мог случиться, пока тайл строился: учитываем до единственной загрузки.
             int2 unused = Clean;
             foreach (GrassCut relativeCut in cuts)
             {
                 GrassCut worldCut = ToWorld(relativeCut);
-                CutArray(copy, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
+                CutArray(data, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
             }
 
             using (CreateBufferMarker.Auto())
                 buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, source.Length, GrassInstance.Stride);
             using (UploadBufferMarker.Auto())
-                buffer.SetData(copy);
+                buffer.SetData(data);
             block = new MaterialPropertyBlock();
             block.SetBuffer("_Grass", buffer);
         }
