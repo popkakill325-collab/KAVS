@@ -4,7 +4,7 @@
 
 - Review branch: `audit/full-project-current-2026-12`
 - Initial comparison HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
-- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`, zero-copy ownership transfer for completed grass job lists `807fdb1ee610d0a623011037aa2979d047bc6555`, grass heightmap cache expansion `4c19f41ccb526ad875a671ea03caaba0d9589476`, empty-list ownership cleanup `2ddffbdfd2440ad6ef9d923aa29a2bba22c16075` / `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`, cut-snapshot revision filtering `6b45ef0ff3b0e63dd94f3fd6a52484578cd3dbda` / `b4aeaa1c3162203bb8da180c1c45f69d43128157`, and pending-cut profiler marker `4bc0b8adc587267ecb5647618d0ddb02a9eb65f2`.
+- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`, chunk-boundary refresh subphase markers `8371bece354735265cd36640de221795c6831665`, prop-queue ordering optimization `a8dcd0182ada7b21e19e8105e03c341a07677697` / `c2ddb5a216e0263912ff90a4a1dff2453a89328d`, prop/grass cleanup-search markers `94e19ee04d6a721e1b8ee2082f952473ab324e6f` / `5c14c7a6914b6933f616500a3ec220a6c26d0af9`, airborne sprint gating `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`, zero-copy ownership transfer for completed grass job lists `807fdb1ee610d0a623011037aa2979d047bc6555`, grass heightmap cache expansion `4c19f41ccb526ad875a671ea03caaba0d9589476`, empty-list ownership cleanup `2ddffbdfd2440ad6ef9d923aa29a2bba22c16075` / `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`, cut-snapshot revision filtering `6b45ef0ff3b0e63dd94f3fd6a52484578cd3dbda` / `b4aeaa1c3162203bb8da180c1c45f69d43128157`, pending-cut profiler marker `4bc0b8adc587267ecb5647618d0ddb02a9eb65f2`, no-new-cut fast path `92297e020144415770153ffc53efb3ea8ae27d64`, and binary-search cut filtering `1b3b247b25a2e9348d77673bc22c64a089539e82`.
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
 - Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
@@ -171,7 +171,7 @@ The new ownership flow transfers the completed job's `NativeList` storage direct
 
 This removes one full CPU copy and one extra persistent allocation per non-empty grass buffer without changing generated instances, their order, density, positions, colors, or GPU buffer contents. The required GPU upload remains. Error paths were checked: if either upload fails, the tile disposes any storage already transferred, and the pending object disposes any storage it still owns.
 
-**Validation status:** source-level ownership/lifetime review completed. Empty output lists are released instead of being retained as unused tile capacity. Non-empty NativeLists retain their preallocated candidate capacity, which can exceed their final length; this trades some bounded resident CPU memory for removing the main-thread copy/allocation. Run #196 is queued for the latest ownership/cut-filtering code. PlayMode profiling is still required to quantify the frame-time improvement.
+**Validation status:** GitHub Actions run #193 passed the Unity 6000.7.0f1 Player build and all configured Harness tests for NativeList ownership transfer, empty-list cleanup, and the 16-entry heightmap cache. Empty output lists are released instead of being retained as unused tile capacity. Non-empty NativeLists retain their preallocated candidate capacity, which can exceed their final length; this trades some bounded resident CPU memory for removing the main-thread copy/allocation. PlayMode profiling is still required to quantify the frame-time improvement.
 
 ### 17. Grass heightmap cache now covers the maximum nearby Terrain footprint
 
@@ -187,7 +187,7 @@ Each cut now receives a monotonically increasing revision. The pending tile reco
 
 The `KAVS.Grass.ApplyPendingCuts` marker isolates the remaining post-snapshot work. The job still applies its captured cuts exactly as before; no cut geometry or regrowth timing is changed.
 
-**Validation status:** static ordering/ownership review completed; the latest Unity CI run is queued. PlayMode testing should include mowing while a tile job is pending to verify that the newly added cut is applied on publication.
+**Validation status:** static ordering/ownership review completed. Run #198 is validating the latest binary-search implementation. PlayMode testing should include mowing while a tile job is pending to verify that the newly added cut is applied on publication.
 
 ## Configuration clarification
 
@@ -205,8 +205,8 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 - Run #185 completed the Unity 6000.7.0f1 Player build and all configured Harness tests successfully for `a8dcd0182ada7b21e19e8105e03c341a07677697` (prop-queue sort removal).
 - Run #189 passed the Unity 6000.7.0f1 Player build and all configured Harness tests for airborne sprint gating at `7cf269cbd4d2ef1cd1525ff8059a80f9f85291ac`.
 - Runs #190–#192 were cancelled by subsequent pushes while queued.
-- Run #193 is still in progress for grass NativeList ownership, cache-size, and empty-list cleanup changes at `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`.
-- Run #196 is queued for the latest code HEAD `4bc0b8adc587267ecb5647618d0ddb02a9eb65f2`, including post-snapshot cut filtering and its profiler marker. This is the run that must pass before the latest grass code is called CI-validated.
+- Run #193 passed the Unity Player build and all configured Harness tests for NativeList ownership, empty-list cleanup, and the 16-entry heightmap cache at `5e7cc2939cbe5a27b8f6cecc7f691a93e8279181`.
+- Run #198 is validating the latest code HEAD `1b3b247b25a2e9348d77673bc22c64a089539e82`, including post-snapshot cut filtering, its binary-search fast path, and the profiler marker. This run must pass before the latest cut-filtering code is called CI-validated.
 - CI validates compilation and the configured Harness targets; it does not establish stable frame time, prove absence of streaming hitches, or validate TerrainCollider activation and grass buffer release cost in PlayMode.
 - No Unity Profiler capture or A/B runtime result is available in this review.
 
