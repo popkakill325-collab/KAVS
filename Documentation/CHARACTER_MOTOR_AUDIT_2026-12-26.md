@@ -147,10 +147,14 @@ A new deterministic Harness suite covers:
 
 The Unity stubs were extended only for the vector/math methods required by these pure calculations.
 
-**CI status at audit time:** latest run #219 for working HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` is pending/queued:
+**CI status:** run #219 for the exact working HEAD `479a76aa6eb7a7d46219241979d6de0c1864b2f7` completed successfully:
 https://github.com/popkakill325-collab/KAVS/actions/runs/51971694338
 
-Earlier runs were cancelled while the branch's queued runs were superseded by later commits. The initial run #205 is still reported as in progress for an older commit and is not evidence that the final working HEAD passed. The current final HEAD must complete Unity Player build and all Harness steps before marking the automated validation as passed.
+The Unity 6000.7.0f1 Linux x86_64 Player build passed. The core terrain algorithm Harness, character movement math Harness, terrain streaming integration Harness, ShoreLine water noise Harness, and water stamp CPU parity Harness all completed successfully. The job summary records every outcome as `success`.
+
+The Harness build emitted two non-fatal CS0109 warnings in `Harness/Stubs/UnityEngine.cs` (unnecessary `new` on `Renderer.enabled` and `Collider.enabled`). Unity also emitted a non-fatal warning that the KAVS water material could not be found in the Harness context; this did not fail the run.
+
+This confirms compilation/player build and the listed deterministic Harness checks only. It does not replace Unity Editor PlayMode, real CharacterController contact testing, terrain/physics interaction, Burst, or GPU validation.
 
 No Unity Editor PlayMode session, real in-game movement test, Physics Profiler capture, terrain-seam high-speed test, or user acceptance test has been performed by this audit. A passing Player build/Harness will not prove those behaviors.
 
