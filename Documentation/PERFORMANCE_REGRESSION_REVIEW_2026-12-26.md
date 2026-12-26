@@ -4,7 +4,7 @@
 
 - Review branch: `audit/full-project-current-2026-12`
 - Initial comparison HEAD: `63b41e79e4e78b92c71c83292111922a5aa625ac`
-- Latest code fix: `98e40cb97c735c9e4c84f66a259f2728640860e9` (followed by comment-only clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`).
+- Latest code changes: TerrainCollider activation fix `98e40cb97c735c9e4c84f66a259f2728640860e9`, comment clarification `352b9084e915ba89adb444b0cecffb8cd53ce38f`, and grass streaming profiler markers `078f50b1f2a00831b5cd54fcca36bab443c47988`.
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
 - Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
@@ -125,6 +125,16 @@ The current implementation already spreads alphamap uploads and heightmap synchr
 
 The props builder is a Burst `IJob` (single Execute on one worker), while Terrain height and alphamap generation use parallel jobs. A long props job can still occupy a worker and delay other job chains; Unity recommends splitting long-running jobs because they do not yield. This remains a secondary profiler hypothesis, not a proven regression. The core `ChunkJobs.cs` file is byte-identical to the exact pre-audit base.
 
+### 13. Grass tile release and GPU-buffer creation are outside the Terrain pump budget
+
+`KavsGrass.LateUpdate` calls `Unload` independently of `InfiniteTerrain`'s main-thread work budget. When tiles leave the grass radius or their Terrain chunk is recycled, `Unload` can release multiple tiles in one frame. Each tile can release two `GraphicsBuffer` objects and dispose its persistent NativeArrays. The same grass streaming path creates a new `GraphicsBuffer` and uploads its contents with `SetData` when a tile job is applied.
+
+These operations do not change Terrain heightmap generation, but their timing can coincide with chunk transitions and appear as a chunk-loading hitch. They must be distinguished from `FinishTerrain` and collider work before changing either system.
+
+**Instrumentation in `078f50b1`:** added nested markers `KAVS.Grass.Unload`, `KAVS.Grass.ReleaseTile`, `KAVS.Grass.ReadTerrainHeightmap`, `KAVS.Grass.CreateBuffer`, and `KAVS.Grass.UploadBufferData`. The existing `KAVS.Grass.Apply` marker remains the outer apply scope. These markers do not change grass density, geometry, draw behavior, or buffer lifetime.
+
+Status: static finding; the marker-only commit has not yet been included in a Unity CI run. Do not introduce pooling or defer releases until the Profiler shows that tile release or buffer creation is materially contributing to the long frame.
+
 ## Configuration clarification
 
 The GameWorld scene serializes `viewRadius: 22`, but `KavsGameWorldBootstrap.ApplyGraphicsSettings` overwrites it before rebuilding Terrain using the saved `kavs.viewDistance` preference. With the default preference index 1, the runtime value is 4 chunks; the available preset values are 2, 4, 6, 8, and 10. This behavior is present at the pre-audit base.
@@ -135,13 +145,14 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 
 ## Validation state
 
-- GitHub Actions run #180 passed for HEAD `63b41e79e4e78b92c71c83292111922a5aa625ac`.
-- That run validates the configured Unity Player build and Harness steps; it does not establish a stable frame time, prove absence of streaming hitches, or validate the character in PlayMode.
+- GitHub Actions run #180 passed for the earlier code HEAD `63b41e79e4e78b92c71c83292111922a5aa625ac`.
+- GitHub Actions run #181 completed the Unity 6000.7.0f1 Player build and all configured Harness steps successfully for `98e40cb97c735c9e4c84f66a259f2728640860e9` (TerrainCollider activation fix). The follow-up comment-only commit and grass profiler-marker commit were not part of that run.
+- CI validates compilation and the configured Harness targets; it does not establish stable frame time, prove absence of streaming hitches, or validate TerrainCollider activation and grass buffer release cost in PlayMode.
 - No Unity Profiler capture or A/B runtime result is available in this review.
 
 ## Required next steps before accepting the branch
 
-1. Capture a long-frame CPU Timeline while crossing a chunk boundary. Compare `KAVS.Terrain.RefreshWanted` against `KAVS.Terrain.UpdateCollider`, `FinishTerrain`, `CreateSurface`, `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, props, and grass markers.
+1. Capture a long-frame CPU Timeline while crossing a chunk boundary. Compare `KAVS.Terrain.RefreshWanted`, `KAVS.Terrain.UpdateCollider`, `FinishTerrain`, `CreateSurface`, `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, `KAVS.Grass.Unload`, `KAVS.Grass.ReleaseTile`, `KAVS.Grass.CreateBuffer`, and `KAVS.Grass.UploadBufferData`.
 2. Isolate the audit-only rendering changes: props bounds 8 m vs 5 m, SMAA on vs off, and selected graphics preset. Change one variable at a time.
 3. Compare the exact base `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9` against current HEAD under the same seed, view distance, graphics preset, camera route, and build configuration.
 4. Verify physics separately: sprint must not accelerate in air unless explicitly intended; air steering must have a deliberate, bounded control model; compare hitch behavior with and without the 50 ms integration cap.
