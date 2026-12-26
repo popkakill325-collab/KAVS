@@ -297,6 +297,13 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 **Disposition:** restore saved resolution/refresh/fullscreen mode and global VSync/master volume when the menu is enabled. Register the graphics preset application for every loaded scene so the active URP asset and that scene's directional lights receive the saved preset. Hardened the fallback so a monitor that no longer exposes the saved refresh rate keeps the saved resolution and selects its highest available refresh rate. The Unity Player build passed in run #172; persistence across a full process restart and actual Windows monitor-mode behavior still require a PC runtime check.
 
+### AUD-C-041 — ShoreLine effects buffer could follow an elevated pond outside the camera's footprint
+
+**Severity:** medium / multi-water rendering correctness  
+**Evidence:** AUD-C-026 replaced enable-order selection with the globally closest water height, but `ShoreLineFeature.BufferCenter` still compared every active surface without checking its XZ footprint. If an elevated finite pond was vertically closer to the camera than the ocean while located elsewhere, its height was used to intersect the camera view ray. The ocean's shoreline-effects buffer could then be centered at the wrong water plane.
+
+**Disposition:** resolve the surface at the camera's actual world position through `WaterSurface.Find`. That method checks finite-surface XZ bounds and falls back to the nearest ocean surface, so buffer centering now uses the water that covers the camera. Static review only; verify shoreline wakes/ripples while the camera is over the ocean with a separate elevated pond elsewhere, and while the camera is inside that pond.
+
 ## Initial findings
 
 ### AUD-C-001 — Validation workflow lacks pull-request coverage and audit-branch trigger
@@ -315,7 +322,7 @@ The complete Git tree at the audit base contains 998 entries (874 blobs), includ
 
 ## Commit log
 
-The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions run #172 at `fa505fa1`. The current head includes a further refresh-rate fallback hardening change; its CI run is pending. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
+The entries below identify the focused commits made on this audit branch. Unity Player build and all Harness steps passed in Actions run #172 at `fa505fa1`. The latest completed Player build and Harness run is #173; see the individual finding notes for remaining Unity runtime checks. Static review and CI do not replace Unity PlayMode, Windows display, GPU, or audio verification.
 
 - `e50e0f78` — establish the audit baseline from current `feature/player-physics` HEAD.
 - `c72a8a6b` — add audit-branch push trigger and pull-request validation.

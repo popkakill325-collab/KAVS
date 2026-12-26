@@ -126,18 +126,10 @@ namespace HardArtcore.ShoreLine
             var center = new Vector2(pos.x, pos.z);
             // Multiple surfaces can coexist (ocean plus elevated ponds). Active[0] is
             // scene-enable order, not necessarily the water level this camera is nearest to.
-            float waterY = 0f;
-            float nearestWaterHeight = float.MaxValue;
-            var surfaces = WaterSurface.Active;
-            for (int i = 0; i < surfaces.Count; i++)
-            {
-                WaterSurface surface = surfaces[i];
-                if (surface == null || !surface.isActiveAndEnabled) continue;
-                float heightDelta = Mathf.Abs(pos.y - surface.transform.position.y);
-                if (heightDelta >= nearestWaterHeight) continue;
-                nearestWaterHeight = heightDelta;
-                waterY = surface.transform.position.y;
-            }
+            // Resolve the water that actually covers this XZ position. A vertically
+            // closer elevated pond elsewhere must not displace the ocean's effects buffer.
+            WaterSurface water = WaterSurface.Find(pos);
+            float waterY = water != null ? water.transform.position.y : 0f;
 
             if (forward.y < -1e-3f)
             {
