@@ -87,6 +87,7 @@ namespace KAVS.World
             public JobHandle handle;
             public NativeList<GrassInstance> blades, flowers;
             public Bounds bounds;
+            public int cutRevisionAtSchedule;
         }
 
         sealed class HeightmapCacheEntry
@@ -105,6 +106,7 @@ namespace KAVS.World
         readonly List<int2> scratch = new List<int2>();
         readonly Dictionary<int2, HeightmapCacheEntry> heightmapCache = new Dictionary<int2, HeightmapCacheEntry>();
         int heightmapCacheClock;
+        int cutRevision;
         readonly List<GrassCut> cuts = new List<GrassCut>(); // центры в XZ относительно позиции корня
         readonly Vector4[] trail = new Vector4[TrailLength]; // xyz = точка, w = время
         int trailHead;
@@ -233,7 +235,8 @@ namespace KAVS.World
             float regrowTotal = regrowDelay + regrowDuration;
             cuts.RemoveAll(c => now - c.time > regrowTotal);
             float2 c2 = new float2(center.x, center.z);
-            cuts.Add(new GrassCut { center = ToRootRelativeXZ(c2), radiusSq = radius * radius, time = now });
+            int revision = ++cutRevision;
+            cuts.Add(new GrassCut { center = ToRootRelativeXZ(c2), radiusSq = radius * radius, time = now, revision = revision });
 
             int count = 0;
             float grown = regrowDelay + regrowDuration * 0.5f;
@@ -411,6 +414,7 @@ namespace KAVS.World
                 item = new Pending
                 {
                     key = key,
+                    cutRevisionAtSchedule = cutRevision,
                     blades = new NativeList<GrassInstance>(bladeCandidates, Allocator.Persistent)
                 };
                 // The job may emit up to flowerCandidates entries. Pre-size the persistent list
@@ -501,7 +505,7 @@ namespace KAVS.World
                 {
                     tile.blades = ready.blades;
                     ready.blades = default;
-                    Upload(tile.blades, out tile.bladeBuffer, out tile.bladeBlock);
+                    Upload(tile.blades, ready.cutRevisionAtSchedule, out tile.bladeBuffer, out tile.bladeBlock);
                 }
                 else if (ready.blades.IsCreated)
                 {
@@ -514,7 +518,7 @@ namespace KAVS.World
                 {
                     tile.flowers = ready.flowers;
                     ready.flowers = default;
-                    Upload(tile.flowers, out tile.flowerBuffer, out tile.flowerBlock);
+                    Upload(tile.flowers, ready.cutRevisionAtSchedule, out tile.flowerBuffer, out tile.flowerBlock);
                 }
                 else if (ready.flowers.IsCreated)
                 {
@@ -537,7 +541,7 @@ namespace KAVS.World
             return true;
         }
 
-        void Upload(NativeList<GrassInstance> source, out GraphicsBuffer buffer, out MaterialPropertyBlock block)
+        void Upload(NativeList<GrassInstance> source, int cutRevisionAtSchedule, out GraphicsBuffer buffer, out MaterialPropertyBlock block)
         {
             buffer = null;
             block = null;
@@ -548,6 +552,9 @@ namespace KAVS.World
             int2 unused = Clean;
             foreach (GrassCut relativeCut in cuts)
             {
+                // The scheduled job already applied the cut snapshot it received.
+                // Only apply cuts created after that snapshot to avoid rescanning every instance.
+                if (relativeCut.revision <= cutRevisionAtSchedule) continue;
                 GrassCut worldCut = ToWorld(relativeCut);
                 CutArray(data, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
             }
