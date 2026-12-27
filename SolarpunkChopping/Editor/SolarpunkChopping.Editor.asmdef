@@ -1,0 +1,1 @@
+{ "name": "SolarpunkChopping.Editor", "rootNamespace": "SolarpunkChopping.Editor", "references": ["SolarpunkChopping"], "includePlatforms": ["Editor"], "autoReferenced": true }

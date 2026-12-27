@@ -1,0 +1,1 @@
+{ "name": "SolarpunkChopping", "rootNamespace": "SolarpunkChopping", "references": ["Unity.InputSystem"], "autoReferenced": true }
