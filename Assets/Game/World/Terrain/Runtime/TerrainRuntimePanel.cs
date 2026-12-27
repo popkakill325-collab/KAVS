@@ -1,5 +1,6 @@
 using UnityEngine;
 using Unity.Scripting.LifecycleManagement;
+using KAVS.Character;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -41,6 +42,11 @@ return Debug.isDebugBuild && activePanel != null && activePanel.open;
         Camera freeCamera;
         Transform targetBeforeFlight;
         Transform collisionAnchorBeforeFlight;
+        KAVSKCCFirstPersonInput playerInput;
+        bool playerInputWasSuspended;
+        Vector3 freeCameraLocalPositionBeforeFlight;
+        Quaternion freeCameraLocalRotationBeforeFlight;
+        Vector3 freeCameraLocalScaleBeforeFlight;
         bool liftTargetAboveGroundBeforeFlight;
         bool flyCameraCreatedForFlight;
         bool flyCameraWasEnabled;
@@ -140,6 +146,23 @@ if (Debug.isDebugBuild)
 
                 targetBeforeFlight = gen != null ? gen.target : null;
                 collisionAnchorBeforeFlight = gen != null ? gen.collisionAnchor : null;
+                freeCameraLocalPositionBeforeFlight = freeCamera.transform.localPosition;
+                freeCameraLocalRotationBeforeFlight = freeCamera.transform.localRotation;
+                freeCameraLocalScaleBeforeFlight = freeCamera.transform.localScale;
+
+                Transform inputSearchRoot = targetBeforeFlight != null
+                    ? targetBeforeFlight
+                    : freeCamera.transform.parent;
+                playerInput = null;
+                while (inputSearchRoot != null && playerInput == null)
+                {
+                    playerInput = inputSearchRoot.GetComponent<KAVSKCCFirstPersonInput>();
+                    inputSearchRoot = inputSearchRoot.parent;
+                }
+                playerInputWasSuspended = playerInput != null && playerInput.IsInputSuspended;
+                if (playerInput != null)
+                    playerInput.SetInputSuspended(true);
+
                 liftTargetAboveGroundBeforeFlight = gen != null && gen.liftTargetAboveGround;
                 cameraBrain = FindBehaviour(freeCamera.gameObject, "CinemachineBrain");
                 cameraBrainWasEnabled = cameraBrain != null && cameraBrain.enabled;
@@ -195,6 +218,13 @@ if (Debug.isDebugBuild)
                     }
                 }
 
+                if (freeCamera != null)
+                {
+                    freeCamera.transform.localPosition = freeCameraLocalPositionBeforeFlight;
+                    freeCamera.transform.localRotation = freeCameraLocalRotationBeforeFlight;
+                    freeCamera.transform.localScale = freeCameraLocalScaleBeforeFlight;
+                }
+
                 if (gen != null)
                 {
                     // A null target is a valid original state: InfiniteTerrain can fall back to Camera.main.
@@ -204,6 +234,10 @@ if (Debug.isDebugBuild)
                 }
 
                 if (cameraBrain != null) cameraBrain.enabled = cameraBrainWasEnabled;
+
+                if (playerInput != null)
+                    playerInput.SetInputSuspended(playerInputWasSuspended);
+                playerInput = null;
 
                 freeFlight = false;
                 if (open)

@@ -32,6 +32,7 @@ namespace KAVS.Character
         private InputAction _sprintAction;
         private InputAction _interactAction;
         private ChopTool _chopTool;
+        private bool _inputSuspended;
         private float _yaw;
         private float _pitch;
 
@@ -164,9 +165,28 @@ namespace KAVS.Character
             }
         }
 
+        public bool IsInputSuspended => _inputSuspended;
+
+        /// <summary>Temporarily gives movement input exclusively to the development free camera.</summary>
+        public void SetInputSuspended(bool suspended)
+        {
+            if (_inputSuspended == suspended) return;
+            _inputSuspended = suspended;
+
+            if (!suspended || character == null) return;
+
+            // Clear the last cached movement/jump/sprint command so KCC does not keep
+            // walking while FlyCamera consumes the same keyboard controls.
+            PlayerCharacterInputs idleInputs = new PlayerCharacterInputs
+            {
+                CameraRotation = Quaternion.Euler(0f, _yaw, 0f)
+            };
+            character.SetInputs(ref idleInputs);
+        }
+
         private void Update()
         {
-            if (_playerMap == null || character == null || viewTransform == null)
+            if (_inputSuspended || _playerMap == null || character == null || viewTransform == null)
                 return;
 
             if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
