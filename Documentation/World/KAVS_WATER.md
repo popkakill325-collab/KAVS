@@ -3,6 +3,7 @@
 ## Water types
 
 ### Open ocean
+
 The ocean is one continuous ShoreLine Generated + Ocean Mode surface whose mean height is `TerrainPalette.waterLevel`.
 Its clipmap follows the camera and reaches the horizon. On desktop, KAVS selects Medium for streaming radii up to 3 chunks, LongCompact through 6 chunks (same wave spacing through 432 m), and the original Long layout for larger radii. KAVS uses the PC water layout only. ShoreLine samples the camera depth texture per pixel: when terrain is above the sea surface, the water is depth-faded/occluded; the global ocean mesh is not a water-volume mesh pushed through the island.
 
@@ -11,6 +12,7 @@ The KAVS ocean does not use a sum of directional Gerstner/sine waves. Its surfac
 The CPU mirror in `KAVSNoiseWaves` supplies the same height and slope to ShoreLine surface queries and buoyancy. The legacy Gerstner path remains available to other ShoreLine materials; only the KAVS open-ocean material enables the noise mode.
 
 ### Calm inland water
+
 `KAVSCalmWaterBody` is separate from the ocean. Add it to a GameObject with a shoreline-shaped MeshFilter mesh and MeshRenderer, assign/keep the still-water material, and set the GameObject Y to that lake/pond's surface height. Its mesh bounds define the water body's footprint. It does not use Ocean Mode, does not follow the camera, and has no Gerstner waves.
 
 The world generator currently generates the open sea only; it does not invent lakes or ponds. This component is the supported path for authored calm water bodies at independent elevations.
@@ -40,19 +42,25 @@ The CPU query finds the grid point that lands on the asked position (two fixed-p
 
 ### Splashes, wakes and ripples
 
-`KAVSWaterFx` (a `WaterEffectSource`, created on demand) draws stamps into the Surface Effects buffer with `KAVS/Water/Stamp`: an expanding ring wave (height and normal tilt) plus foam. It registers with ShoreLine only while a stamp is alive, so a calm scene pays nothing. `KAVSWaterInteractor` turns a transform's movement into stamps: a splash when it enters the water (strength from fall speed plus 0.4 x horizontal speed), a wake link every `wakeSpacing` metres while moving through it, a faint ring about every 1.8 s while idle. It is added to the player by `KavsGameWorldBootstrap` and to every `KAVSBuoyancyBody`; add it by hand to anything else. For dynamic Rigidbody sources, impact/wake strength is gently scaled by mass (20 kg reference, bounded to 0.75–1.35); kinematic bodies and the player without a Rigidbody keep the original response. Splash foam radius also uses the collider-derived horizontal half-width. Needs `ShoreLineFeature` on the renderer (both KAVS renderers have it). The same ring-packet height, slope and a restrained radial surface-flow estimate are mirrored by `KAVSWaterFx.AddSurface`, so `WaterSurface.SampleSurface` and Rigidbody buoyancy/drag query the active ripples and wakes in phase with the rendered field. Combined stamp flow is bounded before it reaches Rigidbody drag. Rigidbody-created stamps retain their source owner and are skipped by matching `SurfaceQuery.Ignore` queries, preventing an object from reacting to its own wake. This CPU flow is a lightweight gameplay coupling, not a full fluid solver. Foam and droplets remain render-only. Capacity is 64 stamps (24 on handhelds); the oldest is overwritten.
+`KAVSWaterFx` (a `WaterEffectSource`, created on demand) draws stamps into the Surface Effects buffer with `KAVS/Water/Stamp`: an expanding ring wave (height and normal tilt) plus foam. It registers with ShoreLine only while a stamp is alive, so a calm scene pays nothing.
+
+`KAVSWaterInteractor` turns a moving transform into stamps: a splash when it enters the water, a wake link every `wakeSpacing` metres while moving through it, and a faint ring while idle. It is automatically ensured by `KAVSBuoyancyBody` for configured buoyant Rigidbody objects; add it manually to other moving bodies that should disturb water. **The current GameWorld bootstrap no longer creates a player or attaches this component to one.** The current characterless baseline therefore has no player-water locomotion integration.
+
+For dynamic Rigidbody sources, impact/wake strength is gently scaled by mass (20 kg reference, bounded to 0.75–1.35); kinematic and non-Rigidbody sources use the non-mass-scaled path. Splash foam radius also uses the collider-derived horizontal half-width. The system needs `ShoreLineFeature` on the renderer. The same ring-packet height, slope and a restrained radial surface-flow estimate are mirrored by `KAVSWaterFx.AddSurface`, so `WaterSurface.SampleSurface` and Rigidbody buoyancy/drag query the active ripples and wakes in phase with the rendered field. Combined stamp flow is bounded before it reaches Rigidbody drag. Rigidbody-created stamps retain their source owner and are skipped by matching `SurfaceQuery.Ignore` queries, preventing an object from reacting to its own wake. This CPU flow is a lightweight gameplay coupling, not a full fluid solver. Foam and droplets remain render-only. Capacity is 64 stamps (24 on handhelds); the oldest is overwritten.
 
 `Harness/Tests/WaterNoiseTest.cs` checks the CPU side (slope vs finite difference, downwind travel, gust bounds, mean sea level). The HLSL was only syntax-checked with DXC; visual tuning and the CPU/GPU match still need the Unity Editor.
 
 ## Underwater camera
 
-One `KAVSUnderwaterController` is installed on the player camera. It resolves the nearest active `WaterSurface` every frame, uses that surface's CPU wave query, and blends:
+In `GameWorld`, `KavsGameWorldBootstrap` configures `KAVSUnderwaterController` on the active Main Camera. The component resolves the nearest active `WaterSurface` every frame, uses that surface's CPU wave query, and blends:
 - exponential-squared underwater fog with depth-dependent density;
 - deep-water camera background, color grading, subtle chromatic aberration and lens distortion;
 - one world-projected caustic pattern on visible opaque geometry below the selected water level;
 - a drifting field of suspended particles with a low-frequency Particle System Noise module.
 
-The underwater caustic pass uses one caustic image warped by a separate low-frequency flow-noise texture. It reconstructs the visible world position from camera depth, estimates a screen-space surface normal from depth derivatives, and attenuates light on vertical surfaces. The water material skips its own caustic contribution when viewed from below, avoiding a second overlapping grid. The overlay is active only while submerged and uses a camera-visible layer.
+This is a camera rendering effect, not a swimming or character movement system. Its continued presence does not imply that a player exists in the current branch.
+
+The underwater caustic pass uses one caustic image warped by a separate low-frequency flow-noise texture. It reconstructs the visible world position from camera depth, estimates a screen-space surface normal from depth derivatives, and attenuates light on vertical surfaces. The water material skips its own caustic contribution when viewed from below, avoiding a second overlapping grid. The overlay is active only while the camera is submerged and uses a camera-visible layer.
 
 ## Foam motion
 
@@ -68,8 +76,8 @@ Attach a non-kinematic Rigidbody, a solid Collider and `KAVS/Water/Плавуч�
 
 - KAVS ocean rendering and buoyancy share the same seeded noise field and time source. Other ShoreLine water materials retain the Gerstner fallback.
 - The underwater effect is a lightweight depth-based rendering layer, not a ray-marched volumetric fluid simulation.
-- Impact droplets are short-lived 3D particles emitted only on splash events. The current build does not implement player swimming: `KAVSUnderwaterController` drives camera and underwater rendering effects, while `KAVSBuoyancyBody` handles configured Rigidbody buoyancy for objects.
+- This branch has no player locomotion or swimming implementation. `KAVSUnderwaterController` drives camera rendering effects; `KAVSBuoyancyBody` handles configured Rigidbody buoyancy for objects.
+- `KAVSWaterInteractor` and audio-facing compatibility code still contain legacy CharacterController/StarterAssets-facing contracts. They were intentionally left untouched in the player-removal change. A KCC actor must not be wired to them until those contracts are decoupled and verified.
 - Underwater plants, fish and an authored network of generated lakes/ponds are not implemented yet.
 - The legacy `LowPoly/Water` shader and its SeaQuad are removed.
 - Unity compilation, scene rendering and in-game physics still require verification in the Unity Editor.
-

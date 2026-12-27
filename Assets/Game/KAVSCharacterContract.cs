@@ -16,9 +16,10 @@ namespace StarterAssets
     }
 
     /// <summary>
-    /// Abstract compatibility surface required by the existing audio and water modules.
-    /// It contains no input, locomotion, camera or physics implementation.
-    /// A future KCC-backed character may derive from it and publish the required state/events.
+    /// Temporary compile-time compatibility type referenced by the unchanged Audio/Water consumers.
+    /// This is not a character implementation and must not be attached to a GameObject.
+    /// A KCC adapter must not treat this as its movement base: current audio/water consumers
+    /// still require Unity CharacterController semantics and need a separate decoupling change.
     /// </summary>
     public abstract class FirstPersonController : MonoBehaviour
     {
