@@ -6,6 +6,7 @@ using KAVS.Character;
 using KAVS.Water;
 using KAVS.World;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// Loads the selected world and creates the local first-person KCC player.
