@@ -185,7 +185,7 @@ namespace KAVS.World
         {
             if (terrain == null || !terrain.isActiveAndEnabled || !terrain.IsGrassSourceReady)
             {
-                if (tiles.Count > 0 || pending.Count > 0 || heightmapCache.Count > 0) Clear();
+                if (tiles.Count > 0 || pending.Count > 0 || pendingRelease.Count > 0 || heightmapCache.Count > 0) Clear();
                 return;
             }
 
