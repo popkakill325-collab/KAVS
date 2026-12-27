@@ -511,6 +511,35 @@ namespace KAVS.World
 
         // ---------------- примитивы ----------------
 
+        void Prism(float3 baseP, float rBot, float rTop, float height, float rot, float2 lean, float3 rgb)
+        {
+            float3 topC = baseP + new float3(lean.x, height, lean.y);
+            for (int k = 0; k < 4; k++)
+            {
+                float a0 = rot + k * 1.5707963f, a1 = a0 + 1.5707963f;
+                float3 p0b = baseP + new float3(rBot * math.cos(a0), 0f, rBot * math.sin(a0));
+                float3 p1b = baseP + new float3(rBot * math.cos(a1), 0f, rBot * math.sin(a1));
+                float3 p0t = topC + new float3(rTop * math.cos(a0), 0f, rTop * math.sin(a0));
+                float3 p1t = topC + new float3(rTop * math.cos(a1), 0f, rTop * math.sin(a1));
+                Tri(p0b, p0t, p1b, rgb);
+                Tri(p0t, p1t, p1b, rgb);
+            }
+        }
+
+        void Cone(float3 center, float r, float height, int sides, float rot, float3 rgb)
+        {
+            float3 apex = center + new float3(0f, height, 0f);
+            float step = 6.2831853f / sides;
+            for (int k = 0; k < sides; k++)
+            {
+                float a0 = rot + k * step, a1 = a0 + step;
+                float3 p0 = center + new float3(r * math.cos(a0), 0f, r * math.sin(a0));
+                float3 p1 = center + new float3(r * math.cos(a1), 0f, r * math.sin(a1));
+                Tri(p0, apex, p1, rgb);
+                Tri(p0, p1, center, rgb);
+            }
+        }
+
         float3 BlobPt(float3 c, float3 r, uint seed, int ring, int k, float lump)
         {
             int kk = k % 5;
