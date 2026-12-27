@@ -56,7 +56,8 @@ namespace KinematicCharacterController.Examples
         [Header("Jumping")]
         public bool AllowJumpingWhenSliding = false;
         public float JumpUpSpeed = 10f;
-        public float JumpScalableForwardSpeed = 10f;
+        // KAVS jump preserves horizontal momentum and adds no artificial forward boost.
+        public float JumpScalableForwardSpeed = 0f;
         public float JumpPreGroundingGraceTime = 0f;
         public float JumpPostGroundingGraceTime = 0f;
 

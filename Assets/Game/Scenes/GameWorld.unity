@@ -574,6 +574,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   terrain: {fileID: 900001003}
+  playerInputActionsJson: {fileID: 4900000, guid: 3b2c70ec56ca4c179f84de6f8e0125ad, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

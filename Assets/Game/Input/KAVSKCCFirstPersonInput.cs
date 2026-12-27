@@ -1,3 +1,4 @@
+using System;
 using KinematicCharacterController.Examples;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -14,7 +15,7 @@ namespace KAVS.Character
         [Header("References")]
         [SerializeField] private ExampleCharacterController character;
         [SerializeField] private Transform viewTransform;
-        [SerializeField] private InputActionAsset actionsAsset;
+        [SerializeField] private TextAsset actionsJson;
 
         [Header("View")]
         [SerializeField, Min(0.001f)] private float mouseSensitivity = 0.08f;
@@ -22,6 +23,7 @@ namespace KAVS.Character
         [SerializeField] private float minimumPitch = -85f;
         [SerializeField] private float maximumPitch = 85f;
 
+        private InputActionAsset _runtimeActions;
         private InputActionMap _playerMap;
         private InputAction _moveAction;
         private InputAction _lookAction;
@@ -30,6 +32,23 @@ namespace KAVS.Character
         private float _yaw;
         private float _pitch;
 
+        /// <summary>
+        /// Supplies runtime-created player references before the inactive player root is enabled.
+        /// </summary>
+        public void Configure(
+            ExampleCharacterController targetCharacter,
+            Transform targetView,
+            TextAsset targetActionsJson)
+        {
+            if (gameObject.activeInHierarchy)
+                throw new InvalidOperationException(
+                    "KAVSKCCFirstPersonInput must be configured before its GameObject is activated.");
+
+            character = targetCharacter;
+            viewTransform = targetView;
+            actionsJson = targetActionsJson;
+        }
+
         private void Awake()
         {
             if (character == null)
@@ -37,8 +56,7 @@ namespace KAVS.Character
 
             if (character == null)
             {
-                Debug.LogError("[KAVS KCC Input] ExampleCharacterController reference is missing.", this);
-                enabled = false;
+                DisableWithError("ExampleCharacterController reference is missing.");
                 return;
             }
 
@@ -51,23 +69,42 @@ namespace KAVS.Character
 
             if (viewTransform == null)
             {
-                Debug.LogError("[KAVS KCC Input] First-person camera reference is missing.", this);
-                enabled = false;
+                DisableWithError("First-person camera reference is missing.");
                 return;
             }
 
-            if (actionsAsset == null)
+            if (actionsJson == null || string.IsNullOrWhiteSpace(actionsJson.text))
             {
-                Debug.LogError("[KAVS KCC Input] InputActionAsset reference is missing.", this);
-                enabled = false;
+                DisableWithError("InputSystem_Actions JSON TextAsset reference is missing or empty.");
                 return;
             }
 
-            _playerMap = actionsAsset.FindActionMap("Player", true);
-            _moveAction = _playerMap.FindAction("Move", true);
-            _lookAction = _playerMap.FindAction("Look", true);
-            _jumpAction = _playerMap.FindAction("Jump", true);
-            _sprintAction = _playerMap.FindAction("Sprint", true);
+            try
+            {
+                // Each local player owns an isolated action asset; no shared editor asset is mutated.
+                _runtimeActions = InputActionAsset.FromJson(actionsJson.text);
+                if (_runtimeActions == null)
+                    throw new InvalidOperationException("InputActionAsset.FromJson returned null.");
+
+                _playerMap = _runtimeActions.FindActionMap("Player", true);
+                _moveAction = _playerMap.FindAction("Move", true);
+                _lookAction = _playerMap.FindAction("Look", true);
+                _jumpAction = _playerMap.FindAction("Jump", true);
+                _sprintAction = _playerMap.FindAction("Sprint", true);
+            }
+            catch (Exception exception)
+            {
+                if (_runtimeActions != null)
+                {
+                    Destroy(_runtimeActions);
+                    _runtimeActions = null;
+                }
+
+                Debug.LogError("[KAVS KCC Input] Failed to create the Player action map.", this);
+                Debug.LogException(exception, this);
+                enabled = false;
+                return;
+            }
 
             _yaw = transform.eulerAngles.y;
             _pitch = 0f;
@@ -89,6 +126,18 @@ namespace KAVS.Character
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+        }
+
+        private void OnDestroy()
+        {
+            if (_playerMap != null)
+                _playerMap.Disable();
+
+            if (_runtimeActions != null)
+            {
+                Destroy(_runtimeActions);
+                _runtimeActions = null;
+            }
         }
 
         private void Update()
@@ -129,6 +178,12 @@ namespace KAVS.Character
             };
 
             character.SetInputs(ref inputs);
+        }
+
+        private void DisableWithError(string message)
+        {
+            Debug.LogError("[KAVS KCC Input] " + message, this);
+            enabled = false;
         }
     }
 }
