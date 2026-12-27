@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>Unit solids of 8, 20 or 80 triangles.</summary>
     internal static class Solid

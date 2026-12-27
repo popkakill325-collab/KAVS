@@ -1,10 +1,10 @@
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>Optional global wind control. Without it the shaders use a gentle default breeze.</summary>
     [ExecuteAlways]
-    public class SolarpunkWind : MonoBehaviour
+    public class KAVSTreeWind : MonoBehaviour
     {
         private static readonly int Wind = Shader.PropertyToID("_SPWind");
 

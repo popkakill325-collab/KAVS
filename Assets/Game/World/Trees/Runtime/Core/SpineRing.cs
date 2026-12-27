@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>
     /// One ring of the close-up trunk mesh. A vertex at angle a sits at

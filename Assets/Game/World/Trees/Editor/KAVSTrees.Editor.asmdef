@@ -1,1 +1,11 @@
-{ "name": "SolarpunkTrees.Editor", "rootNamespace": "SolarpunkTrees.Editor", "references": ["SolarpunkTrees.Runtime"], "includePlatforms": ["Editor"], "autoReferenced": true }
+{
+  "name": "KAVSTrees.Editor",
+  "rootNamespace": "KAVS.World.Trees.Editor",
+  "references": [
+    "KAVSTrees.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

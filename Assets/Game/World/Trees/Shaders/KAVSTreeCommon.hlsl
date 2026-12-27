@@ -7,7 +7,7 @@
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 #endif
 
-// set by SolarpunkWind: xyz = direction, w = strength. All zero = built in gentle breeze.
+// set by KAVSTreeWind: xyz = direction, w = strength. All zero = built in gentle breeze.
 float4 _SPWind;
 
 // wind: x = trunk sway, y = branch bend, z = branch phase, w = leaf flutter

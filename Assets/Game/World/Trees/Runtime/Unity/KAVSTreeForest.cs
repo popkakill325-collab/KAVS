@@ -1,10 +1,10 @@
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>Plants kit prefabs using the deterministic forest composition.</summary>
     [DefaultExecutionOrder(-50)]
-    public class SolarpunkForest : MonoBehaviour
+    public class KAVSTreeForest : MonoBehaviour
     {
         public TreeKit kit;
         [Range(20, 600)] public int count = 200;
@@ -18,8 +18,8 @@ namespace SolarpunkTrees
                 // forests saved in a scene before the trees carried data
                 foreach (Transform child in transform)
                 {
-                    var info = child.GetComponent<SolarpunkTreeInfo>();
-                    if (info == null || info.data == null) SolarpunkTreeInfo.Adopt(child.gameObject, kit);
+                    var info = child.GetComponent<KAVSTreeInfo>();
+                    if (info == null || info.data == null) KAVSTreeInfo.Adopt(child.gameObject, kit);
                 }
         }
 
@@ -29,7 +29,7 @@ namespace SolarpunkTrees
             Clear();
             if (kit == null || kit.entries == null || kit.entries.Length == 0)
             {
-                Debug.LogWarning("SolarpunkForest: assign a Tree Kit first.", this);
+                Debug.LogWarning("KAVSTreeForest: assign a Tree Kit first.", this);
                 return;
             }
             foreach (var tree in ForestLayout.Generate(count, seed))

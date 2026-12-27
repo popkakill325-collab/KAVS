@@ -1,14 +1,14 @@
 using UnityEngine;
 using UnityEngine.Scripting;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>
     /// Facts about one tree variant, in its local space. Saved next to its meshes and rewritten in place with
-    /// them, so trees already standing in a scene can never describe an older mesh. SolarpunkChopping reads
+    /// them, so trees already standing in a scene can never describe an older mesh. KAVSChopping reads
     /// these fields by name, without referencing this assembly.
     /// </summary>
-    public sealed class SolarpunkTreeData : ScriptableObject
+    public sealed class KAVSTreeData : ScriptableObject
     {
         [Preserve] public string species = "Oak";
         [Preserve] public float height, trunkRadius, crownRadius;

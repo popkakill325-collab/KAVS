@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>Painted colour scripts (sRGB): a crown runs from shade underneath to light on top.</summary>
     internal struct TreePalette

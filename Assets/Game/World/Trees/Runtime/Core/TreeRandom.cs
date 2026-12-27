@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>
     /// Platform independent deterministic PRNG (SplitMix64). Fork() derives a child stream from the

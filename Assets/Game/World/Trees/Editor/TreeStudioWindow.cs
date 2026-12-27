@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
-namespace SolarpunkTrees.Editor
+namespace KAVSTrees.Editor
 {
-    /// <summary>Preview, compare and save trees: Tools > Solarpunk Trees > Tree Studio.</summary>
+    /// <summary>Preview, compare and save trees: Tools > KAVS Trees > Tree Studio.</summary>
     public class TreeStudioWindow : EditorWindow
     {
         private enum View { Hero, Lod0, Lod1, Impostor }
@@ -31,7 +31,7 @@ namespace SolarpunkTrees.Editor
         private float _zoom = 1f;
         private bool _dirty = true;
 
-        [MenuItem("Tools/Solarpunk Trees/Tree Studio")]
+        [MenuItem("Tools/KAVS/Trees/Tree Studio")]
         private static void Open() => GetWindow<TreeStudioWindow>("Tree Studio").minSize = new Vector2(720f, 480f);
 
         private void OnEnable()
@@ -158,7 +158,7 @@ namespace SolarpunkTrees.Editor
             if (_cards != null) return _cards;
             var texture = TreeMeshUtility.AtlasTexture();
             texture.hideFlags = HideFlags.HideAndDontSave;
-            _cards = new Material(Shader.Find("SolarpunkTrees/Tree Cards")) { hideFlags = HideFlags.HideAndDontSave };
+            _cards = new Material(Shader.Find("KAVS.World.Trees/Tree Cards")) { hideFlags = HideFlags.HideAndDontSave };
             _cards.SetTexture("_BaseMap", texture);
             var bark = TreeMeshUtility.BarkArray();
             bark.hideFlags = HideFlags.HideAndDontSave;
@@ -178,7 +178,7 @@ namespace SolarpunkTrees.Editor
                     image.width, image.height, false, "albedo"));
                 var normal = Temp(TreeMeshUtility.ToTexture(AlphaMips.Build(image.normalAo, image.width, image.height, 8, 1, 0),
                     image.width, image.height, true, "normal"));
-                var material = Temp(new Material(Shader.Find("SolarpunkTrees/Impostor")));
+                var material = Temp(new Material(Shader.Find("KAVS.World.Trees/Impostor")));
                 material.SetTexture("_AlbedoMap", albedo);
                 material.SetTexture("_NormalMap", normal);
                 material.SetFloat("_WindAmount", 0f);

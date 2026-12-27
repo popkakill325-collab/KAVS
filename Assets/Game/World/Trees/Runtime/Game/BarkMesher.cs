@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>Smooth tapered tubes with a flared foot. Resolution depends on the detail level.</summary>
     internal static class BarkMesher

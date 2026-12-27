@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>
     /// Builds every leaf mass as a ragged opaque core wrapped in camera facing cards. Each mass gets its own

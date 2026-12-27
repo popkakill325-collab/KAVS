@@ -1,6 +1,6 @@
 // Two triangle, eight view impostor. One material serves every tree variant: each variant is a row
 // of the shared atlas. The quad turns around the tree's vertical axis toward the camera (or the light).
-Shader "SolarpunkTrees/Impostor"
+Shader "KAVS/World/Trees/Impostor"
 {
     Properties
     {
@@ -22,7 +22,7 @@ Shader "SolarpunkTrees/Impostor"
         Cull Off
 
         HLSLINCLUDE
-        #include "SolarpunkCommon.hlsl"
+        #include "KAVSTreeCommon.hlsl"
 
         TEXTURE2D(_AlbedoMap); SAMPLER(sampler_AlbedoMap);
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);

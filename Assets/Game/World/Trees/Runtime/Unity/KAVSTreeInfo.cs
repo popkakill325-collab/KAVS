@@ -2,20 +2,20 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Scripting;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>
-    /// Ties a tree object to its SolarpunkTreeData and keeps the trunk colliders in step with it. Other
+    /// Ties a tree object to its KAVSTreeData and keeps the trunk colliders in step with it. Other
     /// systems read "contract" and "data" by name; raise ContractVersion when their meaning changes.
     /// </summary>
-    public sealed class SolarpunkTreeInfo : MonoBehaviour
+    public sealed class KAVSTreeInfo : MonoBehaviour
     {
         public const int ContractVersion = 2;
         public const string ColliderName = "TrunkCollider";
         private const int Pieces = 4;
 
         [Preserve] public int contract = ContractVersion;
-        [Preserve] public SolarpunkTreeData data;
+        [Preserve] public KAVSTreeData data;
 
         // after a rebuild of the kit the shared data has changed under this object
         private void OnEnable() => SyncColliders();
@@ -66,10 +66,10 @@ namespace SolarpunkTrees
             foreach (var entry in kit.entries)
             {
                 if (entry.prefab == null || FirstMesh(entry.prefab) != mesh) continue;
-                var source = entry.prefab.GetComponent<SolarpunkTreeInfo>();
+                var source = entry.prefab.GetComponent<KAVSTreeInfo>();
                 if (source == null) return false;
-                var info = tree.GetComponent<SolarpunkTreeInfo>();
-                if (info == null) info = tree.AddComponent<SolarpunkTreeInfo>();
+                var info = tree.GetComponent<KAVSTreeInfo>();
+                if (info == null) info = tree.AddComponent<KAVSTreeInfo>();
                 info.contract = ContractVersion;
                 info.data = source.data;
                 info.SyncColliders();

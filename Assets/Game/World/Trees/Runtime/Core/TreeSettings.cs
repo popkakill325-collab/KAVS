@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     // New species go at the end so that species values saved by the previous version keep their meaning.
     public enum TreeSpecies { Oak, Birch, Pine, Spruce, Acacia, Sakura, Palm }

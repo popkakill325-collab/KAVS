@@ -6,7 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace SolarpunkTrees.Editor
+namespace KAVSTrees.Editor
 {
     /// <summary>
     /// Bakes meshes, the leaf atlas, impostors, materials and LODGroup prefabs. All trees of a kit share
@@ -14,44 +14,44 @@ namespace SolarpunkTrees.Editor
     /// </summary>
     public static class TreeKitBuilder
     {
-        public const string DefaultFolder = "Assets/SolarpunkTreesGenerated";
+        public const string DefaultFolder = "Assets/KAVS.World.TreesGenerated";
         // LOD group order: LOD0.1 (hero), LOD0, LOD1, impostor
         public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2" };
         // screen relative height at which each level hands over to the next; the last value culls
         private static readonly float[] Transitions = { 0.55f, 0.27f, 0.12f, 0.012f };
 
-        [MenuItem("Tools/Solarpunk Trees/Build Forest Kit")]
+        [MenuItem("Tools/KAVS/Trees/Build Forest Kit")]
         public static void BuildForestKit()
         {
             var kit = Build(ForestLayout.DefaultVariants(), DefaultFolder + "/ForestKit");
             if (kit != null) Selection.activeObject = kit;
         }
 
-        [MenuItem("Tools/Solarpunk Trees/Add Demo Forest To Scene")]
+        [MenuItem("Tools/KAVS/Trees/Add Demo Forest To Scene")]
         public static void AddDemoForest()
         {
             var kit = AssetDatabase.LoadAssetAtPath<TreeKit>(DefaultFolder + "/ForestKit/Kit.asset");
             if (kit == null) kit = Build(ForestLayout.DefaultVariants(), DefaultFolder + "/ForestKit");
             if (kit == null) return;
-            var root = new GameObject("Solarpunk Forest");
-            Undo.RegisterCreatedObjectUndo(root, "Add Solarpunk Forest");
-            var forest = root.AddComponent<SolarpunkForest>();
+            var root = new GameObject("KAVS Forest");
+            Undo.RegisterCreatedObjectUndo(root, "Add KAVS Forest");
+            var forest = root.AddComponent<KAVSTreeForest>();
             forest.kit = kit;
             forest.Rebuild();
             var wind = new GameObject("Wind");
             wind.transform.SetParent(root.transform.parent, false);
-            wind.AddComponent<SolarpunkWind>();
-            Undo.RegisterCreatedObjectUndo(wind, "Add Solarpunk Wind");
+            wind.AddComponent<KAVSTreeWind>();
+            Undo.RegisterCreatedObjectUndo(wind, "Add KAVS Wind");
             Selection.activeGameObject = root;
         }
 
         public static TreeKit Build(IList<TreeSettings> variants, string folder)
         {
-            var cardShader = Shader.Find("SolarpunkTrees/Tree Cards");
-            var impostorShader = Shader.Find("SolarpunkTrees/Impostor");
+            var cardShader = Shader.Find("KAVS/World/Trees/Cards");
+            var impostorShader = Shader.Find("KAVS/World/Trees/Impostor");
             if (cardShader == null || impostorShader == null)
             {
-                Debug.LogError("Solarpunk Trees shaders not found. Import the whole package first.");
+                Debug.LogError("KAVS Trees shaders not found. Import the whole package first.");
                 return null;
             }
             Directory.CreateDirectory(folder);
@@ -73,11 +73,11 @@ namespace SolarpunkTrees.Editor
                 var normals = new Color32[width * height];
                 var meshes = new Mesh[rows][];
                 var bounds = new float[rows];
-                var data = new SolarpunkTreeData[rows];
+                var data = new KAVSTreeData[rows];
                 for (int i = 0; i < rows; i++)
                 {
                     var settings = variants[i];
-                    EditorUtility.DisplayProgressBar("Solarpunk Trees", "Baking " + settings.species + " " + settings.seed, (float)i / rows);
+                    EditorUtility.DisplayProgressBar("KAVS Trees", "Baking " + settings.species + " " + settings.seed, (float)i / rows);
                     var shape = ShapeBuilder.Build(settings);
                     var levels = new TreeMeshData[GameTreeGenerator.DetailCount];
                     for (int d = 0; d < levels.Length; d++) levels[d] = GameTreeGenerator.Build(shape, (TreeDetail)d);
@@ -92,7 +92,7 @@ namespace SolarpunkTrees.Editor
                     meshes[i][levels.Length] = Save(TreeMeshUtility.ImpostorMesh(image.frame, i, rows, id + "_LOD2"),
                         folder + "/" + id + "_LOD2.asset");
                     bounds[i] = shape.height;
-                    var facts = ScriptableObject.CreateInstance<SolarpunkTreeData>();
+                    var facts = ScriptableObject.CreateInstance<KAVSTreeData>();
                     facts.name = id + "_Data";
                     facts.Fill(shape);
                     data[i] = Save(facts, folder + "/" + id + "_Data.asset");
@@ -136,7 +136,7 @@ namespace SolarpunkTrees.Editor
                     // switch on tree height, not on crown width
                     group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
                     group.size = bounds[i];
-                    var info = root.AddComponent<SolarpunkTreeInfo>();
+                    var info = root.AddComponent<KAVSTreeInfo>();
                     info.data = data[i];
                     info.SyncColliders();
                     var prefab = PrefabUtility.SaveAsPrefabAsset(root, folder + "/" + i + "_" + root.name + ".prefab");
@@ -218,14 +218,14 @@ namespace SolarpunkTrees.Editor
             {
                 var tree = group.gameObject;
                 if (!tree.scene.IsValid() || EditorUtility.IsPersistent(tree)) continue;
-                var info = tree.GetComponent<SolarpunkTreeInfo>();
+                var info = tree.GetComponent<KAVSTreeInfo>();
                 if (info != null && info.data != null) info.SyncColliders();
-                else if (!SolarpunkTreeInfo.Adopt(tree, kit)) continue;
+                else if (!KAVSTreeInfo.Adopt(tree, kit)) continue;
                 EditorUtility.SetDirty(tree);
                 if (!Application.isPlaying) EditorSceneManager.MarkSceneDirty(tree.scene);
                 count++;
             }
-            if (count > 0) Debug.Log("Solarpunk Trees: updated " + count + " trees in the open scenes.");
+            if (count > 0) Debug.Log("KAVS Trees: updated " + count + " trees in the open scenes.");
         }
 
         /// <summary>Creates the asset, or overwrites it in place so existing references survive a rebuild.</summary>

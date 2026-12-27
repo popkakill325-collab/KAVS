@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>Converts the engine independent data into Unity meshes and textures.</summary>
     public static class TreeMeshUtility

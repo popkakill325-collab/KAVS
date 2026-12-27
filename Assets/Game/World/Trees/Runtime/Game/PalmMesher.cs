@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>
     /// Palm crown: feather fronds with real leaflet geometry (no cards, no alpha), coconuts and the green

@@ -1,10 +1,10 @@
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>
     /// Tileable PBR bark, one layer per species. The patterns and noise are the same as in the
-    /// SolarpunkChopping module (ChopSurfaces.Bark), so a standing trunk and its fallen logs match.
+    /// KAVSChopping module (ChopSurfaces.Bark), so a standing trunk and its fallen logs match.
     /// The two copies are independent on purpose: change both if you change a pattern.
     /// Packed layer: r = shade / 2 (albedo = vertex colour * r * 2), gb = tangent normal xy, a = smoothness.
     /// </summary>

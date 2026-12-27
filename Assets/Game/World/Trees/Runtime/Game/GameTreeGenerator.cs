@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>Mesh detail levels, nearest first. The impostor follows Lod1.</summary>
     public enum TreeDetail { Hero, Lod0, Lod1 }

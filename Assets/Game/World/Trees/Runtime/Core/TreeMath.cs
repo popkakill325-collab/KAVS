@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     internal static class TreeMath
     {

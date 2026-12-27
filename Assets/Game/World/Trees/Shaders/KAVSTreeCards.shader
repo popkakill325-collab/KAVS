@@ -2,7 +2,7 @@
 // vertices plus a corner offset in uv0.zw; the vertex shader turns it to the camera (in the shadow
 // pass: to the light). Bark vertices have a zero offset and are never clipped. Palm leaflets and coconuts
 // are solid geometry: zero offset, uv0.x = -1, flutter weight above zero.
-Shader "SolarpunkTrees/Tree Cards"
+Shader "KAVS/World/Trees/Cards"
 {
     Properties
     {
@@ -27,7 +27,7 @@ Shader "SolarpunkTrees/Tree Cards"
         Cull Off
 
         HLSLINCLUDE
-        #include "SolarpunkCommon.hlsl"
+        #include "KAVSTreeCommon.hlsl"
 
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D_ARRAY(_BarkMaps); SAMPLER(sampler_BarkMaps);

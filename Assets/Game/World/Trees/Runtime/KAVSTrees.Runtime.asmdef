@@ -1,1 +1,6 @@
-{ "name": "SolarpunkTrees.Runtime", "rootNamespace": "SolarpunkTrees", "references": [], "autoReferenced": true }
+{
+  "name": "KAVSTrees.Runtime",
+  "rootNamespace": "KAVS.World.Trees",
+  "references": [],
+  "autoReferenced": true
+}

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>Cubic curve with a taper. Sampled by each LOD at its own resolution.</summary>
     public sealed class Limb

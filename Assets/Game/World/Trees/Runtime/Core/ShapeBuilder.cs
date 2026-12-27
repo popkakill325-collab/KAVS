@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>
     /// Grows the seven species: a clean, curving, forking trunk under a crown of soft rounded masses.

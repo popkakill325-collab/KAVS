@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     /// <summary>A baked set of tree prefabs that share two materials.</summary>
     public class TreeKit : ScriptableObject
