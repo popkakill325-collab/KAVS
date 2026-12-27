@@ -65,7 +65,7 @@ namespace KAVS.World.Trees.Chopping
                 return;
             }
 
-            if (!lodGroup.isActiveAndEnabled)
+            if (!lodGroup.enabled || !lodGroup.gameObject.activeInHierarchy)
             {
                 _pendingLodOverride = lod;
                 _hasPendingLodOverride = true;
