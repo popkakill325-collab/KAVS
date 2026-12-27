@@ -49,7 +49,7 @@ Relative arguments are resolved from the directory where the command is run. Gen
 
 ## Test coverage
 
-- CoreTest.cs: world-grid alignment, Terrain heightmap edge continuity and normalization, five-layer palette weights, material blending, and all six user presets.
+- CoreTest.cs: world-grid alignment, Terrain heightmap edge continuity and normalization, five-layer palette weights, material blending, all six user presets, and near/far tree render-mode generation.
 - IntegrationTest.cs: PC Terrain streaming, generated heightmaps, incremental 32-row/five-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, preload radius, radius cap, and job cleanup.
 
 ## Scope and limitations
