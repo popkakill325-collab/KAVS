@@ -1,6 +1,7 @@
+using KinematicCharacterController;
+using KinematicCharacterController.Examples;
 using KAVS.Water;
 using KAVS.World;
-using StarterAssets;
 using UnityEngine;
 using UnityEngine.Audio;
 
@@ -11,7 +12,6 @@ namespace KAVS.Audio
     /// Water footsteps and splashes are driven by KAVSWaterInteractor.
     /// </summary>
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(CharacterController))]
     [DefaultExecutionOrder(200)]
     public sealed class KAVSPlayerAudio : MonoBehaviour
     {
@@ -36,8 +36,8 @@ namespace KAVS.Audio
         [SerializeField, Range(0f, 1f)] float waterSmallSplashVolume = 0.36f;
         [SerializeField, Range(0f, 1f)] float waterBigSplashVolume = 0.52f;
 
-        CharacterController characterController;
-        FirstPersonController movementController;
+        KinematicCharacterMotor motor;
+        ExampleCharacterController movementController;
         KAVSWaterInteractor waterInteractor;
         GameObject emitterRoot;
 
@@ -54,8 +54,8 @@ namespace KAVS.Audio
 
         void Awake()
         {
-            characterController = GetComponent<CharacterController>();
-            movementController = GetComponent<FirstPersonController>();
+            motor = GetComponent<KinematicCharacterMotor>();
+            movementController = GetComponent<ExampleCharacterController>();
             waterInteractor = GetComponent<KAVSWaterInteractor>();
 
             for (int i = 0; i < lastClipIndices.Length; i++)
@@ -70,7 +70,7 @@ namespace KAVS.Audio
         void OnEnable()
         {
             if (movementController == null)
-                movementController = GetComponent<FirstPersonController>();
+                movementController = GetComponent<ExampleCharacterController>();
 
             if (movementController != null)
             {
@@ -132,8 +132,8 @@ namespace KAVS.Audio
                 return;
             }
 
-            if (movementController == null || !movementController.CanPlayFootsteps ||
-                characterController == null || !characterController.enabled)
+            if (motor == null || !motor.enabled || motor.Capsule == null ||
+                !motor.GroundingStatus.IsStableOnGround)
             {
                 distanceSinceStep = 0f;
                 return;
@@ -272,13 +272,13 @@ namespace KAVS.Audio
         KAVSAudioSurface SampleTerrainSurface(Vector3 samplePosition, out Vector3 contactPoint)
         {
             contactPoint = samplePosition;
-            if (characterController == null)
+            if (motor == null || motor.Capsule == null)
                 return KAVSAudioSurface.Grass;
 
-            Bounds bounds = characterController.bounds;
+            Bounds bounds = motor.Capsule.bounds;
             Vector3 origin = new Vector3(samplePosition.x, bounds.min.y + 0.45f, samplePosition.z);
-            int layerMask = movementController != null && movementController.GroundLayers.value != 0
-                ? movementController.GroundLayers.value
+            int layerMask = motor.StableGroundLayers.value != 0
+                ? motor.StableGroundLayers.value
                 : Physics.DefaultRaycastLayers;
 
             if (!Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 1.25f,

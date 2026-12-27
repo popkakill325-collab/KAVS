@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using KinematicCharacterController;
 using KinematicCharacterController.Examples;
+using KAVS.Audio;
 using KAVS.Character;
 using KAVS.Water;
 using KAVS.World;
@@ -179,6 +180,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
             KAVSKCCFirstPersonInput input =
                 playerRoot.AddComponent<KAVSKCCFirstPersonInput>();
             input.Configure(character, worldCamera.transform, playerInputActions);
+            KAVSPlayerAudio.Ensure(playerRoot);
 
             terrain.target = playerRoot.transform;
             playerRoot.SetActive(true);

@@ -170,15 +170,17 @@ namespace KAVS.Character
             _yaw += lookInput.x * lookScale;
             _pitch = Mathf.Clamp(_pitch - lookInput.y * lookScale, minimumPitch, maximumPitch);
 
-            Quaternion viewRotation = Quaternion.Euler(_pitch, _yaw, 0f);
-            viewTransform.rotation = viewRotation;
+            // KCC owns player-root yaw; the camera child owns pitch only.
+            // Setting world rotation here would fight KCC pose interpolation.
+            Quaternion cameraYawRotation = Quaternion.Euler(0f, _yaw, 0f);
+            viewTransform.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
 
             Vector2 move = Vector2.ClampMagnitude(_moveAction.ReadValue<Vector2>(), 1f);
             PlayerCharacterInputs inputs = new PlayerCharacterInputs
             {
                 MoveAxisForward = move.y,
                 MoveAxisRight = move.x,
-                CameraRotation = viewRotation,
+                CameraRotation = cameraYawRotation,
                 JumpDown = _jumpAction.WasPressedThisFrame(),
                 SprintDown = _sprintAction.IsPressed()
             };

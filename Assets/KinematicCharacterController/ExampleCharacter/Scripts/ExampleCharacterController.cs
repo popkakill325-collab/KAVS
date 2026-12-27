@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using KinematicCharacterController;
@@ -41,11 +42,16 @@ namespace KinematicCharacterController.Examples
     {
         public KinematicCharacterMotor Motor;
 
+        public event Action JumpStarted;
+        public event Action Landed;
+
+        public bool IsSprinting => _sprintRequested && Motor != null && Motor.GroundingStatus.IsStableOnGround;
+
         [Header("Stable Movement")]
         public float MaxStableMoveSpeed = 5f;
         public float MaxSprintMoveSpeed = 8f;
         public float StableMovementSharpness = 15f;
-        public float OrientationSharpness = 10f;
+        public float OrientationSharpness = 120f;
         public OrientationMethod OrientationMethod = OrientationMethod.TowardsCamera;
 
         [Header("Air Movement")]
@@ -360,6 +366,7 @@ namespace KinematicCharacterController.Examples
                                 _jumpRequested = false;
                                 _jumpConsumed = true;
                                 _jumpedThisFrame = true;
+                                JumpStarted?.Invoke();
                             }
                         }
 
@@ -467,6 +474,7 @@ namespace KinematicCharacterController.Examples
 
         protected void OnLanded()
         {
+            Landed?.Invoke();
         }
 
         protected void OnLeaveStableGround()

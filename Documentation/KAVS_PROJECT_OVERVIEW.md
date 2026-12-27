@@ -52,9 +52,10 @@ Runtime использует Unity Terrain как backend поверхности
 - `Assets/Game/World/Grass/Runtime/` содержит отдельную GPU grass систему с Jobs, NativeList и GraphicsBuffer lifecycle.
 - `Assets/Game/World/Water/Runtime/` содержит KAVS water integration: ocean queries/effects, underwater camera effects, buoyancy и water interactor.
 - `Assets/HardArtcore/ShoreLine/` поставляет базовую WaterSurface/render feature/wave infrastructure.
-- `Assets/Game/Audio/` содержит runtime audio library и spatial emitters. `KAVSPlayerAudio` сохранён, но runtime KCC FPS player пока его не создаёт и не вызывает.
+- `Assets/Game/Audio/` содержит runtime audio library и spatial emitters. Bootstrap создаёт `KAVSPlayerAudio` на KCC player; наземные walk/run footsteps, jump и landing используют KCC grounding/events и существующую Terrain alphamap-разметку. Unity `CharacterController` не добавляется.
+- `KAVSWaterInteractor` пока не подключён к KCC capsule и сохраняет legacy CharacterController/movement contract. Water footsteps, wading и splashes не входят в текущее подключение.
 
-Water и Audio исходники при KCC player hookup не менялись. Их actor-facing compatibility поверхность ещё не адаптирована к KCC; это отдельный integration task. Текущий bootstrap настраивает underwater camera effect, но не подключает KAVSWaterInteractor или KAVSPlayerAudio к KCC capsule.
+Main Camera получает локальный pitch, а yaw принадлежит KCC player root. Это исключает конкурирующую запись world rotation дочерней камеры во время KCC interpolation.
 
 ### Инструменты и проверка
 
@@ -68,7 +69,7 @@ Harness не является Unity Test Framework и не подтвержда�
 ## 3. Чего пока нет как готовых игровых систем
 
 - third-person model/representation других игроков и визуальная модель локального игрока;
-- runtime Audio/Water integration with KCC body contract;
+- runtime Water integration with KCC body contract;
 - сбор, переноска и бросание отдельных предметов;
 - отдельные физические брёвна и полный цикл рубки дерева;
 - строительство и сохранение размещённых конструкций;
@@ -84,7 +85,7 @@ Harness не является Unity Test Framework и не подтвержда�
 2. Не вводить вторую независимую формулу рельефа для preview/builder.
 3. Сохранять Unity Terrain, Jobs/Burst и проверенный жизненный цикл буферов.
 4. Использовать восстановленный KCC ExampleCharacterController как единственную locomotion authority; не вводить второй motor/physics authority.
-5. Не соединять KCC напрямую с legacy Audio/Water API до декомпозиции контрактов.
+5. `KAVSPlayerAudio` использует KCC motor напрямую; Water consumer должен быть отделён от legacy CharacterController/StarterAssets contract до подключения.
 6. Не разбивать крупные классы только по размеру: сначала фиксировать конкретную причину, границу ответственности и проверяемую пользу.
 7. Подтверждать производительность CPU/GPU профилированием на сопоставимом seed, camera path и graphics preset.
 

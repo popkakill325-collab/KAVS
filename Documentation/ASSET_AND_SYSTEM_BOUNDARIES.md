@@ -20,7 +20,7 @@
 
 `Assets/KinematicCharacterController/Core/` сохранён. Штатный `ExampleCharacterController` из KCC 3.4.4 восстановлен в `ExampleCharacter/Scripts/` и остаётся единственной реализацией `ICharacterController`; он не переписан с нуля. К нему подключён `KAVSKCCFirstPersonInput`.
 
-Локальный FPS игрок создаётся в runtime bootstrap-ом: `CapsuleCollider` + `KinematicCharacterMotor` + штатный controller + Input System bridge. На нём нет Rigidbody и Unity CharacterController. Main Camera становится дочерней `First Person View`; third-person модели пока нет. Отдельный player prefab для текущего одиночного FPS-потока не требуется.
+Локальный FPS игрок создаётся в runtime bootstrap-ом: `CapsuleCollider` + `KinematicCharacterMotor` + штатный controller + Input System bridge + `KAVSPlayerAudio`. На нём нет Rigidbody и Unity CharacterController. Main Camera становится дочерней `First Person View`; yaw принадлежит KCC root, камера получает локальный pitch; third-person модели пока нет. Отдельный player prefab для текущего одиночного FPS-потока не требуется.
 
 Точку появления выбирает `KavsMenuWorldPreview` для seed мира. `WorldSettings` сохраняет seed, XYZ и yaw. Bootstrap восстанавливает сохранённую позицию, ждёт готовый TerrainCollider и только затем активирует игрока; новую случайную позицию в GameWorld не выбирает.
 
@@ -28,9 +28,9 @@
 
 ### Compatibility bridge
 
-`KAVSCharacterContract.cs` временно объявляет legacy namespace/type contract, на который ссылаются неизменённые Audio/Water modules. Абстрактный `FirstPersonController` не является рабочим контроллером и не должен добавляться на GameObject. Он существует только для компиляции текущих связей.
+`KAVSCharacterContract.cs` временно объявляет legacy namespace/type contract, который пока нужен Water consumer. Абстрактный `FirstPersonController` не является рабочим контроллером и не должен добавляться на GameObject.
 
-Это временный долг, а не целевой дизайн: `KAVSPlayerAudio` по-прежнему требует Unity `CharacterController`, а `KAVSWaterInteractor` использует legacy movement contract. Для подключения этих consumers к уже существующему KCC player нужно отдельно согласовать и выполнить decoupling от `CharacterController`/StarterAssets-подобного API. Их код не менялся.
+`KAVSPlayerAudio` отвязан от legacy controller: он читает состояние KCC motor/capsule и получает jump/landing events от штатного ExampleCharacterController. `KAVSWaterInteractor` по-прежнему использует legacy CharacterController/movement contract и ещё не подключён к KCC player.
 
 ## Vendor assets
 
