@@ -20,7 +20,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
     private const float SpawnGroundOffset = 0.02f;
 
     [SerializeField] private InfiniteTerrain terrain;
-    [SerializeField] private TextAsset playerInputActionsJson;
+    [SerializeField] private InputActionAsset playerInputActions;
 
     private IEnumerator Start()
     {
@@ -82,10 +82,10 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
             yield break;
         }
 
-        if (playerInputActionsJson == null || string.IsNullOrWhiteSpace(playerInputActionsJson.text))
+        if (playerInputActions == null)
         {
             Debug.LogError(
-                "[KAVS World Bootstrap] InputSystem_Actions JSON reference is missing or empty.",
+                "[KAVS World Bootstrap] InputSystem_Actions InputActionAsset reference is missing.",
                 this);
             yield break;
         }
@@ -177,7 +177,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
 
             KAVSKCCFirstPersonInput input =
                 playerRoot.AddComponent<KAVSKCCFirstPersonInput>();
-            input.Configure(character, worldCamera.transform, playerInputActionsJson);
+            input.Configure(character, worldCamera.transform, playerInputActions);
 
             terrain.target = playerRoot.transform;
             playerRoot.SetActive(true);

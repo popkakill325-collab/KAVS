@@ -15,7 +15,7 @@ namespace KAVS.Character
         [Header("References")]
         [SerializeField] private ExampleCharacterController character;
         [SerializeField] private Transform viewTransform;
-        [SerializeField] private TextAsset actionsJson;
+        [SerializeField] private InputActionAsset sourceActionsAsset;
 
         [Header("View")]
         [SerializeField, Min(0.001f)] private float mouseSensitivity = 0.08f;
@@ -38,7 +38,7 @@ namespace KAVS.Character
         public void Configure(
             ExampleCharacterController targetCharacter,
             Transform targetView,
-            TextAsset targetActionsJson)
+            InputActionAsset targetActionsAsset)
         {
             if (gameObject.activeInHierarchy)
                 throw new InvalidOperationException(
@@ -46,7 +46,7 @@ namespace KAVS.Character
 
             character = targetCharacter;
             viewTransform = targetView;
-            actionsJson = targetActionsJson;
+            sourceActionsAsset = targetActionsAsset;
         }
 
         private void Awake()
@@ -73,16 +73,16 @@ namespace KAVS.Character
                 return;
             }
 
-            if (actionsJson == null || string.IsNullOrWhiteSpace(actionsJson.text))
+            if (sourceActionsAsset == null)
             {
-                DisableWithError("InputSystem_Actions JSON TextAsset reference is missing or empty.");
+                DisableWithError("InputSystem_Actions InputActionAsset reference is missing.");
                 return;
             }
 
             try
             {
                 // Each local player owns an isolated action asset; no shared editor asset is mutated.
-                _runtimeActions = InputActionAsset.FromJson(actionsJson.text);
+                _runtimeActions = InputActionAsset.FromJson(sourceActionsAsset.ToJson());
                 if (_runtimeActions == null)
                     throw new InvalidOperationException("InputActionAsset.FromJson returned null.");
 
@@ -99,6 +99,12 @@ namespace KAVS.Character
                     Destroy(_runtimeActions);
                     _runtimeActions = null;
                 }
+
+                _playerMap = null;
+                _moveAction = null;
+                _lookAction = null;
+                _jumpAction = null;
+                _sprintAction = null;
 
                 Debug.LogError("[KAVS KCC Input] Failed to create the Player action map.", this);
                 Debug.LogException(exception, this);
