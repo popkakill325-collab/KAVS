@@ -194,7 +194,7 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 
 **Correction in `b7bd03f`, `49e5963`, `a0e732c` and `f7ab5ba`:** added the seven species identifiers used by the Terrain placement job and mirrored the new `SetRenderingEnabled` method in `Harness/Stubs/TreeRuntime.cs`. Updated `Harness/README.md` to document the complete compile-time boundary. The stub remains compile-only; it does not claim to test the real tree kit or tree lifecycle.
 
-**Validation:** the failing CI log was inspected and the error set was limited to the missing `TreeSpecies` symbol. The new commits were pushed after the failed run, but GitHub did not create a new Actions run for these connector-authored commits. The old run therefore does not validate this correction; a new Unity Player build and all Harness stages are still required.
+**Validation:** the failing CI log was inspected and the error set was limited to the missing `TreeSpecies` symbol. The connector-authored commits did create Actions runs, but the branch concurrency group cancelled those runs before the validation job executed. The earlier completed run still fails at the missing `TreeSpecies` symbol, so none of those runs validates this correction. The current validation run `52187409867` for `465fa1b` is pending; a successful Unity Player build and all Harness stages are still required.
 
 ### AUD-RUNTIME-010 — Per-tree prefab rendering replaced chunk batching (Critical, sustained CPU/GPU load)
 
@@ -213,4 +213,4 @@ At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates
 
 **Harness coverage:** `TreeRenderModeTest` verifies that a near chunk emits interactive tree placements, a far chunk emits merged tree vertices with zero prefab placements, and a felled ID is absent in both modes.
 
-**Runtime validation still required:** source and Harness test coverage have been added, but no new Unity Player build or Play Mode run has executed for these connector-authored commits. The FPS improvement is strongly supported by the removed per-tree object workload, but it is not yet a measured benchmark. Compare `KAVSTreeChunk` active slot count, Renderer count, `BuildPropsJob` completion and frame time at the same seed/preset before and after.
+**Runtime validation still required:** source and Harness test coverage have been added. Validation run `52187409867` for `465fa1b` is pending; no new Unity Player build, Play Mode run or FPS measurement has completed yet. The FPS improvement is strongly supported by the removed per-tree object workload, but it is not yet a measured benchmark. Compare `KAVSTreeChunk` active slot count, Renderer count, `BuildPropsJob` completion and frame time at the same seed/preset before and after.
