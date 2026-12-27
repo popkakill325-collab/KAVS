@@ -132,8 +132,8 @@ namespace KAVS.World.Trees.Chopping
             if (!slot.root.activeSelf)
                 slot.root.SetActive(true);
 
-            if (newlyAssigned)
-                ApplyCollisionState(slot);
+            // Apply after SetActive: KAVSTreeInfo.OnEnable may restore its requested colliders.
+            ApplyCollisionState(slot);
         }
 
         private Slot FindById(ulong id)
@@ -253,13 +253,25 @@ namespace KAVS.World.Trees.Chopping
             _pending.Clear();
             _pendingCursor = 0;
             _pendingReady = false;
+            _collisionsEnabled = false;
 
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
                 slot.used = false;
-                if (slot.root != null)
-                    slot.root.SetActive(false);
+                if (slot.root == null)
+                    continue;
+
+                // Clear the TreeInfo request before deactivation, otherwise OnEnable would
+                // recreate colliders when a far/recycled chunk is shown again.
+                var treeInfo = slot.root.GetComponent<KAVSTreeInfo>();
+                if (treeInfo != null)
+                    treeInfo.SetCollidersEnabled(false);
+                else
+                    foreach (var collider in slot.root.GetComponentsInChildren<Collider>(true))
+                        collider.enabled = false;
+
+                slot.root.SetActive(false);
             }
         }
     }
