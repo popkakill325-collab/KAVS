@@ -98,10 +98,21 @@ namespace KAVS.World.Trees.Editor
                     data[i] = Save(facts, folder + "/" + id + "_Data.asset");
                 }
 
+                // BC7 with mipmaps requires power-of-two dimensions. Preserve each view cell
+                // without resampling; unused atlas rows are transparent padding.
+                int paddedWidth = Mathf.NextPowerOfTwo(width);
+                int paddedHeight = Mathf.NextPowerOfTwo(height);
+                int atlasCellsX = paddedWidth / cell;
+                int atlasCellsY = paddedHeight / cell;
+                var paddedAlbedo = PadAtlas(albedo, width, height, paddedWidth, paddedHeight, default);
+                var paddedNormals = PadAtlas(normals, width, height, paddedWidth, paddedHeight,
+                    new Color32(128, 128, 255, 255));
                 var albedoTexture = TreeMeshUtility.ToTexture(
-                    AlphaMips.Build(albedo, width, height, ImpostorBaker.Views, rows), width, height, false, "ImpostorAlbedo");
+                    AlphaMips.Build(paddedAlbedo, paddedWidth, paddedHeight, atlasCellsX, atlasCellsY),
+                    paddedWidth, paddedHeight, false, "ImpostorAlbedo");
                 var normalTexture = TreeMeshUtility.ToTexture(
-                    AlphaMips.Build(normals, width, height, ImpostorBaker.Views, rows, 0), width, height, true, "ImpostorNormal");
+                    AlphaMips.Build(paddedNormals, paddedWidth, paddedHeight, atlasCellsX, atlasCellsY, 0),
+                    paddedWidth, paddedHeight, true, "ImpostorNormal");
                 Compress(albedoTexture);
                 Compress(normalTexture);
                 albedoTexture = GpuOnly(Save(albedoTexture, folder + "/ImpostorAlbedo.asset"));
@@ -109,6 +120,8 @@ namespace KAVS.World.Trees.Editor
                 var impostor = new Material(impostorShader) { name = "Impostor", enableInstancing = true };
                 impostor.SetTexture("_AlbedoMap", albedoTexture);
                 impostor.SetTexture("_NormalMap", normalTexture);
+                impostor.SetVector("_AtlasScale", new Vector4(
+                    (float)width / paddedWidth, (float)height / paddedHeight, 0f, 0f));
                 impostor = Save(impostor, folder + "/Impostor.mat");
 
                 var entries = new TreeKit.Entry[rows];
@@ -168,9 +181,34 @@ namespace KAVS.World.Trees.Editor
         // an impostor takes over below 12% of the screen height: about 130 px on a 1080p screen
         private static int ImpostorCellSize() => Mobile ? 128 : 256;
 
-        private static void Compress(Texture2D texture) =>
+        private static Color32[] PadAtlas(
+            Color32[] source, int sourceWidth, int sourceHeight, int targetWidth, int targetHeight, Color32 fill)
+        {
+            if (source == null || source.Length != sourceWidth * sourceHeight ||
+                targetWidth < sourceWidth || targetHeight < sourceHeight)
+                throw new ArgumentException("Invalid KAVS impostor atlas padding dimensions.");
+
+            var padded = new Color32[targetWidth * targetHeight];
+            if (fill.r != 0 || fill.g != 0 || fill.b != 0 || fill.a != 0)
+                for (int i = 0; i < padded.Length; i++) padded[i] = fill;
+
+            for (int y = 0; y < sourceHeight; y++)
+                Array.Copy(source, y * sourceWidth, padded, y * targetWidth, sourceWidth);
+
+            return padded;
+        }
+
+        private static void Compress(Texture2D texture)
+        {
+            if (!Mobile && texture.mipmapCount > 1 &&
+                (!Mathf.IsPowerOfTwo(texture.width) || !Mathf.IsPowerOfTwo(texture.height)))
+                throw new InvalidOperationException(
+                    texture.name + " must have power-of-two dimensions before BC7 compression. Actual: " +
+                    texture.width + "x" + texture.height + ".");
+
             EditorUtility.CompressTexture(texture, Mobile ? TextureFormat.ASTC_5x5 : TextureFormat.BC7,
                 TextureCompressionQuality.Normal);
+        }
 
         /// <summary>The bark layers, block compressed (a quarter of the memory or less).</summary>
         private static Texture2DArray CompressedBark()

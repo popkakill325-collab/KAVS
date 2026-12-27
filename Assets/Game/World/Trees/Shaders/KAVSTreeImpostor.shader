@@ -6,6 +6,7 @@ Shader "KAVS/World/Trees/Impostor"
     {
         _AlbedoMap ("Albedo atlas (a = coverage)", 2D) = "white" {}
         _NormalMap ("Normal atlas (rg oct, b leaf, a AO)", 2D) = "gray" {}
+        _AtlasScale ("Occupied atlas UV scale", Vector) = (1, 1, 0, 0)
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.45
         _WindAmount ("Wind amount", Range(0, 2)) = 1
         _ShadowStrength ("Leaf shadow strength", Range(0, 1)) = 0.5
@@ -29,6 +30,7 @@ Shader "KAVS/World/Trees/Impostor"
         CBUFFER_START(UnityPerMaterial)
             float _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
             float _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap;
+            float4 _AtlasScale;
         CBUFFER_END
 
         struct Attributes
@@ -89,11 +91,13 @@ Shader "KAVS/World/Trees/Impostor"
         // out: colour of the two blended views and the uv of the dominant one
         float3 SampleViews(Varyings input, out float2 dominant)
         {
-            float4 a = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, input.uv.xy);
-            float4 b = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, input.uv.zw);
+            float2 uvA = input.uv.xy * _AtlasScale.xy;
+            float2 uvB = input.uv.zw * _AtlasScale.xy;
+            float4 a = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvA);
+            float4 b = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvB);
             float wa = a.a * (1.0 - input.blend), wb = b.a * input.blend;
             clip(wa + wb - _Cutoff);
-            dominant = wa >= wb ? input.uv.xy : input.uv.zw;
+            dominant = wa >= wb ? uvA : uvB;
             return (a.rgb * wa + b.rgb * wb) / max(wa + wb, 1e-4);
         }
 
