@@ -2,6 +2,7 @@ using System;
 using Unity.Collections;
 using Unity.Mathematics;
 using KAVS.World;
+using KAVS.World.Trees;
 
 public static class Program
 {
@@ -21,8 +22,96 @@ public static class Program
         TerrainHeightmapTest(noise);
         TerrainPaletteTest(noise);
         TerrainPresetTest();
+        TreeRenderModeTest(noise);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
+    }
+
+    static void TreeRenderModeTest(NoiseParams np)
+    {
+        const float ChunkSize = 64f;
+        const float Spacing = 5.5f;
+        int cells = WorldNoise.PropCellsPerChunk(ChunkSize, Spacing);
+        int cellCount = cells * cells;
+        int capacity = cellCount * BuildPropsJob.MaxPerCell;
+
+        var vertices = new NativeArray<float3>(capacity, Allocator.Temp);
+        var normals = new NativeArray<float3>(capacity, Allocator.Temp);
+        var colors = new NativeArray<UnityEngine.Color32>(capacity, Allocator.Temp);
+        var uvs = new NativeArray<float2>(capacity, Allocator.Temp);
+        var indices = new NativeArray<ushort>(capacity, Allocator.Temp);
+        var info = new NativeArray<float3>(1, Allocator.Temp);
+        var trees = new NativeArray<TreeSpawnData>(cellCount, Allocator.Temp);
+        var treeInfo = new NativeArray<int>(1, Allocator.Temp);
+
+        var job = new BuildPropsJob
+        {
+            chunkSize = ChunkSize,
+            cells = cells,
+            seed = 1337,
+            treeDensity = 1f,
+            rockDensity = 0f,
+            makeTrees = true,
+            makeRocks = false,
+            makeChoppableTrees = true,
+            noiseP = np,
+            pal = new TerrainPalette().ToParams(),
+            trees = trees,
+            treeInfo = treeInfo,
+            vertices = vertices,
+            normals = normals,
+            colors = colors,
+            uvs = uvs,
+            indices = indices,
+            info = info
+        };
+
+        bool foundTreeChunk = false;
+        int nearTreeCount = 0;
+        int farVertexCount = 0;
+        int noTreeVertexCount = 0;
+        int farTreeCount = 0;
+
+        for (int z = -8; z <= 8 && !foundTreeChunk; z++)
+        {
+            for (int x = -8; x <= 8 && !foundTreeChunk; x++)
+            {
+                job.coord = new int2(x, z);
+                job.makeTrees = true;
+                job.makeChoppableTrees = true;
+                job.Execute();
+                nearTreeCount = treeInfo[0];
+                if (nearTreeCount <= 0)
+                    continue;
+
+                job.makeChoppableTrees = false;
+                job.Execute();
+                farVertexCount = (int)info[0].x;
+                farTreeCount = treeInfo[0];
+
+                job.makeTrees = false;
+                job.Execute();
+                noTreeVertexCount = (int)info[0].x;
+                foundTreeChunk = true;
+            }
+        }
+
+        Check("near forest chunks emit interactive tree placements",
+            foundTreeChunk && nearTreeCount > 0,
+            "tree placements=" + nearTreeCount);
+        Check("far forest chunks emit merged tree geometry instead of GameObject placements",
+            foundTreeChunk && farTreeCount == 0 && farVertexCount > noTreeVertexCount,
+            "far vertices=" + farVertexCount + " without trees=" + noTreeVertexCount +
+            " prefab placements=" + farTreeCount);
+
+        vertices.Dispose();
+        normals.Dispose();
+        colors.Dispose();
+        uvs.Dispose();
+        indices.Dispose();
+        info.Dispose();
+        trees.Dispose();
+        treeInfo.Dispose();
     }
 
     static void TerrainNoiseSanitizationTest()
