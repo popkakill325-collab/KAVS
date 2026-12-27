@@ -11,7 +11,6 @@ KAVS/
 │   │   ├── Input/                      # Unity Input Actions и KCC first-person input bridge
 │   │   ├── Scenes/                     # MainMenu и GameWorld
 │   │   ├── UI/                         # UI Toolkit меню и предпросмотр мира
-│   │   ├── KAVSCharacterContract.cs    # временный compile-time bridge для Audio/Water
 │   │   └── World/
 │   │       ├── KavsGameWorldBootstrap.cs
 │   │       ├── KavsGraphicsSettings.cs
@@ -21,7 +20,8 @@ KAVS/
 │   │       │   ├── Editor/             # Terrain setup и tools
 │   │       │   ├── Materials/
 │   │       │   └── Shaders/
-│   │       └── Water/                  # KAVS water, buoyancy и underwater integration
+│   │       ├── Trees/                  # tree kit, LOD, chopping, logs and stump
+│   │       └── Water/                  # KAVS water, buoyancy and underwater integration
 │   ├── KinematicCharacterController/
 │   │   ├── Core/                       # retained vendor KCC runtime + editor core
 │   │   └── ExampleCharacter/Scripts/   # restored KCC movement controller source
@@ -47,17 +47,17 @@ KAVS/
 
 - `Assets/Game/World/Terrain/Runtime/` — backend поверхности на Unity Terrain: высоты, alphamap, стриминг чанков, Jobs/Burst и процедурные props. Собственный mesh-renderer поверхности и ручной LOD не являются активным backend. Mesh остаётся у props и воды.
 - `Assets/Game/World/Grass/Runtime/` — отдельная система GPU-растительности и её буферов.
-- `Assets/Game/World/Water/Runtime/` — KAVS underwater controller, water FX/interactor, buoyancy и calm-water body. Базовые water surface/render feature/wave компоненты находятся в ShoreLine.
-- `Assets/Game/Audio/` — runtime audio library, выбор звуков по поверхности и пространственные emitters. Интеграция footsteps зависит от будущего character/body contract.
+- `Assets/Game/World/Water/Runtime/` — KAVS underwater controller, water FX/interactor, buoyancy и calm-water body. Bootstrap устанавливает WaterInteractor на KCC player; KCC интегрирует возвращаемое ускорение в своём velocity callback. Базовые water surface/render feature/wave компоненты находятся в ShoreLine.
+- `Assets/Game/Audio/` — runtime audio library, выбор звуков по Terrain surface blend, наземные/water footsteps, jump/landing/splash и пространственные emitters. Audio использует KCC motor и WaterInteractor; отдельный CharacterController contract не нужен.
 - `Assets/Game/World/KavsGameWorldBootstrap.cs` — восстановление сохранённого seed/spawn, ожидание готового TerrainCollider и создание runtime first-person KCC capsule; после активации player root становится Terrain streaming target.
 - `Assets/KinematicCharacterController/Core/` — ядро KCC; `ExampleCharacter/Scripts/ExampleCharacterController.cs` — восстановленная штатная реализация `ICharacterController`, адаптированная по input/sprint policy и создаваемая bootstrap-ом в GameWorld.
 - `Assets/Game/Input/KAVSKCCFirstPersonInput.cs` — bridge существующего Unity Input System `Player` action map из импортированного `InputActionAsset` к готовому KCC controller и first-person view. Самостоятельной реализации `ICharacterController` здесь нет.
-- `Assets/Game/KAVSCharacterContract.cs` — временный compile-time bridge для неизменённых Audio/Water consumers. Это не реализация персонажа; подробности и ограничения — в [KCC architecture](Character/KCC_ARCHITECTURE.md).
+- `Assets/Game/World/Trees/` — procedural tree kit, runtime data/LOD и chopping lifecycle; дерево остаётся активным до завершения падения, разделения и shrink/pool callback.
 - `Assets/HardArtcore/ShoreLine/` — vendor-код. Не удалять Demo, Editor, документацию или ресурсы только по названию: сначала проверить ссылки, пакетные зависимости и условия лицензии.
 - `Assets/Settings/` — сериализованные Unity assets для рендеринга; это не то же самое, что `ProjectSettings/`.
 - `Design/Stitch/` — дизайн-референсы, не runtime UI.
 - `Documentation/` — поддерживаемая документация. Датированные аудиты сохраняют исторический снимок и не заменяют проверку текущего кода.
-- `Harness/` — внешний .NET harness со stubs. Он покрывает только явно написанные алгоритмические проверки и не является Unity Editor/Play Mode тестированием.
+- `Harness/` — внешний .NET harness со stubs. Он покрывает выбранные Terrain/Water алгоритмы; Tree/Grass stubs только удовлетворяют compile-time границам и не тестируют runtime lifecycle. Harness не заменяет Unity Editor/Play Mode тестирование.
 - `Tools/MaterialGeneration/` — инструментарий генерации кандидатов. Workflow выдаёт artifacts и не изменяет Unity assets автоматически.
 - `Tools/MaterialMaker/KAVS_Terrain_PBR/` — поддерживаемые исходные Material Maker graphs.
 

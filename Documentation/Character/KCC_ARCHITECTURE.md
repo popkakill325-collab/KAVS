@@ -56,8 +56,9 @@ Yaw передаётся в KCC controller, который вращает тол
 - `KAVSPlayerAudio` использует `KinematicCharacterMotor`, его `CapsuleCollider` и `StableGroundLayers`; Unity `CharacterController` и Starter Assets movement contract для наземного звука больше не нужны.
 - `ExampleCharacterController` сообщает о фактическом jump takeoff и переходе в stable ground. Audio воспроизводит существующие walk/run/jump/landing clips, выбирая поверхность по Terrain alphamap.
 - Runtime библиотека хранится в `Assets/Game/Audio/Resources/KAVSAudioLibrary.asset` и загружается через `Resources`.
-- `KAVSWaterInteractor` по-прежнему использует legacy CharacterController/StarterAssets-facing contract и пока не подключён к KCC player. Water footsteps, wading и splash события остаются вне этого подключения.
-- Не добавлять Unity CharacterController или Rigidbody ради Water. `KAVSCharacterContract.cs` остаётся временной compile-time совместимостью для Water, не gameplay controller.
+- `KavsGameWorldBootstrap` устанавливает `KAVSWaterInteractor` на KCC player. Компонент рассчитывает buoyancy/drag acceleration, но не перемещает объект. `ExampleCharacterController.UpdateVelocity` получает ускорение и интегрирует его один раз за movement tick.
+- WaterInteractor читает KCC stable-ground state для shallow-water footsteps; splash, wading и water footsteps передаются в `KAVSPlayerAudio`. Legacy `StarterAssets.FirstPersonController` и Unity `CharacterController` больше не являются частью этого пути.
+- Отдельный swim input/locomotion, включая вертикальное управление, пока не реализован; параметры физики и звука требуют Play Mode проверки.
 
 ## 6. Проверка и статус
 
@@ -72,7 +73,7 @@ Yaw передаётся в KCC controller, который вращает тол
 - KCC jump/landing event path и ground-only footsteps;
 - jump momentum policy и разделение ground/air sprint.
 
-**Не запускались:** Unity compilation, Play Mode, scene load, profiler и физические сценарии. GitHub source/tree review — статическая проверка, не runtime verification. Перед принятием в основную ветку нужны compile + fixed-seed tests: MainMenu new/continue, collider readiness, ground/slope, jump momentum, sprint takeoff/landing, chunk boundaries и dynamic Rigidbody interaction. Water integration остаётся отдельной задачей; Audio наземные шаги/jump/landing подключены статически, но требуют Play Mode проверки.
+**CI status на 28 Dec 2026:** Unity 6000.7.0f1 Linux Player build успешно завершился на commit `b97a470`. Harness затем завершился ошибкой компиляции: его набор исходников не содержал stubs для новых tree spawn/chunk types. Эти stubs добавлены в `61c6bda`; CI для этого commit запущен отдельно. Play Mode, scene load, физические сценарии и Profiler capture не выполнялись. GitHub source/tree review не заменяет runtime verification. Перед принятием в основную ветку нужны MainMenu new/continue, collider readiness, ground/slope, jump momentum, sprint takeoff/landing, chunk boundaries, water entry/exit и dynamic Rigidbody interaction.
 
 ## 7. Version provenance
 
