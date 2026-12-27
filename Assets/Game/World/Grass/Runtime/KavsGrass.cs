@@ -340,6 +340,14 @@ namespace KAVS.World
             return data != null;
         }
 
+        bool IsTileRetained(int2 key, float tileSize, float radius, Vector3 eye)
+        {
+            if (!TryGetTile(key, tileSize, out _, out Vector3 terrainPosition))
+                return false;
+
+            return NearestDistance(key, tileSize, terrainPosition, eye) <= radius + tileSize;
+        }
+
         float[,] GetChunkHeightmap(int2 chunkKey, TerrainData data, Vector3 terrainPosition)
         {
             if (heightmapCache.TryGetValue(chunkKey, out HeightmapCacheEntry cached) &&
@@ -496,10 +504,22 @@ namespace KAVS.World
 
             using var sample = ApplyMarker.Auto();
             pending.Remove(ready.key);
-            var tile = new Tile { bounds = ready.bounds };
+            Tile tile = null;
             try
             {
                 ready.handle.Complete();
+
+                // A job can finish after the player has moved out of its retention area or
+                // the source Terrain chunk has been recycled. Drop stale results before
+                // creating/uploading any GPU buffer.
+                Camera cam = ViewCamera();
+                float tileSize = terrain.chunkSize / TilesPerChunk;
+                float radius = PresetRadius[preset];
+                if (cam == null || !IsTileRetained(ready.key, tileSize, radius, cam.transform.position))
+                    return true;
+
+                tile = new Tile { bounds = ready.bounds };
+
                 // Transfer NativeList ownership from the completed job to the resident tile.
                 // This avoids allocating and copying a second persistent array on the main thread.
                 if (ready.blades.IsCreated && ready.blades.Length > 0)
@@ -531,7 +551,7 @@ namespace KAVS.World
             }
             catch
             {
-                tile.Dispose();
+                tile?.Dispose();
                 throw;
             }
             finally
@@ -590,8 +610,7 @@ namespace KAVS.World
             using var unloadSample = UnloadMarker.Auto();
             scratch.Clear();
             foreach (int2 key in tiles.Keys)
-                if (!TryGetTile(key, tileSize, out _, out Vector3 terrainPosition) ||
-                    NearestDistance(key, tileSize, terrainPosition, eye) > radius + tileSize)
+                if (!IsTileRetained(key, tileSize, radius, eye))
                     scratch.Add(key);
             foreach (int2 key in scratch)
             {
