@@ -54,6 +54,6 @@ Relative arguments are resolved from the directory where the command is run. Gen
 
 ## Scope and limitations
 
-Harness uses Unity API stubs. `KavsGrass` and `KAVSTreeChunk`/`TreeKit`/`TreeSpecies` stubs satisfy Terrain's external scheduling and placement interfaces; they do not execute grass or tree runtime behavior. Grass mesh generation, tree pooling/chopping/PhysX, wind, rendering, cutting, regrowth, real Unity Physics, Burst compilation, URP rendering, GPU work, and device performance are not tested here.
+Harness uses Unity API stubs. `KavsGrass` and `KAVSTreeChunk`/`TreeKit`/`TreeSpecies` stubs satisfy Terrain's external scheduling, placement and rendering-visibility interfaces; they do not execute grass or tree runtime behavior. Grass mesh generation, tree pooling/chopping/PhysX, wind, rendering, cutting, regrowth, real Unity Physics, Burst compilation, URP rendering, GPU work, and device performance are not tested here.
 
 Passing these tests validates only the code paths represented by the Harness. A passing result is not proof that every Unity system works in Play Mode; Unity Editor/Play Mode and Profiler validation are still required.
