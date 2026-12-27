@@ -7,7 +7,7 @@
 - [Обзор проекта](KAVS_PROJECT_OVERVIEW.md) — подтверждённая реализация и намеренно отсутствующие игровые системы.
 - [Структура репозитория](PROJECT_STRUCTURE.md) — каталоги, ownership, Unity metadata и правила изменений.
 - [Границы ассетов и систем](ASSET_AND_SYSTEM_BOUNDARIES.md) — проектный код, vendor assets, инструменты и тесты.
-- [KCC: архитектура и интеграция](Character/KCC_ARCHITECTURE.md) — оставленное ядро Kinematic Character Controller и требования к будущей интеграции.
+- [KCC: архитектура и интеграция](Character/KCC_ARCHITECTURE.md) — runtime player, движение, вода, input ownership и статус проверок.
 - [Единый мир](World/UNIFIED_WORLD.md) — Terrain backend, чанки и материалы.
 - [Вода](World/KAVS_WATER.md) — KAVS water integration и ShoreLine.
 

@@ -152,7 +152,7 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 - 102 Unity asset directories; all 102 have matching folder `.meta`.
 - 675 metadata files total; no missing pairs or orphan metadata files.
 - All 14 generated tree prefabs are referenced by `KAVSTreeKit/ForestKit/Kit.asset`; its remaining GUID reference resolves to the `TreeKit.cs` script.
-- The audio library contains 166 clip references matching the 166 tracked WAV files, plus its script and AudioMixer references.
+- The audio library contains 166 clip-reference entries (the same count as the 166 tracked WAV files), plus its script and AudioMixer references. The serialized reference count was checked; every individual WAV GUID was not exhaustively re-fetched.
 - Build Settings scene GUIDs and InputActionAsset GUID match their corresponding assets.
 - Package manifest has 47 direct dependencies; all 47 have matching lock entries and versions. The lock contains 14 additional transitive dependencies.
 
