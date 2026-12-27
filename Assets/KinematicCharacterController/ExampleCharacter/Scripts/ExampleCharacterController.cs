@@ -1,8 +1,7 @@
-﻿using System.Collections;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using KinematicCharacterController;
-using System;
 
 namespace KinematicCharacterController.Examples
 {
@@ -23,8 +22,7 @@ namespace KinematicCharacterController.Examples
         public float MoveAxisRight;
         public Quaternion CameraRotation;
         public bool JumpDown;
-        public bool CrouchDown;
-        public bool CrouchUp;
+        public bool SprintDown;
     }
 
     public struct AICharacterInputs
@@ -44,21 +42,28 @@ namespace KinematicCharacterController.Examples
     {
         public KinematicCharacterMotor Motor;
 
+        public event Action JumpStarted;
+        public event Action Landed;
+
+        public bool IsSprinting => _sprintRequested && Motor != null && Motor.GroundingStatus.IsStableOnGround;
+
         [Header("Stable Movement")]
-        public float MaxStableMoveSpeed = 10f;
+        public float MaxStableMoveSpeed = 5f;
+        public float MaxSprintMoveSpeed = 8f;
         public float StableMovementSharpness = 15f;
-        public float OrientationSharpness = 10f;
+        public float OrientationSharpness = 120f;
         public OrientationMethod OrientationMethod = OrientationMethod.TowardsCamera;
 
         [Header("Air Movement")]
-        public float MaxAirMoveSpeed = 15f;
-        public float AirAccelerationSpeed = 15f;
+        public float MaxAirMoveSpeed = 7f;
+        public float AirAccelerationSpeed = 7f;
         public float Drag = 0.1f;
 
         [Header("Jumping")]
         public bool AllowJumpingWhenSliding = false;
         public float JumpUpSpeed = 10f;
-        public float JumpScalableForwardSpeed = 10f;
+        // KAVS jump preserves horizontal momentum and adds no artificial forward boost.
+        public float JumpScalableForwardSpeed = 0f;
         public float JumpPreGroundingGraceTime = 0f;
         public float JumpPostGroundingGraceTime = 0f;
 
@@ -67,30 +72,32 @@ namespace KinematicCharacterController.Examples
         public BonusOrientationMethod BonusOrientationMethod = BonusOrientationMethod.None;
         public float BonusOrientationSharpness = 10f;
         public Vector3 Gravity = new Vector3(0, -30f, 0);
-        public Transform MeshRoot;
-        public Transform CameraFollowPoint;
-        public float CrouchedCapsuleHeight = 1f;
 
         public CharacterState CurrentCharacterState { get; private set; }
 
-        private Collider[] _probedColliders = new Collider[8];
-        private RaycastHit[] _probedHits = new RaycastHit[8];
         private Vector3 _moveInputVector;
         private Vector3 _lookInputVector;
         private bool _jumpRequested = false;
+        private bool _sprintRequested;
         private bool _jumpConsumed = false;
         private bool _jumpedThisFrame = false;
         private float _timeSinceJumpRequested = Mathf.Infinity;
         private float _timeSinceLastAbleToJump = 0f;
         private Vector3 _internalVelocityAdd = Vector3.zero;
-        private bool _shouldBeCrouching = false;
-        private bool _isCrouching = false;
 
-        private Vector3 lastInnerNormal = Vector3.zero;
-        private Vector3 lastOuterNormal = Vector3.zero;
 
         private void Awake()
         {
+            if (Motor == null)
+                Motor = GetComponent<KinematicCharacterMotor>();
+
+            if (Motor == null)
+            {
+                Debug.LogError("[KAVS KCC] KinematicCharacterMotor is missing.", this);
+                enabled = false;
+                return;
+            }
+
             // Handle initial state
             TransitionToState(CharacterState.Default);
 
@@ -138,11 +145,12 @@ namespace KinematicCharacterController.Examples
         }
 
         /// <summary>
-        /// This is called every frame by ExamplePlayer in order to tell the character what its inputs are
+        /// Called by the KAVS Input System bridge to provide the current character input state.
         /// </summary>
         public void SetInputs(ref PlayerCharacterInputs inputs)
         {
             // Clamp input
+            _sprintRequested = inputs.SprintDown;
             Vector3 moveInputVector = Vector3.ClampMagnitude(new Vector3(inputs.MoveAxisRight, 0f, inputs.MoveAxisForward), 1f);
 
             // Calculate camera direction and rotation on the character plane
@@ -175,23 +183,6 @@ namespace KinematicCharacterController.Examples
                         {
                             _timeSinceJumpRequested = 0f;
                             _jumpRequested = true;
-                        }
-
-                        // Crouching input
-                        if (inputs.CrouchDown)
-                        {
-                            _shouldBeCrouching = true;
-
-                            if (!_isCrouching)
-                            {
-                                _isCrouching = true;
-                                Motor.SetCapsuleDimensions(0.5f, CrouchedCapsuleHeight, CrouchedCapsuleHeight * 0.5f);
-                                MeshRoot.localScale = new Vector3(1f, 0.5f, 1f);
-                            }
-                        }
-                        else if (inputs.CrouchUp)
-                        {
-                            _shouldBeCrouching = false;
                         }
 
                         break;
@@ -297,7 +288,8 @@ namespace KinematicCharacterController.Examples
                             // Calculate target velocity
                             Vector3 inputRight = Vector3.Cross(_moveInputVector, Motor.CharacterUp);
                             Vector3 reorientedInput = Vector3.Cross(effectiveGroundNormal, inputRight).normalized * _moveInputVector.magnitude;
-                            Vector3 targetMovementVelocity = reorientedInput * MaxStableMoveSpeed;
+                            float targetSpeed = _sprintRequested ? MaxSprintMoveSpeed : MaxStableMoveSpeed;
+                            Vector3 targetMovementVelocity = reorientedInput * targetSpeed;
 
                             // Smooth movement Velocity
                             currentVelocity = Vector3.Lerp(currentVelocity, targetMovementVelocity, 1f - Mathf.Exp(-StableMovementSharpness * deltaTime));
@@ -374,6 +366,7 @@ namespace KinematicCharacterController.Examples
                                 _jumpRequested = false;
                                 _jumpConsumed = true;
                                 _jumpedThisFrame = true;
+                                JumpStarted?.Invoke();
                             }
                         }
 
@@ -422,28 +415,6 @@ namespace KinematicCharacterController.Examples
                             }
                         }
 
-                        // Handle uncrouching
-                        if (_isCrouching && !_shouldBeCrouching)
-                        {
-                            // Do an overlap test with the character's standing height to see if there are any obstructions
-                            Motor.SetCapsuleDimensions(0.5f, 2f, 1f);
-                            if (Motor.CharacterOverlap(
-                                Motor.TransientPosition,
-                                Motor.TransientRotation,
-                                _probedColliders,
-                                Motor.CollidableLayers,
-                                QueryTriggerInteraction.Ignore) > 0)
-                            {
-                                // If obstructions, just stick to crouching dimensions
-                                Motor.SetCapsuleDimensions(0.5f, CrouchedCapsuleHeight, CrouchedCapsuleHeight * 0.5f);
-                            }
-                            else
-                            {
-                                // If no obstructions, uncrouch
-                                MeshRoot.localScale = new Vector3(1f, 1f, 1f);
-                                _isCrouching = false;
-                            }
-                        }
                         break;
                     }
             }
@@ -503,6 +474,7 @@ namespace KinematicCharacterController.Examples
 
         protected void OnLanded()
         {
+            Landed?.Invoke();
         }
 
         protected void OnLeaveStableGround()

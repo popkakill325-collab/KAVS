@@ -195,6 +195,13 @@ namespace KAVS.World
         readonly List<int2> ringOffsets = new List<int2>();
         readonly List<int2> queue = new List<int2>();
         readonly List<int2> tmpKeys = new List<int2>();
+        int refreshRingOffsetCursor;
+        int refreshRecycleCursor;
+        bool refreshInProgress;
+        bool refreshActiveScanStarted;
+        bool refreshActiveScanCompleted;
+        bool refreshActiveEnumeratorValid;
+        Dictionary<int2, Chunk>.Enumerator refreshActiveEnumerator;
         // Neighbor links are refreshed once per affected tile at the end of the frame.
         readonly List<int2> terrainNeighborRefreshQueue = new List<int2>();
         readonly HashSet<int2> terrainNeighborRefreshSet = new HashSet<int2>();
@@ -224,6 +231,8 @@ namespace KAVS.World
         const int UnityTerrainHeightmapResolution = 65;
         const int UnityTerrainAlphamapResolution = 128;
         const int TerrainAlphamapRowsPerBatch = 32;
+        const int MaxRefreshOffsetsPerFrame = 64;
+        const double RefreshWorkBudgetMilliseconds = 0.45;
 
         static int GetTerrainAlphamapResolution() => UnityTerrainAlphamapResolution;
 
@@ -422,12 +431,13 @@ namespace KAVS.World
             int2 c = WorldToChunk(target.position);
             if (first || !c.Equals(lastCenter))
             {
-                lastCenter = c;
-                RefreshWanted(c);
+                BeginRefreshWanted(c);
                 // The queue is distance-sorted: the spawn tile is scheduled first by PumpJobs,
                 // but no JobHandle.Complete is allowed to stall the first world frame.
                 if (first) first = false;
             }
+
+            PumpRefreshWanted();
 
             applicationsThisFrame = 0;
             jobsScheduledThisFrame = false;
@@ -450,7 +460,10 @@ namespace KAVS.World
             }
 
             PumpTerrainAlphamapApply();
-            PumpTerrainHeightmapSync();
+            // The refresh pass walks the active dictionary over multiple frames.
+            // Do not publish into that dictionary until its enumerator has finished.
+            if (!refreshActiveEnumeratorValid)
+                PumpTerrainHeightmapSync();
             PumpTerrainLodRefreshQueue();
             FlushTerrainNeighborRefreshQueue();
             PumpGrass();
@@ -1019,103 +1032,208 @@ namespace KAVS.World
             return Mathf.Lerp(terrainHeightmapPixelError, farError, t);
         }
 
-        void RefreshWanted(int2 center)
+        void BeginRefreshWanted(int2 center)
         {
+            lastCenter = center;
+
+            queue.Clear();
+            queueHead = 0;
+            propQueue.Clear();
+            propQueueHead = 0;
+            tmpKeys.Clear();
+
+            refreshRingOffsetCursor = 0;
+            refreshRecycleCursor = 0;
+            refreshActiveEnumerator = default;
+            refreshActiveEnumeratorValid = false;
+            refreshActiveScanStarted = false;
+            refreshActiveScanCompleted = false;
+            refreshInProgress = true;
+        }
+
+        bool HasRefreshWorkBudget(double refreshStartTime)
+        {
+            double elapsed = (Time.realtimeSinceStartupAsDouble - refreshStartTime) * 1000.0;
+            double budget = Math.Min(
+                RefreshWorkBudgetMilliseconds,
+                Math.Max(0.05, mainThreadWorkBudgetMilliseconds * 0.4));
+            return elapsed < budget && HasMainThreadWorkBudget();
+        }
+
+        void PumpRefreshWanted()
+        {
+            if (!refreshInProgress)
+                return;
+
             using var refreshSample = RefreshWantedMarker.Auto();
+            double refreshStartTime = Time.realtimeSinceStartupAsDouble;
             int visibleRadius = EffectiveViewRadius;
             int preloadRadius = EffectivePreloadRadius;
             double unload = (double)preloadRadius + Mathf.Clamp(unloadMargin, 0, 4);
             double unload2 = unload * unload;
             double visible2 = (double)visibleRadius * visibleRadius;
+            double preload2 = (double)preloadRadius * preloadRadius;
+            double drop = (double)treeRadius + 1.0;
+            double drop2 = drop * drop;
+            int treeRadiusSquared = treeRadius * treeRadius;
 
-            using (RefreshRecycleMarker.Auto())
+            // ringOffsets is sorted nearest-first. Process only a bounded prefix so the
+            // nearest terrain coordinates enter PumpJobs immediately while the rest of the
+            // wanted set is built over subsequent frames.
+            using (RefreshQueueMarker.Auto())
+            using (RefreshPropsQueueMarker.Auto())
             {
-                tmpKeys.Clear();
-                foreach (var kv in active)
-                    if (D2(kv.Key, center) > unload2) tmpKeys.Add(kv.Key);
-                for (int i = 0; i < tmpKeys.Count; i++) Recycle(tmpKeys[i]);
+                int processed = 0;
+                while (refreshRingOffsetCursor < ringOffsets.Count &&
+                       processed < MaxRefreshOffsetsPerFrame &&
+                       HasRefreshWorkBudget(refreshStartTime))
+                {
+                    int2 offset = ringOffsets[refreshRingOffsetCursor++];
+                    int2 coord = lastCenter + offset;
+                    double distanceSquared = D2(coord, lastCenter);
+                    bool shouldBeVisible = distanceSquared <= visible2;
+                    bool hasActive = active.TryGetValue(coord, out Chunk chunk);
+
+                    if (hasActive)
+                    {
+                        bool isVisible = chunk.go != null && chunk.go.activeSelf;
+                        if (shouldBeVisible && !isVisible)
+                        {
+                            chunk.go.SetActive(true);
+                            QueueTerrainNeighborsAround(coord, true);
+                        }
+                        else if (!shouldBeVisible && isVisible)
+                        {
+                            if (chunk.terrainCollider != null)
+                                chunk.terrainCollider.enabled = false;
+                            ClearProps(chunk);
+                            chunk.go.SetActive(false);
+                            QueueTerrainNeighborsAround(coord, true);
+                        }
+
+                        UpdateCollider(chunk, lastCenter);
+
+                        if (chunk.terrain != null)
+                        {
+                            float pixelError = GetTerrainPixelError(coord, lastCenter);
+                            if (!Mathf.Approximately(chunk.terrain.heightmapPixelError, pixelError))
+                                QueueTerrainLodRefresh(coord);
+                        }
+
+                        if (trees || rocks)
+                        {
+                            if ((!shouldBeVisible || distanceSquared > drop2) && chunk.hasProps)
+                                ClearProps(chunk);
+
+                            if (distanceSquared <= treeRadiusSquared &&
+                                shouldBeVisible &&
+                                chunk.go != null && chunk.go.activeSelf &&
+                                !chunk.hasProps && !propPendingSet.Contains(coord))
+                                propQueue.Add(coord);
+                        }
+                    }
+                    else if (!pendingSet.Contains(coord) &&
+                             !terrainAlphamapApplySet.Contains(coord) &&
+                             !terrainHeightmapSyncSet.Contains(coord))
+                    {
+                        queue.Add(coord);
+                    }
+
+                    processed++;
+                }
             }
 
-            using (RefreshQueueMarker.Auto())
+            // Start the dictionary pass only after the nearest-first work queue is populated.
+            // Terrain publication is paused while this enumerator is alive so the Dictionary
+            // cannot be structurally modified between frames.
+            if (refreshRingOffsetCursor >= ringOffsets.Count && !refreshActiveScanStarted)
             {
-                queue.Clear();
-                queueHead = 0;
-                for (int i = 0; i < ringOffsets.Count; i++)
-                {
-                    int2 coord = center + ringOffsets[i];
-                    if (!active.ContainsKey(coord) && !pendingSet.Contains(coord) &&
-                        !terrainAlphamapApplySet.Contains(coord) &&
-                        !terrainHeightmapSyncSet.Contains(coord))
-                        queue.Add(coord);
-                }
+                tmpKeys.Clear();
+                refreshRecycleCursor = 0;
+                refreshActiveEnumerator = active.GetEnumerator();
+                refreshActiveEnumeratorValid = active.Count > 0;
+                refreshActiveScanStarted = true;
+                refreshActiveScanCompleted = !refreshActiveEnumeratorValid;
             }
 
             using (RefreshActiveMarker.Auto())
-            foreach (var kv in active)
             {
-                Chunk ch = kv.Value;
-                bool shouldBeVisible = D2(kv.Key, center) <= visible2;
-                bool isVisible = ch.go != null && ch.go.activeSelf;
-
-                if (shouldBeVisible && !isVisible)
+                while (refreshActiveEnumeratorValid &&
+                       HasRefreshWorkBudget(refreshStartTime))
                 {
-                    ch.go.SetActive(true);
-                    QueueTerrainNeighborsAround(kv.Key, true);
-                }
-                else if (!shouldBeVisible && isVisible)
-                {
-                    if (ch.terrainCollider != null)
-                        ch.terrainCollider.enabled = false;
-                    ClearProps(ch);
-                    ch.go.SetActive(false);
-                    QueueTerrainNeighborsAround(kv.Key, true);
-                }
+                    if (!refreshActiveEnumerator.MoveNext())
+                    {
+                        refreshActiveEnumerator = default;
+                        refreshActiveEnumeratorValid = false;
+                        refreshActiveScanCompleted = true;
+                        break;
+                    }
 
-                UpdateCollider(ch, center);
+                    KeyValuePair<int2, Chunk> entry = refreshActiveEnumerator.Current;
+                    double distanceSquared = D2(entry.Key, lastCenter);
+                    if (distanceSquared > unload2)
+                    {
+                        tmpKeys.Add(entry.Key);
+                        continue;
+                    }
 
-                if (ch.terrain != null)
-                {
-                    float pixelError = GetTerrainPixelError(kv.Key, center);
-                    if (!Mathf.Approximately(ch.terrain.heightmapPixelError, pixelError))
-                        QueueTerrainLodRefresh(kv.Key);
+                    // All coordinates inside the preload ring were already handled in
+                    // nearest-first order above. This pass only handles retained outer chunks.
+                    if (distanceSquared <= preload2)
+                        continue;
+
+                    Chunk chunk = entry.Value;
+                    bool shouldBeVisible = distanceSquared <= visible2;
+                    bool isVisible = chunk.go != null && chunk.go.activeSelf;
+                    if (shouldBeVisible && !isVisible)
+                    {
+                        chunk.go.SetActive(true);
+                        QueueTerrainNeighborsAround(entry.Key, true);
+                    }
+                    else if (!shouldBeVisible && isVisible)
+                    {
+                        if (chunk.terrainCollider != null)
+                            chunk.terrainCollider.enabled = false;
+                        ClearProps(chunk);
+                        chunk.go.SetActive(false);
+                        QueueTerrainNeighborsAround(entry.Key, true);
+                    }
+
+                    UpdateCollider(chunk, lastCenter);
+
+                    if (chunk.terrain != null)
+                    {
+                        float pixelError = GetTerrainPixelError(entry.Key, lastCenter);
+                        if (!Mathf.Approximately(chunk.terrain.heightmapPixelError, pixelError))
+                            QueueTerrainLodRefresh(entry.Key);
+                    }
+
+                    if ((trees || rocks) &&
+                        (!shouldBeVisible || distanceSquared > drop2) &&
+                        chunk.hasProps)
+                        ClearProps(chunk);
                 }
             }
 
-            using (RefreshPropsQueueMarker.Auto())
+            if (refreshActiveScanCompleted)
             {
-                propQueue.Clear();
-                propQueueHead = 0;
-                if (trees || rocks)
+                using (RefreshRecycleMarker.Auto())
                 {
-                    int tr2 = treeRadius * treeRadius;
-                    int drop2 = (treeRadius + 1) * (treeRadius + 1);
-
-                    // First release foliage that is no longer in its retention radius.
-                    // Queue ordering is built separately from the already distance-sorted ringOffsets.
-                    foreach (var kv in active)
+                    while (refreshRecycleCursor < tmpKeys.Count &&
+                           HasRefreshWorkBudget(refreshStartTime))
                     {
-                        Chunk ch = kv.Value;
-                        bool visible = ch.go != null && ch.go.activeSelf;
-                        if ((!visible || D2(kv.Key, center) > drop2) && ch.hasProps)
-                            ClearProps(ch);
+                        Recycle(tmpKeys[refreshRecycleCursor]);
+                        refreshRecycleCursor++;
                     }
+                }
 
-                    // ringOffsets is sorted once during Setup. Reuse that ordering instead of
-                    // sorting the active dictionary's candidates on every chunk-boundary crossing.
-                    for (int i = 0; i < ringOffsets.Count; i++)
-                    {
-                        int2 offset = ringOffsets[i];
-                        if (offset.x * offset.x + offset.y * offset.y > tr2)
-                            break;
-
-                        int2 coord = center + offset;
-                        if (!active.TryGetValue(coord, out Chunk ch) ||
-                            ch.go == null || !ch.go.activeSelf ||
-                            ch.hasProps || propPendingSet.Contains(coord))
-                            continue;
-
-                        propQueue.Add(coord);
-                    }
+                if (refreshRecycleCursor >= tmpKeys.Count)
+                {
+                    tmpKeys.Clear();
+                    refreshInProgress = false;
+                    refreshActiveScanStarted = false;
+                    refreshActiveScanCompleted = false;
+                    refreshRecycleCursor = 0;
                 }
             }
         }
@@ -2138,6 +2256,16 @@ namespace KAVS.World
 
         void ClearAll(bool releaseTerrainBuffers)
         {
+            // Invalidate any multi-frame refresh before clearing the active dictionary.
+            refreshInProgress = false;
+            refreshRingOffsetCursor = 0;
+            refreshRecycleCursor = 0;
+            refreshActiveScanStarted = false;
+            refreshActiveScanCompleted = false;
+            refreshActiveEnumeratorValid = false;
+            refreshActiveEnumerator = default;
+            tmpKeys.Clear();
+
             for (int i = 0; i < pending.Count; i++)
             {
                 PendingJob job = pending[i];

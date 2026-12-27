@@ -10,9 +10,12 @@ public class WorldSettings
 {
     public string name = "Затерянная бухта";
     public int seed;
-    public bool hasSpawnPoint;
-    public float spawnX, spawnY, spawnZ, spawnYaw;
     public int trees = 65, resources = 50; // Legacy save field; currently drives rock density.
+
+    // Stable gameplay spawn chosen by KavsMenuWorldPreview for this exact seed.
+    public bool hasSpawnPoint;
+    public float spawnX, spawnY, spawnZ;
+    public float spawnYaw;
 }
 
 [RequireComponent(typeof(UIDocument))]
@@ -209,15 +212,13 @@ public partial class KavsMenu : MonoBehaviour
         var bar = Box(page, "bar");
         var graphics = Box(page, null);
         var audio = Box(page, null);
-        var controls = Box(page, null);
-        var tabs = new[] { graphics, audio, controls };
+        var tabs = new[] { graphics, audio };
         void Open(VisualElement tab)
         {
             foreach (var t in tabs) t.style.display = t == tab ? DisplayStyle.Flex : DisplayStyle.None;
         }
         Btn(bar, "Графика", () => Open(graphics));
         Btn(bar, "Звук", () => Open(audio));
-        Btn(bar, "Управление", () => Open(controls));
         Open(graphics);
 
         var displayModes = Screen.resolutions
@@ -304,10 +305,6 @@ public partial class KavsMenu : MonoBehaviour
         var percent = Enumerable.Range(0, 11).Select(i => $"{i * 10}%").ToArray();
         Saved(audio, "Общая громкость", "kavs.master", percent, 8, i => AudioListener.volume = i / 10f);
 
-        var sens = new[] { "0.4", "0.8", "1.2", "1.6", "2.0" };
-        Saved(controls, "Чувствительность камеры", "kavs.sens", sens, 2, _ => { });
-        Saved(controls, "Инверсия по вертикали", "kavs.invertY", new[] { "Выкл.", "Вкл." }, 0, _ => { });
-        Saved(controls, "Режим бега", "kavs.sprint", new[] { "Удерживать", "Переключение" }, 0, _ => { });
 
         Btn(page, "Назад", () => { PlayerPrefs.Save(); Show(main); });
     }
@@ -380,19 +377,6 @@ public partial class KavsMenu : MonoBehaviour
 
         settings.trees = Mathf.Clamp(settings.trees, 0, 100);
         settings.resources = Mathf.Clamp(settings.resources, 0, 100);
-
-        bool validSpawn = !float.IsNaN(settings.spawnX) && !float.IsInfinity(settings.spawnX) &&
-                          !float.IsNaN(settings.spawnY) && !float.IsInfinity(settings.spawnY) &&
-                          !float.IsNaN(settings.spawnZ) && !float.IsInfinity(settings.spawnZ) &&
-                          !float.IsNaN(settings.spawnYaw) && !float.IsInfinity(settings.spawnYaw);
-        if (!validSpawn)
-        {
-            settings.hasSpawnPoint = false;
-            settings.spawnX = 0f;
-            settings.spawnY = 0f;
-            settings.spawnZ = 0f;
-            settings.spawnYaw = 0f;
-        }
     }
 
     void Load(WorldSettings w, bool isNew)

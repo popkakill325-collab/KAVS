@@ -103,6 +103,7 @@ namespace KAVS.World
         Material material;
         Mesh nearMesh, farMesh, flowerMesh;
         readonly Dictionary<int2, Tile> tiles = new Dictionary<int2, Tile>();
+        readonly Queue<Tile> pendingRelease = new Queue<Tile>();
         readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
         readonly List<int2> scratch = new List<int2>();
         readonly Dictionary<int2, HeightmapCacheEntry> heightmapCache = new Dictionary<int2, HeightmapCacheEntry>();
@@ -168,6 +169,14 @@ namespace KAVS.World
                 catch (System.Exception exception) { Debug.LogException(exception, this); }
             }
             tiles.Clear();
+
+            // Scene/world teardown is not a streaming frame: release every queued tile here.
+            while (pendingRelease.Count > 0)
+            {
+                try { pendingRelease.Dequeue().Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception, this); }
+            }
+
             heightmapCache.Clear();
         }
 
@@ -176,18 +185,23 @@ namespace KAVS.World
         {
             if (terrain == null || !terrain.isActiveAndEnabled || !terrain.IsGrassSourceReady)
             {
-                if (tiles.Count > 0 || pending.Count > 0 || heightmapCache.Count > 0) Clear();
+                if (tiles.Count > 0 || pending.Count > 0 || pendingRelease.Count > 0 || heightmapCache.Count > 0) Clear();
                 return;
             }
 
             SyncWorld();
             Camera cam = ViewCamera();
-            if (cam == null) return;
+            if (cam == null)
+            {
+                PumpTileReleases();
+                return;
+            }
 
             float radius = PresetRadius[preset];
             Vector3 eye = cam.transform.position;
 
             Unload(eye, terrain.chunkSize / TilesPerChunk, radius);
+            PumpTileReleases();
             UpdateTrail();
             UpdateMaterial(radius);
 
@@ -338,6 +352,14 @@ namespace KAVS.World
             int2 chunk = (int2)math.floor((float2)key / TilesPerChunk);
             data = terrain.GetGrassTerrainData(chunk, out terrainPosition);
             return data != null;
+        }
+
+        bool IsTileRetained(int2 key, float tileSize, float radius, Vector3 eye)
+        {
+            if (!TryGetTile(key, tileSize, out _, out Vector3 terrainPosition))
+                return false;
+
+            return NearestDistance(key, tileSize, terrainPosition, eye) <= radius + tileSize;
         }
 
         float[,] GetChunkHeightmap(int2 chunkKey, TerrainData data, Vector3 terrainPosition)
@@ -496,10 +518,22 @@ namespace KAVS.World
 
             using var sample = ApplyMarker.Auto();
             pending.Remove(ready.key);
-            var tile = new Tile { bounds = ready.bounds };
+            Tile tile = null;
             try
             {
                 ready.handle.Complete();
+
+                // A job can finish after the player has moved out of its retention area or
+                // the source Terrain chunk has been recycled. Drop stale results before
+                // creating/uploading any GPU buffer.
+                Camera cam = ViewCamera();
+                float tileSize = terrain.chunkSize / TilesPerChunk;
+                float radius = PresetRadius[preset];
+                if (cam == null || !IsTileRetained(ready.key, tileSize, radius, cam.transform.position))
+                    return true;
+
+                tile = new Tile { bounds = ready.bounds };
+
                 // Transfer NativeList ownership from the completed job to the resident tile.
                 // This avoids allocating and copying a second persistent array on the main thread.
                 if (ready.blades.IsCreated && ready.blades.Length > 0)
@@ -531,7 +565,7 @@ namespace KAVS.World
             }
             catch
             {
-                tile.Dispose();
+                tile?.Dispose();
                 throw;
             }
             finally
@@ -590,14 +624,37 @@ namespace KAVS.World
             using var unloadSample = UnloadMarker.Auto();
             scratch.Clear();
             foreach (int2 key in tiles.Keys)
-                if (!TryGetTile(key, tileSize, out _, out Vector3 terrainPosition) ||
-                    NearestDistance(key, tileSize, terrainPosition, eye) > radius + tileSize)
+                if (!IsTileRetained(key, tileSize, radius, eye))
                     scratch.Add(key);
             foreach (int2 key in scratch)
             {
-                using (ReleaseTileMarker.Auto())
-                    tiles[key].Dispose();
+                if (!tiles.TryGetValue(key, out Tile tile))
+                    continue;
+
+                // Remove stale geometry from the draw list immediately, but defer GPU/CPU
+                // resource release so a chunk transition cannot destroy many buffers at once.
                 tiles.Remove(key);
+                pendingRelease.Enqueue(tile);
+            }
+        }
+
+        void PumpTileReleases()
+        {
+            // One resident tile per frame bounds the number of GPU buffer releases and
+            // persistent NativeList disposals performed by grass streaming.
+            if (pendingRelease.Count == 0)
+                return;
+
+            using var sample = ReleaseTileMarker.Auto();
+            Tile tile = pendingRelease.Dequeue();
+            try
+            {
+                tile.Dispose();
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogError("[KAVS Grass] Failed to release a streamed grass tile.", this);
+                Debug.LogException(exception, this);
             }
         }
 

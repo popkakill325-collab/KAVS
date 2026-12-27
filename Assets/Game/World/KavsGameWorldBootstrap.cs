@@ -1,201 +1,221 @@
-using UnityEngine;
-using KAVS.World;
-using StarterAssets;
-using KAVS.Water;
+using System;
+using System.Collections;
+using KinematicCharacterController;
+using KinematicCharacterController.Examples;
 using KAVS.Audio;
+using KAVS.Character;
+using KAVS.Water;
+using KAVS.World;
+using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
-/// Applies the selected menu world to the dedicated gameplay scene before terrain streaming starts.
+/// Loads the selected world and creates the local first-person KCC player.
+/// The spawn comes from KavsMenuWorldPreview and is never re-rolled in gameplay.
 /// </summary>
 [DefaultExecutionOrder(-100)]
 [DisallowMultipleComponent]
 public sealed class KavsGameWorldBootstrap : MonoBehaviour
 {
+    private const float FirstPersonEyeHeight = 1.65f;
+    private const float SpawnColliderTimeoutSeconds = 30f;
+    private const float SpawnGroundOffset = 0.02f;
+
     [SerializeField] private InfiniteTerrain terrain;
-    [SerializeField] private Transform playerRoot;
-    [SerializeField, Min(10f)] private float fallRecoveryDepth = 30f;
+    [SerializeField] private InputActionAsset playerInputActions;
 
-    private CharacterController characterController;
-    private FirstPersonController movementController;
-    private Vector3 lastSafePosition;
-    private Quaternion lastSafeRotation = Quaternion.identity;
-    private bool hasSafePosition;
-    private bool spawnTerrainReady;
-    private bool characterControllerWasEnabled;
-    private bool movementControllerWasEnabled;
-    private Vector3 requestedSpawnPosition;
-    private Quaternion requestedSpawnRotation = Quaternion.identity;
-    private float recoveryCooldownUntil;
-
-    private void Start()
+    private IEnumerator Start()
     {
         if (terrain == null)
             terrain = FindAnyObjectByType<InfiniteTerrain>();
 
-        if (terrain == null || playerRoot == null)
+        if (terrain == null)
         {
-            Debug.LogError("[KAVS World Bootstrap] Terrain or Player reference is missing.");
-            return;
+            Debug.LogError("[KAVS World Bootstrap] Terrain reference is missing.", this);
+            yield break;
         }
 
         if (!PlayerPrefs.HasKey(KavsMenu.SaveKey))
         {
-            Debug.LogError("[KAVS World Bootstrap] No selected world was saved by the main menu.");
-            return;
+            Debug.LogError("[KAVS World Bootstrap] No selected world was saved by the main menu.", this);
+            yield break;
         }
 
-        WorldSettings settings = JsonUtility.FromJson<WorldSettings>(
-            PlayerPrefs.GetString(KavsMenu.SaveKey));
+        WorldSettings settings = null;
+        Exception settingsParseException = null;
+        try
+        {
+            settings = JsonUtility.FromJson<WorldSettings>(
+                PlayerPrefs.GetString(KavsMenu.SaveKey));
+        }
+        catch (Exception exception)
+        {
+            settingsParseException = exception;
+        }
+
+        if (settingsParseException != null)
+        {
+            Debug.LogError("[KAVS World Bootstrap] Saved world settings could not be parsed.", this);
+            Debug.LogException(settingsParseException, this);
+            yield break;
+        }
 
         if (settings == null)
         {
-            Debug.LogError("[KAVS World Bootstrap] Saved world settings could not be read.");
-            return;
+            Debug.LogError("[KAVS World Bootstrap] Saved world settings are empty or invalid.", this);
+            yield break;
         }
+
+        if (settings.seed == 0 || !settings.hasSpawnPoint ||
+            !IsFinite(settings.spawnX) || !IsFinite(settings.spawnY) ||
+            !IsFinite(settings.spawnZ) || !IsFinite(settings.spawnYaw))
+        {
+            Debug.LogError(
+                "[KAVS World Bootstrap] The save has no valid seed-based spawn point. " +
+                "Return to the main menu so it can select and persist the spawn for this seed.",
+                this);
+            yield break;
+        }
+
+        Camera worldCamera = Camera.main;
+        if (worldCamera == null)
+        {
+            Debug.LogError("[KAVS World Bootstrap] Main Camera is missing.", this);
+            yield break;
+        }
+
+        if (playerInputActions == null)
+        {
+            Debug.LogError(
+                "[KAVS World Bootstrap] InputSystem_Actions InputActionAsset reference is missing.",
+                this);
+            yield break;
+        }
+
+        Vector3 savedSpawn = new Vector3(settings.spawnX, settings.spawnY, settings.spawnZ);
+        Quaternion spawnRotation = Quaternion.Euler(0f, settings.spawnYaw, 0f);
+
+        // Keep the camera live during world streaming, positioned at the persisted FPS spawn.
+        // The Terrain target follows it until the collision tile is fully published.
+        worldCamera.transform.SetPositionAndRotation(
+            savedSpawn + Vector3.up * FirstPersonEyeHeight,
+            spawnRotation);
+
+        KAVSUnderwaterController underwater =
+            worldCamera.GetComponent<KAVSUnderwaterController>();
+        if (underwater == null)
+            underwater = worldCamera.gameObject.AddComponent<KAVSUnderwaterController>();
+        underwater.Configure(worldCamera);
 
         terrain.enabled = false;
-        terrain.seed = settings.seed != 0 ? settings.seed : 1337;
+        terrain.seed = settings.seed;
         ApplyGraphicsSettings(terrain);
         terrain.liftTargetAboveGround = false;
-        terrain.target = playerRoot;
-
-        characterController = playerRoot.GetComponent<CharacterController>();
-        KAVSPlayerAudio.Ensure(playerRoot.gameObject);
-        KAVSWaterInteractor.Ensure(playerRoot.gameObject);
-        movementController = playerRoot.GetComponent<FirstPersonController>();
-
-        Camera playerCamera = playerRoot.GetComponentInChildren<Camera>(true);
-        if (playerCamera == null)
-            playerCamera = Camera.main;
-        if (playerCamera != null)
-        {
-            var underwater = playerCamera.GetComponent<KAVS.Water.KAVSUnderwaterController>();
-            if (underwater == null)
-                underwater = playerCamera.gameObject.AddComponent<KAVS.Water.KAVSUnderwaterController>();
-            underwater.Configure(playerCamera);
-        }
-
-        characterControllerWasEnabled = characterController != null && characterController.enabled;
-        movementControllerWasEnabled = movementController != null && movementController.enabled;
-
-        // Freeze player physics/input while the first streamed Terrain collider is being created.
-        if (movementController != null)
-            movementController.enabled = false;
-        if (characterController != null)
-            characterController.enabled = false;
-
-        requestedSpawnPosition = settings.hasSpawnPoint
-            ? new Vector3(settings.spawnX, settings.spawnY, settings.spawnZ)
-            : new Vector3(0f, 12f, 0f);
-        requestedSpawnRotation = Quaternion.Euler(0f, settings.spawnYaw, 0f);
-        playerRoot.SetPositionAndRotation(requestedSpawnPosition, requestedSpawnRotation);
-        spawnTerrainReady = false;
-        hasSafePosition = false;
-
-        Transform cameraTarget = FindChild(playerRoot, "PlayerCameraRoot");
-        if (cameraTarget == null)
-            cameraTarget = FindChild(playerRoot, "CinemachineCameraTarget");
-        if (cameraTarget != null)
-            cameraTarget.localRotation = Quaternion.Euler(8f, 0f, 0f);
-
         terrain.treeDensity = Mathf.Clamp01(settings.trees / 100f);
         terrain.rockDensity = Mathf.Clamp01(settings.resources / 100f);
-
-        // CharacterController spawning cannot complete without a TerrainCollider.
-        // This is a gameplay invariant, not an optional visual/streaming quality setting.
-        if (!terrain.colliders)
-        {
-            Debug.LogWarning(
-                "[KAVS World Bootstrap] Terrain colliders were disabled; enabling them for player movement.",
-                this);
-            terrain.colliders = true;
-        }
-
+        terrain.target = worldCamera.transform;
         terrain.enabled = true;
         terrain.Rebuild();
 
-        Debug.Log($"[KAVS World Bootstrap] Loaded seed {terrain.seed} at {requestedSpawnPosition}.");
-    }
-
-    private void Update()
-    {
-        if (terrain == null || playerRoot == null || !terrain.enabled ||
-            Time.unscaledTime < recoveryCooldownUntil)
-            return;
-
-        if (!spawnTerrainReady)
+        float colliderDeadline = Time.realtimeSinceStartup + SpawnColliderTimeoutSeconds;
+        while (Time.realtimeSinceStartup < colliderDeadline &&
+               !terrain.IsColliderReadyAt(savedSpawn.x, savedSpawn.z))
         {
-            if (!terrain.IsColliderReadyAt(requestedSpawnPosition.x, requestedSpawnPosition.z))
-                return;
+            yield return null;
+        }
 
-            float groundHeight = terrain.SampleHeight(requestedSpawnPosition.x, requestedSpawnPosition.z);
-            Vector3 stableSpawn = new Vector3(
-                requestedSpawnPosition.x,
-                groundHeight + 0.35f,
-                requestedSpawnPosition.z);
+        if (!terrain.IsColliderReadyAt(savedSpawn.x, savedSpawn.z))
+        {
+            Debug.LogError(
+                $"[KAVS World Bootstrap] TerrainCollider did not become ready at the saved " +
+                $"spawn ({savedSpawn.x:0.0}, {savedSpawn.z:0.0}) within " +
+                $"{SpawnColliderTimeoutSeconds:0} seconds. The player was not enabled.",
+                this);
+            yield break;
+        }
 
-            playerRoot.SetPositionAndRotation(stableSpawn, requestedSpawnRotation);
+        float groundHeight = terrain.SampleHeight(savedSpawn.x, savedSpawn.z);
+        if (!IsFinite(groundHeight))
+        {
+            Debug.LogError("[KAVS World Bootstrap] Terrain returned a non-finite spawn height.", this);
+            yield break;
+        }
+
+        GameObject playerRoot = null;
+        Exception playerCreationException = null;
+        try
+        {
+            // The player has a collision capsule only. No visible third-person body,
+            // Unity CharacterController or Rigidbody is created for the local FPS player.
+            playerRoot = new GameObject("Player (KCC FPS)");
+            playerRoot.SetActive(false);
+            playerRoot.transform.SetPositionAndRotation(
+                new Vector3(savedSpawn.x, groundHeight + SpawnGroundOffset, savedSpawn.z),
+                spawnRotation);
+
+            CapsuleCollider capsule = playerRoot.AddComponent<CapsuleCollider>();
+            capsule.direction = 1;
+            capsule.radius = 0.5f;
+            capsule.height = 2f;
+            capsule.center = Vector3.up;
+            capsule.isTrigger = false;
+
+            KinematicCharacterMotor motor =
+                playerRoot.AddComponent<KinematicCharacterMotor>();
+            ExampleCharacterController character =
+                playerRoot.AddComponent<ExampleCharacterController>();
+            character.Motor = motor;
+
+            Transform view = new GameObject("First Person View").transform;
+            view.SetParent(playerRoot.transform, false);
+            view.localPosition = Vector3.up * FirstPersonEyeHeight;
+            view.localRotation = Quaternion.identity;
+
+            // Reparent only after Terrain collision is ready, so loading never disables
+            // the only active game camera.
+            worldCamera.transform.SetParent(view, false);
+            worldCamera.transform.localPosition = Vector3.zero;
+            worldCamera.transform.localRotation = Quaternion.identity;
+
+            KAVSKCCFirstPersonInput input =
+                playerRoot.AddComponent<KAVSKCCFirstPersonInput>();
+            input.Configure(character, worldCamera.transform, playerInputActions);
+            KAVSPlayerAudio.Ensure(playerRoot);
+
+            terrain.target = playerRoot.transform;
+            playerRoot.SetActive(true);
             Physics.SyncTransforms();
-
-            if (characterController != null)
-                characterController.enabled = characterControllerWasEnabled;
-            if (movementController != null)
-                movementController.enabled = movementControllerWasEnabled;
-            if (movementControllerWasEnabled)
-                movementController.ResetAfterTeleport();
-
-            spawnTerrainReady = true;
-            lastSafePosition = playerRoot.position;
-            lastSafeRotation = playerRoot.rotation;
-            hasSafePosition = true;
-            recoveryCooldownUntil = Time.unscaledTime + 1f;
-            return;
         }
-
-        Vector3 position = playerRoot.position;
-        float surfaceHeight = terrain.SampleHeight(position.x, position.z);
-        if (!float.IsNaN(surfaceHeight) && !float.IsInfinity(surfaceHeight) &&
-            position.y < surfaceHeight - fallRecoveryDepth)
+        catch (Exception exception)
         {
-            RecoverPlayer();
-            return;
+            if (worldCamera != null)
+            {
+                worldCamera.transform.SetParent(null, true);
+                terrain.target = worldCamera.transform;
+            }
+
+            if (playerRoot != null)
+                Destroy(playerRoot);
+
+            playerCreationException = exception;
         }
 
-        if (characterController != null && characterController.enabled &&
-            characterController.isGrounded &&
-            (float.IsNaN(surfaceHeight) || position.y >= surfaceHeight - 2f))
+        if (playerCreationException != null)
         {
-            lastSafePosition = position;
-            lastSafeRotation = playerRoot.rotation;
-            hasSafePosition = true;
+            Debug.LogError("[KAVS World Bootstrap] Failed to create the first-person KCC player.", this);
+            Debug.LogException(playerCreationException, this);
+            yield break;
         }
+
+        Debug.Log(
+            $"[KAVS World Bootstrap] Spawned first-person KCC player for seed {terrain.seed} " +
+            $"at {playerRoot.transform.position}. Spawn restored from world settings.",
+            this);
     }
 
-    private void RecoverPlayer()
+    private static bool IsFinite(float value)
     {
-        Vector3 destination = hasSafePosition ? lastSafePosition : playerRoot.position;
-        if (!hasSafePosition)
-            destination.y = terrain.SampleHeight(destination.x, destination.z) + 2f;
-
-        Quaternion rotation = hasSafePosition ? lastSafeRotation : playerRoot.rotation;
-        bool controllerWasEnabled = characterController != null && characterController.enabled;
-        if (controllerWasEnabled) characterController.enabled = false;
-
-        playerRoot.SetPositionAndRotation(destination + Vector3.up * 0.25f, rotation);
-
-        if (controllerWasEnabled) characterController.enabled = true;
-        Physics.SyncTransforms();
-        if (movementController != null) movementController.ResetAfterTeleport();
-
-        // Store the actual recovery anchor, not the temporary 0.25 m lift used to
-        // separate the CharacterController from the ground. Otherwise repeated
-        // recoveries can ratchet the saved position upward.
-        lastSafePosition = destination;
-        lastSafeRotation = rotation;
-        hasSafePosition = true;
-        recoveryCooldownUntil = Time.unscaledTime + 1.5f;
-
-        Debug.LogWarning("[KAVS World Bootstrap] Player fell below the terrain and was returned to the last safe position.");
+        return !float.IsNaN(value) && !float.IsInfinity(value);
     }
 
     private static void ApplyGraphicsSettings(InfiniteTerrain terrain)
@@ -212,20 +232,8 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
         terrain.terrainHeightmapPixelError = pixelErrors[detailPreset];
 
         // Low and Medium cap render geometry at half heightmap resolution. High and Ultra keep the full
-        // 65x65 LOD, so the rendered ground matches the 1 m collider and prop heights near the player.
+        // 65x65 LOD, so the rendered ground matches the 1 m collider and prop heights near the camera.
         int[] maximumLods = { 1, 1, 0, 0 };
         terrain.terrainHeightmapMaximumLOD = maximumLods[detailPreset];
-    }
-
-    private static Transform FindChild(Transform root, string childName)
-    {
-        Transform[] children = root.GetComponentsInChildren<Transform>(true);
-        for (int i = 0; i < children.Length; i++)
-        {
-            if (children[i].name == childName)
-                return children[i];
-        }
-
-        return null;
     }
 }
