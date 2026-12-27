@@ -5,7 +5,7 @@
 **Commit контрольной точки:** `05c92c1aaa459322f9eb3041fb70272129ababb6`  
 **Unity:** `6000.7.0f1`, URP `17.7.0`.
 
-Этот документ разделяет подтверждённую реализацию и будущий игровой дизайн. Он описывает состояние ветки после удаления прежней player implementation; исторические отчёты по другим веткам не являются описанием этого baseline.
+Этот документ разделяет подтверждённую реализацию и будущий игровой дизайн. Он описывает текущее состояние ветки после восстановления штатного KCC movement controller и добавления Input System bridge; исторические отчёты по другим веткам не являются описанием этого состояния.
 
 ## 1. Игровое направление
 
@@ -21,20 +21,15 @@ KAVS — спокойная survival/build/farm игра об исследова
 - Выбранные параметры мира сохраняются как JSON через `PlayerPrefs`. Это не полноценное сохранение игрового прогресса.
 - `KavsGameWorldBootstrap.cs` применяет seed/настройки и назначает Main Camera целью Terrain streaming.
 
-### Character subsystem — намеренно отсутствует
+### Character subsystem — KCC foundation restored, scene hookup pending
 
-В контрольной точке нет gameplay-персонажа, контроллера движения или player input stack:
-- каталог `Assets/Starter Assets/` удалён;
-- PlayerCapsule и PlayerFollowCamera prefab удалены;
-- `FirstPersonController.cs` и `StarterAssetsInputs.cs` удалены;
-- из GameWorld удалены player prefab instance и его Cinemachine follow rig;
-- bootstrap больше не выполняет player spawn, fall recovery или управление контроллером.
+- Starter Assets player stack удалён; старые PlayerCapsule/PlayerFollowCamera prefabs и legacy FirstPersonController не возвращались.
+- Восстановлен штатный `ExampleCharacterController` из KCC 3.4.4. Он реализует `ICharacterController`; проект не пишет второй motor/controller с нуля.
+- Добавлен `KAVSKCCFirstPersonInput`: использует уже существующий `Player` action map для WASD, mouse/gamepad look, jump и sprint. Он не содержит locomotion physics.
+- KCC sample camera/player scripts и demo prefabs не восстанавливались; first-person camera должна быть назначена отдельно.
+- GameWorld пока не содержит KCC motor/player prefab instance; bootstrap пока продолжает назначать Main Camera целью Terrain streaming.
 
-В `Assets/KinematicCharacterController/Core/` сохранено ядро KCC, но game-specific adapter и игровой персонаж не реализованы. GameWorld сейчас содержит камеру, Terrain/world generator, свет и volume; MainMenu содержит отдельный пустой `Menu Gameplay Target` для предпросмотра, а не персонажа.
-
-Разработческая F2 free-flight камера в `TerrainRuntimePanel` — только инструмент осмотра Terrain, не gameplay locomotion.
-
-Подробная схема будущей интеграции — [KCC architecture](Character/KCC_ARCHITECTURE.md).
+GameWorld сейчас содержит камеру, Terrain/world generator, свет и volume; MainMenu содержит отдельный пустой `Menu Gameplay Target` для предпросмотра, а не персонажа. Разработческая F2 free-flight камера в `TerrainRuntimePanel` — только инструмент осмотра Terrain, не gameplay locomotion.
 
 ### Процедурный мир
 
@@ -71,8 +66,9 @@ Harness не является Unity Test Framework и не подтвержда�
 
 ## 3. Чего пока нет как готовых игровых систем
 
-- gameplay character/KCC adapter;
-- player input, locomotion и gameplay camera rig;
+- player prefab/model, KCC motor instance и утверждённый spawn point;
+- scene hookup first-person camera rig и KCC input bridge;
+- runtime Audio/Water integration with KCC body contract;
 - сбор, переноска и бросание отдельных предметов;
 - отдельные физические брёвна и полный цикл рубки дерева;
 - строительство и сохранение размещённых конструкций;
@@ -87,7 +83,7 @@ Harness не является Unity Test Framework и не подтвержда�
 1. Сохранять единый источник высоты `WorldField.Height`.
 2. Не вводить вторую независимую формулу рельефа для preview/builder.
 3. Сохранять Unity Terrain, Jobs/Burst и проверенный жизненный цикл буферов.
-4. Не вводить второй movement/physics authority при интеграции KCC.
+4. Использовать восстановленный KCC ExampleCharacterController как единственную locomotion authority; не вводить второй motor/physics authority.
 5. Не соединять KCC напрямую с legacy Audio/Water API до декомпозиции контрактов.
 6. Не разбивать крупные классы только по размеру: сначала фиксировать конкретную причину, границу ответственности и проверяемую пользу.
 7. Подтверждать производительность CPU/GPU профилированием на сопоставимом seed, camera path и graphics preset.

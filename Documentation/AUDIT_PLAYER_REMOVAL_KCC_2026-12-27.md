@@ -117,3 +117,8 @@ Audio и Water исходники не менялись:
 **Unity runtime/build verification: не выполнялась.**
 
 Контрольная точка `05c92c1` остаётся отдельной веткой и не меняется последующими audit commits.
+
+
+## Follow-up после аудита
+
+Следующий commit `7ef12248dbf90f69d0e265e73ab2e4cff737fa38` восстановил штатный KCC `ExampleCharacterController` и добавил `KAVSKCCFirstPersonInput`. Последующий commit `bec60cefc2cfc8bbb770d839d0912fc6149abe79` удалил из sample неиспользуемую crouch-ветку. На дату этого follow-up player prefab, KCC motor instance в GameWorld и runtime Audio/Water hookup всё ещё отсутствуют. Исходные выводы аудита остаются исторически верными на момент его создания.

@@ -18,14 +18,15 @@
 
 ### Kinematic Character Controller
 
-`Assets/KinematicCharacterController/Core/` сохранён как основа следующего character-controller этапа. Ветка не содержит:
-- game-specific `ICharacterController` implementation;
-- `KinematicCharacterMotor` component instance в игровой сцене;
-- character prefab/model;
-- player input handler;
-- gameplay locomotion/camera controller.
+`Assets/KinematicCharacterController/Core/` сохранён. Штатный `ExampleCharacterController` из KCC 3.4.4 восстановлен в `ExampleCharacter/Scripts/` и остаётся единственной реализацией `ICharacterController`; он не переписан с нуля. К нему добавлен KAVS input bridge в `Assets/Game/Input/KAVSKCCFirstPersonInput.cs`.
 
-Папки ExampleCharacter, Examples, Walkthrough и Starter Assets удалены из этой ветки. KCC Core и его локальные руководства сохранены. См. [KCC architecture](Character/KCC_ARCHITECTURE.md).
+Пока отсутствуют:
+- KCC motor component instance в GameWorld;
+- игровой player prefab/model и утверждённая точка появления;
+- подключённая в сцене first-person camera rig;
+- runtime-интеграция Audio/Water с KCC.
+
+`Examples`, `Walkthrough` и Starter Assets не восстанавливались. См. [KCC architecture](Character/KCC_ARCHITECTURE.md).
 
 ### Compatibility bridge
 

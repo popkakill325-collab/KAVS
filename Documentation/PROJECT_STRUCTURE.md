@@ -8,6 +8,7 @@ KAVS/
 │   ├── Editor/                         # Play Mode bootstrap и импорт ShoreLine
 │   ├── Game/
 │   │   ├── Audio/                      # Audio library, runtime emitters и editor builder
+│   │   ├── Input/                      # Unity Input Actions и KCC first-person input bridge
 │   │   ├── Scenes/                     # MainMenu и GameWorld
 │   │   ├── UI/                         # UI Toolkit меню и предпросмотр мира
 │   │   ├── KAVSCharacterContract.cs    # временный compile-time bridge для Audio/Water
@@ -22,7 +23,8 @@ KAVS/
 │   │       │   └── Shaders/
 │   │       └── Water/                  # KAVS water, buoyancy и underwater integration
 │   ├── KinematicCharacterController/
-│   │   └── Core/                       # retained vendor KCC runtime + editor core
+│   │   ├── Core/                       # retained vendor KCC runtime + editor core
+│   │   └── ExampleCharacter/Scripts/   # restored KCC movement controller source
 │   ├── HardArtcore/ShoreLine/          # integrated vendor water package
 │   └── Settings/                       # URP assets, renderer data и volume profiles
 ├── Design/Stitch/                      # UI references, HTML mockups, design system
@@ -48,7 +50,8 @@ KAVS/
 - `Assets/Game/World/Water/Runtime/` — KAVS underwater controller, water FX/interactor, buoyancy и calm-water body. Базовые water surface/render feature/wave компоненты находятся в ShoreLine.
 - `Assets/Game/Audio/` — runtime audio library, выбор звуков по поверхности и пространственные emitters. Интеграция footsteps зависит от будущего character/body contract.
 - `Assets/Game/World/KavsGameWorldBootstrap.cs` — применение параметров мира и настройка камеры/стриминга. В текущей ветке не создаёт и не управляет персонажем.
-- `Assets/KinematicCharacterController/Core/` — сохранённое ядро KCC. Ветку нельзя считать содержащей готового персонажа: game-specific adapter, input, character prefab и locomotion ещё не реализованы.
+- `Assets/KinematicCharacterController/Core/` — ядро KCC; `ExampleCharacter/Scripts/ExampleCharacterController.cs` — восстановленная штатная реализация `ICharacterController`, адаптированная по input/sprint policy. Она ещё не прикреплена к prefab или GameWorld.
+- `Assets/Game/Input/KAVSKCCFirstPersonInput.cs` — bridge существующего Unity Input System `Player` action map к готовому KCC controller и first-person view. Самостоятельной реализации `ICharacterController` здесь нет.
 - `Assets/Game/KAVSCharacterContract.cs` — временный compile-time bridge для неизменённых Audio/Water consumers. Это не реализация персонажа; подробности и ограничения — в [KCC architecture](Character/KCC_ARCHITECTURE.md).
 - `Assets/HardArtcore/ShoreLine/` — vendor-код. Не удалять Demo, Editor, документацию или ресурсы только по названию: сначала проверить ссылки, пакетные зависимости и условия лицензии.
 - `Assets/Settings/` — сериализованные Unity assets для рендеринга; это не то же самое, что `ProjectSettings/`.
@@ -61,7 +64,7 @@ KAVS/
 ## Input и camera dependencies
 
 - Starter Assets player/input implementation в этой ветке отсутствует.
-- Unity Input System package остаётся нужен development camera/tools, которые читают клавиатуру напрямую.
+- Unity Input System package и `InputSystem_Actions.inputactions` используются development tools и новым KCC input bridge; bridge пока не прикреплён к player prefab.
 - Cinemachine остаётся в manifest, поскольку MainMenu scene сериализует Cinemachine Brain для menu camera.
 - MainMenu использует отдельный пустой `Menu Gameplay Target` для world preview; это не player prefab.
 - `Player` layer в TagManager оставлен как зарезервированный слой. Его индекс и collision matrix не менялись при удалении персонажа.
