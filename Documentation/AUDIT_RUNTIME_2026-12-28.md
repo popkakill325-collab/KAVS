@@ -85,13 +85,13 @@ The earlier KCC cleanup audit correctly recorded its historical state, but its f
 - Verified patch invariants before commit: one KCC water-acceleration call site, a KCC motor acceptance path, KCC stable-ground usage, finite-positive delta-time guard and runtime player component installation.
 - Fetched the committed files again and compared their contents with the committed source.
 
-**Not performed**
+**Validation state at the initial audit checkpoint**
 
-- Unity 6000.7.0f1 Editor compilation or Player build inside this environment.
-- Unity Play Mode/Physics tests, scene deserialization, real Burst execution, URP/GPU rendering or water/grass visual tests.
-- Profiler/Frame Debugger/RenderDoc capture or performance benchmark.
+- The Unity Player build and Harness result are now recorded in the follow-up below; the original audit itself did not run the Unity Editor interactively.
+- Unity Play Mode/Physics tests, scene deserialization, real Burst execution, URP/GPU rendering or water/grass visual tests have not been performed.
+- Profiler/Frame Debugger/RenderDoc capture or performance benchmark has not been performed.
 
-The workflow is now configured to run on the current branch. Its exact Actions result must be checked before declaring the branch build-clean.
+The current branch is included in the validation workflow. Use the exact run SHA and result below; do not infer a pass from a queued or in-progress run.
 
 ## Required Unity verification
 
@@ -135,3 +135,36 @@ The workflow is now configured to run on the current branch. Its exact Actions r
 ### Documentation hygiene
 
 Current architecture documents now describe the KCC water hookup and tree chopping implementation. Historical audits retain their original dated findings. External tool/provider attribution was removed from the reference notes; the source is described by the actual video material rather than by the service used to inspect it.
+
+
+### AUD-RUNTIME-007 — Repository hygiene and reference integrity
+
+**Source scan**
+
+- Scanned all 88 project-owned C# files under `Assets/Game`, `Assets/Editor` and `Harness` for TODO/FIXME, `NotImplementedException`, obsolete Starter Assets controller references and external service/provider mentions.
+- No TODO/FIXME or unimplemented exception stubs were found. Remaining occurrences of the word “temporary” refer to legitimate RenderTexture lifetime and TreeStudio preview-object ownership.
+- Scanned project-owned shader sources and Markdown/HTML documentation for external provider names and neural-network terminology. The three historical reference-note attributions were rewritten to cite the source videos directly; no provider attribution remains in the current project-owned docs/source scan.
+- Remaining `CharacterController` text in code is limited to a generic collision exclusion in `GroundProbe` and an explicit comment that the KCC player does not receive a Unity CharacterController. Water comments now describe KCC movement ownership.
+
+**Unity asset metadata**
+
+- 573 non-meta assets under `Assets`; all 573 have matching `.meta`.
+- 102 Unity asset directories; all 102 have matching folder `.meta`.
+- 675 metadata files total; no missing pairs or orphan metadata files.
+- All 14 generated tree prefabs are referenced by `KAVSTreeKit/ForestKit/Kit.asset`; its remaining GUID reference resolves to the `TreeKit.cs` script.
+- The audio library contains 166 clip references matching the 166 tracked WAV files, plus its script and AudioMixer references.
+- Build Settings scene GUIDs and InputActionAsset GUID match their corresponding assets.
+- Package manifest has 47 direct dependencies; all 47 have matching lock entries and versions. The lock contains 14 additional transitive dependencies.
+
+**Cleanup in commits `61c6bda` and `a60ff07`**
+
+- Removed the obsolete `KAVSCharacterContract.cs` and its metadata; Water no longer carries legacy CharacterController/Starter Assets branches.
+- Removed 44 empty `.gitkeep` files and 15 folder metadata files for empty, unimplemented audio branches (Snow recordings, Music, UI and world ambience). Existing 166 WAV files and the serialized audio library were preserved.
+- Updated current architecture documentation and removed service/provider attributions from reference notes.
+- No backup/copy/temp/log artifacts or duplicate-style filenames were found in the repository tree.
+
+**CI status**
+
+- `b97a470`: Unity 6000.7.0f1 Linux Player build succeeded; Harness failed because tree runtime API stubs were missing.
+- `61c6bda`: added the missing test-boundary stubs and removed the legacy Water bridge. Its Unity build was still running at the last status check.
+- `b460340`: current code/Harness follow-up; its Actions run was queued behind the previous Unity build when this note was written. Do not mark the latest branch build clean until the run for this exact SHA completes.
