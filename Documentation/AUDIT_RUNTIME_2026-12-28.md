@@ -186,3 +186,11 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 **Source validation:** the changed call sites were re-fetched from the branch. The visibility predicate no longer includes `keepForCollision`; collision retention remains in `shouldStayLoaded`, and `UpdateCollider` still includes the anchor area. Props completed after a chunk becomes collision-only are hidden immediately.
 
 **Runtime validation still required:** this is a source-level correction, not a measured FPS claim. Run GameWorld with F2, fly beyond the player's collider radius, and confirm the player collision area remains solid while only the camera region renders. Compare Profiler markers, Terrain/prop renderer counts and frame time before/after on the same scene and graphics preset. Unity Play Mode and target-machine FPS have not been run from this source audit.
+
+### AUD-RUNTIME-009 — Harness tree placement stub omitted TreeSpecies (High, validation)
+
+**Evidence:** the Unity 6000.7.0f1 Player build for `61c6bda` succeeded. The Core Harness then failed to compile `ChunkJobs.cs` because the test source set included `TreeSpawnData`, `TreeKit` and `KAVSTreeChunk` stubs but omitted the `KAVS.World.Trees.TreeSpecies` identifiers used by Terrain's deterministic species selection.
+
+**Correction in `b7bd03f` and `49e5963`:** added the seven species identifiers used by the Terrain placement job to `Harness/Stubs/TreeRuntime.cs` and updated `Harness/README.md` to document the complete compile-time boundary. The stub remains compile-only; it does not claim to test the real tree kit or tree lifecycle.
+
+**Validation:** the failing CI log was inspected and the error set was limited to the missing `TreeSpecies` symbol. The new commits were pushed after the failed run, but GitHub did not create a new Actions run for these connector-authored commits. The old run therefore does not validate this correction; a new Unity Player build and all Harness stages are still required.
