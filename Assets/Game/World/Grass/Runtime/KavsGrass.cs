@@ -103,6 +103,7 @@ namespace KAVS.World
         Material material;
         Mesh nearMesh, farMesh, flowerMesh;
         readonly Dictionary<int2, Tile> tiles = new Dictionary<int2, Tile>();
+        readonly Queue<Tile> pendingRelease = new Queue<Tile>();
         readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
         readonly List<int2> scratch = new List<int2>();
         readonly Dictionary<int2, HeightmapCacheEntry> heightmapCache = new Dictionary<int2, HeightmapCacheEntry>();
@@ -168,6 +169,14 @@ namespace KAVS.World
                 catch (System.Exception exception) { Debug.LogException(exception, this); }
             }
             tiles.Clear();
+
+            // Scene/world teardown is not a streaming frame: release every queued tile here.
+            while (pendingRelease.Count > 0)
+            {
+                try { pendingRelease.Dequeue().Dispose(); }
+                catch (System.Exception exception) { Debug.LogException(exception, this); }
+            }
+
             heightmapCache.Clear();
         }
 
@@ -182,12 +191,17 @@ namespace KAVS.World
 
             SyncWorld();
             Camera cam = ViewCamera();
-            if (cam == null) return;
+            if (cam == null)
+            {
+                PumpTileReleases();
+                return;
+            }
 
             float radius = PresetRadius[preset];
             Vector3 eye = cam.transform.position;
 
             Unload(eye, terrain.chunkSize / TilesPerChunk, radius);
+            PumpTileReleases();
             UpdateTrail();
             UpdateMaterial(radius);
 
@@ -614,9 +628,33 @@ namespace KAVS.World
                     scratch.Add(key);
             foreach (int2 key in scratch)
             {
-                using (ReleaseTileMarker.Auto())
-                    tiles[key].Dispose();
+                if (!tiles.TryGetValue(key, out Tile tile))
+                    continue;
+
+                // Remove stale geometry from the draw list immediately, but defer GPU/CPU
+                // resource release so a chunk transition cannot destroy many buffers at once.
                 tiles.Remove(key);
+                pendingRelease.Enqueue(tile);
+            }
+        }
+
+        void PumpTileReleases()
+        {
+            // One resident tile per frame bounds the number of GPU buffer releases and
+            // persistent NativeList disposals performed by grass streaming.
+            if (pendingRelease.Count == 0)
+                return;
+
+            using var sample = ReleaseTileMarker.Auto();
+            Tile tile = pendingRelease.Dequeue();
+            try
+            {
+                tile.Dispose();
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogError("[KAVS Grass] Failed to release a streamed grass tile.", this);
+                Debug.LogException(exception, this);
             }
         }
 
