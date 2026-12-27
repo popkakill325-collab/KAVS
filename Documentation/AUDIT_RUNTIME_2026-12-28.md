@@ -178,7 +178,8 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 **Correction in `0531b50` and `f7aa6dd`:**
 
 - `InfiniteTerrain` now distinguishes visual visibility from chunk retention. The camera controls `Terrain.drawHeightmap`; the collision anchor only keeps the chunk GameObject and TerrainCollider resident.
-- Prop meshes in collision-only chunks are hidden, while the prop/tree data remains available for collision.
+- Prop meshes in collision-only chunks are hidden, while tree instances and their colliders remain available for physics.
+- Collision-only chunks skip visual Terrain LOD-error refresh and neighbor-link updates; those are applied when the camera actually needs to render the chunk.
 - `KAVSTreeChunk.SetRenderingEnabled` uses `Renderer.forceRenderingOff`, preserving active tree objects and their colliders without drawing them. Newly spawned pooled trees inherit the chunk's rendering state.
 - Felling trees remain visible until their breakup/shrink lifecycle completes.
 - No view radius, Terrain LOD, texture quality, shadow distance or graphics preset was reduced.
