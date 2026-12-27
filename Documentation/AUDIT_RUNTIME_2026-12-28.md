@@ -168,3 +168,21 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 - `b97a470`: Unity 6000.7.0f1 Linux Player build succeeded; Harness failed because tree runtime API stubs were missing.
 - `61c6bda`: added the missing test-boundary stubs and removed the legacy Water bridge. Its Unity build was still running at the last status check.
 - `b460340`: current code/Harness follow-up; its Actions run was queued behind the previous Unity build when this note was written. Do not mark the latest branch build clean until the run for this exact SHA completes.
+
+### AUD-RUNTIME-008 — F2 collision anchor duplicated the rendered world (High, performance)
+
+**Evidence:** in the F2 free-flight path, `TerrainRuntimePanel` moves `InfiniteTerrain.target` to the free camera and preserves the player root as `collisionAnchor`. Before this correction, both the nearest-camera visual radius and the collision-anchor radius were folded into one `shouldBeVisible` condition in `PumpRefreshWanted`. The anchor radius therefore kept its Terrain renderers visible and also retained/queued tree and prop content while the free camera streamed a second region elsewhere.
+
+**Failure mechanism:** free flight could keep two spatially separated rendered/prop regions alive: the camera's visual region and the stationary player's collision region. This was not required for collision. The extra Terrain draw calls, vegetation rendering and shadow work could reduce FPS while flying away from the player.
+
+**Correction in `0531b50` and `f7aa6dd`:**
+
+- `InfiniteTerrain` now distinguishes visual visibility from chunk retention. The camera controls `Terrain.drawHeightmap`; the collision anchor only keeps the chunk GameObject and TerrainCollider resident.
+- Prop meshes in collision-only chunks are hidden, while the prop/tree data remains available for collision.
+- `KAVSTreeChunk.SetRenderingEnabled` uses `Renderer.forceRenderingOff`, preserving active tree objects and their colliders without drawing them. Newly spawned pooled trees inherit the chunk's rendering state.
+- Felling trees remain visible until their breakup/shrink lifecycle completes.
+- No view radius, Terrain LOD, texture quality, shadow distance or graphics preset was reduced.
+
+**Source validation:** the changed call sites were re-fetched from the branch. The visibility predicate no longer includes `keepForCollision`; collision retention remains in `shouldStayLoaded`, and `UpdateCollider` still includes the anchor area. Props completed after a chunk becomes collision-only are hidden immediately.
+
+**Runtime validation still required:** this is a source-level correction, not a measured FPS claim. Run GameWorld with F2, fly beyond the player's collider radius, and confirm the player collision area remains solid while only the camera region renders. Compare Profiler markers, Terrain/prop renderer counts and frame time before/after on the same scene and graphics preset. Unity Play Mode and target-machine FPS have not been run from this source audit.
