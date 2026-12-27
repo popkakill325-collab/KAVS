@@ -2058,6 +2058,9 @@ namespace KAVS.World
                     for (int i = 0; i < treeCount; i++)
                         ch.treeChunk.Enqueue(j.buffers.trees[i]);
                     ch.treeChunk.EndApply();
+                    ch.treeChunk.SetCollisionEnabled(
+                        colliders && ch.go != null && ch.go.activeSelf &&
+                        D2(ch.coord, lastCenter) <= colliderRadius * colliderRadius);
                     QueueTreeSpawnApply(ch.treeChunk);
                 }
                 else if (ch.treeChunk != null)
@@ -2352,11 +2355,15 @@ namespace KAVS.World
         void UpdateCollider(Chunk ch, int2 center)
         {
             using var sample = UpdateColliderMarker.Auto();
+            bool collisionWanted = colliders && ch.go != null && ch.go.activeSelf &&
+                                   D2(ch.coord, center) <= colliderRadius * colliderRadius;
+
+            if (ch.treeChunk != null)
+                ch.treeChunk.SetCollisionEnabled(collisionWanted);
+
             if (ch.terrainCollider == null) return;
-            bool terrainWanted = colliders && ch.go != null && ch.go.activeSelf &&
-                                 D2(ch.coord, center) <= colliderRadius * colliderRadius;
-            if (ch.terrainCollider.enabled != terrainWanted)
-                ch.terrainCollider.enabled = terrainWanted;
+            if (ch.terrainCollider.enabled != collisionWanted)
+                ch.terrainCollider.enabled = collisionWanted;
         }
 
         void ClearAll(bool releaseTerrainBuffers)

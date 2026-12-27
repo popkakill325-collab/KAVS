@@ -138,7 +138,6 @@ namespace KAVS.World.Trees.Editor
                     group.size = bounds[i];
                     var info = root.AddComponent<KAVSTreeInfo>();
                     info.data = data[i];
-                    info.SyncColliders();
                     var prefab = PrefabUtility.SaveAsPrefabAsset(root, folder + "/" + i + "_" + root.name + ".prefab");
                     UnityEngine.Object.DestroyImmediate(root);
                     entries[i] = new TreeKit.Entry { prefab = prefab, settings = settings.Clone() };
@@ -219,7 +218,7 @@ namespace KAVS.World.Trees.Editor
                 var tree = group.gameObject;
                 if (!tree.scene.IsValid() || EditorUtility.IsPersistent(tree)) continue;
                 var info = tree.GetComponent<KAVSTreeInfo>();
-                if (info != null && info.data != null) info.SyncColliders();
+                if (info != null && info.data != null) info.SetCollidersEnabled(true);
                 else if (!KAVSTreeInfo.Adopt(tree, kit)) continue;
                 EditorUtility.SetDirty(tree);
                 if (!Application.isPlaying) EditorSceneManager.MarkSceneDirty(tree.scene);

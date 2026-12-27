@@ -17,8 +17,28 @@ namespace KAVS.World.Trees
         [Preserve] public int contract = ContractVersion;
         [Preserve] public KAVSTreeData data;
 
-        // after a rebuild of the kit the shared data has changed under this object
-        private void OnEnable() => SyncColliders();
+        // Distant trees need no PhysX objects. The chunk manager creates these only inside colliderRadius.
+        private bool _collidersRequested;
+
+        private void OnEnable()
+        {
+            if (_collidersRequested)
+                SyncColliders();
+        }
+
+        public void SetCollidersEnabled(bool enabled)
+        {
+            _collidersRequested = enabled;
+            if (enabled)
+            {
+                SyncColliders();
+                return;
+            }
+
+            foreach (var capsule in GetComponentsInChildren<CapsuleCollider>(true))
+                if (capsule.name == ColliderName)
+                    capsule.enabled = false;
+        }
 
         /// <summary>Capsules that follow the curve of the trunk (palms and sakura lean far off centre).</summary>
         public void SyncColliders()
@@ -51,6 +71,7 @@ namespace KAVS.World.Trees
                 capsule.transform.localRotation = Quaternion.FromToRotation(Vector3.up, (b - a).normalized);
                 capsule.radius = radius;
                 capsule.height = Vector3.Distance(a, b) + radius * 2f;
+                capsule.enabled = true;
             }
         }
 
@@ -72,7 +93,7 @@ namespace KAVS.World.Trees
                 if (info == null) info = tree.AddComponent<KAVSTreeInfo>();
                 info.contract = ContractVersion;
                 info.data = source.data;
-                info.SyncColliders();
+                info.SetCollidersEnabled(true);
                 foreach (var r in tree.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     r.lightProbeUsage = LightProbeUsage.BlendProbes;

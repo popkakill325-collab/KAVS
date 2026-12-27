@@ -68,8 +68,13 @@ namespace KAVS.World.Trees.Chopping
             _link = TreeLink.Read(gameObject);
             if (profile == null) profile = ChopProfiles.ForTree(gameObject);
             if (_link != null) profile = ChopProfiles.Variant(profile, _link.bark, _link.foliageA, _link.foliageB);
-            // generated prefabs bring colliders that follow their trunk; anything else gets a capsule
-            if (GetComponentInChildren<Collider>() == null)
+            // Streamed trees create detailed trunk colliders only near the player.
+            // Standalone/editor trees enable them on their own; ungenerated trees get a fallback capsule.
+            var treeInfo = GetComponent<KAVS.World.Trees.KAVSTreeInfo>();
+            var treeChunk = GetComponentInParent<KAVS.World.Trees.Chopping.KAVSTreeChunk>();
+            if (treeInfo != null && treeChunk == null)
+                treeInfo.SetCollidersEnabled(true);
+            else if (treeInfo == null && GetComponentInChildren<Collider>() == null)
             {
                 // trunk only, so the player can stand under the crown
                 var capsule = gameObject.AddComponent<CapsuleCollider>();

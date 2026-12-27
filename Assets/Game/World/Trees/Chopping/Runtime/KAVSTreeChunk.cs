@@ -26,6 +26,7 @@ namespace KAVS.World.Trees.Chopping
         private int _pendingCursor;
         private bool _pendingReady;
         private bool _warnedInvalidVariant;
+        private bool _collisionsEnabled;
         private TreeKit _kit;
         private Func<ulong, bool> _isFelled;
         private Action<ulong> _markFelled;
@@ -129,6 +130,9 @@ namespace KAVS.World.Trees.Chopping
 
             if (!slot.root.activeSelf)
                 slot.root.SetActive(true);
+
+            if (newlyAssigned)
+                ApplyCollisionState(slot);
         }
 
         private Slot FindById(ulong id)
@@ -180,6 +184,39 @@ namespace KAVS.World.Trees.Chopping
             };
             _slots.Add(slot);
             return slot;
+        }
+
+        public void SetCollisionEnabled(bool enabled)
+        {
+            if (_collisionsEnabled == enabled)
+                return;
+
+            _collisionsEnabled = enabled;
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                Slot slot = _slots[i];
+                if (!slot.used || slot.root == null || !slot.root.activeSelf)
+                    continue;
+
+                ApplyCollisionState(slot);
+            }
+        }
+
+        private void ApplyCollisionState(Slot slot)
+        {
+            if (slot.root == null)
+                return;
+
+            bool enable = _collisionsEnabled && slot.choppable != null && slot.choppable.IsAlive;
+            var treeInfo = slot.root.GetComponent<KAVSTreeInfo>();
+            if (treeInfo != null)
+            {
+                treeInfo.SetCollidersEnabled(enable);
+                return;
+            }
+
+            foreach (var collider in slot.root.GetComponentsInChildren<Collider>(true))
+                collider.enabled = enable;
         }
 
         private void CompleteApply()
