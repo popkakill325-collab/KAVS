@@ -11,7 +11,7 @@ namespace KAVS.World.Trees.Chopping.Editor
     /// </summary>
     internal static class ChopMaterialBaker
     {
-        private const string Folder = "Assets/KAVS.World.Trees.ChoppingProfiles";
+        private const string Folder = "Assets/Game/World/Trees/Chopping/Resources/KAVSTreeProfiles";
         private const int Size = 512;
 
         [MenuItem("Tools/KAVS/Trees/Chopping/4. Bake PBR Materials")]
@@ -19,6 +19,12 @@ namespace KAVS.World.Trees.Chopping.Editor
         {
             var lit = Shader.Find("Universal Render Pipeline/Lit");
             if (lit == null) { Debug.LogError("URP Lit shader not found. Is the Universal Render Pipeline installed?"); return; }
+            if (!AssetDatabase.IsValidFolder(Folder))
+            {
+                Debug.LogError("Create KAVS tree profiles before baking their PBR materials.");
+                return;
+            }
+
             int done = 0;
             try
             {
@@ -58,6 +64,15 @@ namespace KAVS.World.Trees.Chopping.Editor
             m.EnableKeyword("_METALLICSPECGLOSSMAP");
             m.EnableKeyword("_OCCLUSIONMAP");
             string path = Folder + "/" + name + ".mat";
+            var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(m, existing);
+                EditorUtility.SetDirty(existing);
+                Object.DestroyImmediate(m);
+                return existing;
+            }
+
             AssetDatabase.CreateAsset(m, path);
             return m;
         }

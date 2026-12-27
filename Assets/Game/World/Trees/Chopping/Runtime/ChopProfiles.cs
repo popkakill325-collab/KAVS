@@ -80,9 +80,19 @@ namespace KAVS.World.Trees.Chopping
         private static bool Contains(string name, string part) =>
             !string.IsNullOrEmpty(part) && name.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
 
+        private const string ProfileResourcePath = "KAVSTreeProfiles/";
+
         private static TreeProfile Default(string species)
         {
-            if (!Defaults.TryGetValue(species, out var p) || p == null) Defaults[species] = p = TreeProfile.CreateDefault(species);
+            if (!Defaults.TryGetValue(species, out var p) || p == null)
+            {
+                p = Resources.Load<TreeProfile>(ProfileResourcePath + species);
+                if (p == null)
+                    p = TreeProfile.CreateDefault(species);
+
+                Defaults[species] = p;
+            }
+
             return p;
         }
     }
