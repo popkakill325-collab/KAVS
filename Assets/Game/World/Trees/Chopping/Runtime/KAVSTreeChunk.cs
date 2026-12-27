@@ -118,19 +118,21 @@ namespace KAVS.World.Trees.Chopping
             if (slot.root == null || slot.choppable == null)
                 return;
 
-            // Applying a fresh chunk layout is also a pooled-object reset boundary.
-            // Partial damage is not persisted, so the same world ID must return pristine after unload.
-            slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
-
             Transform treeTransform = slot.root.transform;
             treeTransform.localPosition = new Vector3(spawn.x, spawn.y, spawn.z);
             treeTransform.localRotation = Quaternion.Euler(0f, spawn.yawDegrees, 0f);
             treeTransform.localScale = Vector3.one * Mathf.Max(0.01f, spawn.scale);
 
+            // Activate before touching LODGroup: a pooled root or its Terrain-chunk
+            // parent may have been inactive when it was selected for reuse.
             if (!slot.root.activeSelf)
                 slot.root.SetActive(true);
 
-            // Apply after SetActive: KAVSTreeInfo.OnEnable may restore its requested colliders.
+            // Applying a fresh chunk layout is also a pooled-object reset boundary.
+            // Partial damage is not persisted, so the same world ID must return pristine after unload.
+            slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
+
+            // Apply after SetActive/configuration: KAVSTreeInfo.OnEnable may restore its requested colliders.
             ApplyCollisionState(slot);
         }
 

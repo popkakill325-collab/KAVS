@@ -21,6 +21,8 @@ namespace KAVS.World.Trees.Chopping
         private bool _hasWorldIdentity, _worldFelled, _initialized;
         private Action<ulong> _onWorldTreeFelled;
         private Action<ChoppableTree> _onWorldTreeReturned;
+        private bool _hasPendingLodOverride;
+        private int _pendingLodOverride;
 
         public bool WasFelled => _worldFelled;
         public ulong WorldTreeId => _worldTreeId;
@@ -46,11 +48,37 @@ namespace KAVS.World.Trees.Chopping
             foreach (var renderer in GetComponentsInChildren<Renderer>(true))
                 renderer.SetPropertyBlock(null);
 
-            var lodGroup = GetComponent<LODGroup>();
-            if (lodGroup != null)
-                lodGroup.ForceLOD(-1);
+            SetLodOverride(-1);
 
             if (_initialized) ResetHealth();
+        }
+
+        private void SetLodOverride(int lod)
+        {
+            var lodGroup = GetComponent<LODGroup>();
+            if (lodGroup == null)
+            {
+                _hasPendingLodOverride = false;
+                return;
+            }
+
+            if (!lodGroup.isActiveAndEnabled)
+            {
+                _pendingLodOverride = lod;
+                _hasPendingLodOverride = true;
+                return;
+            }
+
+            lodGroup.ForceLOD(lod);
+            _hasPendingLodOverride = false;
+        }
+
+        private void OnEnable()
+        {
+            // ConfigureWorldIdentity can run while an ancestor chunk is inactive.
+            // Apply the queued override only after Unity has enabled this LODGroup.
+            if (_hasPendingLodOverride)
+                SetLodOverride(_pendingLodOverride);
         }
 
         protected override int MaxHealth => profile != null ? profile.treeHealth : 1;
@@ -151,7 +179,7 @@ namespace KAVS.World.Trees.Chopping
 
             // close up mesh for the fall: its rings are the ones the logs are made of
             var lods = GetComponent<LODGroup>();
-            if (lods != null) lods.ForceLOD(real ? 0 : Mathf.Min(1, lods.lodCount - 1));
+            if (lods != null) SetLodOverride(real ? 0 : Mathf.Min(1, lods.lodCount - 1));
 
             const float lean = 0.14f;
             float duration = Mathf.Max(0.3f, profile.fallDuration);
