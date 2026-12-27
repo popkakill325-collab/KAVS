@@ -20,6 +20,7 @@ namespace KAVS.World
     {
         public readonly int capacity;
         public readonly int treeCapacity;
+        public readonly int felledCapacity;
         public NativeArray<float3> vertices, normals;
         public NativeArray<Color32> colors;
         public NativeArray<float2> uvs;
@@ -27,11 +28,13 @@ namespace KAVS.World
         public NativeArray<float3> info; // x = vertex count, y = min Y, z = max Y
         public NativeArray<TreeSpawnData> trees;
         public NativeArray<int> treeInfo; // x = tree placement count
+        public NativeArray<ulong> felledIds;
 
-        public PropBuffers(int cap, int treeCap)
+        public PropBuffers(int cap, int treeCap, int felledCap)
         {
             capacity = cap;
             treeCapacity = treeCap;
+            felledCapacity = felledCap;
             const Allocator A = Allocator.Persistent;
             const NativeArrayOptions U = NativeArrayOptions.UninitializedMemory;
             try
@@ -44,6 +47,7 @@ namespace KAVS.World
                 info = new NativeArray<float3>(1, A);
                 trees = new NativeArray<TreeSpawnData>(treeCap, A, U);
                 treeInfo = new NativeArray<int>(1, A);
+                felledIds = new NativeArray<ulong>(felledCap > 0 ? felledCap : 1, A, U);
             }
             catch
             {
@@ -62,6 +66,7 @@ namespace KAVS.World
             if (info.IsCreated) info.Dispose();
             if (trees.IsCreated) trees.Dispose();
             if (treeInfo.IsCreated) treeInfo.Dispose();
+            if (felledIds.IsCreated) felledIds.Dispose();
         }
     }
 
@@ -179,6 +184,8 @@ namespace KAVS.World
 
         public NativeArray<TreeSpawnData> trees;
         public NativeArray<int> treeInfo;
+        [ReadOnly] public NativeArray<ulong> felledIds;
+        public int felledCount;
         public NativeArray<float3> vertices;
         public NativeArray<float3> normals;
         public NativeArray<Color32> colors;
@@ -276,31 +283,37 @@ namespace KAVS.World
 
                             if (species >= 0)
                             {
-                                if (makeChoppableTrees)
+                                int cellX = coord.x * cells + cx;
+                                int cellZ = coord.y * cells + cz;
+                                uint idHigh = math.hash(new int4(cellX, cellZ, seed, 7919));
+                                uint idLow = math.hash(new int4(cellX, cellZ, seed, 104729));
+                                ulong id = ((ulong)idHigh << 32) | idLow;
+
+                                // A felled world ID must stay absent when its chunk switches from
+                                // interactive prefabs back to the merged far-forest mesh.
+                                if (!IsFelled(id))
                                 {
-                                    if (treeCount < trees.Length)
+                                    if (makeChoppableTrees)
                                     {
-                                        int cellX = coord.x * cells + cx;
-                                        int cellZ = coord.y * cells + cz;
-                                        uint idHigh = math.hash(new int4(cellX, cellZ, seed, 7919));
-                                        uint idLow = math.hash(new int4(cellX, cellZ, seed, 104729));
-                                        ulong id = ((ulong)idHigh << 32) | idLow;
-                                        trees[treeCount++] = new TreeSpawnData
+                                        if (treeCount < trees.Length)
                                         {
-                                            x = lx,
-                                            y = h,
-                                            z = lz,
-                                            yawDegrees = rot * 57.2957795f,
-                                            scale = size,
-                                            variant = species * 2 + (int)(idLow & 1u),
-                                            id = id
-                                        };
+                                            trees[treeCount++] = new TreeSpawnData
+                                            {
+                                                x = lx,
+                                                y = h,
+                                                z = lz,
+                                                yawDegrees = rot * 57.2957795f,
+                                                scale = size,
+                                                variant = species * 2 + (int)(idLow & 1u),
+                                                id = id
+                                            };
+                                        }
                                     }
-                                }
-                                else
-                                {
-                                    // Far forest uses one combined chunk mesh instead of one GameObject per tree.
-                                    BuildMergedTree(species, b, size, rot, jit, seedA);
+                                    else
+                                    {
+                                        // Far forest uses one combined chunk mesh instead of one GameObject per tree.
+                                        BuildMergedTree(species, b, size, rot, jit, seedA);
+                                    }
                                 }
                             }
                         }
@@ -349,6 +362,22 @@ namespace KAVS.World
                 }
             }
             Finish();
+        }
+
+        bool IsFelled(ulong id)
+        {
+            int low = 0;
+            int high = felledCount - 1;
+            while (low <= high)
+            {
+                int middle = (low + high) >> 1;
+                ulong candidate = felledIds[middle];
+                if (candidate == id) return true;
+                if (candidate < id) low = middle + 1;
+                else high = middle - 1;
+            }
+
+            return false;
         }
 
         void Finish()
