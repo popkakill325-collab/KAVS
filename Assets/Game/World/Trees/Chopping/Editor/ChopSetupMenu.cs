@@ -8,12 +8,12 @@ namespace KAVS.World.Trees.Chopping.Editor
     internal static class ChopSetupMenu
     {
         private const string Root = "Tools/KAVS/Trees/Chopping/";
-        private const string Folder = "Assets/KAVS.World.Trees.ChoppingProfiles";
+        private const string Folder = "Assets/Game/World/Trees/Chopping/Profiles";
 
         [MenuItem(Root + "1. Create Profile Assets")]
         private static void CreateProfiles()
         {
-            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", "KAVS.World.Trees.ChoppingProfiles");
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/Game/World/Trees/Chopping", "Profiles");
             foreach (var species in TreeProfile.BuiltInNames)
             {
                 string path = Folder + "/" + species + ".asset";

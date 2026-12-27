@@ -6,7 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace KAVSTrees.Editor
+namespace KAVS.World.Trees.Editor
 {
     /// <summary>
     /// Bakes meshes, the leaf atlas, impostors, materials and LODGroup prefabs. All trees of a kit share
@@ -14,31 +14,31 @@ namespace KAVSTrees.Editor
     /// </summary>
     public static class TreeKitBuilder
     {
-        public const string DefaultFolder = "Assets/KAVS.World.TreesGenerated";
+        public const string DefaultFolder = "Assets/Game/World/Trees/Resources/KAVSTreeKit";
         // LOD group order: LOD0.1 (hero), LOD0, LOD1, impostor
         public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2" };
         // screen relative height at which each level hands over to the next; the last value culls
         private static readonly float[] Transitions = { 0.55f, 0.27f, 0.12f, 0.012f };
 
-        [MenuItem("Tools/KAVS/Trees/Build Forest Kit")]
+        [MenuItem("Tools/KAVS/Trees/Build Tree Kit")]
         public static void BuildForestKit()
         {
             var kit = Build(ForestLayout.DefaultVariants(), DefaultFolder + "/ForestKit");
             if (kit != null) Selection.activeObject = kit;
         }
 
-        [MenuItem("Tools/KAVS/Trees/Add Demo Forest To Scene")]
+        [MenuItem("Tools/KAVS/Trees/Add Test Forest To Scene")]
         public static void AddDemoForest()
         {
             var kit = AssetDatabase.LoadAssetAtPath<TreeKit>(DefaultFolder + "/ForestKit/Kit.asset");
             if (kit == null) kit = Build(ForestLayout.DefaultVariants(), DefaultFolder + "/ForestKit");
             if (kit == null) return;
-            var root = new GameObject("KAVS Forest");
-            Undo.RegisterCreatedObjectUndo(root, "Add KAVS Forest");
+            var root = new GameObject("KAVS Test Forest");
+            Undo.RegisterCreatedObjectUndo(root, "Add KAVS Test Forest");
             var forest = root.AddComponent<KAVSTreeForest>();
             forest.kit = kit;
             forest.Rebuild();
-            var wind = new GameObject("Wind");
+            var wind = new GameObject("KAVS Wind");
             wind.transform.SetParent(root.transform.parent, false);
             wind.AddComponent<KAVSTreeWind>();
             Undo.RegisterCreatedObjectUndo(wind, "Add KAVS Wind");

@@ -6,7 +6,7 @@ namespace KAVS.World.Trees
 {
     /// <summary>
     /// Ties a tree object to its KAVSTreeData and keeps the trunk colliders in step with it. Other
-    /// systems read "contract" and "data" by name; raise ContractVersion when their meaning changes.
+    /// systems use the typed data contract; raise ContractVersion when its meaning changes.
     /// </summary>
     public sealed class KAVSTreeInfo : MonoBehaviour
     {

@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
-namespace KAVSTrees.Editor
+namespace KAVS.World.Trees.Editor
 {
-    /// <summary>Preview, compare and save trees: Tools > KAVS Trees > Tree Studio.</summary>
+    /// <summary>Preview, compare and save trees: Tools > KAVS > Trees > Tree Studio.</summary>
     public class TreeStudioWindow : EditorWindow
     {
         private enum View { Hero, Lod0, Lod1, Impostor }
@@ -110,7 +110,7 @@ namespace KAVSTrees.Editor
                 EditorApplication.delayCall += () => EditorGUIUtility.PingObject(TreeKitBuilder.Build(new[] { copy },
                     TreeKitBuilder.DefaultFolder + "/" + copy.species + "_" + copy.seed));
             }
-            if (GUILayout.Button("Build forest kit (14 trees)"))
+            if (GUILayout.Button("Build KAVS tree kit (14 variants)"))
                 EditorApplication.delayCall += TreeKitBuilder.BuildForestKit;
             EditorGUILayout.HelpBox("Drag to orbit, scroll to zoom. Saved trees always use cards + impostor.", MessageType.None);
         }
@@ -158,7 +158,7 @@ namespace KAVSTrees.Editor
             if (_cards != null) return _cards;
             var texture = TreeMeshUtility.AtlasTexture();
             texture.hideFlags = HideFlags.HideAndDontSave;
-            _cards = new Material(Shader.Find("KAVS.World.Trees/Tree Cards")) { hideFlags = HideFlags.HideAndDontSave };
+            _cards = new Material(Shader.Find("KAVS/World/Trees/Cards")) { hideFlags = HideFlags.HideAndDontSave };
             _cards.SetTexture("_BaseMap", texture);
             var bark = TreeMeshUtility.BarkArray();
             bark.hideFlags = HideFlags.HideAndDontSave;
@@ -178,7 +178,7 @@ namespace KAVSTrees.Editor
                     image.width, image.height, false, "albedo"));
                 var normal = Temp(TreeMeshUtility.ToTexture(AlphaMips.Build(image.normalAo, image.width, image.height, 8, 1, 0),
                     image.width, image.height, true, "normal"));
-                var material = Temp(new Material(Shader.Find("KAVS.World.Trees/Impostor")));
+                var material = Temp(new Material(Shader.Find("KAVS/World/Trees/Impostor")));
                 material.SetTexture("_AlbedoMap", albedo);
                 material.SetTexture("_NormalMap", normal);
                 material.SetFloat("_WindAmount", 0f);
