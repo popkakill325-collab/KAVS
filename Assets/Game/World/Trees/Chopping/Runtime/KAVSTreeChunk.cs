@@ -19,7 +19,6 @@ namespace KAVS.World.Trees.Chopping
             public GameObject root;
             public ChoppableTree choppable;
             public bool used;
-            public bool retired;
         }
 
         private readonly List<Slot> _slots = new List<Slot>(96);
@@ -94,14 +93,10 @@ namespace KAVS.World.Trees.Chopping
 
             Slot slot = FindById(spawn.id);
             bool newlyAssigned = false;
-            if (slot != null && slot.retired)
-                return;
-
             // The same deterministic cell can select a different species after a ruleset update.
             // Never keep rendering an obsolete prefab for a stable world ID.
             if (slot != null && slot.variant != spawn.variant)
             {
-                slot.retired = true;
                 if (slot.root != null)
                     slot.root.SetActive(false);
                 slot = null;
@@ -149,7 +144,7 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                if (!slot.retired && !slot.used && slot.variant == variant &&
+                if (!slot.used && slot.variant == variant &&
                     slot.root != null && !slot.root.activeSelf)
                     return slot;
             }
@@ -182,7 +177,6 @@ namespace KAVS.World.Trees.Chopping
                 root = root,
                 choppable = choppable,
                 used = false,
-                retired = false
             };
             _slots.Add(slot);
             return slot;
@@ -197,7 +191,7 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                if (!slot.used && !slot.retired && slot.root != null && slot.root.activeSelf)
+                if (!slot.used && slot.root != null && slot.root.activeSelf)
                     slot.root.SetActive(false);
             }
         }
@@ -210,7 +204,6 @@ namespace KAVS.World.Trees.Chopping
                 if (slot.choppable != tree)
                     continue;
 
-                slot.retired = true;
                 if (slot.root != null)
                     slot.root.SetActive(false);
                 return;
