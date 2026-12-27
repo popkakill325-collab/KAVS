@@ -193,6 +193,7 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
             KAVSKCCFirstPersonInput input =
                 playerRoot.AddComponent<KAVSKCCFirstPersonInput>();
             input.Configure(character, worldCamera.transform, playerInputActions);
+            KAVSWaterInteractor.Ensure(playerRoot);
             KAVSPlayerAudio.Ensure(playerRoot);
 
             terrain.target = playerRoot.transform;

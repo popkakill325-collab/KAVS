@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using KinematicCharacterController;
+using KAVS.Water;
 
 namespace KinematicCharacterController.Examples
 {
@@ -41,11 +42,16 @@ namespace KinematicCharacterController.Examples
     public class ExampleCharacterController : MonoBehaviour, ICharacterController
     {
         public KinematicCharacterMotor Motor;
+        private KAVSWaterInteractor _waterInteractor;
+
+        private const float CharacterMassKg = 60f;
 
         public event Action JumpStarted;
         public event Action Landed;
 
-        public bool IsSprinting => _sprintRequested && Motor != null && Motor.GroundingStatus.IsStableOnGround;
+        public bool IsSprinting => _sprintRequested && Motor != null &&
+                                   Motor.GroundingStatus.IsStableOnGround &&
+                                   (_waterInteractor == null || !_waterInteractor.IsSwimming);
 
         [Header("Stable Movement")]
         public float MaxStableMoveSpeed = 5f;
@@ -97,6 +103,8 @@ namespace KinematicCharacterController.Examples
                 enabled = false;
                 return;
             }
+
+            _waterInteractor = GetComponent<KAVSWaterInteractor>();
 
             // Handle initial state
             TransitionToState(CharacterState.Default);
@@ -288,7 +296,7 @@ namespace KinematicCharacterController.Examples
                             // Calculate target velocity
                             Vector3 inputRight = Vector3.Cross(_moveInputVector, Motor.CharacterUp);
                             Vector3 reorientedInput = Vector3.Cross(effectiveGroundNormal, inputRight).normalized * _moveInputVector.magnitude;
-                            float targetSpeed = _sprintRequested ? MaxSprintMoveSpeed : MaxStableMoveSpeed;
+                            float targetSpeed = IsSprinting ? MaxSprintMoveSpeed : MaxStableMoveSpeed;
                             Vector3 targetMovementVelocity = reorientedInput * targetSpeed;
 
                             // Smooth movement Velocity
@@ -375,6 +383,15 @@ namespace KinematicCharacterController.Examples
                         {
                             currentVelocity += _internalVelocityAdd;
                             _internalVelocityAdd = Vector3.zero;
+                        }
+
+                        // Water returns acceleration in m/s². Integrate it in the KCC velocity
+                        // callback so buoyancy and drag share the character's single movement step.
+                        if (_waterInteractor != null)
+                        {
+                            Vector3 waterAcceleration = _waterInteractor.GetMovementAcceleration(
+                                currentVelocity, CharacterMassKg, Gravity.magnitude, deltaTime);
+                            currentVelocity += waterAcceleration * deltaTime;
                         }
                         break;
                     }

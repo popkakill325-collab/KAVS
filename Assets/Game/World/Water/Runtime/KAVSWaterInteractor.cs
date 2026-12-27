@@ -2,6 +2,7 @@ using HardArtcore.ShoreLine;
 using KAVS.World;
 using KAVS.Audio;
 using StarterAssets;
+using KinematicCharacterController;
 using UnityEngine;
 
 namespace KAVS.Water
@@ -71,6 +72,7 @@ namespace KAVS.Water
         Rigidbody effectOwner;
         CharacterController characterController;
         FirstPersonController movementController;
+        KinematicCharacterMotor kinematicMotor;
         Collider[] bodyColliders;
         bool autoHalfWidth;
         float nextTerrainLookup;
@@ -115,6 +117,7 @@ namespace KAVS.Water
             effectOwner = GetComponent<Rigidbody>();
             characterController = GetComponent<CharacterController>();
             movementController = GetComponent<FirstPersonController>();
+            kinematicMotor = GetComponent<KinematicCharacterMotor>();
             playerAudio = GetComponent<KAVSPlayerAudio>();
             RefreshBodyBounds(transform.position, out _);
         }
@@ -174,10 +177,12 @@ namespace KAVS.Water
         public Vector3 GetMovementAcceleration(
             Vector3 playerVelocity, float bodyMassKg, float gravityMagnitude, float deltaTime)
         {
-            // FirstPersonController caches this provider interface and may still call it
-            // after this MonoBehaviour is disabled independently of the player object.
-            if (!isActiveAndEnabled || deltaTime <= 1e-5f ||
-                characterController == null || !characterController.enabled)
+            // The movement owner can retain this provider reference after this component
+            // is disabled independently, so reject stale calls before sampling the water.
+            bool hasCharacterMotor =
+                (characterController != null && characterController.enabled) ||
+                (kinematicMotor != null && kinematicMotor.enabled);
+            if (!isActiveAndEnabled || !IsFinitePositive(deltaTime) || !hasCharacterMotor)
             {
                 swimming = false;
                 return Vector3.zero;
@@ -237,6 +242,9 @@ namespace KAVS.Water
                 fullySubmergedBodyVolume, waterDensity, waterDragArea,
                 gravityMagnitude, deltaTime);
         }
+
+        static bool IsFinitePositive(float value) =>
+            value > 0f && !float.IsNaN(value) && !float.IsInfinity(value);
 
         void OnEnable()
         {
@@ -388,10 +396,18 @@ namespace KAVS.Water
                 return;
             }
 
-            bool groundedCharacter = characterController != null && characterController.enabled &&
-                                     (movementController != null
-                                         ? movementController.HasGroundContact && !movementController.IsSwimming
-                                         : characterController.isGrounded);
+            bool groundedCharacter;
+            if (characterController != null && characterController.enabled)
+            {
+                groundedCharacter = movementController != null
+                    ? movementController.HasGroundContact && !movementController.IsSwimming
+                    : characterController.isGrounded;
+            }
+            else
+            {
+                groundedCharacter = kinematicMotor != null && kinematicMotor.enabled &&
+                                    kinematicMotor.GroundingStatus.IsStableOnGround && !swimming;
+            }
             // Unknown ground depth is not treated as shallow water; retain the broad body wake until Terrain is available.
             bool shallowFootContact = groundedCharacter && terrain != null && column <= MaxFootstepWaterDepth;
 
