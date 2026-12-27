@@ -151,7 +151,7 @@ namespace KAVS.World
             public TerrainJobBuffers buffers;
             public int nextRow;
         }
-        sealed class PendingProps { public int2 coord; public int version; public bool individualTrees; public JobHandle handle; public PropBuffers buffers; }
+        sealed class PendingProps { public int2 coord; public int version; public bool individualTrees; public int felledTreeVersion; public JobHandle handle; public PropBuffers buffers; }
 
         readonly struct TerrainMaskSource
         {
@@ -239,6 +239,8 @@ namespace KAVS.World
         readonly Queue<KAVSTreeChunk> treeSpawnQueue = new Queue<KAVSTreeChunk>();
         readonly HashSet<KAVSTreeChunk> treeSpawnQueued = new HashSet<KAVSTreeChunk>();
         readonly HashSet<ulong> felledTreeIds = new HashSet<ulong>();
+        readonly List<ulong> felledTreeIdsSorted = new List<ulong>();
+        int felledTreeVersion;
         Action<string> onTreeFelledSaved;
         TreeKit runtimeTreeKit;
 
@@ -391,6 +393,7 @@ namespace KAVS.World
         public void ConfigureTreePersistence(IList<string> savedIds, Action<string> onFelled)
         {
             felledTreeIds.Clear();
+            felledTreeIdsSorted.Clear();
             if (savedIds != null)
             {
                 for (int i = 0; i < savedIds.Count; i++)
@@ -401,6 +404,9 @@ namespace KAVS.World
                 }
             }
 
+            felledTreeIdsSorted.AddRange(felledTreeIds);
+            felledTreeIdsSorted.Sort();
+            felledTreeVersion++;
             onTreeFelledSaved = onFelled;
         }
 
@@ -411,6 +417,10 @@ namespace KAVS.World
             if (!felledTreeIds.Add(id))
                 return;
 
+            int index = felledTreeIdsSorted.BinarySearch(id);
+            if (index < 0)
+                felledTreeIdsSorted.Insert(~index, id);
+            felledTreeVersion++;
             onTreeFelledSaved?.Invoke(id.ToString("X16", CultureInfo.InvariantCulture));
         }
 
@@ -1103,34 +1113,10 @@ namespace KAVS.World
                    (chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees);
         }
 
-        bool HasFelledTreeInChunk(int2 coord)
-        {
-            if (felledTreeIds.Count == 0)
-                return false;
-
-            int cells = WorldNoise.PropCellsPerChunk(chunkSize, treeSpacing);
-            for (int z = 0; z < cells; z++)
-            {
-                for (int x = 0; x < cells; x++)
-                {
-                    int cellX = coord.x * cells + x;
-                    int cellZ = coord.y * cells + z;
-                    uint idHigh = math.hash(new int4(cellX, cellZ, seed, 7919));
-                    uint idLow = math.hash(new int4(cellX, cellZ, seed, 104729));
-                    ulong id = ((ulong)idHigh << 32) | idLow;
-                    if (felledTreeIds.Contains(id))
-                        return true;
-                }
-            }
-
-            return false;
-        }
-
         bool IsIndividualTreesWanted(int2 coord)
         {
             int2 interactionCenter = hasCollisionAnchor ? collisionAnchorCenter : lastCenter;
-            return D2(coord, interactionCenter) <= InteractiveTreeRadius * InteractiveTreeRadius ||
-                   HasFelledTreeInChunk(coord);
+            return D2(coord, interactionCenter) <= InteractiveTreeRadius * InteractiveTreeRadius;
         }
 
         void SetChunkVisualsEnabled(Chunk chunk, bool enabled)
@@ -2079,7 +2065,11 @@ namespace KAVS.World
             int treeCapacity = cells * cells;
             int cap = treeCapacity * BuildPropsJob.MaxPerCell;
             bool individualTrees = trees && runtimeTreeKit != null && IsIndividualTreesWanted(ch.coord);
-            var buf = RentPropBuffers(cap, treeCapacity);
+            int felledCount = felledTreeIdsSorted.Count;
+            int felledCapacity = Mathf.NextPowerOfTwo(Mathf.Max(1, felledCount));
+            var buf = RentPropBuffers(cap, treeCapacity, felledCapacity);
+            for (int i = 0; i < felledCount; i++)
+                buf.felledIds[i] = felledTreeIdsSorted[i];
             var job = new BuildPropsJob
             {
                 coord = ch.coord,
@@ -2095,6 +2085,8 @@ namespace KAVS.World
                 pal = paletteParams,
                 trees = buf.trees,
                 treeInfo = buf.treeInfo,
+                felledIds = buf.felledIds,
+                felledCount = felledCount,
                 vertices = buf.vertices,
                 normals = buf.normals,
                 colors = buf.colors,
@@ -2108,7 +2100,7 @@ namespace KAVS.World
             {
                 handle = job.Schedule();
                 scheduled = true;
-                return new PendingProps { coord = ch.coord, version = ch.version, individualTrees = individualTrees, buffers = buf, handle = handle };
+                return new PendingProps { coord = ch.coord, version = ch.version, individualTrees = individualTrees, felledTreeVersion = felledTreeVersion, buffers = buf, handle = handle };
             }
             catch
             {
@@ -2135,7 +2127,8 @@ namespace KAVS.World
             if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version ||
                 ch.go == null || !ch.go.activeSelf ||
                 (D2(j.coord, lastCenter) > lim * lim && !IsWithinCollisionAnchorArea(j.coord)) ||
-                j.individualTrees != wantsIndividualTrees)
+                j.individualTrees != wantsIndividualTrees ||
+                j.felledTreeVersion != felledTreeVersion)
             {
                 ReturnPropBuffers(j.buffers);
 
@@ -2325,20 +2318,21 @@ namespace KAVS.World
             if (ch.treeChunk != null) ch.treeChunk.Clear();
         }
 
-        PropBuffers RentPropBuffers(int cap, int treeCap)
+        PropBuffers RentPropBuffers(int cap, int treeCap, int felledCap)
         {
-            // Prop buffers can have different capacities after density/spacing changes.
+            // Prop buffers can have different capacities after density/spacing/felled-ID changes.
             // Search the small pool instead of disposing a mismatched top entry.
             for (int i = propBufferPool.Count - 1; i >= 0; i--)
             {
                 PropBuffers buffer = propBufferPool[i];
-                if (buffer.capacity != cap || buffer.treeCapacity != treeCap) continue;
+                if (buffer.capacity != cap || buffer.treeCapacity != treeCap ||
+                    buffer.felledCapacity != felledCap) continue;
 
                 propBufferPool.RemoveAt(i);
                 return buffer;
             }
 
-            return new PropBuffers(cap, treeCap);
+            return new PropBuffers(cap, treeCap, felledCap);
         }
 
         void ReturnPropBuffers(PropBuffers buffer)
