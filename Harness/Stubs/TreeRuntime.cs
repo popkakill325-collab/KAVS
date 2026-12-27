@@ -34,6 +34,7 @@ namespace KAVS.World.Trees.Chopping
         public void Enqueue(TreeSpawnData spawn) { }
         public void EndApply() { }
         public void SetCollisionEnabled(bool enabled) { }
+        public void SetRenderingEnabled(bool enabled) { }
         public bool PumpOne() => false;
         public void Clear() { }
     }
