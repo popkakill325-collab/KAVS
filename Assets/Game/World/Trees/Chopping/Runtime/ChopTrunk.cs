@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>Stumps and logs cut out of the real trunk: same rings, same bark coordinates.</summary>
     public static partial class ChopMeshes

@@ -1,9 +1,9 @@
 using System.IO;
-using SolarpunkChopping;
+using KAVS.World.Trees.Chopping;
 using UnityEditor;
 using UnityEngine;
 
-namespace SolarpunkChopping.Editor
+namespace KAVS.World.Trees.Chopping.Editor
 {
     /// <summary>
     /// Saves 512 px PBR maps as PNG files and builds standard URP Lit materials from them, then puts
@@ -11,10 +11,10 @@ namespace SolarpunkChopping.Editor
     /// </summary>
     internal static class ChopMaterialBaker
     {
-        private const string Folder = "Assets/SolarpunkChoppingProfiles";
+        private const string Folder = "Assets/KAVS.World.Trees.ChoppingProfiles";
         private const int Size = 512;
 
-        [MenuItem("Tools/Solarpunk Trees/Chopping/4. Bake PBR Materials")]
+        [MenuItem("Tools/KAVS/Trees/Chopping/4. Bake PBR Materials")]
         private static void Bake()
         {
             var lit = Shader.Find("Universal Render Pipeline/Lit");

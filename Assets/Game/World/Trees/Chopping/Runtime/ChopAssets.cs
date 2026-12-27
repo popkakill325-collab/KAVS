@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>The materials of one tree type.</summary>
     internal sealed class SurfaceSet
@@ -33,7 +33,7 @@ namespace SolarpunkChopping
 
         private static Material NewMaterial(string name)
         {
-            if (_shader == null) _shader = Shader.Find("SolarpunkChopping/Chop PBR");
+            if (_shader == null) _shader = Shader.Find("KAVS/World/Trees/Chopping/PBR");
             return new Material(_shader) { name = name, enableInstancing = true };
         }
 
@@ -102,7 +102,7 @@ namespace SolarpunkChopping
                     Surface(Textures(ChopSurfaces.SplitGrain(p, TextureSize), TextureWrapMode.Repeat, p.matchName + "_Split"), p.matchName + "_Split")),
                 leaves = new Material[3]
             };
-            if (_leafShader == null) _leafShader = Shader.Find("SolarpunkChopping/Chop Leaf");
+            if (_leafShader == null) _leafShader = Shader.Find("KAVS/World/Trees/Chopping/Leaf");
             for (int i = 0; i < set.leaves.Length; i++)
             {
                 Color tint = Color.Lerp(p.foliageA, p.foliageB, i * 0.5f);

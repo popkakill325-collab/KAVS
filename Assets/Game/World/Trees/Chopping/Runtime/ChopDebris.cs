@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>
     /// Twigs and split wood: a ballistic arc with one soft bounce and a ground snap. No rigidbody and no

@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>
     /// Demo axe: hold the left mouse button on a tree, log or stump. A game with its own player can

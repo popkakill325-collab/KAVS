@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     public struct HitInfo
     {

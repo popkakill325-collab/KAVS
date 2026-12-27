@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>Put on a forest root: every child named after a tree type becomes choppable.</summary>
-    [DefaultExecutionOrder(100)]   // after SolarpunkForest has spawned its trees
+    [DefaultExecutionOrder(100)]   // after KAVSForest has spawned its trees
     public sealed class TreeChopAutoSetup : MonoBehaviour
     {
         [Tooltip("Optional. Trees without a match here use the built in profile.")]

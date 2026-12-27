@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>What stays behind. Pivot at the base, so it sinks into the ground when removed.</summary>
     public sealed class ChopStump : ChopTarget

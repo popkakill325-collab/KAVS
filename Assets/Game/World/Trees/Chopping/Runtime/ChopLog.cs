@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>A rigid log with its own hit box. Settles quickly and then stops simulating.</summary>
     public sealed class ChopLog : ChopTarget

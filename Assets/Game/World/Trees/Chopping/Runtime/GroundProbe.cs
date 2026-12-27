@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>Finds static ground, looking through logs, trees, stumps and characters.</summary>
     internal static class GroundProbe

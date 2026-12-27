@@ -1,13 +1,13 @@
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>Strokes = deep furrows (oak). New values go at the end so saved assets keep theirs.</summary>
     public enum BarkPattern { Strokes, Birch, Rings, Lenticels, Plates, Scales, Fine }
     public enum FoliageKind { Leaves, Petals, Needles, Fronds }
 
     /// <summary>Everything that differs between tree types. Animation and physics are shared by all.</summary>
-    [CreateAssetMenu(menuName = "Solarpunk/Tree Profile", fileName = "TreeProfile")]
+    [CreateAssetMenu(menuName = "KAVS/Tree Profile", fileName = "TreeProfile")]
     public class TreeProfile : ScriptableObject
     {
         public static readonly string[] BuiltInNames = { "Oak", "Birch", "Pine", "Spruce", "Acacia", "Sakura", "Palm" };

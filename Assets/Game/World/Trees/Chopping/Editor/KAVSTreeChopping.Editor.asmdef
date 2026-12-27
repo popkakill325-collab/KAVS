@@ -1,1 +1,12 @@
-{ "name": "SolarpunkChopping.Editor", "rootNamespace": "SolarpunkChopping.Editor", "references": ["SolarpunkChopping"], "includePlatforms": ["Editor"], "autoReferenced": true }
+{
+  "name": "KAVSTreeChopping.Editor",
+  "rootNamespace": "KAVS.World.Trees.Chopping.Editor",
+  "references": [
+    "KAVSTreeChopping.Runtime",
+    "KAVSTrees.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": true
+}

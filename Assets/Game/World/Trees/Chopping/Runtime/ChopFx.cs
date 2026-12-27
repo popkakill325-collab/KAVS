@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     public enum ChopShape { Chip, Leaf, Petal, Needle, Fiber, Frond, Dust }
 

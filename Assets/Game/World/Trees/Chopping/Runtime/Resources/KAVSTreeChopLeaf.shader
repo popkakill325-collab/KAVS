@@ -1,6 +1,6 @@
 // Flat toon shading for the leaves on dropped twigs and branches. It lives in Resources so that
 // Shader.Find also works in player builds.
-Shader "SolarpunkChopping/Chop Leaf"
+Shader "KAVS/World/Trees/Chopping/Leaf"
 {
     Properties
     {

@@ -1,7 +1,7 @@
 // PBR (URP Lit lighting model) for wood, twigs, leaves and mesh particles. Adds what Lit does not
 // have: vertex colours, two sided leaves and light through them. No shader_feature keywords, so no
 // variant can be stripped from a player build.
-Shader "SolarpunkChopping/Chop PBR"
+Shader "KAVS/World/Trees/Chopping/PBR"
 {
     Properties
     {

@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>Scales an object to nothing around a point, then calls back and destroys it.</summary>
     public sealed class ShrinkAway : MonoBehaviour

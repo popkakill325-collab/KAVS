@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>
     /// One PBR map set. albedo is sRGB. normal is a tangent space map. mask follows the URP Lit layout:

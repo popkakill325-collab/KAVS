@@ -1,1 +1,8 @@
-{ "name": "SolarpunkChopping", "rootNamespace": "SolarpunkChopping", "references": ["Unity.InputSystem"], "autoReferenced": true }
+{
+  "name": "KAVSTreeChopping.Runtime",
+  "rootNamespace": "KAVS.World.Trees.Chopping",
+  "references": [
+    "KAVSTrees.Runtime"
+  ],
+  "autoReferenced": true
+}

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>Receives picked up wood. Put it on the player or the camera.</summary>
     public sealed class WoodInventory : MonoBehaviour

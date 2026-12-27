@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Random = UnityEngine.Random;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>A standing tree. Put it on the root of a generated prefab (pivot at the ground).</summary>
     public sealed class ChoppableTree : ChopTarget

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     /// <summary>Plain buffers. Sub meshes of wood: 0 bark, 1 end grain, 2 split grain.</summary>
     public sealed class MeshData
@@ -429,7 +429,7 @@ namespace SolarpunkChopping
     }
 }
 
-namespace SolarpunkChopping
+namespace KAVS.World.Trees.Chopping
 {
     public static partial class ChopMeshes
     {
