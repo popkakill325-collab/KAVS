@@ -1253,12 +1253,15 @@ namespace KAVS.World
                                 chunk.hasIndividualTrees != wantsIndividualTrees && !keepForFelling)
                                 ClearProps(chunk);
 
-                            if ((!shouldBeVisible || distanceSquared > drop2) &&
-                                !keepForCollision && !keepForFelling && chunk.hasProps)
+                            bool retainProps = (shouldBeVisible && distanceSquared <= drop2) ||
+                                               (keepForCollision && wantsIndividualTrees) ||
+                                               keepForFelling;
+                            if (!retainProps && chunk.hasProps)
                                 ClearProps(chunk);
 
-                            if ((distanceSquared <= treeRadiusSquared || keepForCollision) &&
-                                shouldStayLoaded &&
+                            bool needsProps = (shouldBeVisible && distanceSquared <= treeRadiusSquared) ||
+                                              (keepForCollision && wantsIndividualTrees);
+                            if (needsProps && shouldStayLoaded &&
                                 chunk.go != null && chunk.go.activeSelf &&
                                 !chunk.hasProps && !propPendingSet.Contains(coord))
                                 propQueue.Add(coord);
@@ -1347,21 +1350,24 @@ namespace KAVS.World
                             QueueTerrainLodRefresh(entry.Key);
                     }
 
+                    bool wantsIndividualTrees = trees && runtimeTreeKit != null &&
+                                                 IsIndividualTreesWanted(entry.Key);
                     if (trees || rocks)
                     {
-                        bool wantsIndividualTrees = trees && runtimeTreeKit != null &&
-                                                     IsIndividualTreesWanted(entry.Key);
                         if (trees && chunk.hasProps &&
                             chunk.hasIndividualTrees != wantsIndividualTrees && !keepForFelling)
                             ClearProps(chunk);
 
-                        if ((!shouldBeVisible || distanceSquared > drop2) &&
-                            !keepForCollision && !keepForFelling && chunk.hasProps)
+                        bool retainProps = (shouldBeVisible && distanceSquared <= drop2) ||
+                                           (keepForCollision && wantsIndividualTrees) ||
+                                           keepForFelling;
+                        if (!retainProps && chunk.hasProps)
                             ClearProps(chunk);
                     }
 
-                    if ((trees || rocks) &&
-                        (distanceSquared <= treeRadiusSquared || keepForCollision) &&
+                    bool needsProps = (shouldBeVisible && distanceSquared <= treeRadiusSquared) ||
+                                      (keepForCollision && wantsIndividualTrees);
+                    if ((trees || rocks) && needsProps &&
                         shouldStayLoaded && !chunk.hasProps)
                         QueueProps(entry.Key);
                 }
@@ -2124,9 +2130,12 @@ namespace KAVS.World
             double lim = treeRadius + 1.0;
             bool wantsIndividualTrees = trees && runtimeTreeKit != null &&
                                         IsIndividualTreesWanted(j.coord);
+            bool withinInteractiveAnchor = j.individualTrees &&
+                                           IsWithinCollisionAnchorArea(j.coord) &&
+                                           wantsIndividualTrees;
             if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version ||
                 ch.go == null || !ch.go.activeSelf ||
-                (D2(j.coord, lastCenter) > lim * lim && !IsWithinCollisionAnchorArea(j.coord)) ||
+                (D2(j.coord, lastCenter) > lim * lim && !withinInteractiveAnchor) ||
                 j.individualTrees != wantsIndividualTrees ||
                 j.felledTreeVersion != felledTreeVersion)
             {
@@ -2231,13 +2240,16 @@ namespace KAVS.World
 
         void QueueProps(int2 coord)
         {
+            bool withinVisualPropsRadius = D2(coord, lastCenter) <= treeRadius * treeRadius;
+            bool withinInteractiveAnchor = trees && runtimeTreeKit != null &&
+                                           IsWithinCollisionAnchorArea(coord) &&
+                                           IsIndividualTreesWanted(coord);
             if (!(trees || rocks) ||
                 !active.TryGetValue(coord, out var chunk) ||
                 chunk.go == null || !chunk.go.activeSelf ||
                 chunk.hasProps ||
                 propPendingSet.Contains(coord) ||
-                (D2(coord, lastCenter) > treeRadius * treeRadius &&
-                 !IsWithinCollisionAnchorArea(coord)))
+                (!withinVisualPropsRadius && !withinInteractiveAnchor))
                 return;
 
             // Avoid accumulating duplicate queue entries when a recycled chunk is retried.
