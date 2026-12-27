@@ -8,7 +8,7 @@
 - Exact pre-audit base: `feature/player-physics` at `4d7e3c4d4ecda76bcb1366f526f6777b1cb39ec9`
 - Initial comparison difference: 62 commits ahead, 37 changed files; the current branch also contains the targeted TerrainCollider fix and its comment-only clarification.
 - `main` is older than the pre-audit base and is not the correct A/B baseline for attributing this audit's changes.
-- The remote repository currently exposes four branches: `main`, `feature/player-physics`, `audit/full-project-2026-12`, and `audit/full-project-current-2026-12`. No separate Claude tree-system branch is present in this remote branch list.
+- At the time of this review, the remote repository exposed four branches: `main`, `feature/player-physics`, `audit/full-project-2026-12`, and `audit/full-project-current-2026-12`. No separate tree-system branch was present in that branch list.
 
 This is a static comparative review. It does not claim a Unity Profiler capture, a local PlayMode run, or an A/B runtime performance result.
 

@@ -108,3 +108,30 @@ The workflow is now configured to run on the current branch. Its exact Actions r
 - Dedicated swim locomotion/input (including vertical swim control) is not implemented by the water hookup commit; this commit wires buoyancy and drag into the existing KCC movement pipeline.
 - Tree breakup behavior still needs direct Play Mode confirmation.
 - Performance is not signed off without target-build measurements.
+
+
+## Follow-up — repository hygiene and CI correction, 2026-12-28
+
+### AUD-RUNTIME-005 — Terrain Harness omitted the tree runtime boundary (High, test infrastructure)
+
+**Evidence:** the Unity 6000.7.0f1 Linux Player build completed successfully on `b97a470`. The following Harness compilation failed because `ChunkJobs` and `InfiniteTerrain` reference `TreeSpawnData`, `TreeKit` and `KAVSTreeChunk`, while `Harness/build.sh` compiles only Terrain runtime source plus its local stubs.
+
+**Failure mechanism:** this was a Harness source-set omission, not a Unity Player compile error. The test target could not compile its Terrain source because it had no test-boundary definitions for the tree subsystem.
+
+**Correction in `61c6bda`:** added `Harness/Stubs/TreeRuntime.cs` with the minimal spawn/kit/chunk API consumed by Terrain and documented that these stubs do not test tree lifecycle, pooling or PhysX. The actual tree runtime remains compiled by Unity Player build; the Harness does not pretend to exercise it.
+
+**Validation:** CI for `61c6bda` was still running when this follow-up was written. Do not mark the Harness correction passed until its exact run completes.
+
+### AUD-RUNTIME-006 — Obsolete CharacterController compatibility bridge remained in Water (Medium)
+
+**Evidence:** `Assets/Game/KAVSCharacterContract.cs` defined an abstract `StarterAssets.FirstPersonController` and `ICharacterWaterMovement`. The only runtime consumer was `KAVSWaterInteractor`, which also retained legacy CharacterController bounds, validity and grounding branches. The active GameWorld player is KCC and has neither legacy component.
+
+**Failure mechanism:** the fallback contract obscured the real supported actor type and kept dead compatibility branches in a component that is now installed specifically on the KCC player.
+
+**Correction in `61c6bda`:** removed the unused interface and abstract compatibility type, removed the script and its `.meta`, and made WaterInteractor's movement provider and grounding path explicitly KCC-based. WaterInteractor still supports Rigidbody-based visual stamps; Rigidbody buoyancy remains owned by `KAVSBuoyancyBody`. The KCC audio lookup is retried only for a KCC actor, so the bootstrap's component-add order does not permanently leave water audio disconnected.
+
+**Validation:** source-level reference scan of the relevant consumers passed; Unity Player build for `61c6bda` is pending. Play Mode verification is still required.
+
+### Documentation hygiene
+
+Current architecture documents now describe the KCC water hookup and tree chopping implementation. Historical audits retain their original dated findings. External tool/provider attribution was removed from the reference notes; the source is described by the actual video material rather than by the service used to inspect it.
