@@ -1,0 +1,37 @@
+// Terrain Harness boundary: tree spawning is supplied by the Unity runtime assembly.
+ // These stubs let Terrain algorithms compile without pretending to test tree lifecycle or PhysX.
+using System;
+using UnityEngine;
+
+namespace KAVS.World.Trees
+{
+    public struct TreeSpawnData
+    {
+        public float x, y, z;
+        public float yawDegrees;
+        public float scale;
+        public int variant;
+        public ulong id;
+    }
+
+    public sealed class TreeKit
+    {
+        public static TreeKit LoadDefault() => null;
+    }
+}
+
+namespace KAVS.World.Trees.Chopping
+{
+    public sealed class KAVSTreeChunk : MonoBehaviour
+    {
+        public bool HasPending => false;
+        public bool HasFellingTrees => false;
+
+        public void BeginApply(TreeKit kit, Func<ulong, bool> isFelled, Action<ulong> markFelled) { }
+        public void Enqueue(TreeSpawnData spawn) { }
+        public void EndApply() { }
+        public void SetCollisionEnabled(bool enabled) { }
+        public bool PumpOne() => false;
+        public void Clear() { }
+    }
+}
