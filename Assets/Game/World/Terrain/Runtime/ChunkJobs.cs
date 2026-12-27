@@ -173,6 +173,7 @@ namespace KAVS.World
         public float treeDensity;
         public float rockDensity;
         public bool makeTrees, makeRocks;
+        public bool makeChoppableTrees;
         public NoiseParams noiseP;
         public PaletteParams pal;
 
@@ -273,23 +274,34 @@ namespace KAVS.World
                                 else Bush(b, size, jit, seedA);
                             }
 
-                            if (species >= 0 && treeCount < trees.Length)
+                            if (species >= 0)
                             {
-                                int cellX = coord.x * cells + cx;
-                                int cellZ = coord.y * cells + cz;
-                                uint idHigh = math.hash(new int4(cellX, cellZ, seed, 7919));
-                                uint idLow = math.hash(new int4(cellX, cellZ, seed, 104729));
-                                ulong id = ((ulong)idHigh << 32) | idLow;
-                                trees[treeCount++] = new TreeSpawnData
+                                if (makeChoppableTrees)
                                 {
-                                    x = lx,
-                                    y = h,
-                                    z = lz,
-                                    yawDegrees = rot * 57.2957795f,
-                                    scale = size,
-                                    variant = species * 2 + (int)(idLow & 1u),
-                                    id = id
-                                };
+                                    if (treeCount < trees.Length)
+                                    {
+                                        int cellX = coord.x * cells + cx;
+                                        int cellZ = coord.y * cells + cz;
+                                        uint idHigh = math.hash(new int4(cellX, cellZ, seed, 7919));
+                                        uint idLow = math.hash(new int4(cellX, cellZ, seed, 104729));
+                                        ulong id = ((ulong)idHigh << 32) | idLow;
+                                        trees[treeCount++] = new TreeSpawnData
+                                        {
+                                            x = lx,
+                                            y = h,
+                                            z = lz,
+                                            yawDegrees = rot * 57.2957795f,
+                                            scale = size,
+                                            variant = species * 2 + (int)(idLow & 1u),
+                                            id = id
+                                        };
+                                    }
+                                }
+                                else
+                                {
+                                    // Far forest uses one combined chunk mesh instead of one GameObject per tree.
+                                    BuildMergedTree(species, b, size, rot, jit, seedA);
+                                }
                             }
                         }
                         else if (r6 < treeDensity * 0.22f * math.smoothstep(-0.5f, 0.2f, moist))
@@ -352,6 +364,104 @@ namespace KAVS.World
         {
             swayBase = baseY;
             swayInv = height > 0f ? 1f / height : 0f;
+        }
+
+        void BuildMergedTree(int species, float3 b, float s, float rot, float j, uint seed)
+        {
+            switch ((TreeSpecies)species)
+            {
+                case TreeSpecies.Oak: Oak(b, s, rot, j, seed); break;
+                case TreeSpecies.Birch: Birch(b, s, rot, j, seed); break;
+                case TreeSpecies.Pine: Pine(b, s, rot, j); break;
+                case TreeSpecies.Spruce: Spruce(b, s, rot, j); break;
+                case TreeSpecies.Acacia: Acacia(b, s, rot, j, seed); break;
+                case TreeSpecies.Sakura: Sakura(b, s, rot, j, seed); break;
+                // The distant palm silhouette uses the low-poly umbrella crown; close palms
+                // use their dedicated Tree Kit prefab and retain their full chopping setup.
+                case TreeSpecies.Palm: Acacia(b, s, rot, j, seed); break;
+            }
+        }
+
+        void Sakura(float3 b, float s, float rot, float j, uint seed)
+        {
+            SetSway(b.y, 7f * s);
+            curMat = MatId.Bark;
+            float2 lean = new float2(math.cos(rot + 1.3f), math.sin(rot + 1.3f)) * 0.35f * s;
+            Prism(new float3(b.x, b.y - 0.35f * s, b.z), 0.36f * s, 0.22f * s, 3.0f * s, rot, lean, pal.trunk * j);
+
+            curMat = MatId.Leaves;
+            float3 cc = new float3(b.x + lean.x, b.y + 4.2f * s, b.z + lean.y);
+            float3 blossom = new float3(0.82f, 0.43f, 0.58f) * j;
+            Blob(cc, new float3(2.7f, 2.0f, 2.7f) * s, seed, 0.22f, blossom);
+            Blob(cc + new float3(math.cos(rot) * 1.8f * s, -0.6f * s, math.sin(rot) * 1.8f * s), new float3(1.8f, 1.35f, 1.8f) * s, seed + 1u, 0.25f, blossom * 0.94f);
+            Blob(cc + new float3(math.cos(rot + 3.3f) * 1.5f * s, -0.3f * s, math.sin(rot + 3.3f) * 1.5f * s), new float3(1.5f, 1.2f, 1.5f) * s, seed + 2u, 0.25f, blossom * 1.06f);
+        }
+
+        void Oak(float3 b, float s, float rot, float j, uint seed)
+        {
+            SetSway(b.y, 7f * s);
+            curMat = MatId.Bark;
+            float2 lean = new float2(math.cos(rot + 1.3f), math.sin(rot + 1.3f)) * 0.35f * s;
+            Prism(new float3(b.x, b.y - 0.35f * s, b.z), 0.36f * s, 0.22f * s, 3.0f * s, rot, lean, pal.trunk * j);
+
+            curMat = MatId.Leaves;
+            float3 cc = new float3(b.x + lean.x, b.y + 4.2f * s, b.z + lean.y);
+            float3 lv = pal.leaves * j;
+            Blob(cc, new float3(2.7f, 2.0f, 2.7f) * s, seed, 0.22f, lv);
+            Blob(cc + new float3(math.cos(rot) * 1.8f * s, -0.6f * s, math.sin(rot) * 1.8f * s), new float3(1.8f, 1.35f, 1.8f) * s, seed + 1u, 0.25f, lv * 0.94f);
+            Blob(cc + new float3(math.cos(rot + 3.3f) * 1.5f * s, -0.3f * s, math.sin(rot + 3.3f) * 1.5f * s), new float3(1.5f, 1.2f, 1.5f) * s, seed + 2u, 0.25f, lv * 1.06f);
+        }
+
+        void Birch(float3 b, float s, float rot, float j, uint seed)
+        {
+            SetSway(b.y, 7f * s);
+            curMat = MatId.Birch;
+            float2 lean = new float2(math.cos(rot), math.sin(rot)) * 0.25f * s;
+            Prism(new float3(b.x, b.y - 0.3f * s, b.z), 0.17f * s, 0.10f * s, 5.2f * s, rot, lean, pal.birch * j);
+
+            curMat = MatId.Leaves;
+            float3 top = new float3(b.x + lean.x, b.y + 4.6f * s, b.z + lean.y);
+            float3 lv = pal.birchLeaves * j;
+            Blob(top, new float3(1.35f, 1.8f, 1.35f) * s, seed, 0.2f, lv);
+            Blob(top + new float3(0f, 1.9f * s, 0f), new float3(0.9f, 1.2f, 0.9f) * s, seed + 3u, 0.2f, lv * 1.08f);
+        }
+
+        void Pine(float3 b, float s, float rot, float j)
+        {
+            SetSway(b.y, 6.6f * s);
+            curMat = MatId.Bark;
+            Prism(new float3(b.x, b.y - 0.4f * s, b.z), 0.26f * s, 0.2f * s, 2.4f * s, rot, float2.zero, pal.trunk * j);
+            curMat = MatId.Needles;
+            for (int i = 0; i < 3; i++)
+            {
+                float y0 = b.y + (1.1f + 1.45f * i) * s;
+                Cone(new float3(b.x, y0, b.z), (1.9f - 0.5f * i) * s, 2.6f * s, 5, rot + i * 0.6f, pal.pine * (j * (0.92f + 0.08f * i)));
+            }
+        }
+
+        void Spruce(float3 b, float s, float rot, float j)
+        {
+            SetSway(b.y, 8.4f * s);
+            curMat = MatId.Bark;
+            Prism(new float3(b.x, b.y - 0.4f * s, b.z), 0.22f * s, 0.16f * s, 2.0f * s, rot, float2.zero, pal.trunk * j);
+            curMat = MatId.Needles;
+            for (int i = 0; i < 5; i++)
+            {
+                float y0 = b.y + (0.9f + 1.25f * i) * s;
+                Cone(new float3(b.x, y0, b.z), (1.75f - 0.3f * i) * s, 2.3f * s, 6, rot + i * 0.5f, pal.pine * (j * (0.82f + 0.07f * i)));
+            }
+        }
+
+        void Acacia(float3 b, float s, float rot, float j, uint seed)
+        {
+            SetSway(b.y, 6f * s);
+            curMat = MatId.Bark;
+            float2 lean = new float2(math.cos(rot), math.sin(rot)) * 1.1f * s;
+            Prism(new float3(b.x, b.y - 0.3f * s, b.z), 0.24f * s, 0.15f * s, 3.8f * s, rot, lean, pal.trunk * j * 0.95f);
+            curMat = MatId.Leaves;
+            float3 cc = new float3(b.x + lean.x, b.y + 4.1f * s, b.z + lean.y);
+            Blob(cc, new float3(3.5f, 0.85f, 3.5f) * s, seed, 0.2f, pal.acacia * j);
+            Blob(cc + new float3(-math.cos(rot) * 1.5f * s, 0.55f * s, -math.sin(rot) * 1.5f * s), new float3(2.1f, 0.6f, 2.1f) * s, seed + 5u, 0.2f, pal.acacia * (j * 1.07f));
         }
 
         void Bush(float3 b, float s, float j, uint seed)
