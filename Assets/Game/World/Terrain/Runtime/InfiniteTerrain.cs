@@ -1203,7 +1203,8 @@ namespace KAVS.World
                         if (shouldStayLoaded && !isLoaded)
                         {
                             chunk.go.SetActive(true);
-                            QueueTerrainNeighborsAround(coord, true);
+                            if (shouldBeVisible)
+                                QueueTerrainNeighborsAround(coord, true);
                         }
                         else if (!shouldStayLoaded && isLoaded)
                         {
@@ -1219,7 +1220,7 @@ namespace KAVS.World
 
                         UpdateCollider(chunk, lastCenter);
 
-                        if (chunk.terrain != null)
+                        if (shouldBeVisible && chunk.terrain != null)
                         {
                             float pixelError = GetTerrainPixelError(coord, lastCenter);
                             if (!Mathf.Approximately(chunk.terrain.heightmapPixelError, pixelError))
@@ -1298,7 +1299,8 @@ namespace KAVS.World
                     if (shouldStayLoaded && !isLoaded)
                     {
                         chunk.go.SetActive(true);
-                        QueueTerrainNeighborsAround(entry.Key, true);
+                        if (shouldBeVisible)
+                            QueueTerrainNeighborsAround(entry.Key, true);
                     }
                     else if (!shouldStayLoaded && isLoaded)
                     {
@@ -1314,7 +1316,7 @@ namespace KAVS.World
 
                     UpdateCollider(chunk, lastCenter);
 
-                    if (chunk.terrain != null)
+                    if (shouldBeVisible && chunk.terrain != null)
                     {
                         float pixelError = GetTerrainPixelError(entry.Key, lastCenter);
                         if (!Mathf.Approximately(chunk.terrain.heightmapPixelError, pixelError))
