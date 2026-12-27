@@ -1,0 +1,134 @@
+using KinematicCharacterController.Examples;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace KAVS.Character
+{
+    /// <summary>
+    /// Bridges the project's existing Player action map to the KCC sample controller.
+    /// Owns input and first-person view rotation only; locomotion stays in KCC.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class KAVSKCCFirstPersonInput : MonoBehaviour
+    {
+        [Header("References")]
+        [SerializeField] private ExampleCharacterController character;
+        [SerializeField] private Transform viewTransform;
+        [SerializeField] private InputActionAsset actionsAsset;
+
+        [Header("View")]
+        [SerializeField, Min(0.001f)] private float mouseSensitivity = 0.08f;
+        [SerializeField, Min(1f)] private float gamepadLookSpeed = 180f;
+        [SerializeField] private float minimumPitch = -85f;
+        [SerializeField] private float maximumPitch = 85f;
+
+        private InputActionMap _playerMap;
+        private InputAction _moveAction;
+        private InputAction _lookAction;
+        private InputAction _jumpAction;
+        private InputAction _sprintAction;
+        private float _yaw;
+        private float _pitch;
+
+        private void Awake()
+        {
+            if (character == null)
+                character = GetComponent<ExampleCharacterController>();
+
+            if (character == null)
+            {
+                Debug.LogError("[KAVS KCC Input] ExampleCharacterController reference is missing.", this);
+                enabled = false;
+                return;
+            }
+
+            if (viewTransform == null)
+            {
+                Camera mainCamera = Camera.main;
+                if (mainCamera != null)
+                    viewTransform = mainCamera.transform;
+            }
+
+            if (viewTransform == null)
+            {
+                Debug.LogError("[KAVS KCC Input] First-person camera reference is missing.", this);
+                enabled = false;
+                return;
+            }
+
+            if (actionsAsset == null)
+            {
+                Debug.LogError("[KAVS KCC Input] InputActionAsset reference is missing.", this);
+                enabled = false;
+                return;
+            }
+
+            _playerMap = actionsAsset.FindActionMap("Player", true);
+            _moveAction = _playerMap.FindAction("Move", true);
+            _lookAction = _playerMap.FindAction("Look", true);
+            _jumpAction = _playerMap.FindAction("Jump", true);
+            _sprintAction = _playerMap.FindAction("Sprint", true);
+
+            _yaw = transform.eulerAngles.y;
+            _pitch = 0f;
+        }
+
+        private void OnEnable()
+        {
+            if (_playerMap != null)
+                _playerMap.Enable();
+
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible = false;
+        }
+
+        private void OnDisable()
+        {
+            if (_playerMap != null)
+                _playerMap.Disable();
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+
+        private void Update()
+        {
+            if (_playerMap == null || character == null || viewTransform == null)
+                return;
+
+            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+
+            Vector2 lookInput = Cursor.lockState == CursorLockMode.Locked
+                ? _lookAction.ReadValue<Vector2>()
+                : Vector2.zero;
+
+            bool mouseLook = _lookAction.activeControl != null &&
+                             _lookAction.activeControl.device is Mouse;
+            float lookScale = mouseLook
+                ? mouseSensitivity
+                : gamepadLookSpeed * Time.unscaledDeltaTime;
+
+            _yaw += lookInput.x * lookScale;
+            _pitch = Mathf.Clamp(_pitch - lookInput.y * lookScale, minimumPitch, maximumPitch);
+
+            Quaternion viewRotation = Quaternion.Euler(_pitch, _yaw, 0f);
+            viewTransform.rotation = viewRotation;
+
+            Vector2 move = Vector2.ClampMagnitude(_moveAction.ReadValue<Vector2>(), 1f);
+            PlayerCharacterInputs inputs = new PlayerCharacterInputs
+            {
+                MoveAxisForward = move.y,
+                MoveAxisRight = move.x,
+                CameraRotation = viewRotation,
+                JumpDown = _jumpAction.WasPressedThisFrame(),
+                SprintDown = _sprintAction.IsPressed()
+            };
+
+            character.SetInputs(ref inputs);
+        }
+    }
+}
