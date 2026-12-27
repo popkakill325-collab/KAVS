@@ -43,6 +43,7 @@ public static class Program
         var info = new NativeArray<float3>(1, Allocator.Temp);
         var trees = new NativeArray<TreeSpawnData>(cellCount, Allocator.Temp);
         var treeInfo = new NativeArray<int>(1, Allocator.Temp);
+        var felledIds = new NativeArray<ulong>(1, Allocator.Temp);
 
         var job = new BuildPropsJob
         {
@@ -58,6 +59,8 @@ public static class Program
             pal = new TerrainPalette().ToParams(),
             trees = trees,
             treeInfo = treeInfo,
+            felledIds = felledIds,
+            felledCount = 0,
             vertices = vertices,
             normals = normals,
             colors = colors,
@@ -71,6 +74,8 @@ public static class Program
         int farVertexCount = 0;
         int noTreeVertexCount = 0;
         int farTreeCount = 0;
+        int farVertexCountAfterFelling = 0;
+        int nearTreeCountAfterFelling = 0;
 
         for (int z = -8; z <= 8 && !foundTreeChunk; z++)
         {
@@ -89,6 +94,15 @@ public static class Program
                 farVertexCount = (int)info[0].x;
                 farTreeCount = treeInfo[0];
 
+                felledIds[0] = trees[0].id;
+                job.felledCount = 1;
+                job.Execute();
+                farVertexCountAfterFelling = (int)info[0].x;
+
+                job.makeChoppableTrees = true;
+                job.Execute();
+                nearTreeCountAfterFelling = treeInfo[0];
+
                 job.makeTrees = false;
                 job.Execute();
                 noTreeVertexCount = (int)info[0].x;
@@ -103,6 +117,11 @@ public static class Program
             foundTreeChunk && farTreeCount == 0 && farVertexCount > noTreeVertexCount,
             "far vertices=" + farVertexCount + " without trees=" + noTreeVertexCount +
             " prefab placements=" + farTreeCount);
+        Check("felled tree IDs are excluded from both near placements and far merged meshes",
+            foundTreeChunk && farVertexCountAfterFelling < farVertexCount &&
+            nearTreeCountAfterFelling < nearTreeCount,
+            "far vertices before/after=" + farVertexCount + "/" + farVertexCountAfterFelling +
+            " near placements before/after=" + nearTreeCount + "/" + nearTreeCountAfterFelling);
 
         vertices.Dispose();
         normals.Dispose();
@@ -112,6 +131,7 @@ public static class Program
         info.Dispose();
         trees.Dispose();
         treeInfo.Dispose();
+        felledIds.Dispose();
     }
 
     static void TerrainNoiseSanitizationTest()
