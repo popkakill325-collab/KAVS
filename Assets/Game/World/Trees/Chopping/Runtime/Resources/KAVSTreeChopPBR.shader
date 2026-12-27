@@ -26,8 +26,8 @@ Shader "KAVS/World/Trees/Chopping/PBR"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
 
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
-        TEXTURE2D(_BumpMap);
-        TEXTURE2D(_MaskMap);
+        TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
+        TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap);
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
@@ -83,7 +83,7 @@ Shader "KAVS/World/Trees/Chopping/PBR"
             {
                 float3 t = normalize(input.tangentWS.xyz);
                 float3 b = cross(n, t) * input.tangentWS.w;
-                float3 map = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BaseMap, input.uv), _BumpScale);
+                float3 map = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, input.uv), _BumpScale);
                 n = normalize(map.x * t + map.y * b + map.z * n);
             }
             return n * face;
@@ -120,7 +120,7 @@ Shader "KAVS/World/Trees/Chopping/PBR"
                 #else
                     float3 vertexColour = SRGBToLinear(input.color.rgb);
                 #endif
-                float4 mask = SAMPLE_TEXTURE2D(_MaskMap, sampler_BaseMap, input.uv);
+                float4 mask = SAMPLE_TEXTURE2D(_MaskMap, sampler_MaskMap, input.uv);
 
                 SurfaceData surface = (SurfaceData)0;
                 surface.albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb * _Tint.rgb * vertexColour;
