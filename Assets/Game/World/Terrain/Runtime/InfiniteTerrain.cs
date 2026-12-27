@@ -1233,7 +1233,7 @@ namespace KAVS.World
                                 ClearProps(chunk);
 
                             if ((distanceSquared <= treeRadiusSquared || keepForCollision) &&
-                                shouldBeVisible &&
+                                shouldStayLoaded &&
                                 chunk.go != null && chunk.go.activeSelf &&
                                 !chunk.hasProps && !propPendingSet.Contains(coord))
                                 propQueue.Add(coord);
@@ -1329,7 +1329,7 @@ namespace KAVS.World
 
                     if ((trees || rocks) &&
                         (distanceSquared <= treeRadiusSquared || keepForCollision) &&
-                        shouldBeVisible && !chunk.hasProps)
+                        shouldStayLoaded && !chunk.hasProps)
                         QueueProps(entry.Key);
                 }
             }
