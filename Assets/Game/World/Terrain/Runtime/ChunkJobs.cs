@@ -3,6 +3,7 @@ using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
+using KAVS.World.Trees;
 
 namespace KAVS.World
 {
@@ -18,15 +19,19 @@ namespace KAVS.World
     public sealed class PropBuffers
     {
         public readonly int capacity;
+        public readonly int treeCapacity;
         public NativeArray<float3> vertices, normals;
         public NativeArray<Color32> colors;
         public NativeArray<float2> uvs;
         public NativeArray<ushort> indices;
-        public NativeArray<float3> info; // x = число вершин, y = min Y, z = max Y
+        public NativeArray<float3> info; // x = vertex count, y = min Y, z = max Y
+        public NativeArray<TreeSpawnData> trees;
+        public NativeArray<int> treeInfo; // x = tree placement count
 
-        public PropBuffers(int cap)
+        public PropBuffers(int cap, int treeCap)
         {
             capacity = cap;
+            treeCapacity = treeCap;
             const Allocator A = Allocator.Persistent;
             const NativeArrayOptions U = NativeArrayOptions.UninitializedMemory;
             try
@@ -37,6 +42,8 @@ namespace KAVS.World
                 uvs = new NativeArray<float2>(cap, A, U);
                 indices = new NativeArray<ushort>(cap, A, U);
                 info = new NativeArray<float3>(1, A);
+                trees = new NativeArray<TreeSpawnData>(treeCap, A, U);
+                treeInfo = new NativeArray<int>(1, A);
             }
             catch
             {
@@ -53,6 +60,8 @@ namespace KAVS.World
             if (uvs.IsCreated) uvs.Dispose();
             if (indices.IsCreated) indices.Dispose();
             if (info.IsCreated) info.Dispose();
+            if (trees.IsCreated) trees.Dispose();
+            if (treeInfo.IsCreated) treeInfo.Dispose();
         }
     }
 
@@ -155,8 +164,7 @@ namespace KAVS.World
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     struct BuildPropsJob : IJob
     {
-        // Worst case in one cell: a 204-vertex oak plus a 180-vertex three-boulder cluster.
-        // Reserve the full cell budget so capacity limits never cut a tree or boulder in half.
+        // Conservative per-cell budget for one bush and the largest three-boulder cluster.
         public const int MaxPerCell = 384;
 
         public int2 coord;
@@ -169,13 +177,15 @@ namespace KAVS.World
         public NoiseParams noiseP;
         public PaletteParams pal;
 
+        public NativeArray<TreeSpawnData> trees;
+        public NativeArray<int> treeInfo;
         public NativeArray<float3> vertices;
         public NativeArray<float3> normals;
         public NativeArray<Color32> colors;
         public NativeArray<float2> uvs;
         public NativeArray<ushort> indices;
         public NativeArray<float3> info;
-        int vi, cap;
+        int vi, cap, treeCount;
         float minY, maxY;
         float curMat, curMoss, swayBase, swayInv;
         float3 mossRgb;
@@ -187,6 +197,8 @@ namespace KAVS.World
             minY = float.MaxValue;
             maxY = float.MinValue;
             mossRgb = pal.forest;
+            treeCount = 0;
+            treeInfo[0] = 0;
 
             float2 origin = new float2(coord.x, coord.y) * chunkSize;
             float spacing = chunkSize / cells;
@@ -231,21 +243,45 @@ namespace KAVS.World
                         if (r2 < prob)
                         {
                             placedTree = true;
-                            if (h > 40f) { if (r5 < 0.6f) Spruce(b, size, rot, jit); else Pine(b, size, rot, jit); }
-                            else if (moist < -0.05f) { if (r5 < 0.55f) Acacia(b, size, rot, jit, seedA); else Bush(b, size * 0.8f, jit, seedA); }
-                            else if (h > 24f) { if (r5 < 0.5f) Pine(b, size, rot, jit); else Spruce(b, size, rot, jit); }
+                            int species = -1;
+                            if (h > 40f) species = r5 < 0.6f ? (int)TreeSpecies.Spruce : (int)TreeSpecies.Pine;
+                            else if (moist < -0.05f)
+                            {
+                                if (r5 < 0.55f) species = (int)TreeSpecies.Acacia;
+                                else Bush(b, size * 0.8f, jit, seedA);
+                            }
+                            else if (h > 24f) species = r5 < 0.5f ? (int)TreeSpecies.Pine : (int)TreeSpecies.Spruce;
                             else if (moist > 0.35f)
                             {
-                                if (r5 < 0.55f) Oak(b, size, rot, jit, seedA);
-                                else if (r5 < 0.85f) Birch(b, size, rot, jit, seedA);
+                                if (r5 < 0.55f) species = (int)TreeSpecies.Oak;
+                                else if (r5 < 0.85f) species = (int)TreeSpecies.Birch;
                                 else Bush(b, size, jit, seedA);
                             }
                             else
                             {
-                                if (r5 < 0.4f) Oak(b, size, rot, jit, seedA);
-                                else if (r5 < 0.65f) Birch(b, size, rot, jit, seedA);
-                                else if (r5 < 0.82f) Pine(b, size, rot, jit);
+                                if (r5 < 0.4f) species = (int)TreeSpecies.Oak;
+                                else if (r5 < 0.65f) species = (int)TreeSpecies.Birch;
+                                else if (r5 < 0.82f) species = (int)TreeSpecies.Pine;
                                 else Bush(b, size, jit, seedA);
+                            }
+
+                            if (species >= 0 && treeCount < trees.Length)
+                            {
+                                int cellX = coord.x * cells + cx;
+                                int cellZ = coord.y * cells + cz;
+                                uint idHigh = math.hash(new int4(cellX, cellZ, seed, 7919));
+                                uint idLow = math.hash(new int4(cellX, cellZ, seed, 104729));
+                                ulong id = ((ulong)idHigh << 32) | idLow;
+                                trees[treeCount++] = new TreeSpawnData
+                                {
+                                    x = lx,
+                                    y = h,
+                                    z = lz,
+                                    yawDegrees = rot * 57.2957795f,
+                                    scale = size,
+                                    variant = species * 2 + (int)(idLow & 1u),
+                                    id = id
+                                };
                             }
                         }
                         else if (r6 < treeDensity * 0.22f * math.smoothstep(-0.5f, 0.2f, moist))
@@ -299,82 +335,10 @@ namespace KAVS.World
         {
             if (vi == 0) { minY = 0f; maxY = 0f; }
             info[0] = new float3(vi, minY, maxY);
+            treeInfo[0] = treeCount;
         }
 
-        // ---------------- виды ----------------
-
-        void SetSway(float baseY, float height)
-        {
-            swayBase = baseY;
-            swayInv = height > 0f ? 1f / height : 0f;
-        }
-
-        void Oak(float3 b, float s, float rot, float j, uint seed)
-        {
-            SetSway(b.y, 7f * s);
-            curMat = MatId.Bark;
-            float2 lean = new float2(math.cos(rot + 1.3f), math.sin(rot + 1.3f)) * 0.35f * s;
-            Prism(new float3(b.x, b.y - 0.35f * s, b.z), 0.36f * s, 0.22f * s, 3.0f * s, rot, lean, pal.trunk * j);
-
-            curMat = MatId.Leaves;
-            float3 cc = new float3(b.x + lean.x, b.y + 4.2f * s, b.z + lean.y);
-            float3 lv = pal.leaves * j;
-            Blob(cc, new float3(2.7f, 2.0f, 2.7f) * s, seed, 0.22f, lv);
-            Blob(cc + new float3(math.cos(rot) * 1.8f * s, -0.6f * s, math.sin(rot) * 1.8f * s), new float3(1.8f, 1.35f, 1.8f) * s, seed + 1u, 0.25f, lv * 0.94f);
-            Blob(cc + new float3(math.cos(rot + 3.3f) * 1.5f * s, -0.3f * s, math.sin(rot + 3.3f) * 1.5f * s), new float3(1.5f, 1.2f, 1.5f) * s, seed + 2u, 0.25f, lv * 1.06f);
-        }
-
-        void Birch(float3 b, float s, float rot, float j, uint seed)
-        {
-            SetSway(b.y, 7f * s);
-            curMat = MatId.Birch;
-            float2 lean = new float2(math.cos(rot), math.sin(rot)) * 0.25f * s;
-            Prism(new float3(b.x, b.y - 0.3f * s, b.z), 0.17f * s, 0.10f * s, 5.2f * s, rot, lean, pal.birch * j);
-
-            curMat = MatId.Leaves;
-            float3 top = new float3(b.x + lean.x, b.y + 4.6f * s, b.z + lean.y);
-            float3 lv = pal.birchLeaves * j;
-            Blob(top, new float3(1.35f, 1.8f, 1.35f) * s, seed, 0.2f, lv);
-            Blob(top + new float3(0f, 1.9f * s, 0f), new float3(0.9f, 1.2f, 0.9f) * s, seed + 3u, 0.2f, lv * 1.08f);
-        }
-
-        void Pine(float3 b, float s, float rot, float j)
-        {
-            SetSway(b.y, 6.6f * s);
-            curMat = MatId.Bark;
-            Prism(new float3(b.x, b.y - 0.4f * s, b.z), 0.26f * s, 0.2f * s, 2.4f * s, rot, float2.zero, pal.trunk * j);
-            curMat = MatId.Needles;
-            for (int i = 0; i < 3; i++)
-            {
-                float y0 = b.y + (1.1f + 1.45f * i) * s;
-                Cone(new float3(b.x, y0, b.z), (1.9f - 0.5f * i) * s, 2.6f * s, 5, rot + i * 0.6f, pal.pine * (j * (0.92f + 0.08f * i)));
-            }
-        }
-
-        void Spruce(float3 b, float s, float rot, float j)
-        {
-            SetSway(b.y, 8.4f * s);
-            curMat = MatId.Bark;
-            Prism(new float3(b.x, b.y - 0.4f * s, b.z), 0.22f * s, 0.16f * s, 2.0f * s, rot, float2.zero, pal.trunk * j);
-            curMat = MatId.Needles;
-            for (int i = 0; i < 5; i++)
-            {
-                float y0 = b.y + (0.9f + 1.25f * i) * s;
-                Cone(new float3(b.x, y0, b.z), (1.75f - 0.3f * i) * s, 2.3f * s, 6, rot + i * 0.5f, pal.pine * (j * (0.82f + 0.07f * i)));
-            }
-        }
-
-        void Acacia(float3 b, float s, float rot, float j, uint seed)
-        {
-            SetSway(b.y, 6f * s);
-            curMat = MatId.Bark;
-            float2 lean = new float2(math.cos(rot), math.sin(rot)) * 1.1f * s;
-            Prism(new float3(b.x, b.y - 0.3f * s, b.z), 0.24f * s, 0.15f * s, 3.8f * s, rot, lean, pal.trunk * j * 0.95f);
-            curMat = MatId.Leaves;
-            float3 cc = new float3(b.x + lean.x, b.y + 4.1f * s, b.z + lean.y);
-            Blob(cc, new float3(3.5f, 0.85f, 3.5f) * s, seed, 0.2f, pal.acacia * j);
-            Blob(cc + new float3(-math.cos(rot) * 1.5f * s, 0.55f * s, -math.sin(rot) * 1.5f * s), new float3(2.1f, 0.6f, 2.1f) * s, seed + 5u, 0.2f, pal.acacia * (j * 1.07f));
-        }
+        // ---------------- understorey and rocks ----------------
 
         void Bush(float3 b, float s, float j, uint seed)
         {
@@ -393,35 +357,6 @@ namespace KAVS.World
         }
 
         // ---------------- примитивы ----------------
-
-        void Prism(float3 baseP, float rBot, float rTop, float height, float rot, float2 lean, float3 rgb)
-        {
-            float3 topC = baseP + new float3(lean.x, height, lean.y);
-            for (int k = 0; k < 4; k++)
-            {
-                float a0 = rot + k * 1.5707963f, a1 = a0 + 1.5707963f;
-                float3 p0b = baseP + new float3(rBot * math.cos(a0), 0f, rBot * math.sin(a0));
-                float3 p1b = baseP + new float3(rBot * math.cos(a1), 0f, rBot * math.sin(a1));
-                float3 p0t = topC + new float3(rTop * math.cos(a0), 0f, rTop * math.sin(a0));
-                float3 p1t = topC + new float3(rTop * math.cos(a1), 0f, rTop * math.sin(a1));
-                Tri(p0b, p0t, p1b, rgb);
-                Tri(p0t, p1t, p1b, rgb);
-            }
-        }
-
-        void Cone(float3 center, float r, float height, int sides, float rot, float3 rgb)
-        {
-            float3 apex = center + new float3(0f, height, 0f);
-            float step = 6.2831853f / sides;
-            for (int k = 0; k < sides; k++)
-            {
-                float a0 = rot + k * step, a1 = a0 + step;
-                float3 p0 = center + new float3(r * math.cos(a0), 0f, r * math.sin(a0));
-                float3 p1 = center + new float3(r * math.cos(a1), 0f, r * math.sin(a1));
-                Tri(p0, apex, p1, rgb);
-                Tri(p0, p1, center, rgb);
-            }
-        }
 
         float3 BlobPt(float3 c, float3 r, uint seed, int ring, int k, float lump)
         {
