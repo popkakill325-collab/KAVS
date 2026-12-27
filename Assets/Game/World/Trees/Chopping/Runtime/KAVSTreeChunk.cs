@@ -18,6 +18,7 @@ namespace KAVS.World.Trees.Chopping
             public int variant;
             public GameObject root;
             public ChoppableTree choppable;
+            public Renderer[] renderers;
             public bool used;
         }
 
@@ -27,6 +28,7 @@ namespace KAVS.World.Trees.Chopping
         private bool _pendingReady;
         private bool _warnedInvalidVariant;
         private bool _collisionsEnabled;
+        private bool _renderingEnabled = true;
         private TreeKit _kit;
         private Func<ulong, bool> _isFelled;
         private Action<ulong> _markFelled;
@@ -154,6 +156,7 @@ namespace KAVS.World.Trees.Chopping
 
             // Apply after SetActive/configuration: KAVSTreeInfo.OnEnable may restore its requested colliders.
             ApplyCollisionState(slot);
+            ApplyRenderingState(slot);
         }
 
         private Slot FindById(ulong id)
@@ -201,10 +204,39 @@ namespace KAVS.World.Trees.Chopping
                 variant = variant,
                 root = root,
                 choppable = choppable,
+                renderers = root.GetComponentsInChildren<Renderer>(true),
                 used = false,
             };
             _slots.Add(slot);
             return slot;
+        }
+
+        public void SetRenderingEnabled(bool enabled)
+        {
+            if (_renderingEnabled == enabled)
+                return;
+
+            _renderingEnabled = enabled;
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                Slot slot = _slots[i];
+                if (slot.used && slot.root != null && slot.root.activeSelf)
+                    ApplyRenderingState(slot);
+            }
+        }
+
+        private void ApplyRenderingState(Slot slot)
+        {
+            if (slot == null || slot.renderers == null)
+                return;
+
+            bool forceOff = !_renderingEnabled;
+            for (int i = 0; i < slot.renderers.Length; i++)
+            {
+                Renderer renderer = slot.renderers[i];
+                if (renderer != null)
+                    renderer.forceRenderingOff = forceOff;
+            }
         }
 
         public void SetCollisionEnabled(bool enabled)
