@@ -23,6 +23,9 @@ namespace KAVS.World
     {
         [Header("Следить за")]
         public Transform target;
+        // Set only by the development free-flight controller. The visual target can move
+        // independently while this anchor keeps the player's physical terrain resident.
+        [NonSerialized] internal Transform collisionAnchor;
         [Tooltip("Если цель стартует под землёй — поднять её над рельефом")]
         public bool liftTargetAboveGround = true;
 
@@ -298,6 +301,10 @@ namespace KAVS.World
         static readonly ProfilerMarker UploadPropsUvsMarker = new ProfilerMarker("KAVS.Props.Upload.UVs");
         static readonly ProfilerMarker UploadPropsIndicesMarker = new ProfilerMarker("KAVS.Props.Upload.Indices");
         int2 lastCenter;
+        int2 collisionAnchorCenter;
+        int2 lastCollisionAnchorCenter;
+        bool hasCollisionAnchor;
+        bool lastHasCollisionAnchor;
         bool requestRebuild = true, first = true;
 
         public int ActiveChunks => active.Count;
@@ -468,9 +475,18 @@ namespace KAVS.World
             if (first && liftTargetAboveGround) LiftTarget();
 
             int2 c = WorldToChunk(target.position);
-            if (first || !c.Equals(lastCenter))
+            hasCollisionAnchor = colliders && collisionAnchor != null;
+            if (hasCollisionAnchor)
+                collisionAnchorCenter = WorldToChunk(collisionAnchor.position);
+
+            bool collisionAnchorChanged =
+                hasCollisionAnchor != lastHasCollisionAnchor ||
+                (hasCollisionAnchor && !collisionAnchorCenter.Equals(lastCollisionAnchorCenter));
+            if (first || !c.Equals(lastCenter) || collisionAnchorChanged)
             {
                 BeginRefreshWanted(c);
+                lastHasCollisionAnchor = hasCollisionAnchor;
+                lastCollisionAnchorCenter = collisionAnchorCenter;
                 // The queue is distance-sorted: the spawn tile is scheduled first by PumpJobs,
                 // but no JobHandle.Complete is allowed to stall the first world frame.
                 if (first) first = false;
@@ -1061,6 +1077,22 @@ namespace KAVS.World
             return new int2(Mathf.FloorToInt(l.x / chunkSize), Mathf.FloorToInt(l.z / chunkSize));
         }
 
+        bool IsWithinCollisionAnchorArea(int2 coord)
+        {
+            return hasCollisionAnchor &&
+                   D2(coord, collisionAnchorCenter) <= colliderRadius * colliderRadius;
+        }
+
+        bool IsCollisionWanted(Chunk chunk, int2 visualCenter)
+        {
+            if (!colliders || chunk == null || chunk.go == null || !chunk.go.activeSelf)
+                return false;
+
+            double radiusSquared = colliderRadius * colliderRadius;
+            return D2(chunk.coord, visualCenter) <= radiusSquared ||
+                   IsWithinCollisionAnchorArea(chunk.coord);
+        }
+
         // Increase terrain LOD error gradually with distance. A hard ring threshold
         // makes the terrain silhouette visibly change when the player crosses a tile.
         float GetTerrainPixelError(int2 coord, int2 center)
@@ -1134,7 +1166,8 @@ namespace KAVS.World
                     int2 offset = ringOffsets[refreshRingOffsetCursor++];
                     int2 coord = lastCenter + offset;
                     double distanceSquared = D2(coord, lastCenter);
-                    bool shouldBeVisible = distanceSquared <= visible2;
+                    bool keepForCollision = IsWithinCollisionAnchorArea(coord);
+                    bool shouldBeVisible = distanceSquared <= visible2 || keepForCollision;
                     bool hasActive = active.TryGetValue(coord, out Chunk chunk);
 
                     if (hasActive)
@@ -1165,10 +1198,11 @@ namespace KAVS.World
 
                         if (trees || rocks)
                         {
-                            if ((!shouldBeVisible || distanceSquared > drop2) && chunk.hasProps)
+                            if ((!shouldBeVisible || distanceSquared > drop2) &&
+                                !keepForCollision && chunk.hasProps)
                                 ClearProps(chunk);
 
-                            if (distanceSquared <= treeRadiusSquared &&
+                            if ((distanceSquared <= treeRadiusSquared || keepForCollision) &&
                                 shouldBeVisible &&
                                 chunk.go != null && chunk.go.activeSelf &&
                                 !chunk.hasProps && !propPendingSet.Contains(coord))
@@ -1214,7 +1248,8 @@ namespace KAVS.World
 
                     KeyValuePair<int2, Chunk> entry = refreshActiveEnumerator.Current;
                     double distanceSquared = D2(entry.Key, lastCenter);
-                    if (distanceSquared > unload2)
+                    bool keepForCollision = IsWithinCollisionAnchorArea(entry.Key);
+                    if (distanceSquared > unload2 && !keepForCollision)
                     {
                         tmpKeys.Add(entry.Key);
                         continue;
@@ -1226,7 +1261,7 @@ namespace KAVS.World
                         continue;
 
                     Chunk chunk = entry.Value;
-                    bool shouldBeVisible = distanceSquared <= visible2;
+                    bool shouldBeVisible = distanceSquared <= visible2 || keepForCollision;
                     bool isVisible = chunk.go != null && chunk.go.activeSelf;
                     if (shouldBeVisible && !isVisible)
                     {
@@ -1253,8 +1288,16 @@ namespace KAVS.World
 
                     if ((trees || rocks) &&
                         (!shouldBeVisible || distanceSquared > drop2) &&
+                        !keepForCollision &&
                         chunk.hasProps)
                         ClearProps(chunk);
+
+                    if ((trees || rocks) &&
+                        (distanceSquared <= treeRadiusSquared || keepForCollision) &&
+                        shouldBeVisible &&
+                        chunk.go != null && chunk.go.activeSelf &&
+                        !chunk.hasProps && !propPendingSet.Contains(entry.Key))
+                        propQueue.Add(entry.Key);
                 }
             }
 
@@ -2058,9 +2101,7 @@ namespace KAVS.World
                     for (int i = 0; i < treeCount; i++)
                         ch.treeChunk.Enqueue(j.buffers.trees[i]);
                     ch.treeChunk.EndApply();
-                    ch.treeChunk.SetCollisionEnabled(
-                        colliders && ch.go != null && ch.go.activeSelf &&
-                        D2(ch.coord, lastCenter) <= colliderRadius * colliderRadius);
+                    ch.treeChunk.SetCollisionEnabled(IsCollisionWanted(ch, lastCenter));
                     QueueTreeSpawnApply(ch.treeChunk);
                 }
                 else if (ch.treeChunk != null)
@@ -2342,6 +2383,7 @@ namespace KAVS.World
         void Recycle(int2 c)
         {
             using var sample = RecycleChunkMarker.Auto();
+            if (IsWithinCollisionAnchorArea(c)) return;
             if (!active.TryGetValue(c, out var chunk)) return;
             active.Remove(c);
             chunk.version++;
@@ -2355,8 +2397,7 @@ namespace KAVS.World
         void UpdateCollider(Chunk ch, int2 center)
         {
             using var sample = UpdateColliderMarker.Auto();
-            bool collisionWanted = colliders && ch.go != null && ch.go.activeSelf &&
-                                   D2(ch.coord, center) <= colliderRadius * colliderRadius;
+            bool collisionWanted = IsCollisionWanted(ch, center);
 
             if (ch.treeChunk != null)
                 ch.treeChunk.SetCollisionEnabled(collisionWanted);

@@ -40,6 +40,7 @@ return Debug.isDebugBuild && activePanel != null && activePanel.open;
         FlyCamera flyCamera;
         Camera freeCamera;
         Transform targetBeforeFlight;
+        Transform collisionAnchorBeforeFlight;
         bool liftTargetAboveGroundBeforeFlight;
         bool flyCameraCreatedForFlight;
         bool flyCameraWasEnabled;
@@ -138,6 +139,7 @@ if (Debug.isDebugBuild)
                 }
 
                 targetBeforeFlight = gen != null ? gen.target : null;
+                collisionAnchorBeforeFlight = gen != null ? gen.collisionAnchor : null;
                 liftTargetAboveGroundBeforeFlight = gen != null && gen.liftTargetAboveGround;
                 cameraBrain = FindBehaviour(freeCamera.gameObject, "CinemachineBrain");
                 cameraBrainWasEnabled = cameraBrain != null && cameraBrain.enabled;
@@ -159,6 +161,11 @@ if (Debug.isDebugBuild)
                 if (gen != null)
                 {
                     gen.liftTargetAboveGround = false;
+                    // The camera is a child of the player. Stream visuals around the free
+                    // camera, but keep the player's original physical collision area resident.
+                    gen.collisionAnchor = targetBeforeFlight != null
+                        ? targetBeforeFlight
+                        : freeCamera.transform.parent;
                     gen.target = freeCamera.transform;
                 }
 
@@ -192,6 +199,7 @@ if (Debug.isDebugBuild)
                 {
                     // A null target is a valid original state: InfiniteTerrain can fall back to Camera.main.
                     gen.target = targetBeforeFlight;
+                    gen.collisionAnchor = collisionAnchorBeforeFlight;
                     gen.liftTargetAboveGround = liftTargetAboveGroundBeforeFlight;
                 }
 
