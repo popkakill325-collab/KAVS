@@ -1,0 +1,110 @@
+# KAVS — runtime audit, 2026-12-28
+
+## Scope and baseline
+
+- Repository: `popkakill325-collab/KAVS`.
+- Working branch: `work/MAIN-2026-12-27`.
+- Audit baseline: `176ef42b85a50df7f2fe3b8aaed47a80d9697e55`.
+- Runtime correction: `ea40504f630cc94872003c7ec5aa3628fb3e0f2d` — Integrate water physics with the KCC player.
+- This is a source audit of the current branch, not a Unity Editor/Play Mode session.
+
+Checked the Terrain streaming/job lifecycle, grass job and GPU resource ownership, world bootstrap, KCC player wiring, Water and Audio consumers, tree chopping/pooling, project documentation and GitHub Actions validation configuration.
+
+## Findings and corrections
+
+### AUD-RUNTIME-001 — KCC player had no WaterInteractor (High)
+
+**Evidence at baseline `176ef42`:**
+
+- `GameWorld.unity` contains no serialized component reference to `KAVSWaterInteractor`.
+- `KavsGameWorldBootstrap` creates the player at runtime with `CapsuleCollider`, `KinematicCharacterMotor` and `ExampleCharacterController`, but previously only ensured `KAVSPlayerAudio`.
+- `KAVSWaterInteractor.GetMovementAcceleration` rejected every actor without an enabled Unity `CharacterController`. The current KCC player intentionally has no such component.
+
+**Failure mechanism:** no player WaterInteractor was installed by bootstrap; even if manually attached, the acceleration provider returned zero for the KCC actor. Player water buoyancy/drag therefore did not reach the movement owner. The same legacy-only gate also prevented KCC stable-ground state from selecting shallow-water footsteps.
+
+**Correction in `ea40504`:**
+
+- Bootstrap now calls `KAVSWaterInteractor.Ensure(playerRoot)`.
+- WaterInteractor accepts an enabled KCC motor as a supported movement owner, validates `deltaTime`, and reads KCC stable-ground status for wading footsteps.
+- KCC `UpdateVelocity` calls the provider exactly once and integrates returned acceleration as `velocity += acceleration * deltaTime`.
+- KCC sprint state is shared by the stable movement target and audio state; sprint is not reported while the interactor reports swimming.
+- No Rigidbody, Unity CharacterController or second movement loop was added.
+
+**Confidence:** source-level defect confirmed; source correction committed. Runtime behavior remains unverified until Unity Play Mode.
+
+### AUD-RUNTIME-002 — Current branch was excluded from push validation (High)
+
+The validation workflow's push branch allow-list included `main`, two older feature branches and the previous audit branch, but not `work/MAIN-2026-12-27`. There were no Actions runs for this branch and no status checks on the baseline commit. Absence of CI results was therefore not a passing test result.
+
+**Correction:** the current work branch was added to `push.branches` in `.github/workflows/kavs-validation.yml`. The workflow file itself is included in its path filter, so this correction should trigger validation for the latest pushed commit. The resulting run must still be inspected; it has not been assumed to pass.
+
+### AUD-RUNTIME-003 — Project README described deleted player assets (Low)
+
+The README still listed `Assets/Starter Assets/Runtime/` as the active player implementation. That folder is absent in this branch; the runtime player is created by `KavsGameWorldBootstrap` using KCC.
+
+**Correction:** README now documents the current KCC runtime player, input bridge, and water acceleration handoff.
+
+### AUD-RUNTIME-004 — Historical KCC audit had stale current-status wording (Low)
+
+The earlier KCC cleanup audit correctly recorded its historical state, but its final follow-up said Audio/Water remained unintegrated after runtime player creation. The current water hookup supersedes that state.
+
+**Correction:** a dated follow-up was appended to the historical audit rather than rewriting the original checkpoint record.
+
+## Code-level review: areas inspected
+
+### Terrain streaming and job ownership
+
+- `InfiniteTerrain.PumpRefreshWanted` now processes nearest ring offsets incrementally and checks a time/work budget before continuing the active-chunk scan and recycle pass. The previous unbounded full-scan transition is not present in the inspected source.
+- Terrain and props jobs are completed before their NativeArray buffers are returned or disposed. Terrain alphamap work transfers buffer ownership to a queued apply record; stale records release their resources before recycling their chunk.
+- Scheduling, completion and main-thread application have quotas and retry paths. No evidence of an additional NativeArray lifetime defect was found in the inspected paths.
+
+### Grass streaming
+
+- Grass tile unload removes the tile from the draw collection immediately, then queues disposal.
+- `PumpTileReleases` releases at most one queued tile per frame. `Clear` is a teardown path and completes pending jobs before disposing NativeLists.
+- No additional source-level resource-lifetime defect was confirmed in the inspected schedule/apply/unload/clear paths.
+
+### Tree chopping and pooling
+
+- The current source contains the felling-preservation path: felling trees remain active through chunk refresh/clear and are returned to their pool only after the breakup/shrink callback.
+- The earlier `LODGroup.isActiveAndEnabled` compile error was corrected in `176ef42` by checking `enabled` and `gameObject.activeInHierarchy`.
+- The user-observed “tree falls but does not split” defect is **not marked resolved** here: neither the breakup coroutine nor generated stump/log physics has been run in Unity during this audit. Verify chopping after the current branch compiles.
+
+### Performance
+
+- The source contains explicit work budgets, job quotas and deferred releases. No optimization was applied solely to reduce line count or add speculative systems.
+- No Unity Profiler capture, GPU capture or target-hardware benchmark was available in this audit. No FPS or frame-time improvement is claimed.
+- Further tuning of `RefreshWanted`, grass scheduling, terrain uploads, shadows, foliage rendering or water passes must be driven by Profiler/Frame Debugger evidence. Do not lower visual quality as a substitute for finding the actual bottleneck.
+
+## Validation status
+
+**Performed**
+
+- Fetched and inspected the branch tree and the relevant runtime/configuration files.
+- Checked all six repository asmdef files: KCC runtime source is in the default project assembly; it is not isolated behind a KCC asmdef that would make the new KAVS reference cyclic.
+- Verified patch invariants before commit: one KCC water-acceleration call site, a KCC motor acceptance path, KCC stable-ground usage, finite-positive delta-time guard and runtime player component installation.
+- Fetched the committed files again and compared their contents with the committed source.
+
+**Not performed**
+
+- Unity 6000.7.0f1 Editor compilation or Player build inside this environment.
+- Unity Play Mode/Physics tests, scene deserialization, real Burst execution, URP/GPU rendering or water/grass visual tests.
+- Profiler/Frame Debugger/RenderDoc capture or performance benchmark.
+
+The workflow is now configured to run on the current branch. Its exact Actions result must be checked before declaring the branch build-clean.
+
+## Required Unity verification
+
+1. Open GameWorld and confirm the player receives exactly one `KAVSWaterInteractor` and one `KAVSPlayerAudio`.
+2. Walk through ankle/shallow water: confirm alternating foot contacts, not the broad capsule wake.
+3. Enter deeper water while walking, sprinting and jumping: confirm buoyancy/drag feel continuous, no sudden velocity reset, and sprint state/audio switch is coherent.
+4. Exit water and verify stale swimming state clears immediately.
+5. Chop a generated tree: confirm the trunk reaches the ground, creates the stump and independent logs, and the original pooled tree is returned only after its shrink callback.
+6. Run the Unity build and Harness workflow for this exact commit; then run Play Mode scenarios above.
+7. Capture Profiler data while crossing chunk boundaries and loading/unloading grass before proposing further performance changes.
+
+## Remaining known limits
+
+- Dedicated swim locomotion/input (including vertical swim control) is not implemented by the water hookup commit; this commit wires buoyancy and drag into the existing KCC movement pipeline.
+- Tree breakup behavior still needs direct Play Mode confirmation.
+- Performance is not signed off without target-build measurements.
