@@ -2,7 +2,7 @@ using System;
 
 namespace KAVS.Water
 {
-    /// <summary>Deterministic distance-domain scheduler for alternating CharacterController foot contacts.</summary>
+    /// <summary>Deterministic distance-domain scheduler for alternating KCC foot contacts.</summary>
     internal static class KAVSWaterStrideMath
     {
         const float WalkingSpeed = 4f;

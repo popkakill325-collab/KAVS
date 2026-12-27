@@ -206,7 +206,7 @@ namespace KAVS.Water
         }
 
         /// <summary>
-        /// A small, soft contact pulse from one foot while a CharacterController walks through shallow water.
+        /// A small, soft contact pulse from one foot while the KCC player walks through shallow water.
         /// It deliberately emits no droplets; a separate splash is reserved for entering the water.
         /// </summary>
         public void Footstep(Vector3 position, float strength, Rigidbody owner)
@@ -219,7 +219,7 @@ namespace KAVS.Water
 
         /// <summary>
         /// A body leaving the surface: a smaller trailing ring. Rigidbody bodies also shed a restrained spray;
-        /// the CharacterController player gets only the surface pulse.
+        /// the KCC player gets only the surface pulse.
         /// </summary>
         public void WaterExit(Vector3 position, float strength, Rigidbody owner, float halfWidth)
         {
