@@ -5,6 +5,9 @@ using UnityEngine;
 
 namespace KAVS.World.Trees
 {
+    // Compile-time mirror of the species identifiers consumed by Terrain placement jobs.
+    public enum TreeSpecies { Oak, Birch, Pine, Spruce, Acacia, Sakura, Palm }
+
     public struct TreeSpawnData
     {
         public float x, y, z;
