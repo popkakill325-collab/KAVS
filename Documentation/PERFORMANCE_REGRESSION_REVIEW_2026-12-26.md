@@ -221,3 +221,15 @@ The PC URP asset's serialized defaults at both base and HEAD are identical: rend
 ## Current disposition
 
 **NOT READY FOR ACCEPTANCE.** The unnecessary TerrainCollider activation path is corrected; the per-boundary prop-queue sort is removed; airborne sprint is gated; and the redundant grass CPU copy is removed. Runtime impact and the remaining unbudgeted refresh/Unity API costs still require Unity PlayMode profiling. Graphics settings were not changed. This report commit itself changes documentation only.
+
+## Implementation follow-up — 2026-12-27 (`archive/KCC-WORK-2026-12-27`)
+
+The source-level follow-up addresses the three streaming candidates identified above. These commits do not claim a measured frame-time improvement; they make the suspected unbounded work incremental and remove avoidable stale uploads.
+
+- `8724179` — `KavsGrass.TryApplyNext` now completes a ready tile job and checks that its source Terrain chunk is still active and the tile remains inside the existing retention radius before allocating or uploading any `GraphicsBuffer`. Stale completed results release their NativeLists without GPU allocation. Jobs that are still running are not force-completed or cancelled; they remain pending until the normal completion path can safely release their output.
+- `c57ba52` — `KavsGrass.Unload` immediately removes stale tiles from the draw dictionary, then queues their resource release. The streaming pump releases at most one tile per frame (up to two GraphicsBuffers plus its NativeLists). A full world/component clear drains the queue synchronously as lifecycle cleanup.
+- `a9d9b4f` — `InfiniteTerrain.RefreshWanted` is now `BeginRefreshWanted` plus `PumpRefreshWanted`. The nearest-first `ringOffsets` queue is populated in bounded batches (64 offsets maximum per frame); the refresh itself has a 0.45 ms soft sub-budget, further limited by the configured Terrain work budget. Active visibility/collider/LOD updates are processed incrementally, then obsolete chunks are recycled incrementally.
+- The active-dictionary scan persists its enumerator across frames. `PumpTerrainHeightmapSync` does not publish new entries while that enumerator is alive; recycling begins only after enumeration completes. `ClearAll` invalidates the enumerator before clearing the dictionary. Static call-site review found structural writes to `active` only in `PumpTerrainHeightmapSync`, `Recycle`, and `ClearAll`, with those operations gated/ordered around the enumeration.
+- Existing terrain heightmap resolution, alphamap resolution, visible radius, collider radius, grass radius, grass density, geometry generation, and material quality are unchanged.
+
+**Validation state:** Git diff and source-level invariants were reviewed, including branch/file SHA verification. No Unity compilation, Play Mode, Profiler capture, Player build, or Harness run was performed for these commits. The next acceptance gate remains a Timeline capture on the same seed/preset/route, checking `KAVS.Terrain.RefreshWanted` children, `KAVS.Grass.Unload`, and `KAVS.Grass.ReleaseTile`. Do not describe the changes as a proven FPS improvement until that capture exists.
