@@ -163,12 +163,12 @@ namespace KAVS.World
     }
 
     /// <summary>
-    /// Detailed tree placements plus understorey bushes and rocks. Species are still driven by height and moisture.
+    /// Near trees become interactive placements; distant trees, understorey bushes and rocks share a combined chunk mesh.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     struct BuildPropsJob : IJob
     {
-        // Conservative per-cell budget for one bush and the largest three-boulder cluster.
+        // Worst case: a 204-vertex oak/sakura plus the 180-vertex three-boulder cluster.
         public const int MaxPerCell = 384;
 
         public int2 coord;
