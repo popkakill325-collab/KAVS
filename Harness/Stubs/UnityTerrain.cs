@@ -103,7 +103,7 @@ namespace UnityEngine
     {
         public float heightmapPixelError, basemapDistance;
         public int heightmapMaximumLOD;
-        public bool drawInstanced, drawTreesAndFoliage;
+        public bool drawInstanced, drawTreesAndFoliage, drawHeightmap;
         public Rendering.ShadowCastingMode shadowCastingMode;
         public Material materialTemplate;
         public TerrainData terrainData;
