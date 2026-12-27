@@ -16,7 +16,7 @@ namespace KAVS.World.Trees
 
     public sealed class TreeKit
     {
-        public static TreeKit LoadDefault() => null;
+        public static TreeKit LoadDefault() => new TreeKit();
     }
 }
 
