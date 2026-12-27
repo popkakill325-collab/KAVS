@@ -194,7 +194,7 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 
 **Correction in `b7bd03f`, `49e5963`, `a0e732c` and `f7ab5ba`:** added the seven species identifiers used by the Terrain placement job and mirrored the new `SetRenderingEnabled` method in `Harness/Stubs/TreeRuntime.cs`. Updated `Harness/README.md` to document the complete compile-time boundary. The stub remains compile-only; it does not claim to test the real tree kit or tree lifecycle.
 
-**Validation:** the failing CI log was inspected and the error set was limited to the missing `TreeSpecies` symbol. The connector-authored commits did create Actions runs, but the branch concurrency group cancelled those runs before the validation job executed. The earlier completed run still fails at the missing `TreeSpecies` symbol, so none of those runs validates this correction. Validation run `52187409867` for `465fa1b` is in progress at the Unity Player build step. The final code commit `ae0c5d5` has a queued follow-up run `52187651118`. A successful Unity Player build and all Harness stages are still required.
+**Validation:** the earlier completed run failed at the missing `TreeSpecies` symbol; that Harness stub is now present. Unity build `52187409867` for `465fa1b` then exposed two omitted legacy mesh helpers (`Prism` and `Cone`) in the restored far-tree path. Both helpers were restored from the baseline implementation in `118b40a`. Run `52187651118` for pre-helper commit `ae0c5d5` is in progress; final-code run `52188056841` for `118b40a` is pending. A successful Unity Player build and all Harness stages are still required.
 
 ### AUD-RUNTIME-010 — Per-tree prefab rendering replaced chunk batching (Critical, sustained CPU/GPU load)
 
@@ -202,7 +202,7 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 
 At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates. With the current 13×13 maximum placement grid, this permits up to 19,097 candidate tree objects before density and terrain masks are applied. The spawn pump is capped at 24 trees per frame and shares the main-thread work budget, so a newly streamed forest can also keep spending main-thread time on prefab creation for many frames. This is a sustained workload, not just a one-frame spike.
 
-**Correction in `1cb386a`, `9baef43`, `d3e507b`, `a9755e0`, `cb9713b` and `ae0c5d5`:**
+**Correction in `1cb386a`, `9baef43`, `d3e507b`, `a9755e0`, `cb9713b`, `ae0c5d5` and `118b40a`:**
 
 - Individual Tree Kit prefabs are now generated only within a 1.5-chunk interaction radius around the physical player. That is 9 chunk coordinates instead of 113 eligible coordinates at radius 6, without changing `treeRadius` or removing distant trees.
 - Outside the interaction radius, `BuildPropsJob` restores the original Burst-generated, combined per-chunk tree mesh. Far trees therefore remain visible with a small number of chunk renderers rather than one GameObject per tree.
@@ -213,4 +213,4 @@ At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates
 
 **Harness coverage:** `TreeRenderModeTest` verifies that a near chunk emits interactive tree placements, a far chunk emits merged tree vertices with zero prefab placements, and a felled ID is absent in both modes.
 
-**Runtime validation still required:** source and Harness test coverage have been added. Validation run `52187409867` for `465fa1b` is in progress at the Unity Player build step; follow-up run `52187651118` is queued for final code commit `ae0c5d5`. No new Unity Player build, Play Mode run or FPS measurement has completed yet. The FPS improvement is strongly supported by the removed per-tree object workload, but it is not yet a measured benchmark. Compare `KAVSTreeChunk` active slot count, Renderer count, `BuildPropsJob` completion and frame time at the same seed/preset before and after.
+**Runtime validation still required:** source and Harness test coverage have been added. Run `52187409867` for `465fa1b` failed Unity compilation on the missing `Prism`/`Cone` helpers; `118b40a` restores them. Run `52187651118` for `ae0c5d5` is in progress on the pre-helper code, and final-code run `52188056841` for `118b40a` is pending. No successful Unity Player build, Play Mode run or FPS measurement has completed yet. The FPS improvement is strongly supported by the removed per-tree object workload, but it is not yet a measured benchmark. Compare `KAVSTreeChunk` active slot count, Renderer count, `BuildPropsJob` completion and frame time at the same seed/preset before and after.
