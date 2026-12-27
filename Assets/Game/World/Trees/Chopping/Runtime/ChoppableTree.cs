@@ -17,6 +17,28 @@ namespace KAVS.World.Trees.Chopping
 
         /// <summary>What the generator says about this tree; null for other trees.</summary>
         private TreeLink _link;
+        private ulong _worldTreeId;
+        private bool _hasWorldIdentity, _worldFelled, _initialized;
+        private Action<ulong> _onWorldTreeFelled;
+        private Action<ChoppableTree> _onWorldTreeReturned;
+
+        public bool WasFelled => _worldFelled;
+        public ulong WorldTreeId => _worldTreeId;
+
+        /// <summary>Assigns stable world identity and pool callbacks before this instance can be chopped.</summary>
+        public void ConfigureWorldIdentity(
+            ulong worldTreeId,
+            Action<ulong> onFelled,
+            Action<ChoppableTree> onReturned)
+        {
+            _worldTreeId = worldTreeId;
+            _hasWorldIdentity = true;
+            _worldFelled = false;
+            _onWorldTreeFelled = onFelled;
+            _onWorldTreeReturned = onReturned;
+            ResetTargetState();
+            if (_initialized) ResetHealth();
+        }
 
         protected override int MaxHealth => profile != null ? profile.treeHealth : 1;
         protected override Transform ShakeRoot => transform;
@@ -45,6 +67,7 @@ namespace KAVS.World.Trees.Chopping
             }
             ChopAssets.TryTag(gameObject, "ChopTree");
             ChopAssets.Surfaces(profile);   // generate textures now, not at the moment the tree falls
+            _initialized = true;
             ResetHealth();
         }
 
@@ -63,6 +86,12 @@ namespace KAVS.World.Trees.Chopping
 
         protected override void OnDepleted(HitInfo hit)
         {
+            if (_hasWorldIdentity && !_worldFelled)
+            {
+                _worldFelled = true;
+                _onWorldTreeFelled?.Invoke(_worldTreeId);
+            }
+
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
             StartCoroutine(Fall(hit.direction));
         }
@@ -371,7 +400,10 @@ namespace KAVS.World.Trees.Chopping
             if (profile.chopPrefab != null) ChopFx.Override(profile.chopPrefab, crown, direction);
 
             Felled?.Invoke(this);
-            ShrinkAway.Begin(gameObject, 0.25f, crown);
+            if (_onWorldTreeReturned != null)
+                ShrinkAway.Begin(gameObject, 0.25f, crown, () => _onWorldTreeReturned(this), false);
+            else
+                ShrinkAway.Begin(gameObject, 0.25f, crown);
         }
     }
 }

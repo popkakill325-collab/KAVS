@@ -42,6 +42,14 @@ namespace KAVS.World.Trees.Chopping
         protected abstract Transform ShakeRoot { get; }
         protected virtual float ShakeAngle => 2.4f;
 
+        protected void ResetTargetState()
+        {
+            StopShake();
+            _health = 0;
+            _ready = false;
+            _dead = false;
+        }
+
         protected void ResetHealth()
         {
             _health = Mathf.Max(1, MaxHealth);

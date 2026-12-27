@@ -9,8 +9,9 @@ namespace KAVS.World.Trees.Chopping
         private Vector3 _pivot, _offset, _scale;
         private float _duration, _time;
         private Action _done;
+        private bool _destroyGameObject = true;
 
-        public static void Begin(GameObject go, float duration, Vector3 pivot, Action done = null)
+        public static void Begin(GameObject go, float duration, Vector3 pivot, Action done = null, bool destroyGameObject = true)
         {
             if (go.GetComponent<ShrinkAway>() != null) return;
             foreach (var c in go.GetComponentsInChildren<Collider>()) c.enabled = false;
@@ -26,6 +27,7 @@ namespace KAVS.World.Trees.Chopping
             s._scale = go.transform.localScale;
             s._duration = Mathf.Max(0.05f, duration);
             s._done = done;
+            s._destroyGameObject = destroyGameObject;
         }
 
         private void Update()
@@ -38,7 +40,8 @@ namespace KAVS.World.Trees.Chopping
             transform.localScale = _scale * k;
             if (u < 1f) return;
             _done?.Invoke();
-            Destroy(gameObject);
+            if (_destroyGameObject) Destroy(gameObject);
+            else Destroy(this);
         }
     }
 }
