@@ -33,6 +33,21 @@ namespace KAVS.World.Trees.Chopping
 
         public bool HasPending => _pendingReady && _pendingCursor < _pending.Count;
 
+        public bool HasFellingTrees
+        {
+            get
+            {
+                for (int i = 0; i < _slots.Count; i++)
+                {
+                    Slot slot = _slots[i];
+                    if (slot.root != null && slot.root.activeSelf &&
+                        slot.choppable != null && slot.choppable.IsFelling)
+                        return true;
+                }
+                return false;
+            }
+        }
+
         public void BeginApply(TreeKit kit, Func<ulong, bool> isFelled, Action<ulong> markFelled)
         {
             _kit = kit;
@@ -43,7 +58,12 @@ namespace KAVS.World.Trees.Chopping
             _pendingReady = false;
 
             for (int i = 0; i < _slots.Count; i++)
-                _slots[i].used = false;
+            {
+                Slot slot = _slots[i];
+                // A felled ID is omitted from the new spawn list, but its fall coroutine
+                // still owns the live object until the split and shrink have completed.
+                slot.used = slot.choppable != null && slot.choppable.IsFelling;
+            }
         }
 
         public void Enqueue(TreeSpawnData spawn)
@@ -244,6 +264,7 @@ namespace KAVS.World.Trees.Chopping
 
                 if (slot.root != null)
                     slot.root.SetActive(false);
+                slot.used = false;
                 return;
             }
         }
@@ -258,6 +279,14 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
+                if (slot.choppable != null && slot.choppable.IsFelling)
+                {
+                    // ClearProps may run while the tree is falling. Keep the root alive so
+                    // its coroutine can create the independent log and stump objects.
+                    slot.used = true;
+                    continue;
+                }
+
                 slot.used = false;
                 if (slot.root == null)
                     continue;

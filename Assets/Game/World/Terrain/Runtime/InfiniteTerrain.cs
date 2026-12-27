@@ -1167,8 +1167,9 @@ namespace KAVS.World
                     int2 coord = lastCenter + offset;
                     double distanceSquared = D2(coord, lastCenter);
                     bool keepForCollision = IsWithinCollisionAnchorArea(coord);
-                    bool shouldBeVisible = distanceSquared <= visible2 || keepForCollision;
                     bool hasActive = active.TryGetValue(coord, out Chunk chunk);
+                    bool keepForFelling = hasActive && chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees;
+                    bool shouldBeVisible = distanceSquared <= visible2 || keepForCollision || keepForFelling;
 
                     if (hasActive)
                     {
@@ -1199,7 +1200,7 @@ namespace KAVS.World
                         if (trees || rocks)
                         {
                             if ((!shouldBeVisible || distanceSquared > drop2) &&
-                                !keepForCollision && chunk.hasProps)
+                                !keepForCollision && !keepForFelling && chunk.hasProps)
                                 ClearProps(chunk);
 
                             if ((distanceSquared <= treeRadiusSquared || keepForCollision) &&
@@ -1248,8 +1249,10 @@ namespace KAVS.World
 
                     KeyValuePair<int2, Chunk> entry = refreshActiveEnumerator.Current;
                     double distanceSquared = D2(entry.Key, lastCenter);
+                    Chunk chunk = entry.Value;
                     bool keepForCollision = IsWithinCollisionAnchorArea(entry.Key);
-                    if (distanceSquared > unload2 && !keepForCollision)
+                    bool keepForFelling = chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees;
+                    if (distanceSquared > unload2 && !keepForCollision && !keepForFelling)
                     {
                         tmpKeys.Add(entry.Key);
                         continue;
@@ -1260,8 +1263,7 @@ namespace KAVS.World
                     if (distanceSquared <= preload2)
                         continue;
 
-                    Chunk chunk = entry.Value;
-                    bool shouldBeVisible = distanceSquared <= visible2 || keepForCollision;
+                    bool shouldBeVisible = distanceSquared <= visible2 || keepForCollision || keepForFelling;
                     bool isVisible = chunk.go != null && chunk.go.activeSelf;
                     if (shouldBeVisible && !isVisible)
                     {
@@ -1288,7 +1290,7 @@ namespace KAVS.World
 
                     if ((trees || rocks) &&
                         (!shouldBeVisible || distanceSquared > drop2) &&
-                        !keepForCollision &&
+                        !keepForCollision && !keepForFelling &&
                         chunk.hasProps)
                         ClearProps(chunk);
 
@@ -2385,6 +2387,7 @@ namespace KAVS.World
             using var sample = RecycleChunkMarker.Auto();
             if (IsWithinCollisionAnchorArea(c)) return;
             if (!active.TryGetValue(c, out var chunk)) return;
+            if (chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees) return;
             active.Remove(c);
             chunk.version++;
             ClearProps(chunk);

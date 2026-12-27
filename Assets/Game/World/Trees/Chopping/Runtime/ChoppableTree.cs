@@ -23,8 +23,10 @@ namespace KAVS.World.Trees.Chopping
         private Action<ChoppableTree> _onWorldTreeReturned;
         private bool _hasPendingLodOverride;
         private int _pendingLodOverride;
+        private bool _isFelling;
 
         public bool WasFelled => _worldFelled;
+        public bool IsFelling => _isFelling;
         public ulong WorldTreeId => _worldTreeId;
 
         /// <summary>Assigns stable world identity and pool callbacks before this instance can be chopped.</summary>
@@ -36,6 +38,7 @@ namespace KAVS.World.Trees.Chopping
             _worldTreeId = worldTreeId;
             _hasWorldIdentity = true;
             _worldFelled = false;
+            _isFelling = false;
             _onWorldTreeFelled = onFelled;
             _onWorldTreeReturned = onReturned;
             ResetTargetState();
@@ -138,6 +141,7 @@ namespace KAVS.World.Trees.Chopping
                 _onWorldTreeFelled?.Invoke(_worldTreeId);
             }
 
+            _isFelling = true;
             foreach (var c in GetComponentsInChildren<Collider>()) c.enabled = false;
             StartCoroutine(Fall(hit.direction));
         }
@@ -447,9 +451,17 @@ namespace KAVS.World.Trees.Chopping
 
             Felled?.Invoke(this);
             if (_onWorldTreeReturned != null)
-                ShrinkAway.Begin(gameObject, 0.25f, crown, () => _onWorldTreeReturned(this), false);
+            {
+                ShrinkAway.Begin(gameObject, 0.25f, crown, () =>
+                {
+                    _isFelling = false;
+                    _onWorldTreeReturned(this);
+                }, false);
+            }
             else
-                ShrinkAway.Begin(gameObject, 0.25f, crown);
+            {
+                ShrinkAway.Begin(gameObject, 0.25f, crown, () => _isFelling = false);
+            }
         }
     }
 }
