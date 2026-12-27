@@ -243,7 +243,13 @@ namespace KAVS.World
                         {
                             placedTree = true;
                             int species = -1;
-                            if (h > 40f) species = r5 < 0.6f ? (int)TreeSpecies.Spruce : (int)TreeSpecies.Pine;
+                            bool humidCoast = h <= pal.waterLevel + pal.sandWidth * 4f && moist > 0.05f;
+                            if (humidCoast && r5 < 0.22f)
+                            {
+                                // Palms stay in the warm, damp coastal belt, not on dry beach sand.
+                                species = (int)TreeSpecies.Palm;
+                            }
+                            else if (h > 40f) species = r5 < 0.6f ? (int)TreeSpecies.Spruce : (int)TreeSpecies.Pine;
                             else if (moist < -0.05f)
                             {
                                 if (r5 < 0.55f) species = (int)TreeSpecies.Acacia;
@@ -252,8 +258,11 @@ namespace KAVS.World
                             else if (h > 24f) species = r5 < 0.5f ? (int)TreeSpecies.Pine : (int)TreeSpecies.Spruce;
                             else if (moist > 0.35f)
                             {
-                                if (r5 < 0.55f) species = (int)TreeSpecies.Oak;
-                                else if (r5 < 0.85f) species = (int)TreeSpecies.Birch;
+                                // Reserve 8% for sakura; the old oak/birch/bush weights retain their
+                                // relative proportions in the remaining 92%.
+                                if (r5 < 0.08f) species = (int)TreeSpecies.Sakura;
+                                else if (r5 < 0.586f) species = (int)TreeSpecies.Oak;
+                                else if (r5 < 0.862f) species = (int)TreeSpecies.Birch;
                                 else Bush(b, size, jit, seedA);
                             }
                             else
