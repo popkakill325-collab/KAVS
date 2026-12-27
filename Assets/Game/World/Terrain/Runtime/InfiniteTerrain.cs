@@ -1294,10 +1294,8 @@ namespace KAVS.World
 
                     if ((trees || rocks) &&
                         (distanceSquared <= treeRadiusSquared || keepForCollision) &&
-                        shouldBeVisible &&
-                        chunk.go != null && chunk.go.activeSelf &&
-                        !chunk.hasProps && !propPendingSet.Contains(entry.Key))
-                        propQueue.Add(entry.Key);
+                        shouldBeVisible && !chunk.hasProps)
+                        QueueProps(entry.Key);
                 }
             }
 
@@ -2049,7 +2047,8 @@ namespace KAVS.World
             using var sample = FinishPropsMarker.Auto();
             double lim = treeRadius + 1.0;
             if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version ||
-                ch.go == null || !ch.go.activeSelf || D2(j.coord, lastCenter) > lim * lim)
+                ch.go == null || !ch.go.activeSelf ||
+                (D2(j.coord, lastCenter) > lim * lim && !IsWithinCollisionAnchorArea(j.coord)))
             {
                 ReturnPropBuffers(j.buffers);
 
@@ -2154,7 +2153,8 @@ namespace KAVS.World
                 chunk.go == null || !chunk.go.activeSelf ||
                 chunk.hasProps ||
                 propPendingSet.Contains(coord) ||
-                D2(coord, lastCenter) > treeRadius * treeRadius)
+                (D2(coord, lastCenter) > treeRadius * treeRadius &&
+                 !IsWithinCollisionAnchorArea(coord)))
                 return;
 
             // Avoid accumulating duplicate queue entries when a recycled chunk is retried.
