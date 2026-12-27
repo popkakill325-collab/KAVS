@@ -158,8 +158,7 @@ namespace KAVS.World
     }
 
     /// <summary>
-    /// Деревья (дуб, берёза, сосна, ель, акация), кусты и камни/валуны. Виды зависят от высоты и влажности.
-    /// UV0.x = материал (кора, листва, хвоя, камень…), UV0.y = раскачивание на ветру.
+    /// Detailed tree placements plus understorey bushes and rocks. Species are still driven by height and moisture.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     struct BuildPropsJob : IJob
@@ -291,7 +290,7 @@ namespace KAVS.World
                     }
 
                     // ---- камни и валуны ----
-                    // The per-cell reservation above guarantees room for the full worst-case tree + rock cluster.
+                    // The per-cell reservation above guarantees room for the understorey bush and rock cluster.
                     if (makeRocks)
                     {
                         float rf = noise.snoise(new float2(wx, wz) / 70f + noiseP.offset + 300f);
@@ -339,6 +338,12 @@ namespace KAVS.World
         }
 
         // ---------------- understorey and rocks ----------------
+
+        void SetSway(float baseY, float height)
+        {
+            swayBase = baseY;
+            swayInv = height > 0f ? 1f / height : 0f;
+        }
 
         void Bush(float3 b, float s, float j, uint seed)
         {

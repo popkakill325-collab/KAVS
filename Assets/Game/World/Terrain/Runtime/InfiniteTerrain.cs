@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -8,6 +9,8 @@ using UnityEngine.Rendering;
 using Unity.Profiling;
 using UnityEngine.Serialization;
 using HardArtcore.ShoreLine;
+using KAVS.World.Trees;
+using KAVS.World.Trees.Chopping;
 
 namespace KAVS.World
 {
@@ -111,6 +114,7 @@ namespace KAVS.World
             public GameObject go;
             public GameObject propGO;
             public Mesh propMesh;
+            public KAVSTreeChunk treeChunk;
             public GameObject terrainGO;
             public Terrain terrain;
             public TerrainCollider terrainCollider;
@@ -228,10 +232,17 @@ namespace KAVS.World
         readonly List<int2> propQueue = new List<int2>();
         int propQueueHead;
 
+        readonly Queue<KAVSTreeChunk> treeSpawnQueue = new Queue<KAVSTreeChunk>();
+        readonly HashSet<KAVSTreeChunk> treeSpawnQueued = new HashSet<KAVSTreeChunk>();
+        readonly HashSet<ulong> felledTreeIds = new HashSet<ulong>();
+        Action<string> onTreeFelledSaved;
+        TreeKit runtimeTreeKit;
+
         const int UnityTerrainHeightmapResolution = 65;
         const int UnityTerrainAlphamapResolution = 128;
         const int TerrainAlphamapRowsPerBatch = 32;
         const int MaxRefreshOffsetsPerFrame = 64;
+        const int MaxTreeSpawnsPerFrame = 24;
         const double RefreshWorkBudgetMilliseconds = 0.45;
 
         static int GetTerrainAlphamapResolution() => UnityTerrainAlphamapResolution;
@@ -256,6 +267,7 @@ namespace KAVS.World
         TerrainLayer[] runtimeTerrainLayers;
         float[,,] alphamapScratch;
         float[,] heightsScratch;
+        static readonly ProfilerMarker TreeSpawnPumpMarker = new ProfilerMarker("KAVS.Trees.Spawn");
         static readonly ProfilerMarker RefreshWantedMarker = new ProfilerMarker("KAVS.Terrain.RefreshWanted");
         static readonly ProfilerMarker RefreshRecycleMarker = new ProfilerMarker("KAVS.Terrain.RefreshRecycle");
         static readonly ProfilerMarker RefreshQueueMarker = new ProfilerMarker("KAVS.Terrain.RefreshQueue");
@@ -366,6 +378,33 @@ namespace KAVS.World
         [ContextMenu("Rebuild")]
         public void Rebuild() { requestRebuild = true; }
 
+        /// <summary>Restores world-persistent felled tree IDs and registers the save callback.</summary>
+        public void ConfigureTreePersistence(IList<string> savedIds, Action<string> onFelled)
+        {
+            felledTreeIds.Clear();
+            if (savedIds != null)
+            {
+                for (int i = 0; i < savedIds.Count; i++)
+                {
+                    string value = savedIds[i];
+                    if (ulong.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong id))
+                        felledTreeIds.Add(id);
+                }
+            }
+
+            onTreeFelledSaved = onFelled;
+        }
+
+        bool IsTreeFelled(ulong id) => felledTreeIds.Contains(id);
+
+        void MarkTreeFelled(ulong id)
+        {
+            if (!felledTreeIds.Add(id))
+                return;
+
+            onTreeFelledSaved?.Invoke(id.ToString("X16", CultureInfo.InvariantCulture));
+        }
+
         [ContextMenu("Random Seed")]
         public void RandomSeed() { seed = UnityEngine.Random.Range(1, 1000000); Rebuild(); }
 
@@ -467,6 +506,7 @@ namespace KAVS.World
             PumpTerrainLodRefreshQueue();
             FlushTerrainNeighborRefreshQueue();
             PumpGrass();
+            PumpTreeSpawnQueue();
 
             pumpRotation = (pumpRotation + 1) % 2;
             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
@@ -480,6 +520,9 @@ namespace KAVS.World
             if (palette == null) palette = new TerrainPalette();
             noiseParams = shape.ToParams(seed);
             paletteParams = palette.ToParams();
+            runtimeTreeKit = TreeKit.LoadDefault();
+            if (trees && runtimeTreeKit == null)
+                Debug.LogError("[KAVS Trees] Baked Tree Kit is missing. Run Tools > KAVS > Trees > Build Tree Kit in the Editor.", this);
             chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize,
                 Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
             chunkSizeUnits = Mathf.RoundToInt(chunkSize);
@@ -1910,8 +1953,9 @@ namespace KAVS.World
             using var scheduleSample = SchedulePropsMarker.Auto();
             // Keep the vegetation and shade-mask grids identical at every supported spacing.
             int cells = WorldNoise.PropCellsPerChunk(chunkSize, treeSpacing);
-            int cap = cells * cells * BuildPropsJob.MaxPerCell;
-            var buf = RentPropBuffers(cap);
+            int treeCapacity = cells * cells;
+            int cap = treeCapacity * BuildPropsJob.MaxPerCell;
+            var buf = RentPropBuffers(cap, treeCapacity);
             var job = new BuildPropsJob
             {
                 coord = ch.coord,
@@ -1924,6 +1968,8 @@ namespace KAVS.World
                 makeRocks = rocks,
                 noiseP = noiseParams,
                 pal = paletteParams,
+                trees = buf.trees,
+                treeInfo = buf.treeInfo,
                 vertices = buf.vertices,
                 normals = buf.normals,
                 colors = buf.colors,
@@ -1973,6 +2019,7 @@ namespace KAVS.World
             {
                 float3 info = j.buffers.info[0];
                 int count = (int)info.x;
+                int treeCount = Mathf.Clamp(j.buffers.treeInfo[0], 0, j.buffers.trees.Length);
                 if (count > 0)
                 {
                     EnsurePropObject(ch);
@@ -2004,6 +2051,20 @@ namespace KAVS.World
                 }
                 else if (ch.propGO != null) ch.propGO.SetActive(false);
 
+                if (trees && runtimeTreeKit != null)
+                {
+                    EnsureTreeChunk(ch);
+                    ch.treeChunk.BeginApply(runtimeTreeKit, IsTreeFelled, MarkTreeFelled);
+                    for (int i = 0; i < treeCount; i++)
+                        ch.treeChunk.Enqueue(j.buffers.trees[i]);
+                    ch.treeChunk.EndApply();
+                    QueueTreeSpawnApply(ch.treeChunk);
+                }
+                else if (ch.treeChunk != null)
+                {
+                    ch.treeChunk.Clear();
+                }
+
                 ch.hasProps = true;
             }
             catch (Exception exception)
@@ -2012,6 +2073,7 @@ namespace KAVS.World
                 ch.hasProps = false;
                 if (ch.propMesh != null) ch.propMesh.Clear(false);
                 if (ch.propGO != null) ch.propGO.SetActive(false);
+                if (ch.treeChunk != null) ch.treeChunk.Clear();
 
                 nextPropsApplyRetryTime = Time.unscaledTime + 1f;
                 Debug.LogError($"[KAVS] Failed to apply Props mesh for chunk {j.coord.x},{j.coord.y}; retrying.", this);
@@ -2077,28 +2139,71 @@ namespace KAVS.World
             ch.propMesh = mesh;
         }
 
+        void EnsureTreeChunk(Chunk ch)
+        {
+            if (ch.treeChunk != null)
+                return;
+
+            var go = new GameObject("Trees");
+            go.transform.SetParent(ch.go.transform, false);
+            ch.treeChunk = go.AddComponent<KAVSTreeChunk>();
+        }
+
+        void QueueTreeSpawnApply(KAVSTreeChunk chunk)
+        {
+            if (chunk != null && chunk.HasPending && treeSpawnQueued.Add(chunk))
+                treeSpawnQueue.Enqueue(chunk);
+        }
+
+        void PumpTreeSpawnQueue()
+        {
+            using var sample = TreeSpawnPumpMarker.Auto();
+            int applied = 0;
+
+            while (treeSpawnQueue.Count > 0 &&
+                   applied < MaxTreeSpawnsPerFrame &&
+                   HasMainThreadWorkBudget())
+            {
+                KAVSTreeChunk chunk = treeSpawnQueue.Dequeue();
+                if (chunk == null || !chunk.HasPending)
+                {
+                    treeSpawnQueued.Remove(chunk);
+                    continue;
+                }
+
+                chunk.PumpOne();
+                applied++;
+
+                if (chunk.HasPending)
+                    treeSpawnQueue.Enqueue(chunk);
+                else
+                    treeSpawnQueued.Remove(chunk);
+            }
+        }
+
         void ClearProps(Chunk ch)
         {
             using var sample = ClearPropsMarker.Auto();
             ch.hasProps = false;
             if (ch.propMesh != null) ch.propMesh.Clear();
             if (ch.propGO != null) ch.propGO.SetActive(false);
+            if (ch.treeChunk != null) ch.treeChunk.Clear();
         }
 
-        PropBuffers RentPropBuffers(int cap)
+        PropBuffers RentPropBuffers(int cap, int treeCap)
         {
             // Prop buffers can have different capacities after density/spacing changes.
             // Search the small pool instead of disposing a mismatched top entry.
             for (int i = propBufferPool.Count - 1; i >= 0; i--)
             {
                 PropBuffers buffer = propBufferPool[i];
-                if (buffer.capacity != cap) continue;
+                if (buffer.capacity != cap || buffer.treeCapacity != treeCap) continue;
 
                 propBufferPool.RemoveAt(i);
                 return buffer;
             }
 
-            return new PropBuffers(cap);
+            return new PropBuffers(cap, treeCap);
         }
 
         void ReturnPropBuffers(PropBuffers buffer)
@@ -2340,6 +2445,8 @@ namespace KAVS.World
 
             queue.Clear(); queueHead = 0;
             propQueue.Clear(); propQueueHead = 0;
+            treeSpawnQueue.Clear();
+            treeSpawnQueued.Clear();
             terrainNeighborRefreshQueue.Clear();
             terrainNeighborRefreshSet.Clear();
             terrainNeighborRefreshHead = 0;
@@ -2358,6 +2465,7 @@ namespace KAVS.World
             DestroyRuntimeObject(c.propMesh);
             DestroyRuntimeObject(c.terrainData);
             DestroyRuntimeObject(c.go);
+            c.treeChunk = null;
         }
 
         static void DestroyRuntimeObject(UnityEngine.Object obj)
