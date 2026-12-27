@@ -122,3 +122,16 @@ Audio и Water исходники не менялись:
 ## Follow-up после аудита
 
 Следующий commit `7ef12248dbf90f69d0e265e73ab2e4cff737fa38` восстановил штатный KCC `ExampleCharacterController` и добавил `KAVSKCCFirstPersonInput`. Последующий commit `bec60cefc2cfc8bbb770d839d0912fc6149abe79` удалил из sample неиспользуемую crouch-ветку. На дату этого follow-up player prefab, KCC motor instance в GameWorld и runtime Audio/Water hookup всё ещё отсутствуют. Исходные выводы аудита остаются исторически верными на момент его создания.
+
+
+## Follow-up: first-person KCC runtime hookup
+
+После исторического cleanup-аудита текущая ветка получила runtime first-person hookup:
+- `WorldSettings` содержит сохранённые `hasSpawnPoint`, `spawnX/Y/Z` и `spawnYaw`, которые использует `KavsMenuWorldPreview`;
+- `KavsGameWorldBootstrap` восстанавливает сохранённый spawn для seed, ожидает `InfiniteTerrain.IsColliderReadyAt`, читает фактическую Terrain height и затем создаёт runtime capsule + KCC motor;
+- Main Camera становится дочерним `First Person View`; третьеличная модель локального игрока сейчас отсутствует;
+- сцена ссылается на импортированный `InputActionAsset`; bridge создаёт собственную runtime-копию через `ToJson/FromJson`;
+- на локальном игроке нет Rigidbody и Unity CharacterController; movement authority остаётся у KCC;
+- Audio/Water actor-facing исходники по-прежнему не менялись и с KCC не интегрированы.
+
+Это статическое состояние исходников и сцены. Unity compile, Play Mode, scene load, физические сценарии и Profiler не запускались; runtime acceptance остаётся открытой проверкой.

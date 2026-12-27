@@ -7,7 +7,7 @@
 - `Assets/Game/World/Terrain/Runtime/` — Unity Terrain, WorldField/WorldNoise, heightmap/alphamap, стриминг чанков, Jobs/Burst, Terrain colliders и процедурные props.
 - `Assets/Game/World/Terrain/Editor/` — настройка Terrain и редакторские инструменты.
 - `Assets/Game/World/Grass/Runtime/` — генерация травы, NativeList/GraphicsBuffer ownership, culling и cuts.
-- `Assets/Game/World/KavsGameWorldBootstrap.cs` — применение выбранного seed/настроек, настройка Main Camera как target Terrain и установка underwater camera effect. Персонажем не управляет.
+- `Assets/Game/World/KavsGameWorldBootstrap.cs` — восстановление seed/spawn из сохранения, ожидание готового TerrainCollider, создание runtime KCC FPS capsule и назначение player root целью Terrain; underwater camera effect остаётся на Main Camera.
 - `Assets/Game/World/KavsGraphicsSettings.cs` — графические пресеты и применение runtime-настроек.
 - `Assets/Game/World/Water/Runtime/` — KAVS underwater controller, water FX/interactor, buoyancy и calm-water body.
 - `Assets/Game/Audio/` — KAVS audio library, runtime playback и editor builder.
@@ -18,13 +18,11 @@
 
 ### Kinematic Character Controller
 
-`Assets/KinematicCharacterController/Core/` сохранён. Штатный `ExampleCharacterController` из KCC 3.4.4 восстановлен в `ExampleCharacter/Scripts/` и остаётся единственной реализацией `ICharacterController`; он не переписан с нуля. К нему добавлен KAVS input bridge в `Assets/Game/Input/KAVSKCCFirstPersonInput.cs`.
+`Assets/KinematicCharacterController/Core/` сохранён. Штатный `ExampleCharacterController` из KCC 3.4.4 восстановлен в `ExampleCharacter/Scripts/` и остаётся единственной реализацией `ICharacterController`; он не переписан с нуля. К нему подключён `KAVSKCCFirstPersonInput`.
 
-Пока отсутствуют:
-- KCC motor component instance в GameWorld;
-- игровой player prefab/model и утверждённая точка появления;
-- подключённая в сцене first-person camera rig;
-- runtime-интеграция Audio/Water с KCC.
+Локальный FPS игрок создаётся в runtime bootstrap-ом: `CapsuleCollider` + `KinematicCharacterMotor` + штатный controller + Input System bridge. На нём нет Rigidbody и Unity CharacterController. Main Camera становится дочерней `First Person View`; third-person модели пока нет. Отдельный player prefab для текущего одиночного FPS-потока не требуется.
+
+Точку появления выбирает `KavsMenuWorldPreview` для seed мира. `WorldSettings` сохраняет seed, XYZ и yaw. Bootstrap восстанавливает сохранённую позицию, ждёт готовый TerrainCollider и только затем активирует игрока; новую случайную позицию в GameWorld не выбирает.
 
 `Examples`, `Walkthrough` и Starter Assets не восстанавливались. См. [KCC architecture](Character/KCC_ARCHITECTURE.md).
 
@@ -32,7 +30,7 @@
 
 `KAVSCharacterContract.cs` временно объявляет legacy namespace/type contract, на который ссылаются неизменённые Audio/Water modules. Абстрактный `FirstPersonController` не является рабочим контроллером и не должен добавляться на GameObject. Он существует только для компиляции текущих связей.
 
-Это временный долг, а не целевой дизайн: `KAVSPlayerAudio` по-прежнему требует Unity `CharacterController`, а `KAVSWaterInteractor` использует legacy movement contract. До подключения KCC нужно отдельно согласовать и выполнить decoupling этих consumer-ов от `CharacterController`/StarterAssets-подобного API. Их код в текущей очистке не менялся.
+Это временный долг, а не целевой дизайн: `KAVSPlayerAudio` по-прежнему требует Unity `CharacterController`, а `KAVSWaterInteractor` использует legacy movement contract. Для подключения этих consumers к уже существующему KCC player нужно отдельно согласовать и выполнить decoupling от `CharacterController`/StarterAssets-подобного API. Их код не менялся.
 
 ## Vendor assets
 

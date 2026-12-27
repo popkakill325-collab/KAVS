@@ -1,61 +1,76 @@
 # KCC — архитектура и интеграция KAVS
 
-**Статус на 27 Dec 2026:** KCC Core сохранён. Штатный ExampleCharacterController восстановлен как основа движения; добавлен отдельный адаптер Input System + first-person view. Игровой prefab и включение в GameWorld пока не выполнены.
+**Статус на 27 Dec 2026:** KCC Core и штатный ExampleCharacterController подключены к runtime-потоку GameWorld. Локальный игрок создаётся как first-person capsule; третьего лица и видимой модели локального игрока сейчас нет.
 
 ## 1. Разделение ответственности
 
 - **KinematicCharacterMotor** — кинематическая капсула, collide-and-slide, grounding, stepping, platform attachment и взаимодействие с dynamic Rigidbody.
-- **ExampleCharacterController** — штатная реализация KCC ICharacterController: рассчитывает rotation/velocity, ground/air movement, gravity и jump.
-- **KAVSKCCFirstPersonInput** — читает существующий Player action map из InputSystem_Actions.inputactions, обновляет first-person camera rotation и передаёт PlayerCharacterInputs в готовый контроллер.
-- **Camera transform** — отдельный first-person view; орбитальная камера KCC sample не используется.
-- **Dynamic props** — обычные Rigidbody; у персонажа Rigidbody не добавляется.
+- **ExampleCharacterController** — штатная реализация KCC `ICharacterController`: рассчитывает rotation/velocity, ground/air movement, gravity и jump. Второй пользовательский motor/controller не создавался.
+- **KAVSKCCFirstPersonInput** — получает сериализованный Unity `InputActionAsset` из `InputSystem_Actions.inputactions`, создаёт отдельную runtime-копию, читает Player action map и передаёт `PlayerCharacterInputs` в готовый контроллер.
+- **KavsGameWorldBootstrap** — восстанавливает seed/spawn из `WorldSettings`, ожидает готовность TerrainCollider, создаёт runtime player root и назначает его Terrain streaming target.
+- **First Person View** — точка камеры на высоте 1.65 м. Main Camera и AudioListener становятся её дочерними объектами.
+- **Dynamic props** — обычные Rigidbody; у локального персонажа Rigidbody не добавляется.
 
-## 2. Восстановленный KCC controller
+## 2. Runtime player и seed-based spawn
 
-Путь: Assets/KinematicCharacterController/ExampleCharacter/Scripts/ExampleCharacterController.cs.
+Игрок создаётся непосредственно в `GameWorld` при загрузке сцены. Отдельный player prefab не нужен для текущего одиночного FPS-сценария; bootstrap создаёт один объект `Player (KCC FPS)` с `CapsuleCollider`, `KinematicCharacterMotor`, штатным `ExampleCharacterController` и Input System bridge. У capsule нет MeshRenderer: сейчас это collision body, а не модель от третьего лица.
 
-Исходник и его GUID восстановлены из исходного KCC 3.4.4 package content. Не возвращались ExamplePlayer, ExampleCharacterCamera, demo prefabs, demo scenes, Examples или Walkthrough.
+Точка появления выбирается **не в GameWorld**:
+1. `KavsMenuWorldPreview` ищет подходящую прибрежную позицию для конкретного seed, оценивая высоту, уклон и вид на океан.
+2. При входе в игру меню сохраняет `seed`, `spawnX/Y/Z` и `spawnYaw` в `WorldSettings`.
+3. При Continue сохранённая позиция восстанавливается без нового поиска. Для старых сохранений без spawn fields меню повторно выбирает точку для прежнего seed и сохраняет расширенные данные.
+4. Bootstrap использует именно эти координаты, временно направляет Terrain target на Main Camera и ждёт, пока `InfiniteTerrain.IsColliderReadyAt` подтвердит публикацию готового TerrainCollider.
+5. После готовности фактическая высота считывается через `InfiniteTerrain.SampleHeight`; только затем создаются и активируются KCC motor и input.
+
+Если collider не готов в пределах timeout, игрок не активируется. Генератор не поднимает камеру через `liftTargetAboveGround`; Terrain target после спавна — корень игрока.
+
+## 3. Восстановленный KCC controller
+
+Путь: `Assets/KinematicCharacterController/ExampleCharacter/Scripts/ExampleCharacterController.cs`.
+
+Исходник и его GUID восстановлены из KCC 3.4.4 package content. Не возвращались ExamplePlayer, ExampleCharacterCamera, demo prefabs, demo scenes, Examples или Walkthrough.
 
 Минимальные изменения относительно vendor sample:
-- motor автоматически разрешается через GetComponent<KinematicCharacterMotor>(), если ссылка не задана;
-- добавлен MaxSprintMoveSpeed и вход SprintDown;
-- sprint multiplier применяется только к grounded target speed. В воздухе он не пере-применяется; уже накопленная горизонтальная скорость остаётся в текущей velocity и не обнуляется при прыжке;
-- tuning defaults для KAVS: walk 5 m/s, sprint 8 m/s, air cap/acceleration 7 m/s. Это исходные значения для KAVS, они требуют Play Mode проверки на реальном островном Terrain.
+- motor автоматически разрешается через `GetComponent<KinematicCharacterMotor>()`, если ссылка не задана;
+- добавлен `MaxSprintMoveSpeed` и вход `SprintDown`;
+- sprint multiplier применяется только к grounded target speed. В воздухе он не пере-применяется; уже накопленная горизонтальная скорость остаётся в velocity;
+- горизонтальное ускорение от обычного air input ограничено `MaxAirMoveSpeed`, но существующий импульс скорости от takeoff не обрезается;
+- `JumpScalableForwardSpeed = 0`: прыжок добавляет вертикальный импульс, не подставляя искусственную горизонтальную скорость;
+- tuning defaults KAVS: walk 5 m/s, sprint 8 m/s, air cap/acceleration 7 m/s. Это исходные значения и требуют Play Mode проверки на реальном Terrain.
 
-## 3. Input System и first-person view
+## 4. Input System и first-person view
 
-KAVSKCCFirstPersonInput использует существующие actions:
-- Player/Move — Vector2;
-- Player/Look — Vector2 (Mouse delta и Gamepad right stick);
-- Player/Jump — one-frame press;
-- Player/Sprint — held state.
+Используется существующий `Player` action map:
+- `Move` — Vector2;
+- `Look` — Vector2 (Mouse delta и Gamepad right stick);
+- `Jump` — one-frame press;
+- `Sprint` — held state.
 
-Input map включается при enable компонента и отключается при disable. Поиск action references выполняется один раз в Awake, а не каждый кадр. Mouse delta масштабируется как delta-per-frame; gamepad stick — как скорость в секунду.
+В GameWorld bootstrap сериализован именно импортированный `InputActionAsset` (GUID `052faaac586de48259a63d0c4782560b`, main object fileID `-944628639613478452`). Bridge создаёт приватную runtime-копию через `InputActionAsset.FromJson(sourceActionsAsset.ToJson())`; исходный asset не включается и не мутируется. Action map включается при enable компонента и отключается при disable; runtime asset уничтожается вместе с bridge. Поиск action references выполняется один раз в Awake, а не каждый кадр. Mouse delta масштабируется как delta-per-frame; gamepad stick — как скорость в секунду.
 
-Камера получает world rotation из накопленных yaw/pitch. Сам controller использует эту rotation для расчёта planar movement и постепенно разворачивает персонажа через штатный KCC OrientationSharpness.
+Yaw управляет направлением KCC-персонажа, pitch остаётся в first-person view. Третьеличная камера, orbit rig и видимая модель локального игрока сейчас не создаются.
 
-## 4. Что ещё не подключено
+## 5. Границы Audio и Water
 
-На этом коммите компоненты подготовлены, но не прикреплены к GameWorld и не создают player instance. В текущем GameWorld нет player prefab/mesh и утверждённого spawn point. Автоматически ставить игрока в случайную высоту/координату было бы ненадёжно: Terrain генерируется и стримится асинхронно.
+Audio/Water исходники не менялись в рамках KCC player hookup:
+- `KAVSPlayerAudio` по-прежнему требует Unity `CharacterController`;
+- `KAVSWaterInteractor` по-прежнему использует legacy CharacterController/StarterAssets-facing contract;
+- KCC использует `CapsuleCollider` + `KinematicCharacterMotor`, поэтому эти actor-facing consumers пока не подключены к KCC player.
 
-Audio/Water остаются вне этого изменения, согласно границе предыдущей задачи:
-- KAVSPlayerAudio по-прежнему требует Unity CharacterController;
-- KAVSWaterInteractor по-прежнему использует legacy CharacterController/StarterAssets-facing contract;
-- KCC использует CapsuleCollider + KinematicCharacterMotor, поэтому эти consumers пока не интегрированы с KCC player.
+Не добавлять Unity CharacterController или Rigidbody ради обхода этого долга. Нужен отдельный согласованный decoupling Audio/Water consumers к нейтральному movement/body contract. Текущий bootstrap настраивает только underwater camera effect.
 
-Не добавлять Unity CharacterController или Rigidbody ради обхода этого долга. Отдельно согласовать decoupling Audio/Water к общему movement/body contract перед полноценным player prefab.
-
-## 5. Проверка и статус
+## 6. Проверка и статус
 
 Статически проверяются:
-- наличие существующих Input System actions и их control types;
-- action map lifecycle и API usage;
-- сохранение vendor ICharacterController implementation и GUID;
-- отсутствие Rigidbody/Unity CharacterController в KCC player movement design;
-- sprint only affects stable-ground target speed; air movement path does not use sprint multiplier.
+- наличие сохранённых seed/spawn members, используемых меню предпросмотра;
+- ссылки сцены на импортированный InputActionAsset и bootstrap;
+- ожидание готового TerrainCollider перед активацией motor;
+- отсутствие Rigidbody/Unity CharacterController на локальном KCC player path;
+- отсутствие второго пользовательского `ICharacterController`;
+- jump momentum policy и разделение ground/air sprint.
 
-Не запускались: Unity compilation, Play Mode, scene load, profiler. Это code integration foundation, а не runtime-verified player. Перед созданием prefab и включением в GameWorld обязательны compile + fixed-seed tests: ground/slope, jump momentum, sprint takeoff/landing, chunk boundaries, Rigidbody box push, water and audio integration.
+**Не запускались:** Unity compilation, Play Mode, scene load, profiler и физические сценарии. GitHub source/tree review — статическая проверка, не runtime verification. Перед принятием в основную ветку нужны compile + fixed-seed tests: MainMenu new/continue, collider readiness, ground/slope, jump momentum, sprint takeoff/landing, chunk boundaries и dynamic Rigidbody interaction. Audio/Water integration остаётся отдельной задачей.
 
-## 6. Version provenance
+## 7. Version provenance
 
 Локальный KCC Core не закреплён через package manifest. Восстановленный controller script использует KCC Asset Store source provenance: product 99131, package version 3.4.4. Не обновлять vendor Core автоматически. См. https://assetstore.unity.com/packages/tools/physics/kinematic-character-controller-99131 и https://unity.com/legal/as-terms.

@@ -19,17 +19,18 @@ KAVS — спокойная survival/build/farm игра об исследова
 - `KavsMenu.cs` реализует главное меню и пользовательские настройки.
 - `KavsMenuWorldPreview.cs` ищет подходящую прибрежную точку на том же поле высот и управляет предпросмотром.
 - Выбранные параметры мира сохраняются как JSON через `PlayerPrefs`. Это не полноценное сохранение игрового прогресса.
-- `KavsGameWorldBootstrap.cs` применяет seed/настройки и назначает Main Camera целью Terrain streaming.
+- `KavsGameWorldBootstrap.cs` восстанавливает seed-based spawn, ждёт готовый TerrainCollider, создаёт KCC FPS capsule и назначает player root целью Terrain streaming.
 
-### Character subsystem — KCC foundation restored, scene hookup pending
+### Character subsystem — first-person KCC runtime hookup
 
 - Starter Assets player stack удалён; старые PlayerCapsule/PlayerFollowCamera prefabs и legacy FirstPersonController не возвращались.
 - Восстановлен штатный `ExampleCharacterController` из KCC 3.4.4. Он реализует `ICharacterController`; проект не пишет второй motor/controller с нуля.
-- Добавлен `KAVSKCCFirstPersonInput`: использует уже существующий `Player` action map для WASD, mouse/gamepad look, jump и sprint. Он не содержит locomotion physics.
-- KCC sample camera/player scripts и demo prefabs не восстанавливались; first-person camera должна быть назначена отдельно.
-- GameWorld пока не содержит KCC motor/player prefab instance; bootstrap пока продолжает назначать Main Camera целью Terrain streaming.
+- `KAVSKCCFirstPersonInput` использует существующий `Player` action map из импортированного InputActionAsset для WASD, mouse/gamepad look, jump и sprint. Он не содержит locomotion physics.
+- При загрузке GameWorld bootstrap создаёт runtime `Player (KCC FPS)`: CapsuleCollider, KCC motor, готовый sample controller и input bridge. Rigidbody и Unity CharacterController на игроке отсутствуют.
+- Main Camera становится дочерней точкой `First Person View`. У локального игрока сейчас нет видимой third-person модели.
+- Spawn не переопределяется в gameplay: `KavsMenuWorldPreview` выбирает позицию по seed, а `WorldSettings` сохраняет seed, XYZ и yaw. Bootstrap ждёт готовый TerrainCollider в этой точке и только после этого включает игрока.
 
-GameWorld сейчас содержит камеру, Terrain/world generator, свет и volume; MainMenu содержит отдельный пустой `Menu Gameplay Target` для предпросмотра, а не персонажа. Разработческая F2 free-flight камера в `TerrainRuntimePanel` — только инструмент осмотра Terrain, не gameplay locomotion.
+GameWorld содержит камеру, Terrain/world generator, свет, volume и runtime-created FPS player. MainMenu содержит отдельный пустой `Menu Gameplay Target` для предпросмотра мира. Разработческая F2 free-flight камера в `TerrainRuntimePanel` — только инструмент осмотра Terrain, не gameplay locomotion.
 
 ### Процедурный мир
 
@@ -51,9 +52,9 @@ Runtime использует Unity Terrain как backend поверхности
 - `Assets/Game/World/Grass/Runtime/` содержит отдельную GPU grass систему с Jobs, NativeList и GraphicsBuffer lifecycle.
 - `Assets/Game/World/Water/Runtime/` содержит KAVS water integration: ocean queries/effects, underwater camera effects, buoyancy и water interactor.
 - `Assets/HardArtcore/ShoreLine/` поставляет базовую WaterSurface/render feature/wave infrastructure.
-- `Assets/Game/Audio/` содержит runtime audio library и spatial emitters. `KAVSPlayerAudio` сохранён как часть аудиосистемы, но в текущей сцене нет персонажа, который бы его создавал/вызывал.
+- `Assets/Game/Audio/` содержит runtime audio library и spatial emitters. `KAVSPlayerAudio` сохранён, но runtime KCC FPS player пока его не создаёт и не вызывает.
 
-Water и Audio исходники в очистке не менялись. Их существующая actor-facing compatibility поверхность ещё не адаптирована к KCC; это отмечено как следующий integration task, а не скрывается под временным player prefab.
+Water и Audio исходники при KCC player hookup не менялись. Их actor-facing compatibility поверхность ещё не адаптирована к KCC; это отдельный integration task. Текущий bootstrap настраивает underwater camera effect, но не подключает KAVSWaterInteractor или KAVSPlayerAudio к KCC capsule.
 
 ### Инструменты и проверка
 
@@ -66,8 +67,7 @@ Harness не является Unity Test Framework и не подтвержда�
 
 ## 3. Чего пока нет как готовых игровых систем
 
-- player prefab/model, KCC motor instance и утверждённый spawn point;
-- scene hookup first-person camera rig и KCC input bridge;
+- third-person model/representation других игроков и визуальная модель локального игрока;
 - runtime Audio/Water integration with KCC body contract;
 - сбор, переноска и бросание отдельных предметов;
 - отдельные физические брёвна и полный цикл рубки дерева;
