@@ -93,7 +93,6 @@ namespace KAVS.World.Trees.Chopping
                 return;
 
             Slot slot = FindById(spawn.id);
-            bool newlyAssigned = false;
             // The same deterministic cell can select a different species after a ruleset update.
             // Never keep rendering an obsolete prefab for a stable world ID.
             if (slot != null && slot.variant != spawn.variant)
@@ -113,7 +112,6 @@ namespace KAVS.World.Trees.Chopping
 
                 slot.id = spawn.id;
                 slot.variant = spawn.variant;
-                newlyAssigned = true;
             }
 
             slot.used = true;
