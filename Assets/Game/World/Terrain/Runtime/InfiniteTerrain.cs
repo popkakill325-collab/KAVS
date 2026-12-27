@@ -1093,6 +1093,31 @@ namespace KAVS.World
                    IsWithinCollisionAnchorArea(chunk.coord);
         }
 
+        bool IsChunkVisuallyWanted(Chunk chunk)
+        {
+            if (chunk == null) return false;
+            double visibleRadius = EffectiveViewRadius;
+            return D2(chunk.coord, lastCenter) <= visibleRadius * visibleRadius ||
+                   (chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees);
+        }
+
+        void SetChunkVisualsEnabled(Chunk chunk, bool enabled)
+        {
+            if (chunk == null) return;
+
+            if (chunk.terrain != null && chunk.terrain.drawHeightmap != enabled)
+                chunk.terrain.drawHeightmap = enabled;
+
+            bool showProps = enabled && chunk.hasProps &&
+                             chunk.propGO != null && chunk.propMesh != null &&
+                             chunk.propMesh.vertexCount > 0;
+            if (chunk.propGO != null && chunk.propGO.activeSelf != showProps)
+                chunk.propGO.SetActive(showProps);
+
+            if (chunk.treeChunk != null)
+                chunk.treeChunk.SetRenderingEnabled(enabled);
+        }
+
         // Increase terrain LOD error gradually with distance. A hard ring threshold
         // makes the terrain silhouette visibly change when the player crosses a tile.
         float GetTerrainPixelError(int2 coord, int2 center)
@@ -1169,17 +1194,18 @@ namespace KAVS.World
                     bool keepForCollision = IsWithinCollisionAnchorArea(coord);
                     bool hasActive = active.TryGetValue(coord, out Chunk chunk);
                     bool keepForFelling = hasActive && chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees;
-                    bool shouldBeVisible = distanceSquared <= visible2 || keepForCollision || keepForFelling;
+                    bool shouldBeVisible = distanceSquared <= visible2 || keepForFelling;
+                    bool shouldStayLoaded = shouldBeVisible || keepForCollision;
 
                     if (hasActive)
                     {
-                        bool isVisible = chunk.go != null && chunk.go.activeSelf;
-                        if (shouldBeVisible && !isVisible)
+                        bool isLoaded = chunk.go != null && chunk.go.activeSelf;
+                        if (shouldStayLoaded && !isLoaded)
                         {
                             chunk.go.SetActive(true);
                             QueueTerrainNeighborsAround(coord, true);
                         }
-                        else if (!shouldBeVisible && isVisible)
+                        else if (!shouldStayLoaded && isLoaded)
                         {
                             if (chunk.terrainCollider != null)
                                 chunk.terrainCollider.enabled = false;
@@ -1187,6 +1213,9 @@ namespace KAVS.World
                             chunk.go.SetActive(false);
                             QueueTerrainNeighborsAround(coord, true);
                         }
+
+                        if (shouldStayLoaded)
+                            SetChunkVisualsEnabled(chunk, shouldBeVisible);
 
                         UpdateCollider(chunk, lastCenter);
 
@@ -1263,14 +1292,15 @@ namespace KAVS.World
                     if (distanceSquared <= preload2)
                         continue;
 
-                    bool shouldBeVisible = distanceSquared <= visible2 || keepForCollision || keepForFelling;
-                    bool isVisible = chunk.go != null && chunk.go.activeSelf;
-                    if (shouldBeVisible && !isVisible)
+                    bool shouldBeVisible = distanceSquared <= visible2 || keepForFelling;
+                    bool shouldStayLoaded = shouldBeVisible || keepForCollision;
+                    bool isLoaded = chunk.go != null && chunk.go.activeSelf;
+                    if (shouldStayLoaded && !isLoaded)
                     {
                         chunk.go.SetActive(true);
                         QueueTerrainNeighborsAround(entry.Key, true);
                     }
-                    else if (!shouldBeVisible && isVisible)
+                    else if (!shouldStayLoaded && isLoaded)
                     {
                         if (chunk.terrainCollider != null)
                             chunk.terrainCollider.enabled = false;
@@ -1278,6 +1308,9 @@ namespace KAVS.World
                         chunk.go.SetActive(false);
                         QueueTerrainNeighborsAround(entry.Key, true);
                     }
+
+                    if (shouldStayLoaded)
+                        SetChunkVisualsEnabled(chunk, shouldBeVisible);
 
                     UpdateCollider(chunk, lastCenter);
 
@@ -2111,6 +2144,7 @@ namespace KAVS.World
                 }
 
                 ch.hasProps = true;
+                SetChunkVisualsEnabled(ch, IsChunkVisuallyWanted(ch));
             }
             catch (Exception exception)
             {
