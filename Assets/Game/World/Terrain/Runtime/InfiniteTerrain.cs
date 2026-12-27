@@ -95,7 +95,7 @@ namespace KAVS.World
         [Header("Внешний вид")]
         public TerrainPalette palette = new TerrainPalette();
         [FormerlySerializedAs("shader")] public Shader propsShader;
-        [Tooltip("Материал деревьев, кустов и камней. Сцена хранит прямую ссылку на шейдер; Runtime использует отдельный экземпляр.")]
+        [Tooltip("Материал низкого подлеска и камней. Основные деревья используют собственные материалы из KAVS Tree Kit.")]
         [FormerlySerializedAs("terrainMaterial")] public Material propsMaterial;
         [Tooltip("Материал океана для ПК. Если не назначен, загружается KAVS_Water_Desktop из Resources.")]
         public Material desktopWaterMaterial;

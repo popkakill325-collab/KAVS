@@ -97,6 +97,16 @@ namespace KAVS.World.Trees.Chopping
             if (slot != null && slot.retired)
                 return;
 
+            // The same deterministic cell can select a different species after a ruleset update.
+            // Never keep rendering an obsolete prefab for a stable world ID.
+            if (slot != null && slot.variant != spawn.variant)
+            {
+                slot.retired = true;
+                if (slot.root != null)
+                    slot.root.SetActive(false);
+                slot = null;
+            }
+
             if (slot == null)
             {
                 slot = FindReusable(spawn.variant);

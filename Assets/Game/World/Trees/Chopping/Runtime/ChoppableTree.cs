@@ -37,6 +37,19 @@ namespace KAVS.World.Trees.Chopping
             _onWorldTreeFelled = onFelled;
             _onWorldTreeReturned = onReturned;
             ResetTargetState();
+
+            // A pooled tree may have been interrupted while falling during a chunk unload.
+            // Restore every per-instance state changed by chopping before it can become visible again.
+            foreach (var collider in GetComponentsInChildren<Collider>(true))
+                collider.enabled = true;
+
+            foreach (var renderer in GetComponentsInChildren<Renderer>(true))
+                renderer.SetPropertyBlock(null);
+
+            var lodGroup = GetComponent<LODGroup>();
+            if (lodGroup != null)
+                lodGroup.ForceLOD(-1);
+
             if (_initialized) ResetHealth();
         }
 
