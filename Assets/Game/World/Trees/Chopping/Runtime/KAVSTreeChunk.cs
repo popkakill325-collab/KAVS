@@ -120,8 +120,9 @@ namespace KAVS.World.Trees.Chopping
             if (slot.root == null || slot.choppable == null)
                 return;
 
-            if (newlyAssigned)
-                slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
+            // Applying a fresh chunk layout is also a pooled-object reset boundary.
+            // Partial damage is not persisted, so the same world ID must return pristine after unload.
+            slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
 
             Transform treeTransform = slot.root.transform;
             treeTransform.localPosition = new Vector3(spawn.x, spawn.y, spawn.z);
