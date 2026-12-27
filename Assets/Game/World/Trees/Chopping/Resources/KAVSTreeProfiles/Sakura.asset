@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d21966fa4da3cb6c1d08311a04d7589, type: 3}
+  m_Name: Sakura
+  m_EditorClassIdentifier: KAVSTreeChopping.Runtime::KAVS.World.Trees.Chopping.TreeProfile
+  matchName: Sakura
+  barkPattern: 3
+  bark: {r: 0.43137255, g: 0.3137255, b: 0.26666668, a: 1}
+  sapwood: {r: 0.92156863, g: 0.7647059, b: 0.65882355, a: 1}
+  ring: {r: 0.7882353, g: 0.5803922, b: 0.4745098, a: 1}
+  core: {r: 0.65882355, g: 0.4392157, b: 0.36078432, a: 1}
+  barkMaterial: {fileID: 2100000, guid: a309bbdc6302ce546b5e44cbe8498a2f, type: 2}
+  endGrainMaterial: {fileID: 2100000, guid: 05db1a796d53b7244b0d4ac947cc2fc2, type: 2}
+  splitMaterial: {fileID: 2100000, guid: b92ec44736236a74f8927c257e9f23f9, type: 2}
+  foliage: 1
+  foliageA: {r: 0.9372549, g: 0.6784314, b: 0.7176471, a: 1}
+  foliageB: {r: 1, g: 0.92156863, b: 0.8666667, a: 1}
+  useTreeColors: 1
+  height: 8.5
+  trunkRadius: 0.45
+  crownRadius: 6.15
+  logShare: 0.44
+  logCount: 2
+  stumpHeight: 0.55
+  knotsMin: 1
+  knotsMax: 3
+  logBranch: 1
+  treeHealth: 5
+  logHealth: 2
+  stumpHealth: 2
+  fallDuration: 1.05
+  breakAngle: 80
+  branchCount: 12
+  branchLifetime: 5
+  stumpLifetime: 0
+  woodPerLog: 2
+  hitChips: 7
+  hitFoliage: 6
+  logChips: 10
+  vanishBits: 7
+  crownBurst: 70
+  branchMesh: {fileID: 0}
+  hitPrefab: {fileID: 0}
+  chopPrefab: {fileID: 0}
+  vanishPrefab: {fileID: 0}

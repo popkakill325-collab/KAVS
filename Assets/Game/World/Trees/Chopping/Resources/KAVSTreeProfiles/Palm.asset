@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d21966fa4da3cb6c1d08311a04d7589, type: 3}
+  m_Name: Palm
+  m_EditorClassIdentifier: KAVSTreeChopping.Runtime::KAVS.World.Trees.Chopping.TreeProfile
+  matchName: Palm
+  barkPattern: 2
+  bark: {r: 0.6901961, g: 0.5529412, b: 0.39215687, a: 1}
+  sapwood: {r: 0.84705883, g: 0.7529412, b: 0.5411765, a: 1}
+  ring: {r: 0.72156864, g: 0.6039216, b: 0.4, a: 1}
+  core: {r: 0.7882353, g: 0.68235296, b: 0.47058824, a: 1}
+  barkMaterial: {fileID: 2100000, guid: 2766485717804cd4180c2ae631ca03ed, type: 2}
+  endGrainMaterial: {fileID: 2100000, guid: 47ed641728d549d49b05bfa368724b05, type: 2}
+  splitMaterial: {fileID: 2100000, guid: a5bf3e0ff2bf5824ca46078ec2f13afa, type: 2}
+  foliage: 3
+  foliageA: {r: 0.30980393, g: 0.61960787, b: 0.23529412, a: 1}
+  foliageB: {r: 0.7607843, g: 0.87058824, b: 0.2901961, a: 1}
+  useTreeColors: 1
+  height: 13
+  trunkRadius: 0.3
+  crownRadius: 6.9
+  logShare: 0.7
+  logCount: 4
+  stumpHeight: 0.55
+  knotsMin: 1
+  knotsMax: 3
+  logBranch: 1
+  treeHealth: 4
+  logHealth: 2
+  stumpHealth: 2
+  fallDuration: 1.05
+  breakAngle: 80
+  branchCount: 7
+  branchLifetime: 5
+  stumpLifetime: 0
+  woodPerLog: 2
+  hitChips: 7
+  hitFoliage: 6
+  logChips: 10
+  vanishBits: 7
+  crownBurst: 70
+  branchMesh: {fileID: 0}
+  hitPrefab: {fileID: 0}
+  chopPrefab: {fileID: 0}
+  vanishPrefab: {fileID: 0}
