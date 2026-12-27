@@ -1,5 +1,4 @@
 using UnityEngine;
-using StarterAssets;
 using Unity.Scripting.LifecycleManagement;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -10,7 +9,7 @@ namespace KAVS.World
     /// <summary>
     /// Developer-only runtime controls for the active terrain generator.
     /// The component can live on a scene generator or on a generator prefab.
-    /// Runtime IMGUI requires Active Input Handling = Both; gameplay still uses the Input System.
+    /// F1/F2 use the Input System when enabled; the IMGUI panel remains development-only.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     [DisallowMultipleComponent]
@@ -30,7 +29,6 @@ return Debug.isDebugBuild && activePanel != null && activePanel.open;
         }
 
         InfiniteTerrain gen;
-        StarterAssetsInputs playerInputs;
         bool open, changed;
         bool previousCursorVisible;
         CursorLockMode previousCursorLockState;
@@ -48,10 +46,8 @@ return Debug.isDebugBuild && activePanel != null && activePanel.open;
         float flyCameraSpeedBeforeFlight;
         float flyCameraFastMultiplierBeforeFlight;
         Behaviour cameraBrain;
-        FirstPersonController controlledPlayer;
         bool freeFlight;
         bool cameraBrainWasEnabled;
-        bool playerControllerWasEnabled;
         bool freeFlightCursorStateCaptured;
         CursorLockMode freeFlightPreviousCursorLockState;
         bool freeFlightPreviousCursorVisible;
@@ -59,14 +55,6 @@ return Debug.isDebugBuild && activePanel != null && activePanel.open;
         void Awake()
         {
             gen = GetComponent<InfiniteTerrain>();
-            playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
-            controlledPlayer = FindAnyObjectByType<FirstPersonController>();
-// Faster traversal is only applied in Editor/Development builds.
-            if (Debug.isDebugBuild && controlledPlayer != null)
-            {
-                controlledPlayer.MoveSpeed = 4f;
-                controlledPlayer.SprintSpeed = 7f;
-            }
 
             if (Debug.isDebugBuild && startOpen)
                 SetOpen(true);
@@ -90,16 +78,6 @@ if (Debug.isDebugBuild)
             if (open == value) return;
 
             open = value;
-            if (playerInputs == null)
-                playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
-
-            if (playerInputs != null)
-            {
-                playerInputs.SetUiFocus(open);
-                return;
-            }
-
-            // Fallback for generator-only scenes without a Starter Assets player.
             if (open)
             {
                 previousCursorLockState = Cursor.lockState;
@@ -159,22 +137,10 @@ if (Debug.isDebugBuild)
                     return;
                 }
 
-                if (controlledPlayer == null)
-                    controlledPlayer = FindAnyObjectByType<FirstPersonController>();
-                if (playerInputs == null)
-                    playerInputs = FindAnyObjectByType<StarterAssetsInputs>();
-
                 targetBeforeFlight = gen != null ? gen.target : null;
                 liftTargetAboveGroundBeforeFlight = gen != null && gen.liftTargetAboveGround;
                 cameraBrain = FindBehaviour(freeCamera.gameObject, "CinemachineBrain");
                 cameraBrainWasEnabled = cameraBrain != null && cameraBrain.enabled;
-
-                if (controlledPlayer != null)
-                {
-                    playerControllerWasEnabled = controlledPlayer.enabled;
-
-                    controlledPlayer.enabled = false;
-                }
 
                 if (cameraBrain != null) cameraBrain.enabled = false;
 
@@ -198,18 +164,11 @@ if (Debug.isDebugBuild)
 
                 freeFlight = true;
 
-                // Close the settings panel, keep player input suppressed, and lock the mouse for RMB look.
+                // Close the panel before capturing the cursor state used by free flight.
                 if (open) SetOpen(false);
-                if (playerInputs != null)
-                {
-                    playerInputs.SetUiFocus(true);
-                }
-                else
-                {
-                    freeFlightPreviousCursorLockState = Cursor.lockState;
-                    freeFlightPreviousCursorVisible = Cursor.visible;
-                    freeFlightCursorStateCaptured = true;
-                }
+                freeFlightPreviousCursorLockState = Cursor.lockState;
+                freeFlightPreviousCursorVisible = Cursor.visible;
+                freeFlightCursorStateCaptured = true;
                 Cursor.lockState = CursorLockMode.Locked;
                 Cursor.visible = false;
             }
@@ -237,14 +196,9 @@ if (Debug.isDebugBuild)
                 }
 
                 if (cameraBrain != null) cameraBrain.enabled = cameraBrainWasEnabled;
-                if (controlledPlayer != null) controlledPlayer.enabled = playerControllerWasEnabled;
 
                 freeFlight = false;
-                if (playerInputs != null)
-                {
-                    playerInputs.SetUiFocus(open);
-                }
-                else if (open)
+                if (open)
                 {
                     Cursor.lockState = CursorLockMode.None;
                     Cursor.visible = true;
@@ -312,12 +266,6 @@ if (Debug.isDebugBuild)
                 {
                     flyCamera.speed = SliderWithoutRebuild("Скорость полёта", flyCamera.speed, 3f, 60f);
                     GUILayout.Label("WASD — движение · Q/E — вверх-вниз · Shift — ускорение · ПКМ — обзор");
-                }
-
-                if (controlledPlayer != null)
-                {
-                    controlledPlayer.MoveSpeed = SliderWithoutRebuild("Скорость ходьбы", controlledPlayer.MoveSpeed, 2f, 15f);
-                    controlledPlayer.SprintSpeed = SliderWithoutRebuild("Скорость бега", controlledPlayer.SprintSpeed, 3f, 25f);
                 }
 
                 int preset = GUILayout.SelectionGrid(-1, TerrainPresets.Names, 3);
