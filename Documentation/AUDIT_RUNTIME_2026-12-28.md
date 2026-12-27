@@ -178,7 +178,7 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 **Correction in `0531b50` and `f7aa6dd`:**
 
 - `InfiniteTerrain` now distinguishes visual visibility from chunk retention. The camera controls `Terrain.drawHeightmap`; the collision anchor only keeps the chunk GameObject and TerrainCollider resident.
-- Prop meshes in collision-only chunks are hidden, while tree instances and their colliders remain available for physics.
+- Prop meshes in collision-only chunks are hidden. The TerrainCollider remains resident across the player anchor radius; individual tree colliders are kept in the smaller player interaction radius.
 - Collision-only chunks skip visual Terrain LOD-error refresh and neighbor-link updates; those are applied when the camera actually needs to render the chunk.
 - `KAVSTreeChunk.SetRenderingEnabled` uses `Renderer.forceRenderingOff`, preserving active tree objects and their colliders without drawing them. Newly spawned pooled trees inherit the chunk's rendering state.
 - Felling trees remain visible until their breakup/shrink lifecycle completes.
@@ -195,3 +195,22 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 **Correction in `b7bd03f`, `49e5963`, `a0e732c` and `f7ab5ba`:** added the seven species identifiers used by the Terrain placement job and mirrored the new `SetRenderingEnabled` method in `Harness/Stubs/TreeRuntime.cs`. Updated `Harness/README.md` to document the complete compile-time boundary. The stub remains compile-only; it does not claim to test the real tree kit or tree lifecycle.
 
 **Validation:** the failing CI log was inspected and the error set was limited to the missing `TreeSpecies` symbol. The new commits were pushed after the failed run, but GitHub did not create a new Actions run for these connector-authored commits. The old run therefore does not validate this correction; a new Unity Player build and all Harness stages are still required.
+
+### AUD-RUNTIME-010 — Per-tree prefab rendering replaced chunk batching (Critical, sustained CPU/GPU load)
+
+**Evidence:** comparing `ChunkJobs.cs` on `main` with the working branch showed that the original `BuildPropsJob` emitted tree geometry into each chunk's combined Props mesh. The branch's chopping integration changed that path to emit `TreeSpawnData` for every tree. `KAVSTreeChunk` then instantiated a prefab GameObject, `LODGroup`, renderers and chopping component for every placement across the full `treeRadius`.
+
+At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates. With the current 13×13 maximum placement grid, this permits up to 19,097 candidate tree objects before density and terrain masks are applied. The spawn pump is capped at 24 trees per frame and shares the main-thread work budget, so a newly streamed forest can also keep spending main-thread time on prefab creation for many frames. This is a sustained workload, not just a one-frame spike.
+
+**Correction in `1cb386a`, `9baef43`, `d3e507b`, `a9755e0` and `cb9713b`:**
+
+- Individual Tree Kit prefabs are now generated only within a 1.5-chunk interaction radius around the physical player. That is 9 chunk coordinates instead of 113 eligible coordinates at radius 6, without changing `treeRadius` or removing distant trees.
+- Outside the interaction radius, `BuildPropsJob` restores the original Burst-generated, combined per-chunk tree mesh. Far trees therefore remain visible with a small number of chunk renderers rather than one GameObject per tree.
+- Near chunks retain the full Tree Kit prefab, LODGroup, chopping component and collision path. When chunks cross the interaction boundary, the props job switches representation and the old representation is cleared before the new one is published.
+- The far mesh has low-poly LOD silhouettes for all seven species. Palm uses an umbrella-crown far silhouette; the dedicated palm prefab is used in the interaction radius.
+- Felled tree IDs are copied into a sorted NativeArray snapshot for each props job. The Burst job excludes those IDs from both near spawn records and far merged geometry, so a chopped tree does not reappear when its chunk changes representation. A version check rejects results built against a stale felled-ID snapshot.
+- F2 uses the physical player anchor for the interactive-prefab radius and the free camera for visual streaming. The camera can inspect distant forests without creating thousands of interactive tree GameObjects there.
+
+**Harness coverage:** `TreeRenderModeTest` verifies that a near chunk emits interactive tree placements, a far chunk emits merged tree vertices with zero prefab placements, and a felled ID is absent in both modes.
+
+**Runtime validation still required:** source and Harness test coverage have been added, but no new Unity Player build or Play Mode run has executed for these connector-authored commits. The FPS improvement is strongly supported by the removed per-tree object workload, but it is not yet a measured benchmark. Compare `KAVSTreeChunk` active slot count, Renderer count, `BuildPropsJob` completion and frame time at the same seed/preset before and after.
