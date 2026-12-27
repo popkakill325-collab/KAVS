@@ -2051,7 +2051,7 @@ namespace KAVS.World
                 }
                 else if (ch.propGO != null) ch.propGO.SetActive(false);
 
-                if (trees && runtimeTreeKit != null)
+                if (trees && runtimeTreeKit != null && (treeCount > 0 || ch.treeChunk != null))
                 {
                     EnsureTreeChunk(ch);
                     ch.treeChunk.BeginApply(runtimeTreeKit, IsTreeFelled, MarkTreeFelled);

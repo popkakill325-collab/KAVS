@@ -66,6 +66,19 @@ public sealed class KavsGameWorldBootstrap : MonoBehaviour
             yield break;
         }
 
+        if (settings.felledTreeIds == null)
+            settings.felledTreeIds = new System.Collections.Generic.List<string>();
+
+        terrain.ConfigureTreePersistence(settings.felledTreeIds, id =>
+        {
+            if (settings.felledTreeIds.Contains(id))
+                return;
+
+            settings.felledTreeIds.Add(id);
+            PlayerPrefs.SetString(KavsMenu.SaveKey, JsonUtility.ToJson(settings));
+            PlayerPrefs.Save();
+        });
+
         if (settings.seed == 0 || !settings.hasSpawnPoint ||
             !IsFinite(settings.spawnX) || !IsFinite(settings.spawnY) ||
             !IsFinite(settings.spawnZ) || !IsFinite(settings.spawnYaw))

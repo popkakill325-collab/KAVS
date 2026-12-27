@@ -10,7 +10,8 @@ public class WorldSettings
 {
     public string name = "Затерянная бухта";
     public int seed;
-    public int trees = 65, resources = 50; // Legacy save field; currently drives rock density.
+    public int trees = 65, resources = 50; // Tree and resource density
+    public List<string> felledTreeIds = new List<string>();
 
     // Stable gameplay spawn chosen by KavsMenuWorldPreview for this exact seed.
     public bool hasSpawnPoint;

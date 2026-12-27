@@ -20,6 +20,7 @@ namespace KAVS.World.Trees.Chopping
         public int damage = 1;
 
         private float _ready;
+        private readonly RaycastHit[] _hits = new RaycastHit[32];
 
         private void Update()
         {
@@ -30,15 +31,49 @@ namespace KAVS.World.Trees.Chopping
             var ray = Cursor.lockState == CursorLockMode.Locked
                 ? cam.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f))
                 : cam.ScreenPointToRay(screen);
-            if (TryChop(ray)) _ready = Time.time + cooldown;
+            TryChop(ray);
         }
 
         public bool TryChop(Ray ray)
         {
-            if (!Physics.SphereCast(ray, 0.15f, out RaycastHit hit, reach, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (Time.time < _ready)
                 return false;
+
+            int count = Physics.SphereCastNonAlloc(
+                ray,
+                0.15f,
+                _hits,
+                reach,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+
+            int nearest = -1;
+            float nearestDistance = float.MaxValue;
+            Transform playerRoot = transform.root;
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider collider = _hits[i].collider;
+                if (collider == null || collider.transform.root == playerRoot)
+                    continue;
+
+                if (_hits[i].distance < nearestDistance)
+                {
+                    nearestDistance = _hits[i].distance;
+                    nearest = i;
+                }
+            }
+
+            if (nearest < 0)
+                return false;
+
+            RaycastHit hit = _hits[nearest];
             var target = hit.collider.GetComponentInParent<IChoppable>();
-            return target != null && target.Chop(new HitInfo(hit.point, ray.direction, damage));
+            if (target == null || !target.Chop(new HitInfo(hit.point, ray.direction, damage)))
+                return false;
+
+            _ready = Time.time + Mathf.Max(0.05f, cooldown);
+            return true;
         }
 
         private static bool Pressed(out Vector2 screen)
