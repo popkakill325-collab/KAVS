@@ -75,6 +75,9 @@ Shader "KAVS/World/Trees/Cards"
             UNITY_SETUP_INSTANCE_ID(input);
             UNITY_TRANSFER_INSTANCE_ID(input, o);
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+            float2 corner = input.uv0.zw;
+            float card = dot(corner, corner) > 1e-8 ? 1.0 : 0.0;
+            float leaf = max(card, step(0.0005, input.wind.w));
             float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
 
             // Compute canopy shading from the fixed card centre before its billboard corners
@@ -85,10 +88,6 @@ Shader "KAVS/World/Trees/Cards"
                                                 normalWS, _VolumeShading);
 
             positionWS += SPWindOffset(positionWS, input.wind, _WindAmount);
-
-            float2 corner = input.uv0.zw;
-            float card = dot(corner, corner) > 1e-8 ? 1.0 : 0.0;
-            float leaf = max(card, step(0.0005, input.wind.w));
             if (card > 0.5)
             {
                 // every card shivers a little around its centre
