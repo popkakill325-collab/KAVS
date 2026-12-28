@@ -567,9 +567,20 @@ namespace KAVS.World.Trees.Editor
             {
                 EditorGUILayout.LabelField("NEXT PLAY MODE · stable Resources reference", EditorStyles.boldLabel);
                 if (nextKit == null)
+                {
                     EditorGUILayout.HelpBox("No active Kit.asset exists yet. Configure the Active Set and bake it from Tree Studio.", MessageType.Warning);
+                }
                 else
+                {
                     DrawKitSummary(nextKit);
+                    string activeFingerprint = CalculateActiveFingerprint();
+                    bool pendingChanges = string.IsNullOrEmpty(nextKit.SourceFingerprint) ||
+                                          !string.Equals(nextKit.SourceFingerprint, activeFingerprint, StringComparison.Ordinal);
+                    if (pendingChanges)
+                        EditorGUILayout.HelpBox("The current Library / Active Set differs from this Kit. Build Active Set before relying on it in the next Play Mode.", MessageType.Warning);
+                    else
+                        EditorGUILayout.HelpBox("This Kit matches the current Active Set and is the version that the next InfiniteTerrain.Setup() will load.", MessageType.Info);
+                }
             }
 
             EditorGUILayout.Space(5f);
@@ -862,7 +873,9 @@ namespace KAVS.World.Trees.Editor
         private bool HasCurrentRuntimeKit()
         {
             TreeKit next = LoadNextRunKit();
-            if (next == null)
+            if (next == null ||
+                string.IsNullOrEmpty(next.SourceFingerprint) ||
+                !string.Equals(next.SourceFingerprint, CalculateActiveFingerprint(), StringComparison.Ordinal))
                 return false;
 
             InfiniteTerrain[] worlds = Resources.FindObjectsOfTypeAll<InfiniteTerrain>();
