@@ -12,7 +12,7 @@ namespace KAVS.World.Trees
     /// </summary>
     public static class GameTreeGenerator
     {
-        public const int DetailCount = 3;
+        public const int DetailCount = 5;
 
         // indexed by TreeDetail
         private static readonly int[] Target = { 8000, 4000, 2000, 1000, 500 };
