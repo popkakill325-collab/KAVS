@@ -86,7 +86,9 @@ namespace KAVS.World.Trees.Editor
         private readonly HashSet<string> cleanupSelection = new HashSet<string>(StringComparer.Ordinal);
         private Vector2 cleanupScroll;
         private bool cleanupCompleted;
+        private bool currentRuntimeKitMatches;
         private double nextRuntimeRefresh;
+        private double nextRuntimeStatusRefresh;
         private string statusMessage = string.Empty;
 
         [MenuItem("Tools/KAVS/Trees/Tree Studio")]
@@ -123,18 +125,29 @@ namespace KAVS.World.Trees.Editor
 
         private void OnPlayModeStateChanged(PlayModeStateChange state)
         {
+            currentRuntimeKitMatches = false;
+            nextRuntimeStatusRefresh = 0d;
             Repaint();
         }
 
         private void OnEditorUpdate()
         {
-            if (!EditorApplication.isPlaying || workspace != Workspace.Runtime)
+            if (!EditorApplication.isPlaying)
                 return;
 
-            if (EditorApplication.timeSinceStartup < nextRuntimeRefresh)
+            double now = EditorApplication.timeSinceStartup;
+            if (now >= nextRuntimeStatusRefresh)
+            {
+                nextRuntimeStatusRefresh = now + 0.5d;
+                currentRuntimeKitMatches = HasCurrentRuntimeKit();
+                if (workflowStep == 3)
+                    Repaint();
+            }
+
+            if (workspace != Workspace.Runtime || now < nextRuntimeRefresh)
                 return;
 
-            nextRuntimeRefresh = EditorApplication.timeSinceStartup + 0.25d;
+            nextRuntimeRefresh = now + 0.25d;
             Repaint();
         }
 
@@ -254,7 +267,7 @@ namespace KAVS.World.Trees.Editor
                     TreeKit next = LoadNextRunKit();
                     return next != null && !string.IsNullOrEmpty(next.SourceFingerprint) &&
                            next.SourceFingerprint == CalculateActiveFingerprint();
-                case 3: return Application.isPlaying && HasCurrentRuntimeKit();
+                case 3: return Application.isPlaying && currentRuntimeKitMatches;
                 case 4: return cleanupCompleted;
                 default: return false;
             }
