@@ -4,7 +4,6 @@ using System.IO;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
-using KAVS.World;
 
 namespace KAVS.World.Trees.Editor
 {
@@ -604,17 +603,19 @@ namespace KAVS.World.Trees.Editor
             if (EditorApplication.isPlaying)
             {
                 EditorGUILayout.LabelField("ACTUALLY LOADED BY INFINITETERRAIN", EditorStyles.boldLabel);
-                InfiniteTerrain[] worlds = Resources.FindObjectsOfTypeAll<InfiniteTerrain>();
+                MonoBehaviour[] runtimeComponents = Resources.FindObjectsOfTypeAll<MonoBehaviour>();
                 int found = 0;
-                foreach (InfiniteTerrain world in worlds)
+                foreach (MonoBehaviour component in runtimeComponents)
                 {
-                    if (world == null || !world.gameObject.scene.IsValid() || !world.gameObject.scene.isLoaded)
+                    ITreeKitRuntimeSource world = component as ITreeKitRuntimeSource;
+                    if (world == null || component == null ||
+                        !component.gameObject.scene.IsValid() || !component.gameObject.scene.isLoaded)
                         continue;
 
                     found++;
                     using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                     {
-                        EditorGUILayout.LabelField(world.name, EditorStyles.boldLabel);
+                        EditorGUILayout.LabelField(component.name, EditorStyles.boldLabel);
                         EditorGUILayout.LabelField("Trees enabled", world.RuntimeTreesEnabled ? "Yes" : "No");
                         TreeKit loadedKit = world.RuntimeTreeKit;
                         if (loadedKit == null)
@@ -901,11 +902,13 @@ namespace KAVS.World.Trees.Editor
                 !string.Equals(next.SourceFingerprint, CalculateActiveFingerprint(), StringComparison.Ordinal))
                 return false;
 
-            InfiniteTerrain[] worlds = Resources.FindObjectsOfTypeAll<InfiniteTerrain>();
+            MonoBehaviour[] runtimeComponents = Resources.FindObjectsOfTypeAll<MonoBehaviour>();
             bool foundWorld = false;
-            foreach (InfiniteTerrain world in worlds)
+            foreach (MonoBehaviour component in runtimeComponents)
             {
-                if (world == null || !world.gameObject.scene.IsValid() || !world.gameObject.scene.isLoaded)
+                ITreeKitRuntimeSource world = component as ITreeKitRuntimeSource;
+                if (world == null || component == null ||
+                    !component.gameObject.scene.IsValid() || !component.gameObject.scene.isLoaded)
                     continue;
 
                 foundWorld = true;

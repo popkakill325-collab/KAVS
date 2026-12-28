@@ -276,8 +276,19 @@ namespace KAVS.World.Trees.Editor
                 }
 
                 // The staged Kit was only a build result container. Runtime now points at the stable Kit.asset.
-                AssetDatabase.DeleteAsset(outputFolder + "/Kit.asset");
-                AssetDatabase.SaveAssets();
+                // Its deletion is housekeeping: after activation, a cleanup hiccup must not invalidate the live Kit.
+                try
+                {
+                    if (!AssetDatabase.DeleteAsset(outputFolder + "/Kit.asset"))
+                        Debug.LogWarning("[KAVS Trees] Active Set is live, but the staged Kit wrapper could not be removed.");
+                    AssetDatabase.SaveAssets();
+                }
+                catch (Exception cleanupException)
+                {
+                    Debug.LogWarning("[KAVS Trees] Active Set is live, but staged Kit wrapper cleanup failed: " +
+                                     cleanupException.Message);
+                }
+
                 Debug.Log("[KAVS Trees] Active Set built and validated: " + variants.Count +
                           " variants, build " + buildId + ". Previous generated assets were left untouched for review.");
                 return activeKit;

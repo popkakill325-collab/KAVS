@@ -3,6 +3,16 @@ using UnityEngine;
 
 namespace KAVS.World.Trees
 {
+    /// <summary>Read-only runtime diagnostics exposed to editor tooling without referencing gameplay assemblies.</summary>
+    public interface ITreeKitRuntimeSource
+    {
+        TreeKit RuntimeTreeKit { get; }
+        bool RuntimeTreesEnabled { get; }
+        int RuntimeTreeChunkCount { get; }
+        int RuntimeTreeInstanceCount { get; }
+        int RuntimePendingTreeCount { get; }
+    }
+
     /// <summary>A baked set of tree prefabs that share two materials.</summary>
     public class TreeKit : ScriptableObject
     {

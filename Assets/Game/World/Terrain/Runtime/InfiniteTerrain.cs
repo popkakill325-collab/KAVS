@@ -19,7 +19,7 @@ namespace KAVS.World
     /// Все высоты берутся из единого WorldField.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class InfiniteTerrain : MonoBehaviour
+    public sealed class InfiniteTerrain : MonoBehaviour, ITreeKitRuntimeSource
     {
         [Header("Следить за")]
         public Transform target;
