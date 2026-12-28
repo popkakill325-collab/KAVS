@@ -348,7 +348,6 @@ namespace KAVS.World.Trees.Editor
                 KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
                 if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
                     throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
-                }
             }
         }
 
