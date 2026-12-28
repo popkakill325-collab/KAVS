@@ -1,0 +1,11 @@
+[gd_resource type="NoiseTexture3D" format=3 uid="uid://dnagnysmcoo6a"]
+
+[sub_resource type="FastNoiseLite" id="gusts"]
+seed = 23
+frequency = 0.056
+fractal_octaves = 2
+
+[resource]
+noise = SubResource("gusts")
+seamless = true
+seamless_blend_skirt = 0.25

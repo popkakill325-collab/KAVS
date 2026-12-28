@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://bsb5ne7qld2bx"]
+
+[ext_resource type="ArrayMesh" path="res://addons/toon_trees_lite/trees/oak_mesh.res" id="1_mesh"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_trunk"]
+height = 2.80068
+radius = 0.405136
+
+[node name="Oak" type="Node3D" unique_id=1110871683]
+
+[node name="Model" type="MeshInstance3D" parent="." unique_id=1984136368]
+mesh = ExtResource("1_mesh")
+
+[node name="Collision" type="StaticBody3D" parent="." unique_id=1642094705]
+collision_mask = 0
+
+[node name="Trunk" type="CollisionShape3D" parent="Collision" unique_id=280532384]
+transform = Transform3D(0.999904, -0.0138914, 0.000119488, 0.0138914, 0.999756, -0.0172011, 0.000119488, 0.0172011, 0.999852, 0.0194527, 1.4, -0.0240874)
+shape = SubResource("CylinderShape3D_trunk")

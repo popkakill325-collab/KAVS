@@ -1,0 +1,15 @@
+[gd_resource type="NoiseTexture2D" format=3 uid="uid://bx7hthjtp7lm7"]
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_clouds"]
+noise_type = 2
+seed = 11
+frequency = 0.012
+fractal_octaves = 3
+fractal_gain = 0.45
+
+[resource]
+width = 1024
+height = 1024
+noise = SubResource("FastNoiseLite_clouds")
+seamless = true
+invert = true

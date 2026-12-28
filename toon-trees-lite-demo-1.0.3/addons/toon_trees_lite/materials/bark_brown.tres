@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://csvklc3l04du"]
+
+[ext_resource type="Shader" uid="uid://thbov32fja7o" path="res://addons/toon_trees_lite/shaders/toon_bark.gdshader" id="1_shader"]
+
+[resource]
+resource_name = "bark_brown"
+render_priority = 0
+shader = ExtResource("1_shader")
+shader_parameter/bark_color = Color(0.47, 0.37, 0.32, 1)
+shader_parameter/crown_color = Color(0.2, 0.18, 0.22, 1)
+shader_parameter/wind_strength = 0.12
+shader_parameter/wind_speed = 0.8

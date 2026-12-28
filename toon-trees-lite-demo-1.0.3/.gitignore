@@ -1,0 +1,15 @@
+# Godot
+.godot/
+*.tmp
+/export/
+/builds/
+export_presets.cfg
+
+# Reports written by local runs
+/reports/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

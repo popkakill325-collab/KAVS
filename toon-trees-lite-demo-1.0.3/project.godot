@@ -1,0 +1,74 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Toon Trees Lite"
+config/description="Two ready-made anime-style trees, an oak and a sakura, with the leaf and bark shaders of Toon Trees."
+config/version="1.0.3"
+run/main_scene="res://demo/lite_demo.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/toon_trees_lite/plugin.cfg")
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=1
+
+[shader_globals]
+
+toon_wind_direction={
+"type": "vec2",
+"value": Vector2(0.9397, 0.342)
+}
+toon_wind_strength={
+"type": "float",
+"value": 1.0
+}
+toon_wind_gust={
+"type": "float",
+"value": 1.0
+}
+toon_wind_drift={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+toon_wind_seed={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+toon_wind_phase={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+toon_wind_flow={
+"type": "sampler3D",
+"value": "res://addons/toon_wind/toon_wind_flow.tres"
+}
+toon_rain_amount={
+"type": "float",
+"value": 0.0
+}
+toon_rain_wet={
+"type": "float",
+"value": 0.0
+}
+toon_rain_pool={
+"type": "float",
+"value": 0.0
+}

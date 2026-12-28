@@ -1,0 +1,31 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://bkc2bcucwmm3x"]
+
+[ext_resource type="Shader" uid="uid://c2nv3t5tc5f2o" path="res://addons/toon_trees_lite/shaders/toon_foliage.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" uid="uid://d4katqoxoean4" path="res://addons/toon_trees_lite/textures/leaf_sakura_mask.png" id="2_mask"]
+
+[resource]
+resource_name = "leaves_sakura"
+render_priority = 0
+shader = ExtResource("1_shader")
+shader_parameter/albedo_texture = ExtResource("2_mask")
+shader_parameter/use_texture_color = false
+shader_parameter/mask_shading = 1.0
+shader_parameter/color_base = Color(0.86, 0.55, 0.65, 1)
+shader_parameter/color_top = Color(1, 0.84, 0.89, 1)
+shader_parameter/alpha_cutoff = 0.3333
+shader_parameter/billboard_blend = 1.0
+shader_parameter/billboard_scale = 1.25
+shader_parameter/shadow_self_offset = 2.0
+shader_parameter/shadow_strength = 0.75
+shader_parameter/normal_sphere_blend = 1.0
+shader_parameter/normal_up_blend = 0.0
+shader_parameter/backlight_color = Color(0.9, 0.6, 0.7, 1)
+shader_parameter/roughness = 0.9
+shader_parameter/specular_amount = 0.05
+shader_parameter/wind_strength = 0.15
+shader_parameter/wind_speed = 0.8
+shader_parameter/leaf_flutter = 0.022
+shader_parameter/glint_strength = 0.3
+shader_parameter/glint_color = Color(1, 0.93, 0.9, 1)
+shader_parameter/glint_from = 0.55
+shader_parameter/rim_strength = 0.25

@@ -1,0 +1,31 @@
+TOON NATURE - CREDITS
+=====================
+
+Made by KyrusGames: kyrusgames.itch.io/toon-nature
+
+Every model, texture, shader, palette and picture in these downloads was made for Toon Nature.
+
+
+MADE WITH
+---------
+
+- Godot Engine (godotengine.org), MIT licence. The Toon Tree Studio app runs on it: its licence
+  is GODOT_LICENSE.txt, next to the app.
+- Blender (blender.org), for the grass and flower models.
+
+
+IDEAS FROM OTHERS
+-----------------
+
+- The grass carpet places its blades on the GPU after the "wandering clipmap" idea shared on
+  godotshaders.com (CC0):
+  https://godotshaders.com/shader/wandering-clipmap-foliage-particle-process/
+- Its random draws use the pcg3d hash from Mark Jarzynski and Marc Olano,
+  "Hash Functions for GPU Rendering", Journal of Computer Graphics Techniques, 2020.
+
+
+STORE PAGE
+----------
+
+- The Godot logo on the store page is by Andrea Calabró, under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/).

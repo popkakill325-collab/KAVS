@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://diq6atb3uudys"]
+
+[ext_resource type="ArrayMesh" path="res://addons/toon_trees_lite/trees/sakura_mesh.res" id="1_mesh"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_trunk"]
+height = 3.20906
+radius = 0.339712
+
+[node name="Sakura" type="Node3D" unique_id=1757868815]
+
+[node name="Model" type="MeshInstance3D" parent="." unique_id=1919248264]
+mesh = ExtResource("1_mesh")
+
+[node name="Collision" type="StaticBody3D" parent="." unique_id=1019355324]
+collision_mask = 0
+
+[node name="Trunk" type="CollisionShape3D" parent="Collision" unique_id=596884964]
+transform = Transform3D(0.998901, 0.0468438, 0.00137657, -0.0468438, 0.997177, 0.0586899, 0.00137657, -0.0586899, 0.998275, -0.0751624, 1.6, 0.0941697)
+shape = SubResource("CylinderShape3D_trunk")
