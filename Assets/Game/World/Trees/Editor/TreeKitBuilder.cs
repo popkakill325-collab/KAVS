@@ -17,6 +17,9 @@ namespace KAVS.World.Trees.Editor
         public const string DefaultFolder = "Assets/Game/World/Trees/Resources/KAVSTreeKit";
         public const string ActiveKitPath = DefaultFolder + "/ForestKit/Kit.asset";
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
+        // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
+        // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
+        public const string BuildRevision = "2026-12-28-r2";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: Hero, then four card LODs, then the baked impostor.
         public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2", "LOD3", "LOD4" };
@@ -159,6 +162,11 @@ namespace KAVS.World.Trees.Editor
                             // PBR takes ambient light and reflections from the scene, like the chopped logs
                             renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
                             renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+                            // The last LOD is a two-triangle camera-facing impostor. It should
+                            // not cast a detached billboard-shaped shadow at long range.
+                            renderer.shadowCastingMode = lod == lods.Length - 1
+                                ? ShadowCastingMode.Off
+                                : ShadowCastingMode.On;
                             lods[lod] = new LOD(Transitions[lod], new Renderer[] { renderer });
                         }
                         var group = root.AddComponent<LODGroup>();

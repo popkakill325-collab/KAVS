@@ -1,0 +1,131 @@
+# Tree runtime audit and correction plan — 2026-12-28
+
+## Scope and baseline
+
+- Repository: `popkakill325-collab/KAVS`.
+- Branch: `feat/tree-studio-library-runtime-2026-12-28`.
+- Source baseline: `7cdab5be2ad4e844af801ee585c77b95239d2202`.
+- Unity project: Unity 6 / URP; repository CI targets Unity `6000.7.0f1`.
+- This document separates source-confirmed defects from hypotheses requiring an Editor/Player capture.
+- No Unity Editor, Play Mode, Frame Debugger, Profiler or target GPU session was available during this source pass.
+
+## Findings and code corrections
+
+### TREE-RUNTIME-001 — Far-to-interactive transition hid the old representation too early (High)
+
+**Evidence:** `KAVSTreeChunk.BeginApply` disabled `_farMeshRenderer` immediately. `InfiniteTerrain.PumpTreeSpawnQueue` then created interactive prefabs incrementally, capped by `MaxTreeSpawnsPerFrame` and the main-thread work budget. A chunk could therefore have neither the old far batch nor a complete set of new interactive trees.
+
+**Correction:** keep the currently published far mesh enabled while the replacement is staged. Only `CompleteApply` switches it off after all interactive placements have been pumped. The far batch is similarly rebuilt and published only after the new far layout is complete.
+
+**Additional correctness:** `RuntimeTreeCount` now counts active published prefab instances plus the published far batch, rather than reading the staging list after it has been cleared. This keeps diagnostics meaningful during transitions.
+
+### TREE-RUNTIME-002 — Active pooled slots could ignore chunk visibility/collision changes during a rebuild (Medium)
+
+**Evidence:** `BeginApply` marks non-felling slots as unused but leaves the old roots active until `CompleteApply`. `SetRenderingEnabled` and `SetCollisionEnabled` previously updated only slots whose `used` flag was already true. A chunk visibility/collision change during that window could leave old active slots rendering or colliding.
+
+**Correction:** apply rendering and collision state to every active slot, including the old published layout while the replacement is pending. Newly spawned slots still receive the current state from `ApplySpawn`.
+
+### TREE-RUNTIME-003 — Distant impostor batches cast detached shadows (Medium)
+
+**Evidence:** the far combined `MeshRenderer` inherited Unity's default shadow casting mode. The `KAVS/World/Trees/Impostor` shader contains a ShadowCaster pass that rebuilds each quad to face the light. The far batch can therefore cast billboard silhouettes even where its camera-facing representation is no longer useful.
+
+**Correction:** disable shadow casting on the far combined impostor renderer and on the prefab's final LOD4 impostor renderer. LOD0.1 through LOD3 retain their existing shadow behavior. Far impostors continue to receive lighting/shadows in their color pass.
+
+**Runtime verification still required:** compare the same forest with the old and new build in direct sunlight, under soft shadows, and while rotating the camera around the forest edge. Confirm that near-tree shadows remain unchanged and only far-impostor shadows disappear.
+
+### TREE-RUNTIME-004 — Active Tree Kit could report current after generator/LOD code changed (High)
+
+**Evidence:** Tree Studio's fingerprint included the Active Set species mask and serialized `TreeSettings`, but not a revision of the code that bakes LOD geometry, transition thresholds, or shadow policy. The active generated prefab set was baked before the source's `LodDistanceSizeMultiplier = 0.36f` change; an inspected prefab still contained the older larger `LODGroup.size`.
+
+**Correction:** add `TreeKitBuilder.BuildRevision` to the Active Set fingerprint. A bake-affecting source change now requires a revision increment and causes Tree Studio to flag the existing Kit as stale.
+
+**Required Editor action:** open Tree Studio and run **Bake & Apply Active Set** once after this commit. This session cannot regenerate Unity assets or claim that the active prefab set has been rebuilt.
+
+## Geometry and performance analysis
+
+### Trees
+
+- Near chunks use individual prefab instances with six LOD levels.
+- Far chunks use one combined impostor mesh per Terrain chunk; each source impostor is two triangles.
+- Far batching reduces renderer/draw-call count, but it does not reduce the number of submitted impostor triangles below two per tree.
+- The combined mesh uses a per-tree pivot in UV3/TEXCOORD2. Its custom bounds must continue to enclose all tree pivots and the maximum billboard extent.
+
+### Grass is a credible contributor to multi-million-triangle frames
+
+Current source values at Ultra:
+
+- Grass radius: 75 m.
+- Candidate density: (14 \times 1.15 = 16.1) clumps/m².
+- Theoretical candidate pool in a 75 m disk: approximately 284,500 positions before terrain-cover filtering.
+- Near clump mesh: 6 blades × 7 triangles = 42 triangles.
+- Far clump mesh: 3 blades × 3 triangles = 9 triangles.
+- Near/far mesh switch: 23 m.
+- Grass does not cast shadows, but GPU instancing does not remove per-instance vertex/triangle work.
+
+This is an upper-bound workload model, not a measured visible-triangle count. Terrain cover rejection, rank-based distance thinning, tile-distance culling and shader fade reduce the actual workload. The job writes blade candidates in increasing normalized rank order, so the prefix instance-count reduction is consistent with the rank thinning. Do not reduce grass density or visual quality until a GPU capture identifies the actual bottleneck.
+
+### Unity rendering options
+
+Unity 6 GPU Resident Drawer is a BatchRendererGroup-backed draw-call optimization, not a triangle-count reduction. Its URP compatibility depends on rendering path, compute support, material compatibility, absence of MaterialPropertyBlocks on participating renderers, and other constraints. GPU occlusion culling can help scenes with substantial occlusion, but can add setup cost and must be measured.
+
+References:
+- Unity LODGroup reference: https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/lodgroup
+- GPU Resident Drawer requirements: https://docs.unity.com/en-us/engine/6000.5/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
+- GPU occlusion culling: https://github.com/Unity-Technologies/Graphics/blob/master/Packages/com.unity.render-pipelines.high-definition/Documentation~/gpu-culling.md
+- Choosing draw-call optimization methods: https://docs.unity.com/en-us/engine/6000.6/manual/analysis/graphics-performance-profiling/reduce-draw-calls/optimizing-draw-calls-choose-method
+
+No GPU Resident Drawer, BRG, custom indirect renderer, or baked occlusion system was introduced in this correction. First verify the existing URP asset and actual bottleneck.
+
+## Deletion review
+
+**No tree assets or generated builds are deleted by this change.**
+
+- The active generated Tree Kit folder is preserved.
+- Existing historical build folders are preserved.
+- No source shaders, meshes, materials, prefabs, Tree Studio library entries or metadata are removed.
+- Existing Tree Studio cleanup remains a separate explicit operation: it groups generated generations, checks recursive external dependencies, protects an entire generation if any asset is referenced, and re-audits immediately before deletion. It was not invoked here.
+
+Potential future cleanup candidates must be listed with exact paths, reference/dependency evidence, reason for removal and rollback path before any deletion. Do not remove old build generations merely because they are not currently active.
+
+## Validation
+
+### Static checks performed for this correction
+
+- Confirm the old far renderer is no longer disabled in `BeginApply`.
+- Confirm the far renderer is disabled only after interactive publication or explicit `Clear`.
+- Confirm far published count is not derived from the cleared staging list.
+- Confirm active old slots receive rendering/collision changes during a pending apply.
+- Confirm far batch and LOD4 impostors do not cast shadows.
+- Confirm the Tree Kit build revision participates in the Active Set fingerprint.
+- Confirm the current branch is included in push-triggered CI.
+
+### Automated validation
+
+The repository workflow performs:
+1. Unity 6000.7.0f1 Linux Player build.
+2. Core terrain Harness.
+3. Terrain streaming integration Harness.
+4. ShoreLine water noise Harness.
+5. Water stamp CPU formula parity Harness.
+
+The workflow previously did not include this feature branch in its push allow-list. This correction adds it. A pass must be read from the exact resulting commit's completed workflow run; a queued or missing run is not a pass.
+
+The existing Harness stubs do not execute the real `KAVSTreeChunk` lifecycle. A successful Harness run therefore does not replace the manual tree transition checks below.
+
+### Required Unity Editor / Play Mode checks
+
+1. **Far → interactive:** approach a forest chunk slowly and at sprint speed. Confirm no empty frame or batch-sized pop while individual trees are instantiated.
+2. **Interactive → far:** move away across the 1.5-chunk interaction boundary. Confirm the far batch appears before interactive roots disappear.
+3. **Repeated boundary crossing:** oscillate across both boundaries at least 20 times. Check for duplicate trees, missing trees, stale batches, and growing renderer counts.
+4. **Visibility/collision during pending apply:** hide a chunk or move the collision anchor while its spawn queue is non-empty. Confirm old slots obey `forceRenderingOff` and collider state.
+5. **Shadow cutoff:** compare near LOD0–LOD3 shadows against the old build; confirm far LOD4 and combined impostors no longer cast shadows.
+6. **Tree felling:** fell a tree during chunk refresh and during a representation transition. Confirm felling animation, stump/log creation, and preservation of the active falling object.
+7. **Stale kit:** verify Tree Studio marks the current Kit stale, bake the Active Set, stop/start Play Mode, and confirm the loaded build ID and fingerprint match.
+8. **Performance capture:** use a built Player, fixed seed/position/FOV/quality preset. Capture CPU/GPU frame time, batches, SetPass, triangles/vertices, shadow caster cost, grass tile count and tree instance count. Compare stationary view, camera rotation, chunk crossing and initial load.
+
+## Sign-off limits
+
+- Source-level corrections are not proof of correct Unity rendering or physics behavior.
+- No 100×/1000× performance claim is made. The actual gain must be measured.
+- No visual-quality reduction was applied to hero tree geometry or grass density.
+- No Unity Editor, Play Mode, Frame Debugger, Profiler or target-hardware test was available during this source correction.

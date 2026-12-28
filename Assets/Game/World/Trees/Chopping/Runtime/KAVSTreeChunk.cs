@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using KAVS.World.Trees;
 
 namespace KAVS.World.Trees.Chopping
@@ -46,6 +47,9 @@ namespace KAVS.World.Trees.Chopping
         private GameObject _farBatchObject;
         private MeshFilter _farMeshFilter;
         private MeshRenderer _farMeshRenderer;
+        // Number of trees in the currently published far mesh. Keep this separate from
+        // _farCombine, which is staging data and is cleared before a replacement is ready.
+        private int _publishedFarTreeCount;
         private Mesh _farMesh;
         private bool _warnedMissingFarImpostor;
         private Bounds _farBounds;
@@ -59,18 +63,20 @@ namespace KAVS.World.Trees.Chopping
         {
             get
             {
-                if (!_interactiveMode)
-                    return _farMeshRenderer != null && _farMeshRenderer.enabled && _farMesh != null
-                        ? _farCombine.Count
-                        : 0;
-
+                // During a representation swap both the old and new representations can be
+                // visible briefly. Count published renderers, not the staging queue or target mode.
                 int count = 0;
                 for (int i = 0; i < _slots.Count; i++)
                 {
                     Slot slot = _slots[i];
-                    if (slot.used && slot.root != null && slot.root.activeInHierarchy)
+                    if (slot.root != null && slot.root.activeInHierarchy)
                         count++;
                 }
+
+                if (_farMeshRenderer != null && _farMeshRenderer.enabled &&
+                    _farMesh != null && _farMesh.vertexCount > 0)
+                    count += _publishedFarTreeCount;
+
                 return count;
             }
         }
@@ -105,8 +111,8 @@ namespace KAVS.World.Trees.Chopping
             _farCombine.Clear();
             _farTreeData.Clear();
             _hasFarBounds = false;
-            if (_farMeshRenderer != null)
-                _farMeshRenderer.enabled = false;
+            // Do not hide the currently published far batch here. It remains the valid
+            // representation until CompleteApply publishes the replacement atomically.
 
             for (int i = 0; i < _slots.Count; i++)
             {
@@ -346,6 +352,7 @@ namespace KAVS.World.Trees.Chopping
             {
                 if (_farMesh != null) _farMesh.Clear(false);
                 if (_farMeshRenderer != null) _farMeshRenderer.enabled = false;
+                _publishedFarTreeCount = 0;
                 return;
             }
 
@@ -363,8 +370,12 @@ namespace KAVS.World.Trees.Chopping
                 _farMesh.bounds = _farBounds;
             _farMeshFilter.sharedMesh = _farMesh;
             _farMeshRenderer.sharedMaterial = _farMaterial;
+            // The combined billboard is a camera-facing silhouette, not a useful distant
+            // shadow caster. Avoid detached far shadows and an unnecessary ShadowCaster pass.
+            _farMeshRenderer.shadowCastingMode = ShadowCastingMode.Off;
             _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
             _farMeshRenderer.enabled = _farMesh.vertexCount > 0;
+            _publishedFarTreeCount = _farMeshRenderer.enabled ? _farCombine.Count : 0;
         }
 
         private void EnsureFarBatchObjects()
@@ -444,7 +455,9 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                if (slot.used && slot.root != null && slot.root.activeSelf)
+                // A slot can remain active as the old published representation while a
+                // replacement is being staged; it still has to follow chunk visibility.
+                if (slot.root != null && slot.root.activeSelf)
                     ApplyRenderingState(slot);
             }
             if (_farMeshRenderer != null)
@@ -474,9 +487,10 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                if (!slot.used || slot.root == null || !slot.root.activeSelf)
+                if (slot.root == null || !slot.root.activeSelf)
                     continue;
 
+                // Also update old published slots that are not part of the staged layout.
                 ApplyCollisionState(slot);
             }
         }
@@ -504,6 +518,7 @@ namespace KAVS.World.Trees.Chopping
             {
                 if (_farMeshRenderer != null)
                     _farMeshRenderer.enabled = false;
+                _publishedFarTreeCount = 0;
             }
             else
             {
@@ -559,6 +574,7 @@ namespace KAVS.World.Trees.Chopping
             _farCombine.Clear();
             _farTreeData.Clear();
             _hasFarBounds = false;
+            _publishedFarTreeCount = 0;
             if (_farMesh != null) _farMesh.Clear(false);
             if (_farMeshRenderer != null) _farMeshRenderer.enabled = false;
 

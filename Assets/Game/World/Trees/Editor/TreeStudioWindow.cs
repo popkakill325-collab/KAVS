@@ -1252,6 +1252,7 @@ namespace KAVS.World.Trees.Editor
                 return string.Empty;
 
             var builder = new StringBuilder(2048);
+            builder.Append(TreeKitBuilder.BuildRevision).Append('|');
             builder.Append(library.activeSpeciesMask).Append('|');
             foreach (TreeSettings variant in variants)
                 builder.Append(JsonUtility.ToJson(variant)).Append('|');
