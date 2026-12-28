@@ -3,7 +3,7 @@
 ## Scope and baseline
 
 - Repository: `popkakill325-collab/KAVS`.
-- Working branch: `work/MAIN-2026-12-27`.
+- Audited branch at the time of review: `work/MAIN-2026-12-27` (subsequently merged into `main` by PR #17).
 - Audit baseline: `176ef42b85a50df7f2fe3b8aaed47a80d9697e55`.
 - Runtime correction: `ea40504f630cc94872003c7ec5aa3628fb3e0f2d` — Integrate water physics with the KCC player.
 - This is a source audit of the current branch, not a Unity Editor/Play Mode session.
@@ -245,3 +245,40 @@ At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates
 **Correction:** the Integration Harness now counts near/far LOD coverage and validates pixel error, maximum LOD, basemap distance and instancing only for chunks whose GameObject is active. It asserts that every visible chunk is correctly configured, while separate preload tests continue to validate hidden preparation and reveal reuse.
 
 **Validation:** source-level assertion review completed. The Unity build and all Harness stages for the corrected test and current package manifest are pending in the next CI run.
+
+
+## Integration follow-up — main, 2026-12-28
+
+- The audited work branch was merged into `main` by PR [#17](https://github.com/popkakill325-collab/KAVS/pull/17), merge commit `3d8a33237d7d506bbb26b4551dc1f77041418949`.
+- The latest completed successful validation before the merge is [run 52197546005](https://github.com/popkakill325-collab/KAVS/actions/runs/52197546005), head `7ed83f6fd3df7db617c94299a48572f2c0058736`. Unity 6000.7.0f1 Linux Player build and all Harness jobs passed. The two commits after that tested code commit and before the merge were documentation-only.
+- The merge commit has its own validation run [52201872887](https://github.com/popkakill325-collab/KAVS/actions/runs/52201872887). At the time this note was prepared it was still in progress; consult the run for its final result.
+- None of these checks constitute Unity Editor Play Mode, visual acceptance, water/physics gameplay validation, or a Profiler benchmark. The outstanding verification list above remains open.
+
+
+## Repository freshness and governance review — 2026-12-28
+
+### Последнее изменение основных областей
+
+| Область | Последний commit в каталоге (UTC) | Оценка |
+|---|---:|---|
+| Terrain Runtime | 27 Dec 2026 | Активно менялась |
+| Trees | 27 Dec 2026 | Активно менялась |
+| Grass | 27 Dec 2026 | Активно менялась |
+| Water | 27 Dec 2026 | Активно менялась |
+| Audio | 27 Dec 2026 | Активно менялась |
+| UI | 27 Dec 2026 | Активно менялась |
+| Input | 27 Dec 2026 | Активно менялась |
+| KCC | 27 Dec 2026 | Активно менялась |
+| ShoreLine vendor package | 26 Dec 2026 | Сторонний пакет; не удалять по возрасту |
+| Project Settings | 27 Dec 2026 | Активно менялась |
+| Unity Settings assets | 24 Dec 2026 | Недавнее изменение |
+| Terrain materials | 24 Dec 2026 | Недавнее изменение |
+| Material Maker tools | 21 Dec 2026 | Недавнее изменение |
+| Material generation tools | 24 Dec 2026 | Недавнее изменение |
+| Design/Stitch | 17 Dec 2026 | Оставлен вне runtime-аудита по явному исключению |
+
+Даты выше — последний commit, затронувший каталог целиком, а не утверждение, что каждый файл внутри него менялся в этот день. В проверенных областях нет каталога активной project-owned runtime-системы, последний commit которого старше 14 дней. Старые даты отдельных исторических документов, vendor-файлов и исходных art assets сами по себе не являются основанием для удаления. Baseline/optimization audits сохраняются как история; Stitch сохранён как отдельная дизайн-область.
+
+### Защита основной ветки
+
+На момент проверки `main` (`3d8a332`) не имел включённой branch protection и required status checks. Это governance-риск: прямой push может обойти Unity Player/Harness validation. В этом аудите защита не менялась, поскольку доступные GitHub actions позволяют читать состояние, но не управлять branch protection. Рекомендация: включить required check для `KAVS Unity and Harness Validation` после проверки его корректного поведения на `main` и PR.

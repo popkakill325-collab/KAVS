@@ -234,3 +234,8 @@ The source-level follow-up addresses the three streaming candidates identified a
 - Existing terrain heightmap resolution, alphamap resolution, visible radius, collider radius, grass radius, grass density, geometry generation, and material quality are unchanged.
 
 **Validation state:** Git diff and source-level invariants were reviewed, including branch/file SHA verification. No Unity compilation, Play Mode, Profiler capture, Player build, or Harness run was performed for these commits. The next acceptance gate remains a Timeline capture on the same seed/preset/route, checking `KAVS.Terrain.RefreshWanted` children, `KAVS.Grass.Unload`, and `KAVS.Grass.ReleaseTile`. Do not describe the changes as a proven FPS improvement until that capture exists.
+
+
+## Integration status follow-up — 2026-12-28
+
+This review is a historical static comparison of `audit/full-project-current-2026-12` against its recorded feature baseline. Statements above about the then-current `main`, branch inventory, and unmerged tree work describe the repository on 26 Dec only; they are not a current status report for `main` after PR #17. The current integrated baseline is merge commit `3d8a33237d7d506bbb26b4551dc1f77041418949`. The original hypotheses (props bounds, SMAA, shader variants, grass bounds/lifecycle) remain hypotheses unless a current Unity Profiler A/B capture confirms or rejects them. Use `Documentation/Performance/OPTIMIZATION_PLAN.md` and the current runtime audit for present-day architecture and open verification work.
