@@ -129,3 +129,40 @@ The existing Harness stubs do not execute the real `KAVSTreeChunk` lifecycle. A 
 - No 100×/1000× performance claim is made. The actual gain must be measured.
 - No visual-quality reduction was applied to hero tree geometry or grass density.
 - No Unity Editor, Play Mode, Frame Debugger, Profiler or target-hardware test was available during this source correction.
+
+
+## Follow-up — GPU Resident Drawer eligibility, 2026-12-28
+
+### TREE-RUNTIME-005 — Tree LODGroups opted themselves out of GPU Resident Drawer (High)
+
+**Project configuration evidence:**
+
+- `Assets/Settings/PC_RPAsset.asset` has `m_GPUResidentDrawerMode: 1` and `m_GPUResidentDrawerEnableOcclusionCullingInCameras: 1`.
+- `Assets/Settings/PC_RPAsset.asset.meta` GUID matches the PC quality profile's `customRenderPipeline` reference.
+- `PC_RPAsset` has SRP Batcher enabled.
+- Both tree shaders include URP's DOTS pragma include and GPU instancing variants.
+- Tree renderers use Blend Probes and no custom probe anchor is assigned.
+- Normal pooled trees have no per-renderer MaterialPropertyBlock. `ChoppableTree` applies blocks only while a tree is falling and `ConfigureWorldIdentity` clears them before the pooled tree is reused.
+
+**Confirmed exclusion:** `TreeKitBuilder` set `LODGroup.animateCrossFading = true`. Unity 6000.7 lists "LODGroup Animate Cross-fading enabled" as a GPU Resident Drawer exclusion cause. The tree renderers therefore could not use the already-configured GPU Resident Drawer while this flag was set.
+
+**Correction in BuildRevision r3:**
+
+- Disable animated/time-based cross-fading on generated tree LODGroups.
+- Keep `LODFadeMode.CrossFade` and use a 0.25 screen-relative transition width per LOD for static dither cross-fading.
+- Extend `ValidateBakedKit` so a future build fails instead of silently publishing a Kit with animated cross-fading or an invalid static fade width.
+- Increment the build revision so Tree Studio marks all existing generated prefabs stale and requires a fresh bake.
+
+This preserves screen-space LOD cross-fading while removing the documented GPU Resident Drawer exclusion. The existing card and impostor shaders already compile `LODFadeCrossFade`, so the static transition path is present in shader source.
+
+**Important limits:** GPU Resident Drawer coverage is per renderer and must be inspected in Unity's Rendering Profiler/Frame Debugger. A renderer can still be excluded for another reason or fall back while a per-renderer MaterialPropertyBlock is active (for example, during tree felling). This source change is not proof that every tree renderer is instanced in the built Player.
+
+References:
+- Unity 6000.7 GPU Resident Drawer exclusion reasons: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer-exclusion-reasons-reference
+- Unity 6000.7 GPU Resident Drawer requirements: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
+- Unity 6000.7 LOD cross-fade configuration: https://docs.unity.com/en-us/engine/6000.0/manual/analysis/graphics-performance-profiling/simplifying-distant-meshes-with-level-of-detail-lod/class-lodgroup
+- Unity issue UUM-91634: https://issuetracker.unity.com/issues/3427
+
+### Additional deletion review
+
+No files were deleted in this follow-up. No generated prefab was manually edited. The existing Active Set must be rebuilt through Tree Studio so that the generated prefab data and its stable `Kit.asset` reference match BuildRevision r3.

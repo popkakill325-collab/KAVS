@@ -19,7 +19,7 @@ namespace KAVS.World.Trees.Editor
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
-        public const string BuildRevision = "2026-12-28-r2";
+        public const string BuildRevision = "2026-12-28-r3";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: Hero, then four card LODs, then the baked impostor.
         public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2", "LOD3", "LOD4" };
@@ -167,11 +167,15 @@ namespace KAVS.World.Trees.Editor
                             renderer.shadowCastingMode = lod == lods.Length - 1
                                 ? ShadowCastingMode.Off
                                 : ShadowCastingMode.On;
-                            lods[lod] = new LOD(Transitions[lod], new Renderer[] { renderer });
+                            var lodData = new LOD(Transitions[lod], new Renderer[] { renderer });
+                            // GPU Resident Drawer excludes animated LOD cross-fades. Keep the
+                            // dither cross-fade, but anchor its transition zone to screen size.
+                            lodData.fadeTransitionWidth = 0.25f;
+                            lods[lod] = lodData;
                         }
                         var group = root.AddComponent<LODGroup>();
                         group.fadeMode = LODFadeMode.CrossFade;
-                        group.animateCrossFading = true;
+                        group.animateCrossFading = false;
                         group.SetLODs(lods);
                         // switch on tree height, not on crown width
                         group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
@@ -358,9 +362,13 @@ namespace KAVS.World.Trees.Editor
                 LOD[] lods = group != null ? group.GetLODs() : null;
                 if (lods == null || lods.Length != LevelNames.Length)
                     throw new InvalidOperationException("Tree " + prefab.name + " does not contain all six LOD levels.");
-
+                if (group.animateCrossFading || group.fadeMode != LODFadeMode.CrossFade)
+                    throw new InvalidOperationException("Tree " + prefab.name + " uses an LOD cross-fade mode that excludes it from GPU Resident Drawer.");
+                
                 for (int lod = 0; lod < lods.Length; lod++)
                 {
+                    if (lods[lod].fadeTransitionWidth <= 0f || lods[lod].fadeTransitionWidth > 1f)
+                        throw new InvalidOperationException("Tree " + prefab.name + " has no valid static fade width in LOD" + lod + ".");
                     Renderer[] renderers = lods[lod].renderers;
                     if (renderers == null || renderers.Length != 1 || renderers[0] == null ||
                         renderers[0].sharedMaterial == null || renderers[0].sharedMaterial.shader == null)
