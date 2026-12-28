@@ -65,6 +65,7 @@ namespace KAVS.World.Trees.Editor
         private Vector2 orbit = new Vector2(25f, 10f);
         private float zoom = 1f;
         private bool dirty = true;
+        private bool showKitEntries = true;
         private LibraryFile library;
         private TreeKitBuilder.CleanupReport cleanupReport;
         private bool cleanupCompleted;
@@ -609,6 +610,8 @@ namespace KAVS.World.Trees.Editor
             EditorGUILayout.ObjectField("Kit asset", kit, typeof(TreeKit), false);
             EditorGUILayout.LabelField("Build ID", string.IsNullOrEmpty(kit.BuildId) ? "Legacy / not yet versioned" : kit.BuildId);
             EditorGUILayout.LabelField("Generated from", string.IsNullOrEmpty(kit.GeneratedRoot) ? "Legacy folder" : kit.GeneratedRoot);
+            EditorGUILayout.LabelField("Source fingerprint", string.IsNullOrEmpty(kit.SourceFingerprint) ? "Not recorded" : kit.SourceFingerprint);
+            EditorGUILayout.LabelField("Built UTC", string.IsNullOrEmpty(kit.BuiltUtc) ? "Unknown" : kit.BuiltUtc);
             EditorGUILayout.LabelField("Variants", kit.entries != null ? kit.entries.Length.ToString() : "Missing");
             int mask = kit.ActiveSpeciesMask;
             int enabled = 0;
@@ -617,6 +620,58 @@ namespace KAVS.World.Trees.Editor
             EditorGUILayout.LabelField("Enabled species", enabled + " / " + TreeSettings.SpeciesCount);
             if (kit.entries != null && kit.entries.Length != TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies)
                 EditorGUILayout.HelpBox("This Kit does not match the current 14-slot runtime contract.", MessageType.Error);
+
+            showKitEntries = EditorGUILayout.Foldout(showKitEntries, "Loaded entries · prefab / LOD / mesh / material references", true);
+            if (!showKitEntries || kit.entries == null)
+                return;
+
+            for (int i = 0; i < kit.entries.Length; i++)
+            {
+                TreeKit.Entry entry = kit.entries[i];
+                TreeSettings variant = entry.settings;
+                string species = variant != null ? variant.species.ToString() : "Unknown species";
+                string seed = variant != null ? variant.seed.ToString() : "?";
+                int speciesIndex = variant != null ? (int)variant.species : i / ForestLayout.SeedsPerSpecies;
+                bool active = speciesIndex >= 0 && speciesIndex < TreeSettings.SpeciesCount &&
+                              (mask & (1 << speciesIndex)) != 0;
+
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    EditorGUILayout.LabelField("Slot " + i + "  ·  " + species + "  ·  seed " + seed +
+                                               (active ? "  ·  ENABLED" : "  ·  EXCLUDED"), EditorStyles.boldLabel);
+
+                    if (entry.prefab == null)
+                    {
+                        EditorGUILayout.HelpBox("Prefab reference is missing.", MessageType.Error);
+                        continue;
+                    }
+
+                    EditorGUILayout.ObjectField("Prefab", entry.prefab, typeof(GameObject), false);
+                    EditorGUILayout.LabelField("Asset path", AssetDatabase.GetAssetPath(entry.prefab), EditorStyles.miniLabel);
+                    LODGroup group = entry.prefab.GetComponent<LODGroup>();
+                    LOD[] lods = group != null ? group.GetLODs() : null;
+                    EditorGUILayout.LabelField("LODGroup", lods != null ? lods.Length + " levels" : "Missing");
+                    if (lods == null)
+                        continue;
+
+                    for (int lodIndex = 0; lodIndex < lods.Length; lodIndex++)
+                    {
+                        Renderer[] renderers = lods[lodIndex].renderers;
+                        Renderer renderer = renderers != null && renderers.Length > 0 ? renderers[0] : null;
+                        MeshFilter filter = renderer != null ? renderer.GetComponent<MeshFilter>() : null;
+                        Mesh mesh = filter != null ? filter.sharedMesh : null;
+                        Material material = renderer != null ? renderer.sharedMaterial : null;
+                        string lodName = lodIndex < TreeKitBuilder.LevelNames.Length
+                            ? TreeKitBuilder.LevelNames[lodIndex]
+                            : "LOD" + lodIndex;
+                        string meshInfo = mesh != null ? mesh.name + " · " + mesh.vertexCount + " vertices" : "MISSING MESH";
+                        string materialInfo = material != null
+                            ? material.name + " · " + (material.shader != null ? material.shader.name : "no shader")
+                            : "MISSING MATERIAL";
+                        EditorGUILayout.LabelField(lodName, meshInfo + "  |  " + materialInfo, EditorStyles.miniLabel);
+                    }
+                }
+            }
         }
 
         private void AnalyzeCleanup()
@@ -852,7 +907,7 @@ namespace KAVS.World.Trees.Editor
             var item = new PreviewItem { label = label };
             if (mode == View.Impostor)
             {
-                ImpostorImage image = ImpostorBaker.Bake(
+                var image = ImpostorBaker.Bake(
                     GameTreeGenerator.Build(shape, TreeDetail.Hero), TreeMeshUtility.AtlasMips());
                 Texture2D albedo = Temp(TreeMeshUtility.ToTexture(
                     AlphaMips.Build(image.albedo, image.width, image.height, 8, 1),
