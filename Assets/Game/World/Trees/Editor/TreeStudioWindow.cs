@@ -113,7 +113,7 @@ namespace KAVS.World.Trees.Editor
                 { "FourSeeds", "Четыре сида" },
                 { "AllSpecies", "Все виды" },
                 { "AllLods", "Все уровни LOD" },
-                { "Species", "Вид дерева" },
+
                 { "Autumn", "Осенняя" },
                 { "Red", "Красная" },
                 { "White", "Белая" },
