@@ -48,6 +48,7 @@ namespace KAVS.World.Trees.Chopping
         private MeshRenderer _farMeshRenderer;
         private Mesh _farMesh;
         private bool _warnedMissingFarImpostor;
+        private float _farBoundsPadding;
 
         public bool HasPending => _pendingReady && _pendingCursor < _pending.Count;
 
@@ -80,6 +81,7 @@ namespace KAVS.World.Trees.Chopping
             _pendingReady = false;
             _farCombine.Clear();
             _farTreeOrigins.Clear();
+            _farBoundsPadding = 0f;
             if (_farMeshRenderer != null)
                 _farMeshRenderer.enabled = false;
 
@@ -225,6 +227,9 @@ namespace KAVS.World.Trees.Chopping
 
             // The impostor shader uses this per-tree pivot to calculate its eight-view angle.
             // Every source impostor is a four-vertex quad, but derive the count from the asset.
+            float scale = Mathf.Max(0.01f, spawn.scale);
+            _farBoundsPadding = Mathf.Max(_farBoundsPadding,
+                Mathf.Max(mesh.bounds.extents.x, mesh.bounds.extents.z) * scale);
             Vector3 origin = new Vector3(spawn.x, 0f, spawn.z);
             for (int i = 0; i < mesh.vertexCount; i++)
                 _farTreeOrigins.Add(origin);
@@ -313,6 +318,11 @@ namespace KAVS.World.Trees.Chopping
             else
                 Debug.LogError("[KAVS Trees] Far impostor pivot data does not match the combined mesh vertex count.", this);
             _farMesh.RecalculateBounds();
+            // The impostor shader rotates every quad around Y at render time. Expand both
+            // horizontal axes so frustum culling covers all possible billboard orientations.
+            Bounds bounds = _farMesh.bounds;
+            bounds.Expand(new Vector3(_farBoundsPadding * 2f, 0f, _farBoundsPadding * 2f));
+            _farMesh.bounds = bounds;
             _farMeshFilter.sharedMesh = _farMesh;
             _farMeshRenderer.sharedMaterial = _farMaterial;
             _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
@@ -497,6 +507,7 @@ namespace KAVS.World.Trees.Chopping
             _collisionsEnabled = false;
             _farCombine.Clear();
             _farTreeOrigins.Clear();
+            _farBoundsPadding = 0f;
             if (_farMesh != null) _farMesh.Clear(false);
             if (_farMeshRenderer != null) _farMeshRenderer.enabled = false;
 
