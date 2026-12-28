@@ -42,13 +42,14 @@ namespace KAVS.World.Trees.Chopping
         private Matrix4x4[] _farMeshToRoot;
         private Material _farMaterial;
         private readonly List<CombineInstance> _farCombine = new List<CombineInstance>(128);
-        private readonly List<Vector3> _farTreeOrigins = new List<Vector3>(512);
+        private readonly List<Vector4> _farTreeData = new List<Vector4>(512);
         private GameObject _farBatchObject;
         private MeshFilter _farMeshFilter;
         private MeshRenderer _farMeshRenderer;
         private Mesh _farMesh;
         private bool _warnedMissingFarImpostor;
-        private float _farBoundsPadding;
+        private Bounds _farBounds;
+        private bool _hasFarBounds;
 
         public bool HasPending => _pendingReady && _pendingCursor < _pending.Count;
 
@@ -80,8 +81,8 @@ namespace KAVS.World.Trees.Chopping
             _pendingCursor = 0;
             _pendingReady = false;
             _farCombine.Clear();
-            _farTreeOrigins.Clear();
-            _farBoundsPadding = 0f;
+            _farTreeData.Clear();
+            _hasFarBounds = false;
             if (_farMeshRenderer != null)
                 _farMeshRenderer.enabled = false;
 
@@ -215,24 +216,34 @@ namespace KAVS.World.Trees.Chopping
                 return;
             }
 
-            Matrix4x4 treeToChunk = Matrix4x4.TRS(
-                new Vector3(spawn.x, spawn.y, spawn.z),
-                Quaternion.Euler(0f, spawn.yawDegrees, 0f),
-                Vector3.one * Mathf.Max(0.01f, spawn.scale));
+            float scale = Mathf.Max(0.01f, spawn.scale);
+            // Keep each quad's local XY geometry intact. The shader supplies the billboard
+            // facing around its per-tree pivot; yaw affects atlas selection, not quad placement.
             _farCombine.Add(new CombineInstance
             {
                 mesh = mesh,
-                transform = treeToChunk * meshToRoot
+                transform = Matrix4x4.Scale(Vector3.one * scale) * meshToRoot
             });
 
-            // The impostor shader uses this per-tree pivot to calculate its eight-view angle.
-            // Every source impostor is a four-vertex quad, but derive the count from the asset.
-            float scale = Mathf.Max(0.01f, spawn.scale);
-            _farBoundsPadding = Mathf.Max(_farBoundsPadding,
-                Mathf.Max(mesh.bounds.extents.x, mesh.bounds.extents.z) * scale);
-            Vector3 origin = new Vector3(spawn.x, 0f, spawn.z);
+            Vector3 origin = new Vector3(spawn.x, spawn.y, spawn.z);
+            float radius = Mathf.Max(mesh.bounds.extents.x, mesh.bounds.extents.z) * scale;
+            float minY = mesh.bounds.min.y * scale;
+            float maxY = mesh.bounds.max.y * scale;
+            var treeBounds = new Bounds(
+                origin + Vector3.up * ((minY + maxY) * 0.5f),
+                new Vector3(radius * 2f, maxY - minY, radius * 2f));
+            if (_hasFarBounds)
+                _farBounds.Encapsulate(treeBounds);
+            else
+            {
+                _farBounds = treeBounds;
+                _hasFarBounds = true;
+            }
+
+            // XYZ is the tree pivot in chunk-local space; W is yaw in radians for atlas selection.
+            Vector4 treeData = new Vector4(spawn.x, spawn.y, spawn.z, spawn.yawDegrees * Mathf.Deg2Rad);
             for (int i = 0; i < mesh.vertexCount; i++)
-                _farTreeOrigins.Add(origin);
+                _farTreeData.Add(treeData);
         }
 
         private bool TryGetFarImpostor(int variant, out Mesh mesh, out Matrix4x4 meshToRoot)
@@ -313,16 +324,15 @@ namespace KAVS.World.Trees.Chopping
             EnsureFarBatchObjects();
             _farMesh.Clear(false);
             _farMesh.CombineMeshes(_farCombine.ToArray(), true, true, false);
-            if (_farMesh.vertexCount == _farTreeOrigins.Count)
-                _farMesh.SetUVs(2, _farTreeOrigins); // TEXCOORD2 / UV3: local pivot per tree.
+            if (_farMesh.vertexCount == _farTreeData.Count)
+                _farMesh.SetUVs(2, _farTreeData); // TEXCOORD2 / UV3: per-tree pivot and yaw.
             else
                 Debug.LogError("[KAVS Trees] Far impostor pivot data does not match the combined mesh vertex count.", this);
             _farMesh.RecalculateBounds();
-            // The impostor shader rotates every quad around Y at render time. Expand both
-            // horizontal axes so frustum culling covers all possible billboard orientations.
-            Bounds bounds = _farMesh.bounds;
-            bounds.Expand(new Vector3(_farBoundsPadding * 2f, 0f, _farBoundsPadding * 2f));
-            _farMesh.bounds = bounds;
+            // Vertex shader rebuilds every quad around its individual pivot, so CPU mesh bounds
+            // must enclose all tree positions rather than the overlapping source quads at origin.
+            if (_hasFarBounds)
+                _farMesh.bounds = _farBounds;
             _farMeshFilter.sharedMesh = _farMesh;
             _farMeshRenderer.sharedMaterial = _farMaterial;
             _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
@@ -506,8 +516,8 @@ namespace KAVS.World.Trees.Chopping
             _pendingReady = false;
             _collisionsEnabled = false;
             _farCombine.Clear();
-            _farTreeOrigins.Clear();
-            _farBoundsPadding = 0f;
+            _farTreeData.Clear();
+            _hasFarBounds = false;
             if (_farMesh != null) _farMesh.Clear(false);
             if (_farMeshRenderer != null) _farMeshRenderer.enabled = false;
 
