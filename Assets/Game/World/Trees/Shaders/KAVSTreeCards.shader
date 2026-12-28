@@ -47,8 +47,7 @@ Shader "KAVS/World/Trees/Cards"
             float4 color : COLOR;
             float4 uv0 : TEXCOORD0;      // xy texture, zw card corner in metres (zero on bark)
             float4 wind : TEXCOORD1;
-            float4 volumeA : TEXCOORD2;
-            float4 volumeB : TEXCOORD3;
+            float4 crownVolume : TEXCOORD2;
             float4 tangentOS : TANGENT;  // bark only: xyz tangent, w = -(1 + bark layer)
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
@@ -64,8 +63,7 @@ Shader "KAVS/World/Trees/Cards"
             float4 tangentWS : TEXCOORD4;
             nointerpolation float layer : TEXCOORD5;
             float heightOS : TEXCOORD6;
-            float4 volumeA : TEXCOORD7;
-            float4 volumeB : TEXCOORD8;
+            float4 crownVolume : TEXCOORD7;
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
@@ -100,8 +98,7 @@ Shader "KAVS/World/Trees/Cards"
             o.normalWS = TransformObjectToWorldNormal(input.normalOS);
             // zero on leaves, so not normalised here
             o.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz, false), -GetOddNegativeScale());
-            o.volumeA = input.volumeA;
-            o.volumeB = input.volumeB;
+            o.crownVolume = input.crownVolume;
             o.layer = max(0.0, round(-input.tangentOS.w) - 1.0);
             o.heightOS = input.positionOS.y;
             o.color = input.color;
@@ -139,8 +136,8 @@ Shader "KAVS/World/Trees/Cards"
             float3 n = normalize(input.normalWS);
             if (input.uv.z > 0.5)
             {
-                if (input.volumeA.w > 0.001 && input.volumeB.w > 0.001)
-                    return KAVSTreeCanopyNormal(input.positionWS, input.volumeB, n, _VolumeShading);
+                if (input.crownVolume.w > 0.001)
+                    return KAVSTreeCanopyNormal(input.positionWS, input.crownVolume, n, _VolumeShading);
                 float3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 return dot(n, view) < 0.0 ? -n : n;
             }

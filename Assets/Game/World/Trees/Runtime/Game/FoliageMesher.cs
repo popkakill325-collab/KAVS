@@ -241,8 +241,7 @@ namespace KAVS.World.Trees
 
             float crownCenterY = (tree.crownBottom + tree.crownTop) * 0.5f;
             float crownHalfHeight = Mathf.Max(0.1f, (tree.crownTop - tree.crownBottom) * 0.5f);
-            Vector4 volumeA = new Vector4(puff.center.x, puff.center.y, puff.center.z, puff.radii.x);
-            Vector4 volumeB = new Vector4(puff.radii.y, crownCenterY, tree.crownRadius, crownHalfHeight);
+            Vector4 crownVolume = new Vector4(crownCenterY, tree.crownRadius, crownHalfHeight, 1f);
 
             int first = mesh.VertexCount;
             for (int k = 0; k < 4; k++)
@@ -254,7 +253,7 @@ namespace KAVS.World.Trees
                     rect.y + rect.w * (y * 0.5f + 0.5f),
                     x * halfX * cosine - y * halfY * sine,
                     x * halfX * sine + y * halfY * cosine);
-                mesh.Add(position, normal, colour, uv, wind, default, volumeA, volumeB);
+                mesh.Add(position, normal, colour, uv, wind, default, crownVolume);
             }
 
             List<int> triangles = mesh.foliageTriangles;

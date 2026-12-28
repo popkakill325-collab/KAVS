@@ -18,10 +18,8 @@ namespace KAVS.World.Trees
         public readonly List<Color32> colors = new List<Color32>(8192);
         public readonly List<Vector4> uv0 = new List<Vector4>(8192);
         public readonly List<Vector4> uv1 = new List<Vector4>(8192);
-        /// <summary>Foliage volume: xyz = mass centre, w = horizontal radius.</summary>
+        /// <summary>Foliage volume: crown centre Y, radial radius, half-height, valid flag.</summary>
         public readonly List<Vector4> uv2 = new List<Vector4>(8192);
-        /// <summary>Foliage volume: x = mass half-height, y = crown centre, z/w = crown radii.</summary>
-        public readonly List<Vector4> uv3 = new List<Vector4>(8192);
         /// <summary>Bark only (zero on leaves): tangent for the normal map, w = -(1 + bark layer).</summary>
         public readonly List<Vector4> tangents = new List<Vector4>(8192);
         public readonly List<int> barkTriangles = new List<int>(8192);
@@ -33,7 +31,7 @@ namespace KAVS.World.Trees
         public int TriangleCount => (barkTriangles.Count + foliageTriangles.Count) / 3;
 
         public int Add(Vector3 p, Vector3 n, Color32 c, Vector4 a, Vector4 wind,
-                       Vector4 tangent = default, Vector4 volumeA = default, Vector4 volumeB = default)
+                       Vector4 tangent = default, Vector4 crownVolume = default)
         {
             tangents.Add(tangent);
             positions.Add(p);
@@ -41,8 +39,7 @@ namespace KAVS.World.Trees
             colors.Add(c);
             uv0.Add(a);
             uv1.Add(wind);
-            uv2.Add(volumeA);
-            uv3.Add(volumeB);
+            uv2.Add(crownVolume);
             return positions.Count - 1;
         }
     }

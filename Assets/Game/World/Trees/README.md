@@ -80,7 +80,7 @@
 
 ## Проверка
 
-- Статическая проверка исходников генератора, связки vertex attributes (UV0–UV3) и shader semantics.
+- Статическая проверка исходников генератора, связки vertex attributes (UV0–UV2) и shader semantics.
 - GitHub Actions выполняет Unity 6000.7.0f1 Linux Player build и KAVS Harness. Harness не проверяет визуальный рендер деревьев.
 - Сначала проверить временные генерации через **Tree Studio**: Compare All Species, Hero, Under canopy и All LODs. На этом этапе bake не нужен.
 - Только после принятия preview пересобрать runtime Kit через **Tools → KAVS → Trees → Build Tree Kit**, затем перезапустить Play Mode/мир, чтобы `InfiniteTerrain` загрузил новый `Kit.asset`.

@@ -17,7 +17,6 @@ namespace KAVS.World.Trees
             mesh.SetUVs(0, data.uv0);
             mesh.SetUVs(1, data.uv1);
             mesh.SetUVs(2, data.uv2);
-            mesh.SetUVs(3, data.uv3);
             mesh.SetTangents(data.tangents);
             var all = new List<int>(data.barkTriangles.Count + data.foliageTriangles.Count);
             all.AddRange(data.barkTriangles);
