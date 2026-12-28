@@ -477,6 +477,12 @@ namespace KAVS.World.Trees.Editor
                                         library.activeIds[activeIndex] = variants[next].id;
                                         activeId = variants[next].id;
                                         selected = next;
+                                        selectedLibraryId = activeId;
+                                        selectedActiveSlot = activeIndex;
+                                        settings = variants[next].settings.Clone();
+                                        compare = Compare.Single;
+                                        view = View.Hero;
+                                        dirty = true;
                                         changed = true;
                                     }
 
@@ -1024,6 +1030,7 @@ namespace KAVS.World.Trees.Editor
                 TreeKit existingKit = TreeKit.LoadDefault();
                 if (existingKit != null && existingKit.entries != null)
                 {
+                    library.activeSpeciesMask = existingKit.ActiveSpeciesMask;
                     foreach (TreeKit.Entry entry in existingKit.entries)
                         if (entry.settings != null)
                             AddLibraryEntry(entry.settings.Clone());

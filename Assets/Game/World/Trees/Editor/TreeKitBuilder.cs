@@ -330,13 +330,24 @@ namespace KAVS.World.Trees.Editor
                 for (int lod = 0; lod < lods.Length; lod++)
                 {
                     Renderer[] renderers = lods[lod].renderers;
-                    if (renderers == null || renderers.Length == 0 || renderers[0] == null ||
-                        renderers[0].sharedMaterial == null)
+                    if (renderers == null || renderers.Length != 1 || renderers[0] == null ||
+                        renderers[0].sharedMaterial == null || renderers[0].sharedMaterial.shader == null)
                         throw new InvalidOperationException("Tree " + prefab.name + " has an incomplete LOD" + lod + ".");
 
                     MeshFilter filter = renderers[0].GetComponent<MeshFilter>();
-                    if (filter == null || filter.sharedMesh == null)
-                        throw new InvalidOperationException("Tree " + prefab.name + " has no mesh in LOD" + lod + ".");
+                    if (filter == null || filter.sharedMesh == null || filter.sharedMesh.vertexCount == 0)
+                        throw new InvalidOperationException("Tree " + prefab.name + " has no valid mesh in LOD" + lod + ".");
+
+                    string expectedShader = lod == lods.Length - 1
+                        ? "KAVS/World/Trees/Impostor"
+                        : "KAVS/World/Trees/Cards";
+                    if (!string.Equals(renderers[0].sharedMaterial.shader.name, expectedShader, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Tree " + prefab.name + " uses the wrong shader in LOD" + lod + ".");
+                }
+
+                KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
+                if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
+                    throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
                 }
             }
         }
