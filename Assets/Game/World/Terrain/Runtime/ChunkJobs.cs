@@ -290,8 +290,8 @@ namespace KAVS.World
                                 uint idLow = math.hash(new int4(cellX, cellZ, seed, 104729));
                                 ulong id = ((ulong)idHigh << 32) | idLow;
 
-                                // A felled world ID must stay absent when its chunk switches from
-                                // interactive prefabs back to the merged far-forest mesh.
+                                // A felled world ID must remain absent when its chunk switches between
+                                // interactive prefabs and the combined far-impostor batch.
                                 if (!IsFelled(id))
                                 {
                                     // Both near and far trees use the same baked Tree Kit. The runtime
