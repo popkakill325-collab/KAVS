@@ -113,7 +113,7 @@ namespace KAVS.World.Trees.Editor
                 { "FourSeeds", "Четыре сида" },
                 { "AllSpecies", "Все виды" },
                 { "AllLods", "Все уровни LOD" },
-                { "Species", "Видовая" },
+                { "Species", "Вид дерева" },
                 { "Autumn", "Осенняя" },
                 { "Red", "Красная" },
                 { "White", "Белая" },
@@ -284,7 +284,11 @@ namespace KAVS.World.Trees.Editor
         {
             if (!typeof(T).IsEnum) return selected;
             Array values = Enum.GetValues(typeof(T));
-            string[] names = TrAll(Enum.GetNames(typeof(T)));
+            string[] rawNames = Enum.GetNames(typeof(T));
+            string[] names = TrAll(rawNames);
+            if (typeof(T) == typeof(TreeColorway))
+                for (int i = 0; i < rawNames.Length; i++)
+                    if (rawNames[i] == "Species") names[i] = "Видовая";
             int current = Array.IndexOf(values, selected);
             int next = EditorGUILayout.Popup(Tr(label), Mathf.Max(0, current), names);
             return (T)values.GetValue(Mathf.Clamp(next, 0, values.Length - 1));
