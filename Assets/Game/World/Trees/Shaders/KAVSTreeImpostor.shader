@@ -38,6 +38,7 @@ Shader "KAVS/World/Trees/Impostor"
             float4 positionOS : POSITION;     // x = lateral offset, y = height
             float2 uv : TEXCOORD0;            // position inside an atlas cell
             float2 row : TEXCOORD1;           // x = atlas row, y = row count
+            float3 treeOriginOS : TEXCOORD2;  // per-tree pivot for combined far-forest meshes
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -80,10 +81,11 @@ Shader "KAVS/World/Trees/Impostor"
             return o;
         }
 
-        float3 TowardCamera()
+        float3 TowardCamera(float3 treeOriginOS)
         {
-            // direction from the object origin to the camera; orthographic cameras use their view axis
-            float3 origin = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
+            // Ordinary prefab impostors have a zero pivot. A combined far-forest mesh
+            // supplies the original pivot per vertex so each tree chooses its own atlas views.
+            float3 origin = TransformObjectToWorld(treeOriginOS);
             float3 toward = IsPerspectiveProjection() ? GetCameraPositionWS() - origin : -GetViewForwardDir();
             return TransformWorldToObjectDir(toward);
         }
@@ -135,7 +137,7 @@ Shader "KAVS/World/Trees/Impostor"
             Varyings Vert(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                return Build(input, TowardCamera());
+                return Build(input, TowardCamera(input.treeOriginOS));
             }
 
             half4 Frag(Varyings input) : SV_Target
