@@ -201,3 +201,14 @@ No files were deleted in this follow-up. No generated prefab was manually edited
 **Transition contract:** for an in-range chunk, the published representation remains visible while the replacement job runs. At commit time, the new representation is built first; only then does `KAVSTreeChunk.CompleteApply` disable the old representation. The same contract applies in both directions.
 
 **Validation required:** move across the interactive boundary repeatedly, including while props jobs are in flight. Confirm there is no blank chunk, no duplicated representation after completion, no stale collision, and no lost felling state. This is not yet a Play Mode result.
+
+
+### TREE-RUNTIME-008 — Harness compile contract and refresh-queue regression test
+
+The first CI attempt built the Unity Player successfully but the terrain Harness did not compile because `Harness/Stubs/TreeRuntime.cs` lacked the current `ITreeKitRuntimeSource` interface and the expanded `KAVSTreeChunk` diagnostic/signature surface.
+
+**Correction:** the compile-only stub now mirrors the interface properties consumed by `InfiniteTerrain`, the four-argument `BeginApply` contract, and the tree count/pending count diagnostics. The stub remains intentionally inert and is not treated as a test of the actual tree lifecycle.
+
+**Regression test added:** `Harness/Tests/IntegrationTest.cs` now verifies that a populated active chunk whose published mode is far impostors can queue an interactive-mode refresh while retaining `hasProps` and the old published mode. It also verifies that a chunk already in the requested mode does not enqueue a redundant rebuild.
+
+This tests the queue admission contract. It does not simulate Unity renderer publication, GPU culling, shadows, or the real `KAVSTreeChunk`; those remain Editor/Player checks.

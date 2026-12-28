@@ -202,8 +202,11 @@ public static class Program
             Call("QueueProps", coord);
             bool refreshQueued = queue.Count == 1 &&
                                  ((Unity.Mathematics.int2)queue[0]).Equals(coord);
+            bool publishedStatePreserved = (bool)Get(chunk, "hasProps") &&
+                                           !(bool)Get(chunk, "hasIndividualTrees");
             Check("tree representation mode changes queue a refresh without clearing published props",
-                refreshQueued, "far -> interactive mismatch queued while hasProps remains true");
+                refreshQueued && publishedStatePreserved,
+                "far -> interactive mismatch queued; current far mode remains published");
 
             queue.Clear();
             Set(terrain, "propQueueHead", 0);
