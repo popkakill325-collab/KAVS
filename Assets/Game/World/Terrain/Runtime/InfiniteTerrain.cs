@@ -1291,9 +1291,9 @@ namespace KAVS.World
                         {
                             bool wantsIndividualTrees = trees && runtimeTreeKit != null &&
                                                          IsIndividualTreesWanted(coord);
-                            if (trees && chunk.hasProps &&
+                            if (chunk.hasProps &&
                                 chunk.hasIndividualTrees != wantsIndividualTrees && !keepForFelling)
-                                ClearProps(chunk);
+                                QueueProps(coord); // Stage the new tree representation; keep the old one visible.
 
                             bool retainProps = (shouldBeVisible && distanceSquared <= drop2) ||
                                                (keepForCollision && wantsIndividualTrees) ||
@@ -1396,9 +1396,9 @@ namespace KAVS.World
                                                  IsIndividualTreesWanted(entry.Key);
                     if (trees || rocks)
                     {
-                        if (trees && chunk.hasProps &&
+                        if (chunk.hasProps &&
                             chunk.hasIndividualTrees != wantsIndividualTrees && !keepForFelling)
-                            ClearProps(chunk);
+                            QueueProps(entry.Key); // Stage the new tree representation; keep the old one visible.
 
                         bool retainProps = (shouldBeVisible && distanceSquared <= drop2) ||
                                            (keepForCollision && wantsIndividualTrees) ||
@@ -2048,7 +2048,15 @@ namespace KAVS.World
                    propQueueHead < propQueue.Count)
             {
                 int2 c = propQueue[propQueueHead];
-                if (!active.TryGetValue(c, out var ch) || ch.hasProps || propPendingSet.Contains(c))
+                if (!active.TryGetValue(c, out var ch) || propPendingSet.Contains(c))
+                {
+                    propQueueHead++;
+                    continue;
+                }
+
+                bool wantsIndividualTrees = trees && runtimeTreeKit != null && IsIndividualTreesWanted(c);
+                bool representationRefresh = ch.hasProps && ch.hasIndividualTrees != wantsIndividualTrees;
+                if (ch.hasProps && !representationRefresh)
                 {
                     propQueueHead++;
                     continue;
@@ -2187,12 +2195,15 @@ namespace KAVS.World
                 QueueProps(j.coord);
                 return;
             }
+            bool representationRefresh = ch.hasProps && ch.hasIndividualTrees != j.individualTrees;
             try
             {
                 float3 info = j.buffers.info[0];
                 int count = (int)info.x;
                 int treeCount = Mathf.Clamp(j.buffers.treeInfo[0], 0, j.buffers.trees.Length);
-                if (count > 0)
+                // A tree-mode refresh does not change bushes or rocks. Keep the existing
+                // published Props mesh instead of clearing/re-uploading it during the swap.
+                if (!representationRefresh && count > 0)
                 {
                     EnsurePropObject(ch);
                     var m = ch.propMesh;
@@ -2221,7 +2232,7 @@ namespace KAVS.World
                     m.bounds = b;
                     ch.propGO.SetActive(true);
                 }
-                else if (ch.propGO != null) ch.propGO.SetActive(false);
+                else if (!representationRefresh && ch.propGO != null) ch.propGO.SetActive(false);
 
                 if (trees && runtimeTreeKit != null &&
                     (treeCount > 0 || ch.treeChunk != null))
@@ -2245,16 +2256,24 @@ namespace KAVS.World
                 }
 
                 ch.hasProps = true;
-                ch.hasIndividualTrees = j.individualTrees;
                 SetChunkVisualsEnabled(ch, IsChunkVisuallyWanted(ch));
+                ch.hasIndividualTrees = j.individualTrees;
             }
             catch (Exception exception)
             {
-                // A failed upload must not leave a half-written mesh visible or mark this chunk complete.
-                ch.hasProps = false;
-                if (ch.propMesh != null) ch.propMesh.Clear(false);
-                if (ch.propGO != null) ch.propGO.SetActive(false);
-                if (ch.treeChunk != null) ch.treeChunk.Clear();
+                // A representation-only refresh must not destroy the last published layout.
+                // KAVSTreeChunk keeps its previous representation alive until CompleteApply.
+                if (!representationRefresh)
+                {
+                    ch.hasProps = false;
+                    if (ch.propMesh != null) ch.propMesh.Clear(false);
+                    if (ch.propGO != null) ch.propGO.SetActive(false);
+                    if (ch.treeChunk != null) ch.treeChunk.Clear();
+                }
+                else
+                {
+                    QueueTreeSpawnApply(ch.treeChunk);
+                }
 
                 nextPropsApplyRetryTime = Time.unscaledTime + 1f;
                 Debug.LogError($"[KAVS] Failed to apply Props mesh for chunk {j.coord.x},{j.coord.y}; retrying.", this);
@@ -2293,9 +2312,13 @@ namespace KAVS.World
             if (!(trees || rocks) ||
                 !active.TryGetValue(coord, out var chunk) ||
                 chunk.go == null || !chunk.go.activeSelf ||
-                chunk.hasProps ||
                 propPendingSet.Contains(coord) ||
                 (!withinVisualPropsRadius && !withinInteractiveAnchor))
+                return;
+
+            bool wantsIndividualTrees = trees && runtimeTreeKit != null && IsIndividualTreesWanted(coord);
+            bool representationRefresh = chunk.hasProps && chunk.hasIndividualTrees != wantsIndividualTrees;
+            if (chunk.hasProps && !representationRefresh)
                 return;
 
             // Avoid accumulating duplicate queue entries when a recycled chunk is retried.
