@@ -18,9 +18,10 @@
 
 ## Аудиты и контрольные точки
 
-- [Текущий runtime и repository hygiene audit, 28 Dec 2026](AUDIT_RUNTIME_2026-12-28.md) — проверка связей runtime, KCC/Water, Terrain/Grass/Tree lifecycle, Unity metadata, пакетов, Harness и чистоты исходников.
+- [Аудит основной ветки main, 29 Dec 2026](AUDIT_MAIN_2026-12-29.md) — актуальная проверка Git history, CI, Unity project settings, package lock, Unity metadata, документации и оставшихся runtime-проверок.
+- [Runtime и repository hygiene audit, 28 Dec 2026](AUDIT_RUNTIME_2026-12-28.md) — предыдущий подробный source audit; исторический снимок, не текущий HEAD.
 - [Исторический аудит удаления Starter Assets и KCC baseline, 27 Dec 2026](AUDIT_PLAYER_REMOVAL_KCC_2026-12-27.md) — исходная контрольная точка и последующие уточнения.
-- Интегрированная база: `main` (`3d8a332`). Рабочая ветка: `work/MAIN-2026-12-28`; архивная контрольная точка: `archive/MAIN-2026-12-28`.
+- Последний проверенный HEAD основной ветки: `main` (`b1549a3`). Текущие имена рабочих и архивных веток проверяйте в GitHub; старые имена из исторических аудитов не являются активными указателями.
 
 Исторические аудиты сохраняют состояние на дату создания и не являются гарантией текущего состояния:
 - [Baseline audit, 18 Dec 2026](BASELINE_AUDIT_2026-12-18.md).

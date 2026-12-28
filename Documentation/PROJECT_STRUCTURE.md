@@ -66,7 +66,7 @@ KAVS/
 - Starter Assets player/input implementation в этой ветке отсутствует.
 - Unity Input System package и `InputSystem_Actions.inputactions` используются development tools и runtime KCC FPS bridge; bootstrap передаёт импортированный asset, а bridge создаёт отдельную runtime-копию.
 - Локальный FPS player root создаётся bootstrap-ом при загрузке GameWorld; Main Camera становится дочерней точкой вида. Третьеличной модели локального игрока сейчас нет.
-- Cinemachine остаётся в manifest, поскольку MainMenu scene сериализует Cinemachine Brain для menu camera.
+- `com.unity.cinemachine` отсутствует в текущем manifest: зависимость удалена как неиспользуемая в commit `ec97b3d`. Не возвращать её без конкретной ссылки из сцены или project-owned API.
 - MainMenu использует отдельный пустой `Menu Gameplay Target` для world preview; это не player prefab.
 - `Player` layer в TagManager оставлен как зарезервированный слой. Его индекс и collision matrix не менялись при удалении персонажа.
 

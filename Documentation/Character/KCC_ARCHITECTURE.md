@@ -1,6 +1,6 @@
 # KCC — архитектура и интеграция KAVS
 
-**Статус на 27 Dec 2026:** KCC Core и штатный ExampleCharacterController подключены к runtime-потоку GameWorld. Локальный игрок создаётся как first-person capsule; третьего лица и видимой модели локального игрока сейчас нет.
+**Статус на 29 Dec 2026:** KCC Core и штатный ExampleCharacterController подключены к runtime-потоку GameWorld. Локальный игрок создаётся как first-person capsule; третьего лица и видимой модели локального игрока сейчас нет.
 
 ## 1. Разделение ответственности
 
@@ -73,7 +73,7 @@ Yaw передаётся в KCC controller, который вращает тол
 - KCC jump/landing event path и ground-only footsteps;
 - jump momentum policy и разделение ground/air sprint.
 
-**CI status на 28 Dec 2026:** успешный завершённый run [52197546005](https://github.com/popkakill325-collab/KAVS/actions/runs/52197546005) проверил Unity 6000.7.0f1 Linux Player build и все Harness jobs на code commit `7ed83f6fd3df7db617c94299a48572f2c0058736`. Этот код вошёл в `main` через merge `3d8a332`; после `7ed83f6` до merge были только документальные изменения. Для самого merge-коммита выполняется отдельный run [52201872887](https://github.com/popkakill325-collab/KAVS/actions/runs/52201872887); не считать его успешным до завершения. Play Mode, scene load, физические сценарии и Profiler capture не выполнялись. GitHub source/tree review и CI Player build не заменяют runtime verification. Нужны MainMenu new/continue, collider readiness, ground/slope, jump momentum, sprint takeoff/landing, chunk boundaries, water entry/exit и dynamic Rigidbody interaction.
+**CI status на 29 Dec 2026:** merge commit `3d8a33237d7d506bbb26b4551dc1f77041418949` прошёл [run 52201872887](https://github.com/popkakill325-collab/KAVS/actions/runs/52201872887): Unity 6000.7.0f1 Linux Player build и все четыре Harness этапа завершились успешно. Текущий `main` HEAD `b1549a3` не содержит последующих изменений в `Assets/`, `Packages/`, `ProjectSettings/` или `Harness/`, поэтому code/config состояние совпадает с проверенным merge commit. Play Mode, scene load в Editor, визуальная проверка, физические сценарии и Profiler capture не выполнялись. Нужны MainMenu new/continue, collider readiness, ground/slope, jump momentum, sprint takeoff/landing, chunk boundaries, water entry/exit, dynamic Rigidbody interaction и полный цикл рубки дерева.
 
 ## 7. Version provenance
 

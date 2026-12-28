@@ -89,6 +89,8 @@ Harness не является Unity Test Framework и не подтвержда�
 
 ## 5. Проверка состояния
 
-Интегрированная контрольная точка `main`: merge commit `3d8a33237d7d506bbb26b4551dc1f77041418949` (PR #17). Рабочая ветка для следующих изменений — `work/MAIN-2026-12-28`; контрольный снимок — `archive/MAIN-2026-12-28`.
+Текущий HEAD `main`: `b1549a3f20e5c1a850aba4b8a28e83a268434b3f` (коммит `52`). После интеграции runtime через PR #17 последующие изменения не меняли Unity source/assets, Packages, ProjectSettings или Harness: содержимое этих областей совпадает с merge commit `3d8a33237d7d506bbb26b4551dc1f77041418949`.
 
-Последний завершённый успешный CI до merge — run [52197546005](https://github.com/popkakill325-collab/KAVS/actions/runs/52197546005) на code commit `7ed83f6fd3df7db617c94299a48572f2c0058736`: Unity 6000.7.0f1 Linux Player build и все четыре Harness job прошли. После этого до merge менялись только документы. Отдельная проверка merge-коммита `3d8a332` запущена как [run 52201872887](https://github.com/popkakill325-collab/KAVS/actions/runs/52201872887); её результат нужно читать по самому run, а не считать заранее успешным. Play Mode, физические сценарии, визуальная проверка и Profiler capture этим CI не подтверждаются. См. [runtime audit](AUDIT_RUNTIME_2026-12-28.md).
+Для этого merge commit завершился успешный [Unity and Harness run 52201872887](https://github.com/popkakill325-collab/KAVS/actions/runs/52201872887): Unity 6000.7.0f1 Linux Player build и все четыре Harness этапа прошли. Поскольку проверяемые Unity source/config/Harness области не изменились после этого запуска, результат относится к тому же коду, который сейчас находится в `main`. Последующие изменения затрагивали документацию и внешние reference-файлы вне Unity runtime.
+
+Этот CI не заменяет Play Mode, визуальную проверку, реальные PhysX/Burst/GPU сценарии и Profiler capture. Рубка дерева, водная физика/звук и производительность требуют отдельной проверки в Unity. Актуальный срез и ограничения приведены в [аудите main от 29 Dec 2026](AUDIT_MAIN_2026-12-29.md).
