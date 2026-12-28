@@ -141,6 +141,9 @@ namespace KAVS.World.Trees.Chopping
                 return;
             }
 
+            if (!_kit.IsVariantActive(spawn.variant))
+                return;
+
             if (_isFelled != null && _isFelled(spawn.id))
                 return;
 
@@ -197,6 +200,9 @@ namespace KAVS.World.Trees.Chopping
                 ApplySpawn(spawn); // Reuse the normal validation and one-time diagnostic.
                 return;
             }
+
+            if (!_kit.IsVariantActive(spawn.variant))
+                return;
 
             if (_isFelled != null && _isFelled(spawn.id))
                 return;

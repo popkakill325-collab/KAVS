@@ -244,6 +244,10 @@ namespace KAVS.World
         Action<string> onTreeFelledSaved;
         TreeKit runtimeTreeKit;
 
+        /// <summary>The exact TreeKit captured by Setup for this running world.</summary>
+        public TreeKit RuntimeTreeKit => runtimeTreeKit;
+        public bool RuntimeTreesEnabled => trees;
+
         const int UnityTerrainHeightmapResolution = 65;
         const int UnityTerrainAlphamapResolution = 128;
         const int TerrainAlphamapRowsPerBatch = 32;
@@ -550,7 +554,7 @@ namespace KAVS.World
             paletteParams = palette.ToParams();
             runtimeTreeKit = TreeKit.LoadDefault();
             if (trees && runtimeTreeKit == null)
-                Debug.LogError("[KAVS Trees] Baked Tree Kit is missing. Run Tools > KAVS > Trees > Build Tree Kit in the Editor.", this);
+                Debug.LogError("[KAVS Trees] Baked Tree Kit is missing. Open Tree Studio and build the Active Set.", this);
             chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize,
                 Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
             chunkSizeUnits = Mathf.RoundToInt(chunkSize);
