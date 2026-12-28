@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using UnityEngine;
 using KAVS.World;
+using KAVS.World.Trees;
 
 public static class Program
 {
@@ -21,6 +22,13 @@ public static class Program
         var field = instance.GetType().GetField(name, Flags);
         if (field == null) throw new Exception("Missing field: " + name);
         return field.GetValue(instance);
+    }
+
+    static void Set(object instance, string name, object value)
+    {
+        var field = instance.GetType().GetField(name, Flags);
+        if (field == null) throw new Exception("Missing field: " + name);
+        field.SetValue(instance, value);
     }
 
     static object Call(string method, params object[] args)
@@ -148,6 +156,74 @@ public static class Program
             }
         }
         return false;
+    }
+
+    static void TreeRepresentationRefreshQueueTest()
+    {
+        var active = (IDictionary)Get(terrain, "active");
+        var coord = new Unity.Mathematics.int2(0, 0);
+        if (!active.Contains(coord))
+        {
+            Check("tree representation refresh can be queued for a populated active chunk",
+                false, "chunk (0,0) was not resident");
+            return;
+        }
+
+        object chunk = active[coord];
+        var chunkObject = Get(chunk, "go") as GameObject;
+        if (chunkObject == null || !chunkObject.activeSelf)
+        {
+            Check("tree representation refresh can be queued for a populated active chunk",
+                false, "chunk (0,0) was not active");
+            return;
+        }
+
+        object oldKit = Get(terrain, "runtimeTreeKit");
+        bool oldTrees = terrain.trees;
+        int oldTreeRadius = terrain.treeRadius;
+        var oldCenter = (Unity.Mathematics.int2)Get(terrain, "lastCenter");
+        bool oldAnchor = (bool)Get(terrain, "hasCollisionAnchor");
+        bool oldHasProps = (bool)Get(chunk, "hasProps");
+        bool oldIndividualMode = (bool)Get(chunk, "hasIndividualTrees");
+        var queue = (IList)Get(terrain, "propQueue");
+
+        try
+        {
+            terrain.trees = true;
+            terrain.treeRadius = 1;
+            Set(terrain, "runtimeTreeKit", TreeKit.LoadDefault());
+            Set(terrain, "lastCenter", coord);
+            Set(terrain, "hasCollisionAnchor", false);
+            Set(chunk, "hasProps", true);
+            Set(chunk, "hasIndividualTrees", false);
+            queue.Clear();
+            Set(terrain, "propQueueHead", 0);
+
+            Call("QueueProps", coord);
+            bool refreshQueued = queue.Count == 1 &&
+                                 ((Unity.Mathematics.int2)queue[0]).Equals(coord);
+            Check("tree representation mode changes queue a refresh without clearing published props",
+                refreshQueued, "far -> interactive mismatch queued while hasProps remains true");
+
+            queue.Clear();
+            Set(terrain, "propQueueHead", 0);
+            Set(chunk, "hasIndividualTrees", true);
+            Call("QueueProps", coord);
+            Check("unchanged tree representation does not queue a redundant Props rebuild",
+                queue.Count == 0, "matching published mode is not re-queued");
+        }
+        finally
+        {
+            queue.Clear();
+            Set(terrain, "propQueueHead", 0);
+            Set(chunk, "hasProps", oldHasProps);
+            Set(chunk, "hasIndividualTrees", oldIndividualMode);
+            Set(terrain, "runtimeTreeKit", oldKit);
+            terrain.trees = oldTrees;
+            terrain.treeRadius = oldTreeRadius;
+            Set(terrain, "lastCenter", oldCenter);
+            Set(terrain, "hasCollisionAnchor", oldAnchor);
+        }
     }
 
     static void TerrainStreamingTest()
@@ -409,6 +485,8 @@ public static class Program
             terrain.EffectivePreloadRadius == terrain.terrainViewRadiusLimit + terrain.terrainPreloadMargin,
             "visible=" + terrain.EffectiveViewRadius + " preload=" + terrain.EffectivePreloadRadius +
             " margin=" + terrain.terrainPreloadMargin);
+
+        TreeRepresentationRefreshQueueTest();
 
         int pooledBeforeShutdown = Count(Get(terrain, "terrainBufferPool"));
         Call("OnDisable");
