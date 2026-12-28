@@ -224,7 +224,7 @@ At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates
 
 **Correction in `b4b9adc`:** removed the duplicate tree declarations from `Kavs.cs`. `TreeRuntime.cs` remains the single compile-time boundary for tree types. Kept the independent cleanup of two redundant `new` modifiers in the Unity API stubs, which removes CS0109 warnings.
 
-**Validation:** source re-fetch confirms that `Kavs.cs` no longer declares `KAVS.World.Trees` types and `TreeRuntime.cs` contains the complete compile-time boundary, including the seven species identifiers and `SetRenderingEnabled`. The Actions run for `852d213` predates this correction and is not valid evidence for `b4b9adc`; validation for the corrected HEAD is pending.
+**Validation:** source re-fetch confirms that `Kavs.cs` no longer declares `KAVS.World.Trees` types and `TreeRuntime.cs` contains the complete compile-time boundary, including the seven species identifiers and `SetRenderingEnabled`. CI run `52196612197` for `852d213` completed with a successful Unity Player build, then failed Core Harness compilation on duplicate definitions of `TreeSpecies`, `TreeSpawnData`, `TreeKit` and `KAVSTreeChunk`—the exact defect described above. That run does not validate `b4b9adc` or later commits; the corrected code is included in the pending run for `7ed83f6`.
 
 
 ### AUD-RUNTIME-012 — Unused Cinemachine package dependency (Low)
