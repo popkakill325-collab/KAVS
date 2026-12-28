@@ -2048,7 +2048,9 @@ namespace KAVS.World
                    propQueueHead < propQueue.Count)
             {
                 int2 c = propQueue[propQueueHead];
-                if (!active.TryGetValue(c, out var ch) || propPendingSet.Contains(c))
+                if (!active.TryGetValue(c, out var ch) ||
+                    ch.go == null || !ch.go.activeSelf ||
+                    propPendingSet.Contains(c))
                 {
                     propQueueHead++;
                     continue;

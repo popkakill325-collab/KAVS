@@ -183,3 +183,21 @@ No files were deleted in this follow-up. No generated prefab was manually edited
 - Remove `Mesh.RecalculateBounds()` from the far-batch build. Its result was immediately overwritten by the custom pivot-aware bounds, so it was a redundant full vertex scan on the main thread.
 
 **Validation limit:** this is a source-derived conservative bound. Confirm in Play Mode at maximum `KAVSTreeWind.strength` and material `_WindAmount`, while moving the camera along frustum edges and through GPU-occluded forest rows.
+
+
+### TREE-RUNTIME-007 — InfiniteTerrain cleared Props before scheduling a tree LOD-mode refresh (High)
+
+**Evidence:** both the nearest-first refresh pass and the retained-active-chunk pass called `ClearProps(chunk)` when `chunk.hasIndividualTrees` no longer matched `IsIndividualTreesWanted`. `ClearProps` disabled the existing Props mesh and cleared `KAVSTreeChunk`; only afterward did the code queue a new `BuildPropsJob`. This created a gap covering job scheduling, Burst execution, result application and incremental tree spawning. The earlier `KAVSTreeChunk.BeginApply` correction alone could not close this gap because it ran after the old representation had already been cleared.
+
+**Correction:**
+
+- A mode mismatch now queues a Props refresh without clearing the currently published chunk.
+- `QueueProps` and `PumpProps` allow an already-populated chunk to schedule work only when its requested tree representation differs from the published mode.
+- `FinishProps` recognizes a representation-only refresh. Since bushes and rocks are unchanged by the interactive/impostor switch, it preserves the current Props mesh and only stages the new tree layout.
+- The existing `KAVSTreeChunk` transaction keeps the old far batch or active prefab roots visible until the new representation is complete.
+- If a representation-only apply fails, the last published Props mesh/tree layout is retained and the staged tree queue is allowed to continue/retry rather than being unconditionally cleared.
+- `PumpProps` now discards queued coordinates whose chunk GameObject was deactivated before scheduling, avoiding wasted Burst work on stale queue entries.
+
+**Transition contract:** for an in-range chunk, the published representation remains visible while the replacement job runs. At commit time, the new representation is built first; only then does `KAVSTreeChunk.CompleteApply` disable the old representation. The same contract applies in both directions.
+
+**Validation required:** move across the interactive boundary repeatedly, including while props jobs are in flight. Confirm there is no blank chunk, no duplicated representation after completion, no stale collision, and no lost felling state. This is not yet a Play Mode result.
