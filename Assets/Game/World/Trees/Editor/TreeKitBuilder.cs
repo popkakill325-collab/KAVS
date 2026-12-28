@@ -192,6 +192,12 @@ namespace KAVS.World.Trees.Editor
         public static TreeKit BuildActiveSet(IList<TreeSettings> variants, int activeSpeciesMask, string fingerprint)
         {
             int required = TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies;
+            if ((activeSpeciesMask & TreeKit.FullSpeciesMask) == 0)
+            {
+                Debug.LogError("[KAVS Trees] At least one tree species must remain enabled in the Active Set.");
+                return null;
+            }
+
             if (variants == null || variants.Count != required)
             {
                 Debug.LogError("[KAVS Trees] Active Set must contain exactly " + required +
@@ -402,7 +408,8 @@ namespace KAVS.World.Trees.Editor
             foreach (string path in AssetDatabase.GetAllAssetPaths())
             {
                 string normalized = NormalizePath(path);
-                if (!string.IsNullOrEmpty(normalized) && !allCandidates.Contains(normalized))
+                if (!string.IsNullOrEmpty(normalized) && !AssetDatabase.IsValidFolder(normalized) &&
+                    !allCandidates.Contains(normalized))
                     externalAssets.Add(normalized);
             }
 

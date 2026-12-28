@@ -39,6 +39,9 @@ namespace KAVS.World.Trees
                     continue;
 
                 var prefab = kit.entries[variant].prefab;
+                if (prefab == null)
+                    continue;
+
                 var instance = Instantiate(prefab, transform);
                 instance.transform.localPosition = tree.position;
                 instance.transform.localRotation = Quaternion.Euler(0f, tree.yaw, 0f);

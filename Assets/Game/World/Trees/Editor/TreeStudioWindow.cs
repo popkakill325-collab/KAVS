@@ -359,6 +359,7 @@ namespace KAVS.World.Trees.Editor
                 if (GUILayout.Toggle(selected, label, "Button", GUILayout.Height(26f)) && !selected)
                 {
                     selectedLibraryId = entry.id;
+                    selectedActiveSlot = -1;
                     settings = entry.settings.Clone();
                     compare = Compare.Single;
                     view = View.Hero;
@@ -466,7 +467,10 @@ namespace KAVS.World.Trees.Editor
 
                                 using (new EditorGUILayout.HorizontalScope())
                                 {
-                                    int next = EditorGUILayout.Popup("Slot " + (slot + 1),
+                                    string slotLabel = selectedActiveSlot == activeIndex
+                                        ? "Slot " + (slot + 1) + "  ·  PREVIEW"
+                                        : "Slot " + (slot + 1);
+                                    int next = EditorGUILayout.Popup(slotLabel,
                                         Mathf.Max(0, selected), labels);
                                     if (next != selected && next >= 0 && next < variants.Count)
                                     {
@@ -820,17 +824,20 @@ namespace KAVS.World.Trees.Editor
                 return false;
 
             InfiniteTerrain[] worlds = Resources.FindObjectsOfTypeAll<InfiniteTerrain>();
+            bool foundWorld = false;
             foreach (InfiniteTerrain world in worlds)
             {
                 if (world == null || !world.gameObject.scene.IsValid() || !world.gameObject.scene.isLoaded)
                     continue;
+
+                foundWorld = true;
                 TreeKit loaded = world.RuntimeTreeKit;
-                if (loaded != null &&
-                    string.Equals(loaded.BuildId, next.BuildId, StringComparison.Ordinal) &&
-                    string.Equals(loaded.SourceFingerprint, next.SourceFingerprint, StringComparison.Ordinal))
-                    return true;
+                if (loaded == null ||
+                    !string.Equals(loaded.BuildId, next.BuildId, StringComparison.Ordinal) ||
+                    !string.Equals(loaded.SourceFingerprint, next.SourceFingerprint, StringComparison.Ordinal))
+                    return false;
             }
-            return false;
+            return foundWorld;
         }
 
         private TreeKit LoadNextRunKit()
