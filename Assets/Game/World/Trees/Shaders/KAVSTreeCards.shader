@@ -76,6 +76,14 @@ Shader "KAVS/World/Trees/Cards"
             UNITY_TRANSFER_INSTANCE_ID(input, o);
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
             float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+
+            // Compute canopy shading from the fixed card centre before its billboard corners
+            // are expanded. This keeps the normal field fixed as the camera rotates.
+            float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+            if (leaf > 0.5 && input.crownVolume.w > 0.001)
+                normalWS = KAVSTreeCanopyNormal(input.positionOS.xyz, input.crownVolume,
+                                                normalWS, _VolumeShading);
+
             positionWS += SPWindOffset(positionWS, input.wind, _WindAmount);
 
             float2 corner = input.uv0.zw;
@@ -96,12 +104,6 @@ Shader "KAVS/World/Trees/Cards"
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
 
-            // Compute canopy shading from the card centre before its billboard corners
-            // are expanded. This keeps the normal field fixed as the camera rotates.
-            float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
-            if (leaf > 0.5 && input.crownVolume.w > 0.001)
-                normalWS = KAVSTreeCanopyNormal(input.positionOS.xyz, input.crownVolume,
-                                                normalWS, _VolumeShading);
             o.normalWS = normalWS;
             // zero on leaves, so not normalised here
             o.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz, false), -GetOddNegativeScale());
