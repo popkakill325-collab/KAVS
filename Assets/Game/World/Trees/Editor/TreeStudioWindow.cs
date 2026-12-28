@@ -549,9 +549,8 @@ namespace KAVS.World.Trees.Editor
                                     if (next != selected && next >= 0 && next < variants.Count)
                                     {
                                         library.activeIds[activeIndex] = variants[next].id;
-                                        activeId = variants[next].id;
                                         selected = next;
-                                        selectedLibraryId = activeId;
+                                        selectedLibraryId = variants[next].id;
                                         selectedActiveSlot = activeIndex;
                                         settings = variants[next].settings.Clone();
                                         compare = Compare.Single;
@@ -591,7 +590,7 @@ namespace KAVS.World.Trees.Editor
 
             EditorGUILayout.Space(5f);
             EditorGUILayout.LabelField("Build validation", EditorStyles.boldLabel);
-            bool valid = TryGetActiveVariants(out List<TreeSettings> variantsToBuild, out string validation);
+            bool valid = TryGetActiveVariants(out _, out string validation);
             EditorGUILayout.HelpBox(validation, valid ? MessageType.Info : MessageType.Error);
             using (new EditorGUI.DisabledScope(!valid || Application.isPlaying))
             {
