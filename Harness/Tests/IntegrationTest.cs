@@ -254,7 +254,7 @@ public static class Program
                 if (distanceSquared <= retainRadius * retainRadius) maximumRetainedTiles++;
             }
 
-        int tileCount = 0, heightmaps = 0, alphamaps = 0, fiveLayerMaps = 0, configuredRenderTiles = 0;
+        int tileCount = 0, heightmaps = 0, alphamaps = 0, fiveLayerMaps = 0;
         int completeAlphamapBatchSets = 0;
         const int expectedAlphamapResolution = 128;
         const int expectedBaseMapResolution = 128;
