@@ -91,9 +91,7 @@ namespace KAVS.World.Trees
             for (int i = 0; i < tree.puffs.Count; i++)
             {
                 accumulatedArea += surfaceArea[i];
-                int upTo = i == tree.puffs.Count - 1
-                    ? cardCount
-                    : Mathf.RoundToInt(cardCount * accumulatedArea / totalArea);
+                int upTo = Mathf.RoundToInt(cardCount * accumulatedArea / totalArea);
                 int count = upTo - placed;
                 placed = upTo;
 
