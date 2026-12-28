@@ -1,31 +1,31 @@
 {
-    "version": 1,
+    "version": 2,
     "entries": [
         {
             "id": "oak_3",
             "settings": {
                 "species": 0,
                 "seed": 3,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -34,26 +34,26 @@
             "settings": {
                 "species": 0,
                 "seed": 11,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -62,26 +62,26 @@
             "settings": {
                 "species": 1,
                 "seed": 3,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -90,26 +90,26 @@
             "settings": {
                 "species": 1,
                 "seed": 11,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -118,26 +118,26 @@
             "settings": {
                 "species": 2,
                 "seed": 3,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -146,26 +146,26 @@
             "settings": {
                 "species": 2,
                 "seed": 11,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -174,26 +174,26 @@
             "settings": {
                 "species": 3,
                 "seed": 3,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -202,26 +202,26 @@
             "settings": {
                 "species": 3,
                 "seed": 11,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -230,26 +230,26 @@
             "settings": {
                 "species": 4,
                 "seed": 3,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -258,26 +258,26 @@
             "settings": {
                 "species": 4,
                 "seed": 11,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -286,26 +286,26 @@
             "settings": {
                 "species": 5,
                 "seed": 3,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -314,26 +314,26 @@
             "settings": {
                 "species": 5,
                 "seed": 11,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -342,26 +342,26 @@
             "settings": {
                 "species": 6,
                 "seed": 3,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         },
@@ -370,43 +370,37 @@
             "settings": {
                 "species": 6,
                 "seed": 11,
-                "height": 1.0,
-                "crownWidth": 1.0,
-                "trunkThickness": 1.0,
-                "foliageDensity": 1.0,
-                "leafSize": 1.0,
+                "height": 1,
+                "crownWidth": 1,
+                "trunkThickness": 1,
+                "foliageDensity": 1,
+                "leafSize": 1,
                 "asymmetry": 0.5,
                 "gnarliness": 0.5,
                 "colorVariation": 0.5,
                 "colorway": 0,
                 "leafTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 },
                 "barkTint": {
-                    "r": 1.0,
-                    "g": 1.0,
-                    "b": 1.0,
-                    "a": 1.0
+                    "r": 1,
+                    "g": 1,
+                    "b": 1,
+                    "a": 1
                 }
             }
         }
     ],
     "activeIds": [
         "oak_3",
-        "oak_11",
         "birch_3",
-        "birch_11",
         "pine_3",
-        "pine_11",
         "spruce_3",
-        "spruce_11",
         "acacia_3",
-        "acacia_11",
         "sakura_3",
-        "sakura_11",
         "palm_3",
         "palm_11"
     ],

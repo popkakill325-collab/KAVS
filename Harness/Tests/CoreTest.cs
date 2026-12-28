@@ -18,6 +18,7 @@ public static class Program
         var noise = new TerrainNoise().ToParams(1337);
         TerrainNoiseSanitizationTest();
         TerrainPaletteSanitizationTest();
+        TreeVariantLayoutTest();
         GridBoundaryTest();
         TerrainHeightmapTest(noise);
         TerrainPaletteTest(noise);
@@ -25,6 +26,34 @@ public static class Program
         TreeRenderModeTest(noise);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
+    }
+
+    static void TreeVariantLayoutTest()
+    {
+        bool valid = ForestLayout.VariantCount == 8 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Oak) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Birch) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Pine) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Spruce) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Acacia) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Sakura) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Palm) == 2;
+
+        for (int species = 0; species < (int)TreeSpecies.Palm; species++)
+            valid &= ForestLayout.GetVariantIndex((TreeSpecies)species) == species &&
+                     ForestLayout.GetSpeciesIndexForVariant(species) == species;
+
+        valid &= ForestLayout.GetVariantIndex(TreeSpecies.Palm, 0) == 6 &&
+                 ForestLayout.GetVariantIndex(TreeSpecies.Palm, 1) == 7 &&
+                 ForestLayout.GetSpeciesIndexForVariant(6) == (int)TreeSpecies.Palm &&
+                 ForestLayout.GetSpeciesIndexForVariant(7) == (int)TreeSpecies.Palm &&
+                 ForestLayout.GetSpeciesIndexForVariant(8) == -1;
+
+        Check("Tree Kit uses six canonical species slots plus two Palm variants",
+            valid,
+            "slots=" + ForestLayout.VariantCount + " Palm=" +
+            ForestLayout.GetVariantIndex(TreeSpecies.Palm, 0) + "/" +
+            ForestLayout.GetVariantIndex(TreeSpecies.Palm, 1));
     }
 
     static void TreeRenderModeTest(NoiseParams np)
@@ -107,6 +136,13 @@ public static class Program
                 foundTreeChunk = true;
             }
         }
+
+        bool variantsInRange = foundTreeChunk;
+        for (int i = 0; i < treePlacementCount; i++)
+            variantsInRange &= ForestLayout.IsVariantIndexValid(trees[i].variant);
+        Check("terrain tree records use only valid compact Tree Kit slots",
+            variantsInRange,
+            "placements=" + treePlacementCount + " slotCount=" + ForestLayout.VariantCount);
 
         Check("forest chunks emit Tree Kit spawn records",
             foundTreeChunk && treePlacementCount > 0,

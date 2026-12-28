@@ -8,6 +8,35 @@ namespace KAVS.World.Trees
     // Compile-time mirror of the species identifiers consumed by Terrain placement jobs.
     public enum TreeSpecies { Oak, Birch, Pine, Spruce, Acacia, Sakura, Palm }
 
+    // Compile-time mirror of the compact 8-entry runtime Tree Kit layout.
+    public static class ForestLayout
+    {
+        public const int PalmVariantCount = 2;
+        public const int PalmVariantStartIndex = (int)TreeSpecies.Palm;
+        public const int VariantCount = 8;
+
+        public static int VariantCountForSpecies(TreeSpecies species) =>
+            species == TreeSpecies.Palm ? PalmVariantCount : 1;
+
+        public static int GetVariantIndex(TreeSpecies species, int variantWithinSpecies = 0)
+        {
+            int speciesIndex = (int)species;
+            if (speciesIndex < 0 || speciesIndex >= 7) return -1;
+            return species == TreeSpecies.Palm
+                ? PalmVariantStartIndex + (variantWithinSpecies <= 0 ? 0 : 1)
+                : speciesIndex;
+        }
+
+        public static int GetSpeciesIndexForVariant(int variant)
+        {
+            if (variant < 0 || variant >= VariantCount) return -1;
+            return variant < PalmVariantStartIndex ? variant : (int)TreeSpecies.Palm;
+        }
+
+        public static bool IsVariantIndexValid(int variant) =>
+            variant >= 0 && variant < VariantCount;
+    }
+
     public struct TreeSpawnData
     {
         public float x, y, z;

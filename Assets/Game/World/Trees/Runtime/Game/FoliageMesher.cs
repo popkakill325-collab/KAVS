@@ -13,9 +13,9 @@ namespace KAVS.World.Trees
     {
         private const float OuterCardShare = 0.38f;
         private const float BaseCardSize = 1.85f;
-        private const int HeroSurfaceSamples = 512;
-        private const int Lod0SurfaceSamples = 256;
-        private const int Lod1SurfaceSamples = 128;
+        private const int Lod0SurfaceSamples = 512;
+        private const int Lod1SurfaceSamples = 256;
+        private const int Lod2SurfaceSamples = 96;
 
         public static void Build(TreeMeshData mesh, TreeShape tree, int triangles, TreeDetail detail)
         {
@@ -41,10 +41,8 @@ namespace KAVS.World.Trees
             var volume = new float[puffCount];
             float totalSurfaceArea = 0f;
             float totalVolume = 0f;
-            int samples = detail == TreeDetail.Hero ? HeroSurfaceSamples :
-                          detail == TreeDetail.Lod0 ? Lod0SurfaceSamples :
-                          detail == TreeDetail.Lod1 ? Lod1SurfaceSamples :
-                          detail == TreeDetail.Lod2 ? 96 : 64;
+            int samples = detail == TreeDetail.Lod0 ? Lod0SurfaceSamples :
+                          detail == TreeDetail.Lod1 ? Lod1SurfaceSamples : Lod2SurfaceSamples;
 
             // Cache exposed directions once. The shell pass uses a deterministic spherical
             // distribution, avoiding random clumps and holes along the visible crown outline.

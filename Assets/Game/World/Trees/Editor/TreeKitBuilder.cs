@@ -19,15 +19,15 @@ namespace KAVS.World.Trees.Editor
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
-        public const string BuildRevision = "2026-12-28-r3";
+        public const string BuildRevision = "2026-12-29-r4";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
-        // LOD group order: Hero, then four card LODs, then the baked impostor.
-        public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2", "LOD3", "LOD4" };
+        // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
+        public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
         // LODGroup uses a virtual size for screen-height calculations. The rendered meshes retain
-        // their real dimensions; 0.36 brings the Hero -> LOD0 handoff close to ~5 m for default trees.
+        // their real dimensions; 0.36 keeps the first LOD0 handoff close to the existing ~5 m anchor.
         private const float LodDistanceSizeMultiplier = 0.36f;
-        // Screen-relative handoffs: Hero, then progressively cheaper cards, then impostor and cull.
-        private static readonly float[] Transitions = { 0.55f, 0.35f, 0.22f, 0.13f, 0.065f, 0.012f };
+        // Screen-relative handoffs: LOD0, LOD1, LOD2, then the impostor and cull.
+        private static readonly float[] Transitions = { 0.55f, 0.22f, 0.065f, 0.012f };
 
         // Kept as a code entry point for older internal callers; Tree Studio is the only user-facing build surface.
         public static void BuildForestKit()
@@ -212,11 +212,11 @@ namespace KAVS.World.Trees.Editor
 
         /// <summary>
         /// Builds into an isolated version folder first. The live Resources Kit is updated only after
-        /// all prefabs, meshes, materials and six LOD levels have passed validation.
+        /// all prefabs, meshes, materials and four LOD levels have passed validation.
         /// </summary>
         public static TreeKit BuildActiveSet(IList<TreeSettings> variants, int activeSpeciesMask, string fingerprint)
         {
-            int required = TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies;
+            int required = ForestLayout.VariantCount;
             if ((activeSpeciesMask & TreeKit.FullSpeciesMask) == 0)
             {
                 Debug.LogError("[KAVS Trees] At least one tree species must remain enabled in the Active Set.");
@@ -226,16 +226,17 @@ namespace KAVS.World.Trees.Editor
             if (variants == null || variants.Count != required)
             {
                 Debug.LogError("[KAVS Trees] Active Set must contain exactly " + required +
-                               " ordered slots (two variants for each species).");
+                               " ordered slots (one per regular species and two for Palm).");
                 return null;
             }
 
             for (int i = 0; i < variants.Count; i++)
             {
-                if (variants[i] == null || (int)variants[i].species != i / ForestLayout.SeedsPerSpecies)
+                int expectedSpeciesIndex = ForestLayout.GetSpeciesIndexForVariant(i);
+                if (variants[i] == null || (int)variants[i].species != expectedSpeciesIndex)
                 {
                     Debug.LogError("[KAVS Trees] Active Set slot " + i +
-                                   " must belong to species " + (TreeSpecies)(i / ForestLayout.SeedsPerSpecies) + ".");
+                                   " must belong to species " + (TreeSpecies)expectedSpeciesIndex + ".");
                     return null;
                 }
 
@@ -361,7 +362,7 @@ namespace KAVS.World.Trees.Editor
                 LODGroup group = prefab.GetComponent<LODGroup>();
                 LOD[] lods = group != null ? group.GetLODs() : null;
                 if (lods == null || lods.Length != LevelNames.Length)
-                    throw new InvalidOperationException("Tree " + prefab.name + " does not contain all six LOD levels.");
+                    throw new InvalidOperationException("Tree " + prefab.name + " does not contain all four LOD levels.");
                 if (group.animateCrossFading || group.fadeMode != LODFadeMode.CrossFade)
                     throw new InvalidOperationException("Tree " + prefab.name + " uses an LOD cross-fade mode that excludes it from GPU Resident Drawer.");
                 

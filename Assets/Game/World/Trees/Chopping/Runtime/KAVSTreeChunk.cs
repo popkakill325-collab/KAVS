@@ -158,8 +158,7 @@ namespace KAVS.World.Trees.Chopping
 
         private void ApplySpawn(TreeSpawnData spawn)
         {
-            if (_kit == null || _kit.entries == null ||
-                spawn.variant < 0 || spawn.variant >= _kit.entries.Length)
+            if (_kit == null || !_kit.TryResolveEntryIndex(spawn.variant, out _))
             {
                 if (!_warnedInvalidVariant)
                 {
@@ -222,8 +221,7 @@ namespace KAVS.World.Trees.Chopping
 
         private void ApplyFarImpostor(TreeSpawnData spawn)
         {
-            if (_kit == null || _kit.entries == null ||
-                spawn.variant < 0 || spawn.variant >= _kit.entries.Length)
+            if (_kit == null || !_kit.TryResolveEntryIndex(spawn.variant, out _))
             {
                 ApplySpawn(spawn); // Reuse the normal validation and one-time diagnostic.
                 return;
@@ -290,19 +288,18 @@ namespace KAVS.World.Trees.Chopping
         {
             mesh = null;
             meshToRoot = Matrix4x4.identity;
-            if (_kit == null || _kit.entries == null ||
-                variant < 0 || variant >= _kit.entries.Length)
+            if (_kit == null || !_kit.TryResolveEntryIndex(variant, out int entryIndex))
                 return false;
 
             if (_farAssetsKit != _kit || _farMeshes == null || _farMeshes.Length != _kit.entries.Length)
                 BuildFarAssetCache();
 
-            if (_farMeshes == null || variant >= _farMeshes.Length ||
-                _farMeshes[variant] == null || _farMaterial == null)
+            if (_farMeshes == null || entryIndex < 0 || entryIndex >= _farMeshes.Length ||
+                _farMeshes[entryIndex] == null || _farMaterial == null)
                 return false;
 
-            mesh = _farMeshes[variant];
-            meshToRoot = _farMeshToRoot[variant];
+            mesh = _farMeshes[entryIndex];
+            meshToRoot = _farMeshToRoot[entryIndex];
             return true;
         }
 
@@ -429,7 +426,17 @@ namespace KAVS.World.Trees.Chopping
 
         private Slot CreateSlot(int variant)
         {
-            GameObject prefab = _kit.entries[variant].prefab;
+            if (_kit == null || !_kit.TryGetEntry(variant, out TreeKit.Entry entry) || entry.prefab == null)
+            {
+                if (!_warnedInvalidVariant)
+                {
+                    _warnedInvalidVariant = true;
+                    Debug.LogError("[KAVS Trees] Tree Kit entry is missing for variant " + variant + ".", this);
+                }
+                return null;
+            }
+
+            GameObject prefab = entry.prefab;
             if (prefab == null)
             {
                 if (!_warnedInvalidVariant)

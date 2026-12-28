@@ -306,7 +306,7 @@ namespace KAVS.World
                                             z = lz,
                                             yawDegrees = rot * 57.2957795f,
                                             scale = size,
-                                            variant = species * 2 + (int)(idLow & 1u),
+                                            variant = ForestLayout.GetVariantIndex((TreeSpecies)species, (int)(idLow & 1u)),
                                             id = id
                                         };
                                     }

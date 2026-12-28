@@ -12,7 +12,7 @@ namespace KAVS.World.Trees.Editor
     /// </summary>
     public class TreeStudioWindow : EditorWindow
     {
-        private enum View { Hero, Lod0, Lod1, Lod2, Lod3, Impostor }
+        private enum View { Lod0, Lod1, Lod2, Impostor }
         private enum Compare { Single, FourSeeds, AllSpecies, AllLods }
         private enum Workspace { Preview, Library, ActiveSet, Runtime }
 
@@ -26,7 +26,7 @@ namespace KAVS.World.Trees.Editor
         [Serializable]
         private sealed class LibraryFile
         {
-            public int version = 1;
+            public int version = 2;
             public List<LibraryEntry> entries = new List<LibraryEntry>();
             public List<string> activeIds = new List<string>();
             public int activeSpeciesMask = TreeKit.FullSpeciesMask;
@@ -64,7 +64,7 @@ namespace KAVS.World.Trees.Editor
                 { "Runtime", "В игре" },
                 { "Cleanup", "Очистка" },
                 { "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.", "Собирайте варианты деревьев в общей библиотеке проекта. Эскиз можно сохранить здесь без создания игровых ассетов." },
-                { "Choose the two variants assigned to each species slot and enable or exclude complete species from world placement.", "Назначьте по два варианта для каждого вида дерева и включайте или исключайте целые виды из генерации мира." },
+                { "Choose one canonical variant per regular species and two Palm variants; enable or exclude complete species from world placement.", "Назначьте по одному основному варианту обычным породам и два варианта пальмы; ненужные породы можно отключить в генерации мира." },
                 { "Bake the selected set into a new isolated generation. Validation runs before the stable runtime Kit reference is switched.", "Соберите выбранный набор в отдельную новую папку. Проверка завершится до переключения стабильной ссылки игрового набора." },
                 { "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.", "В режиме игры отображается именно тот TreeKit, который каждый InfiniteTerrain получил при Setup. В редакторе показан набор для следующего запуска." },
                 { "Audit old generated tree assets. Only files with no external asset dependencies can be deleted.", "Проверьте старые сгенерированные ассеты деревьев. Удалять можно только файлы, на которые нет внешних ссылок." },
@@ -103,11 +103,9 @@ namespace KAVS.World.Trees.Editor
                 { "Bark tint", "Оттенок коры" },
                 { "Compare", "Сравнение" },
                 { "Representation", "Представление" },
-                { "Hero", "Главная модель" },
                 { "Lod0", "LOD 0" },
                 { "Lod1", "LOD 1" },
                 { "Lod2", "LOD 2" },
-                { "Lod3", "LOD 3" },
                 { "Impostor", "Импостор" },
                 { "Single", "Один вариант" },
                 { "FourSeeds", "Четыре сида" },
@@ -139,7 +137,7 @@ namespace KAVS.World.Trees.Editor
                 { "Remove from Library", "Удалить из библиотеки" },
                 { "This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Этот вариант назначен в активном наборе. Сначала замените его в слоте, затем удаляйте из библиотеки." },
                 { "Runtime Active Set", "Активный игровой набор" },
-                { "The world generator addresses variants as species × 2. Keep the 14 stable slots in species order; swap the source variant in each slot and disable a species when it must not spawn.", "Генератор мира обращается к вариантам по схеме «вид × 2». Сохраняйте 14 фиксированных слотов в порядке видов; меняйте варианты внутри слотов и отключайте вид, если он не должен появляться." },
+                { "The world generator uses eight stable slots: one for each regular species and two for Palm. Change the selected source variant without duplicating ordinary species.", "Генератор мира использует восемь фиксированных слотов: по одному для обычных пород и два для пальмы. Обычные породы не дублируются." },
                 { "Enabled in world", "Появляется в мире" },
                 { "This species has no library entries.", "Для этого вида пока нет вариантов в библиотеке." },
                 { "Create default variant", "Создать стандартные варианты" },
@@ -199,7 +197,7 @@ namespace KAVS.World.Trees.Editor
                 { "Variants", "Варианты" },
                 { "Missing", "Отсутствует" },
                 { "Enabled species", "Включённых видов" },
-                { "This Kit does not match the current 14-slot runtime contract.", "Этот Kit не соответствует текущей схеме из 14 игровых слотов." },
+                { "This Kit uses the legacy 14-entry layout. Build Active Set to create the current 8-entry runtime Kit.", "Этот Kit использует старую схему из 14 записей. Соберите Active Set, чтобы создать актуальный игровой Kit из 8 записей." },
                 { "Loaded entries · prefab / LOD / mesh / material references", "Загруженные записи · ссылки на префабы / LOD / меши / материалы" },
                 { "Unknown species", "Неизвестный вид" },
                 { "ENABLED", "ВКЛЮЧЁН" },
@@ -221,7 +219,7 @@ namespace KAVS.World.Trees.Editor
                 { "Library data is not loaded.", "Данные библиотеки не загружены." },
                 { "No tree species are enabled. Enable at least one species before building the runtime set.", "Не включён ни один вид деревьев. Перед сборкой игрового набора включите хотя бы один вид." },
                 { " must reference a Library variant of ", " должен ссылаться на вариант вида " },
-                { "Valid: 14 ordered variants, two per species. Disabled species remain in the Kit layout but are skipped by both near and far runtime render paths.", "Проверка пройдена: 14 упорядоченных вариантов, по два на вид. Отключённые виды остаются в структуре Kit, но пропускаются при ближней и дальней отрисовке." },
+                { "Valid: 8 ordered variants, one per regular species and two for Palm. Disabled species remain in the Kit layout but are skipped by both near and far runtime render paths.", "Проверка пройдена: 8 упорядоченных вариантов — по одному для обычных пород и два для пальмы. Отключённые виды пропускаются при ближней и дальней отрисовке." },
                 { "Update ", "Обновить " },
                 { "This variant is assigned to the Active Set. The saved design changes immediately in the Library, but the game will continue using the baked Kit until you build again.", "Этот вариант назначен в активном наборе. В библиотеке дизайн изменится сразу, но игра продолжит использовать собранный Kit, пока вы не выполните новую сборку." },
                 { "This updates the saved Library variant in place. Existing baked runtime assets are unchanged until you build the Active Set.", "Сохранённый вариант библиотеки будет обновлён на месте. Уже собранные игровые ассеты не изменятся, пока вы не пересоберёте активный набор." },
@@ -358,7 +356,7 @@ namespace KAVS.World.Trees.Editor
         };
 
         [SerializeField] private TreeSettings settings = TreeSettings.Default(TreeSpecies.Oak, 3);
-        [SerializeField] private View view = View.Hero;
+        [SerializeField] private View view = View.Lod0;
         [SerializeField] private Compare compare = Compare.Single;
         [SerializeField] private Workspace workspace = Workspace.Preview;
         [SerializeField] private int workflowStep;
@@ -520,7 +518,7 @@ namespace KAVS.World.Trees.Editor
             string[] descriptions =
             {
                 "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.",
-                "Choose the two variants assigned to each species slot and enable or exclude complete species from world placement.",
+                "Choose one canonical variant per regular species and two Palm variants; enable or exclude complete species from world placement.",
                 "Bake the selected set into a new isolated generation. Validation runs before the stable runtime Kit reference is switched.",
                 "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.",
                 "Audit old generated tree assets. Only files with no external asset dependencies can be deleted."
@@ -735,7 +733,7 @@ namespace KAVS.World.Trees.Editor
                     selectedActiveSlot = -1;
                     settings = entry.settings.Clone();
                     compare = Compare.Single;
-                    view = View.Hero;
+                    view = View.Lod0;
                     dirty = true;
                 }
             }
@@ -793,7 +791,7 @@ namespace KAVS.World.Trees.Editor
         {
             LabelField("Runtime Active Set", EditorStyles.boldLabel);
             HelpBox(
-                "The world generator addresses variants as species × 2. Keep the 14 stable slots in species order; swap the source variant in each slot and disable a species when it must not spawn.",
+                "The world generator uses eight stable slots: one for each regular species and two for Palm. Change the selected source variant without duplicating ordinary species.",
                 MessageType.Info);
 
             using (new EditorGUI.DisabledScope(Application.isPlaying))
@@ -819,27 +817,29 @@ namespace KAVS.World.Trees.Editor
                             }
                         }
 
+                        int slotsForSpecies = ForestLayout.VariantCountForSpecies(species);
                         if (variants.Count == 0)
                         {
                             HelpBox("This species has no library entries.", MessageType.Warning);
                             if (Button("Create default variant"))
                             {
-                                LibraryEntry first = AddLibraryEntry(TreeSettings.Default(species, 3));
-                                LibraryEntry second = AddLibraryEntry(TreeSettings.Default(species, 11));
-                                variants = GetLibraryVariants(species);
-                                if (first != null && second != null)
+                                for (int slot = 0; slot < slotsForSpecies; slot++)
                                 {
-                                    library.activeIds[speciesIndex * ForestLayout.SeedsPerSpecies] = first.id;
-                                    library.activeIds[speciesIndex * ForestLayout.SeedsPerSpecies + 1] = second.id;
+                                    int seed = slot == 0 ? 3 : 11;
+                                    LibraryEntry added = AddLibraryEntry(TreeSettings.Default(species, seed));
+                                    int activeIndex = ForestLayout.GetVariantIndex(species, slot);
+                                    if (added != null && activeIndex >= 0 && activeIndex < library.activeIds.Count)
+                                        library.activeIds[activeIndex] = added.id;
                                 }
+                                variants = GetLibraryVariants(species);
                                 changed = true;
                             }
                         }
                         else
                         {
-                            for (int slot = 0; slot < ForestLayout.SeedsPerSpecies; slot++)
+                            for (int slot = 0; slot < slotsForSpecies; slot++)
                             {
-                                int activeIndex = speciesIndex * ForestLayout.SeedsPerSpecies + slot;
+                                int activeIndex = ForestLayout.GetVariantIndex(species, slot);
                                 string activeId = library.activeIds[activeIndex];
                                 int selected = FindVariantIndex(variants, activeId);
                                 string[] labels = new string[variants.Count];
@@ -851,8 +851,7 @@ namespace KAVS.World.Trees.Editor
                                     string slotLabel = selectedActiveSlot == activeIndex
                                         ? Tr("Slot ") + (slot + 1) + "  ·  " + Tr("PREVIEW")
                                         : Tr("Slot ") + (slot + 1);
-                                    int next = Popup(slotLabel,
-                                        Mathf.Max(0, selected), labels);
+                                    int next = Popup(slotLabel, Mathf.Max(0, selected), labels);
                                     if (next != selected && next >= 0 && next < variants.Count)
                                     {
                                         library.activeIds[activeIndex] = variants[next].id;
@@ -861,7 +860,7 @@ namespace KAVS.World.Trees.Editor
                                         selectedActiveSlot = activeIndex;
                                         settings = variants[next].settings.Clone();
                                         compare = Compare.Single;
-                                        view = View.Hero;
+                                        view = View.Lod0;
                                         dirty = true;
                                         changed = true;
                                     }
@@ -875,7 +874,7 @@ namespace KAVS.World.Trees.Editor
                                             selectedActiveSlot = activeIndex;
                                             settings = chosen.settings.Clone();
                                             compare = Compare.Single;
-                                            view = View.Hero;
+                                            view = View.Lod0;
                                             dirty = true;
                                         }
                                     }
@@ -885,7 +884,6 @@ namespace KAVS.World.Trees.Editor
                                     LabelField(Tr("Using ") + variants[selected].id, EditorStyles.miniLabel);
                             }
                         }
-
                         if ((library.activeSpeciesMask & (1 << speciesIndex)) == 0)
                             LabelField("Excluded from world placement", EditorStyles.miniLabel);
                     }
@@ -1111,8 +1109,8 @@ namespace KAVS.World.Trees.Editor
             for (int i = 0; i < TreeSettings.SpeciesCount; i++)
                 if ((mask & (1 << i)) != 0) enabled++;
             LabelField("Enabled species", enabled + " / " + TreeSettings.SpeciesCount);
-            if (kit.entries != null && kit.entries.Length != TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies)
-                HelpBox("This Kit does not match the current 14-slot runtime contract.", MessageType.Error);
+            if (!kit.HasCurrentEntryLayout)
+                HelpBox("This Kit uses the legacy 14-entry layout. Build Active Set to create the current 8-entry runtime Kit.", MessageType.Error);
 
             showKitEntries = Foldout(showKitEntries, "Loaded entries · prefab / LOD / mesh / material references", true);
             if (!showKitEntries || kit.entries == null)
@@ -1124,7 +1122,7 @@ namespace KAVS.World.Trees.Editor
                 TreeSettings variant = entry.settings;
                 string species = variant != null ? SpeciesLabel(variant.species) : Tr("Unknown species");
                 string seed = variant != null ? variant.seed.ToString() : "?";
-                int speciesIndex = variant != null ? (int)variant.species : i / ForestLayout.SeedsPerSpecies;
+                int speciesIndex = variant != null ? (int)variant.species : -1;
                 bool active = speciesIndex >= 0 && speciesIndex < TreeSettings.SpeciesCount &&
                               (mask & (1 << speciesIndex)) != 0;
 
@@ -1211,14 +1209,14 @@ namespace KAVS.World.Trees.Editor
 
         private bool TryGetActiveVariants(out List<TreeSettings> variants, out string message)
         {
-            variants = new List<TreeSettings>(TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies);
+            variants = new List<TreeSettings>(ForestLayout.VariantCount);
             if (library == null || library.activeIds == null)
             {
                 message = "Library data is not loaded.";
                 return false;
             }
 
-            int required = TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies;
+            int required = ForestLayout.VariantCount;
             if (library.activeIds.Count != required)
             {
                 message = "Active Set must contain exactly " + required + " ordered species slots.";
@@ -1233,8 +1231,10 @@ namespace KAVS.World.Trees.Editor
             for (int i = 0; i < required; i++)
             {
                 LibraryEntry entry = FindLibraryEntry(library.activeIds[i]);
-                TreeSpecies expected = (TreeSpecies)(i / ForestLayout.SeedsPerSpecies);
-                if (entry == null || entry.settings == null || entry.settings.species != expected)
+                int expectedSpeciesIndex = ForestLayout.GetSpeciesIndexForVariant(i);
+                TreeSpecies expected = (TreeSpecies)expectedSpeciesIndex;
+                if (entry == null || entry.settings == null || expectedSpeciesIndex < 0 ||
+                    (int)entry.settings.species != expectedSpeciesIndex)
                 {
                     message = Tr("Slot ") + (i + 1) + Tr(" must reference a Library variant of ") + SpeciesLabel(expected) + ".";
                     return false;
@@ -1242,7 +1242,7 @@ namespace KAVS.World.Trees.Editor
                 variants.Add(entry.settings.Clone());
             }
 
-            message = "Valid: 14 ordered variants, two per species. Disabled species remain in the Kit layout but are skipped by both near and far runtime render paths.";
+            message = "Valid: 8 ordered variants, one per regular species and two for Palm. Disabled species remain in the Kit layout but are skipped by both near and far runtime render paths.";
             return true;
         }
 
@@ -1359,12 +1359,10 @@ namespace KAVS.World.Trees.Editor
                     AddPreview(settings, view, Tr(view.ToString()));
                     break;
                 case Compare.AllLods:
-                    AddPreview(settings, View.Hero, "LOD0.1");
-                    AddPreview(settings, View.Lod0, "LOD0");
-                    AddPreview(settings, View.Lod1, "LOD1");
-                    AddPreview(settings, View.Lod2, "LOD2");
-                    AddPreview(settings, View.Lod3, "LOD3");
-                    AddPreview(settings, View.Impostor, "LOD4");
+                    AddPreview(settings, View.Lod0, "LOD0 · 5,600 tris");
+                    AddPreview(settings, View.Lod1, "LOD1 · 2,500 tris");
+                    AddPreview(settings, View.Lod2, "LOD2 · 700 tris");
+                    AddPreview(settings, View.Impostor, "LOD4 · Impostor");
                     break;
                 case Compare.FourSeeds:
                     for (int i = 0; i < 4; i++)
@@ -1418,7 +1416,7 @@ namespace KAVS.World.Trees.Editor
             if (mode == View.Impostor)
             {
                 var image = ImpostorBaker.Bake(
-                    GameTreeGenerator.Build(shape, TreeDetail.Hero), TreeMeshUtility.AtlasMips());
+                    GameTreeGenerator.Build(shape, TreeDetail.Lod0), TreeMeshUtility.AtlasMips());
                 Texture2D albedo = Temp(TreeMeshUtility.ToTexture(
                     AlphaMips.Build(image.albedo, image.width, image.height, 8, 1),
                     image.width, image.height, false, "albedo"));
@@ -1456,14 +1454,33 @@ namespace KAVS.World.Trees.Editor
                 }
                 catch (Exception exception)
                 {
-                    Debug.LogWarning("[KAVS Tree Studio] Could not read the variant library. Rebuilding defaults.\n" + exception.Message);
+                    Debug.LogWarning("[KAVS Tree Studio] Could not read the variant library. Rebuilding defaults.\\n" + exception.Message);
                 }
             }
 
-            if (library == null || library.version != 1)
+            if (library == null || (library.version != 1 && library.version != 2))
                 library = new LibraryFile();
             if (library.entries == null) library.entries = new List<LibraryEntry>();
             if (library.activeIds == null) library.activeIds = new List<string>();
+
+            if (library.version == 1)
+            {
+                // Keep one selected variant for each regular species and both Palm slots.
+                List<string> legacyIds = library.activeIds;
+                var compactIds = new List<string>(ForestLayout.VariantCount);
+                for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
+                {
+                    TreeSpecies species = (TreeSpecies)speciesIndex;
+                    int slotCount = ForestLayout.VariantCountForSpecies(species);
+                    for (int slot = 0; slot < slotCount; slot++)
+                    {
+                        int legacyIndex = speciesIndex * ForestLayout.LegacySeedsPerSpecies + slot;
+                        compactIds.Add(legacyIndex < legacyIds.Count ? legacyIds[legacyIndex] : string.Empty);
+                    }
+                }
+                library.activeIds = compactIds;
+                library.version = 2;
+            }
 
             if (library.entries.Count == 0)
             {
@@ -1481,16 +1498,17 @@ namespace KAVS.World.Trees.Editor
             {
                 TreeSpecies species = (TreeSpecies)speciesIndex;
                 List<LibraryEntry> variants = GetLibraryVariants(species);
-                while (variants.Count < ForestLayout.SeedsPerSpecies)
+                int slotCount = ForestLayout.VariantCountForSpecies(species);
+                while (variants.Count < slotCount)
                 {
                     int seed = variants.Count == 0 ? 3 : 11;
                     AddLibraryEntry(TreeSettings.Default(species, seed));
                     variants = GetLibraryVariants(species);
                 }
 
-                for (int slot = 0; slot < ForestLayout.SeedsPerSpecies; slot++)
+                for (int slot = 0; slot < slotCount; slot++)
                 {
-                    int index = speciesIndex * ForestLayout.SeedsPerSpecies + slot;
+                    int index = ForestLayout.GetVariantIndex(species, slot);
                     if (library.activeIds.Count <= index)
                         library.activeIds.Add(variants[slot].id);
                     else
@@ -1502,10 +1520,11 @@ namespace KAVS.World.Trees.Editor
                 }
             }
 
-            if (library.activeIds.Count > TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies)
-                library.activeIds.RemoveRange(TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies,
-                    library.activeIds.Count - TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies);
+            if (library.activeIds.Count > ForestLayout.VariantCount)
+                library.activeIds.RemoveRange(ForestLayout.VariantCount,
+                    library.activeIds.Count - ForestLayout.VariantCount);
 
+            library.version = 2;
             library.activeSpeciesMask &= TreeKit.FullSpeciesMask;
             SaveLibrary();
             if (FindLibraryEntry(selectedLibraryId) == null && library.entries.Count > 0)
@@ -1521,6 +1540,7 @@ namespace KAVS.World.Trees.Editor
             if (library == null || Application.isPlaying)
                 return;
 
+            library.version = 2;
             try
             {
                 string directory = Path.GetDirectoryName(LibraryFullPath);

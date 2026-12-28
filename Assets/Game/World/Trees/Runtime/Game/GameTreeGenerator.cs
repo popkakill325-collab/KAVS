@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace KAVS.World.Trees
 {
-    /// <summary>Mesh detail levels, nearest first. The impostor follows Lod1.</summary>
-    public enum TreeDetail { Hero, Lod0, Lod1, Lod2, Lod3 }
+    /// <summary>Generated mesh detail levels, nearest first. The baked impostor is LOD4.</summary>
+    public enum TreeDetail { Lod0, Lod1, Lod2 }
 
     /// <summary>
     /// Builds one detail level inside a fixed triangle budget: the wood is built first and the
@@ -12,12 +12,13 @@ namespace KAVS.World.Trees
     /// </summary>
     public static class GameTreeGenerator
     {
-        public const int DetailCount = 5;
+        public const int DetailCount = 3;
 
-        // indexed by TreeDetail
-        private static readonly int[] Target = { 8000, 4000, 2000, 1000, 500 };
-        private static readonly int[] Minimum = { 7600, 3800, 1900, 950, 475 };
-        private static readonly int[] Maximum = { 8400, 4200, 2100, 1050, 525 };
+        // Whole-tree triangle targets, including bark and foliage. The ±5% range
+        // accommodates species-specific branch topology while keeping each LOD bounded.
+        private static readonly int[] Target = { 5600, 2500, 700 };
+        private static readonly int[] Minimum = { 5320, 2375, 665 };
+        private static readonly int[] Maximum = { 5880, 2625, 735 };
 
         public static int MinTriangles(TreeDetail d) => Minimum[(int)d];
         public static int MaxTriangles(TreeDetail d) => Maximum[(int)d];

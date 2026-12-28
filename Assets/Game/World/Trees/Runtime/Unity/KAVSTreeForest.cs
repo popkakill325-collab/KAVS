@@ -34,11 +34,11 @@ namespace KAVS.World.Trees
             }
             foreach (var tree in ForestLayout.Generate(count, seed))
             {
-                int variant = tree.variant % kit.entries.Length;
-                if (!kit.IsVariantActive(variant))
+                int variant = tree.variant % ForestLayout.VariantCount;
+                if (!kit.IsVariantActive(variant) || !kit.TryGetEntry(variant, out TreeKit.Entry entry))
                     continue;
 
-                var prefab = kit.entries[variant].prefab;
+                var prefab = entry.prefab;
                 if (prefab == null)
                     continue;
 
