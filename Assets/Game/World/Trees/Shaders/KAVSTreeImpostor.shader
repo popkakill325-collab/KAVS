@@ -15,6 +15,7 @@ Shader "KAVS/World/Trees/Impostor"
         _LeafPBR ("Leaf PBR (0 = painted toon)", Range(0, 1)) = 1
         _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.22
         _LeafWrap ("Light through leaves", Range(0, 1)) = 0.5
+        _Rim ("Rim light", Range(0, 2)) = 0.2
     }
 
     SubShader
@@ -29,7 +30,7 @@ Shader "KAVS/World/Trees/Impostor"
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
         CBUFFER_START(UnityPerMaterial)
             float _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
-            float _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap;
+            float _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap, _Rim;
             float4 _AtlasScale;
         CBUFFER_END
 
@@ -152,9 +153,11 @@ Shader "KAVS/World/Trees/Impostor"
                 float3 color;
                 if (data.b > 0.5)
                 {
-                    float3 painted = SPToon(albedo, n, input.positionWS, data.a, true, _ShadowStrength, _Translucency);
-                    float3 lit = SPLitLeaf(albedo, n, input.positionWS, input.positionCS, data.a, input.fog,
-                                           _LeafSmoothness, _LeafWrap, _ShadowStrength, _Translucency);
+                    float3 shadowPos = input.positionWS + GetMainLight().direction * 1.2;
+                    float3 rim = albedo * _Rim;
+                    float3 painted = SPToon(albedo, n, input.positionWS, shadowPos, data.a, _ShadowStrength, _Translucency, rim);
+                    float3 lit = SPLitLeaf(albedo, n, input.positionWS, input.positionCS, shadowPos, data.a, input.fog,
+                                           _LeafSmoothness, _LeafWrap, _ShadowStrength, _Translucency, rim);
                     color = lerp(painted, lit, _LeafPBR);
                 }
                 else

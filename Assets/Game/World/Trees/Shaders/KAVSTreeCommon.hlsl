@@ -28,34 +28,36 @@ float3 SPWindOffset(float3 positionWS, float4 wind, float amount)
     return offset * strength;
 }
 
+// strongest along the silhouette of the volume, mostly on the side the sun reaches
+float SPRim(float3 n, float3 v, float3 l)
+{
+    float edge = 1.0 - saturate(dot(n, v));
+    return edge * edge * edge * saturate(dot(n, l) * 0.6 + 0.5);
+}
+
 // Painted toon light: a soft step from a cool shade to the sunlit colour. The crown gradient itself is
 // baked into vertex colours, so the picture stays close to the palette under any sun intensity.
-float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
-              float shadowStrength, float backLight)
+float3 SPToon(float3 albedo, float3 n, float3 positionWS, float3 shadowPos, float ao,
+              float shadowStrength, float backLight, float3 rim)
 {
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
-    Light probe = GetMainLight();
-    // leaves look up their shadow well toward the sun: a crown shades itself as masses, not card by card
-    float3 shadowPos = positionWS + probe.direction * (leaf ? 1.2 : 0.1);
     Light sun = GetMainLight(TransformWorldToShadowCoord(shadowPos), positionWS, half4(1, 1, 1, 1));
-    float shadow = lerp(1.0, sun.shadowAttenuation, leaf ? shadowStrength : 0.85);
+    float shadow = lerp(1.0, sun.shadowAttenuation, shadowStrength);
 
     // strong suns are capped so colours do not burn out; dim and tinted suns still work
     float3 tint = sun.color / max(1.0, max(sun.color.r, max(sun.color.g, sun.color.b)));
     tint *= sun.distanceAttenuation;
 
     float ndl = dot(n, sun.direction);
-    float lit = smoothstep(leaf ? -0.5 : -0.15, leaf ? 0.75 : 0.35, ndl) * shadow;
+    float lit = smoothstep(-0.5, 0.75, ndl) * shadow;
     float3 color = albedo * lerp(float3(0.6, 0.68, 0.84), float3(1.08, 1.08, 1.08), lit) * tint;
     color += albedo * max(SampleSH(n), 0.0) * 0.12;
     color *= lerp(0.72, 1.0, ao);
 
-    if (leaf)
-    {
-        // a warm glow when looking into the sun
-        float back = pow(saturate(-dot(v, sun.direction)), 4.0);
-        color += albedo * tint * (back * backLight * shadow * ao);
-    }
+    // a warm glow when looking into the sun, and a lit edge along the silhouette
+    float back = pow(saturate(-dot(v, sun.direction)), 4.0);
+    color += albedo * tint * (back * backLight * shadow * ao);
+    color += rim * tint * (SPRim(n, v, sun.direction) * shadow);
     return color;
 }
 
@@ -84,11 +86,11 @@ half3 SPLit(float3 albedo, float3 n, float3 positionWS, float4 positionCS, float
 }
 
 // Foliage: PBR plus the light a thin leaf lets through (wrapped diffuse and a glow against the sun).
-half3 SPLitLeaf(float3 albedo, float3 n, float3 positionWS, float4 positionCS, float ao, float fog,
-                float smoothness, float wrap, float shadowStrength, float backLight)
+// shadowPos: the point toward the sun where the shadow map is read, outside the leaf's own mass.
+half3 SPLitLeaf(float3 albedo, float3 n, float3 positionWS, float4 positionCS, float3 shadowPos, float ao,
+                float fog, float smoothness, float wrap, float shadowStrength, float backLight, float3 rim)
 {
-    Light probe = GetMainLight();
-    float4 shadowCoord = TransformWorldToShadowCoord(positionWS + probe.direction * 1.2);
+    float4 shadowCoord = TransformWorldToShadowCoord(shadowPos);
     float3 color = SPLit(albedo, n, positionWS, positionCS, shadowCoord, smoothness, ao, fog);
 
     Light sun = GetMainLight(shadowCoord, positionWS, half4(1, 1, 1, 1));
@@ -98,6 +100,7 @@ half3 SPLitLeaf(float3 albedo, float3 n, float3 positionWS, float4 positionCS, f
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
     float back = pow(saturate(-dot(v, sun.direction)), 4.0) * backLight;
     color += albedo * sun.color * ((through + back) * shadow * ao);
+    color += rim * sun.color * (SPRim(n, v, sun.direction) * shadow);
     return color;
 }
 

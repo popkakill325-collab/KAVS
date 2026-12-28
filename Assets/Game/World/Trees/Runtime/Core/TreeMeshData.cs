@@ -20,6 +20,11 @@ namespace KAVS.World.Trees
         public readonly List<Vector4> uv1 = new List<Vector4>(8192);
         /// <summary>Bark only (zero on leaves): tangent for the normal map, w = -(1 + bark layer).</summary>
         public readonly List<Vector4> tangents = new List<Vector4>(8192);
+        /// <summary>Cards and cores only (default elsewhere). Their colour is the middle of the gradient and
+        /// alpha the card's shade / ShadeRange; the gradient ends replace normal and tangent in the Mesh.</summary>
+        public readonly List<CanopyVolume> volumes = new List<CanopyVolume>(8192);
+        public readonly List<Color32> shadeColours = new List<Color32>(8192);
+        public readonly List<Color32> lightColours = new List<Color32>(8192);
         public readonly List<int> barkTriangles = new List<int>(8192);
         public readonly List<int> foliageTriangles = new List<int>(8192);
         /// <summary>Largest distance a card corner reaches from its centre (needed for culling bounds).</summary>
@@ -32,6 +37,9 @@ namespace KAVS.World.Trees
                        Vector4 tangent = default)
         {
             tangents.Add(tangent);
+            volumes.Add(default);
+            shadeColours.Add(default);
+            lightColours.Add(default);
             positions.Add(p);
             normals.Add(n);
             colors.Add(c);

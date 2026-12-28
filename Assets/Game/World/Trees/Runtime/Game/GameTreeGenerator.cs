@@ -15,7 +15,7 @@ namespace KAVS.World.Trees
         public const int DetailCount = 3;
 
         // indexed by TreeDetail
-        private static readonly int[] Target = { 5900, 1950, 490 };
+        private static readonly int[] Target = { 5600, 1800, 460 };
         private static readonly int[] Minimum = { 5000, 1200, 300 };
         private static readonly int[] Maximum = { 6000, 2000, 500 };
 
