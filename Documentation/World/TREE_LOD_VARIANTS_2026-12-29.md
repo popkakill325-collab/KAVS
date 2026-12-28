@@ -16,7 +16,7 @@ The active Tree Kit contains **8 logical slots** in stable order:
 
 Terrain placement, the editor Active Set, the test forest and near/far render paths use the same compact logical indices. Regular species always resolve to their single canonical entry; only Palm selects between two entries.
 
-The previous serialized 14-entry Kit remains readable until the next successful **BAKE & APPLY ACTIVE SET**. Compatibility resolution maps regular species to their first legacy entry and maps both Palm slots to both legacy Palm entries. New builds write entry layout version 2 and contain exactly eight prefabs. Old generated assets are not removed during this migration.
+The previous serialized 14-entry Kit remains readable until the next successful **BAKE & APPLY ACTIVE SET**. Compatibility resolution maps regular species to their first selected legacy entry and maps both Palm slots to both legacy Palm entries. The Tree Studio migration keeps those eight assigned designs and removes unassigned regular-species duplicates from the editable Library. New builds write entry layout version 2 and contain exactly eight prefabs. Old generated assets and the previous active Kit remain untouched until a successful bake.
 
 ## Geometry and transitions
 

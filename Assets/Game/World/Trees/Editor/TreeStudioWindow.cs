@@ -26,7 +26,7 @@ namespace KAVS.World.Trees.Editor
         [Serializable]
         private sealed class LibraryFile
         {
-            public int version = 2;
+            public int version = 3;
             public List<LibraryEntry> entries = new List<LibraryEntry>();
             public List<string> activeIds = new List<string>();
             public int activeSpeciesMask = TreeKit.FullSpeciesMask;
@@ -1458,12 +1458,14 @@ namespace KAVS.World.Trees.Editor
                 }
             }
 
-            if (library == null || (library.version != 1 && library.version != 2))
+            if (library == null || library.version < 1 || library.version > 3)
                 library = new LibraryFile();
             if (library.entries == null) library.entries = new List<LibraryEntry>();
             if (library.activeIds == null) library.activeIds = new List<string>();
 
-            if (library.version == 1)
+            bool compactLegacyLibrary = library.version < 3 ||
+                                        library.activeIds.Count == ForestLayout.LegacyVariantCount;
+            if (library.activeIds.Count == ForestLayout.LegacyVariantCount)
             {
                 // Keep one selected variant for each regular species and both Palm slots.
                 List<string> legacyIds = library.activeIds;
@@ -1524,7 +1526,22 @@ namespace KAVS.World.Trees.Editor
                 library.activeIds.RemoveRange(ForestLayout.VariantCount,
                     library.activeIds.Count - ForestLayout.VariantCount);
 
-            library.version = 2;
+            if (compactLegacyLibrary)
+            {
+                // The compact design library keeps only the currently assigned canonical entries:
+                // one for each regular species and both Palm choices. Old generated Kit assets are untouched.
+                var canonicalEntries = new List<LibraryEntry>(ForestLayout.VariantCount);
+                var retainedIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string activeId in library.activeIds)
+                {
+                    LibraryEntry entry = FindLibraryEntry(activeId);
+                    if (entry != null && retainedIds.Add(entry.id))
+                        canonicalEntries.Add(entry);
+                }
+                library.entries = canonicalEntries;
+            }
+
+            library.version = 3;
             library.activeSpeciesMask &= TreeKit.FullSpeciesMask;
             SaveLibrary();
             if (FindLibraryEntry(selectedLibraryId) == null && library.entries.Count > 0)
@@ -1540,7 +1557,7 @@ namespace KAVS.World.Trees.Editor
             if (library == null || Application.isPlaying)
                 return;
 
-            library.version = 2;
+            library.version = 3;
             try
             {
                 string directory = Path.GetDirectoryName(LibraryFullPath);
@@ -1558,6 +1575,10 @@ namespace KAVS.World.Trees.Editor
         private LibraryEntry AddLibraryEntry(TreeSettings candidate)
         {
             if (candidate == null)
+                return null;
+
+            int limit = ForestLayout.VariantCountForSpecies(candidate.species);
+            if (GetLibraryVariants(candidate.species).Count >= limit)
                 return null;
 
             string stem = candidate.species.ToString().ToLowerInvariant() + "_" + candidate.seed;
@@ -1618,6 +1639,12 @@ namespace KAVS.World.Trees.Editor
                     statusMessage = "This exact design already exists in the Library.";
                     return;
                 }
+            }
+
+            if (GetLibraryVariants(settings.species).Count >= ForestLayout.VariantCountForSpecies(settings.species))
+            {
+                statusMessage = "The canonical Library slot is already occupied. Update the existing variant instead of adding another.";
+                return;
             }
 
             LibraryEntry added = AddLibraryEntry(settings);

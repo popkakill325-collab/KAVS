@@ -437,15 +437,6 @@ namespace KAVS.World.Trees.Chopping
             }
 
             GameObject prefab = entry.prefab;
-            if (prefab == null)
-            {
-                if (!_warnedInvalidVariant)
-                {
-                    _warnedInvalidVariant = true;
-                    Debug.LogError("[KAVS Trees] Tree Kit contains a null prefab for variant " + variant + ".", this);
-                }
-                return null;
-            }
 
             GameObject root = Instantiate(prefab, transform, false);
             root.name = prefab.name;
