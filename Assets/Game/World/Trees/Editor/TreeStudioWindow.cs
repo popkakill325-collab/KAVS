@@ -109,6 +109,17 @@ namespace KAVS.World.Trees.Editor
                 { "Lod2", "LOD 2" },
                 { "Lod3", "LOD 3" },
                 { "Impostor", "Импостор" },
+                { "Single", "Один вариант" },
+                { "FourSeeds", "Четыре сида" },
+                { "AllSpecies", "Все виды" },
+                { "AllLods", "Все уровни LOD" },
+                { "Species", "Видовая" },
+                { "Autumn", "Осенняя" },
+                { "Red", "Красная" },
+                { "White", "Белая" },
+                { "Lilac", "Сиреневая" },
+                { "Teal", "Бирюзовая" },
+                { "ACTIVE", "АКТИВЕН" },
                 { "Save design as new Library variant", "Сохранить дизайн как новый вариант библиотеки" },
                 { "Update selected Library variant", "Обновить выбранный вариант библиотеки" },
                 { "The preview species differs from the selected entry. Save it as a new variant or select a Library entry of the same species to update.", "Вид дерева в предпросмотре отличается от выбранной записи. Сохраните его как новый вариант или выберите запись того же вида для обновления." },
@@ -223,7 +234,8 @@ namespace KAVS.World.Trees.Editor
                 { " to the project Library.", " — в библиотеку проекта." },
                 { "Could not add the preview design to the Library.", "Не удалось добавить дизайн предпросмотра в библиотеку." },
                 { "Library save failed. Check file permissions and the Unity Console.", "Не удалось сохранить библиотеку. Проверьте права доступа к файлу и Unity Console." },
-                { "Could not read the variant library. Rebuilding defaults.", "Не удалось прочитать библиотеку вариантов. Создаются стандартные записи." }
+                { "Could not read the variant library. Rebuilding defaults.", "Не удалось прочитать библиотеку вариантов. Создаются стандартные записи." },
+                { "Cleanup is locked until Tree Studio has successfully baked and activated a versioned Active Set.", "Очистка заблокирована, пока Студия деревьев не собрала и не активировала версионированный набор." }
             };
 
         private static string Tr(string value)
@@ -233,6 +245,18 @@ namespace KAVS.World.Trees.Editor
             if (value.StartsWith("Slot ", StringComparison.Ordinal)) return "Слот " + value.Substring(5);
             if (value.StartsWith("Seed ", StringComparison.Ordinal)) return "Сид " + value.Substring(5);
             if (value.StartsWith("Using ", StringComparison.Ordinal)) return "Используется: " + value.Substring(6);
+            if (value.StartsWith("Active Set must contain exactly ", StringComparison.Ordinal))
+                return "В активном наборе должно быть ровно " + value.Substring(32).Replace(" ordered species slots.", " упорядоченных слотов видов.");
+            if (value.StartsWith("Update ", StringComparison.Ordinal)) return "Обновить " + value.Substring(7);
+            if (value.EndsWith(" assets (external references)", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 29) + " ассетов (внешние ссылки)";
+            if (value.EndsWith(" assets", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 7) + " ассетов";
+            if (value.EndsWith(" vertices", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 9) + " вершин";
+            if (value.Contains("no shader")) return value.Replace("no shader", "шейдер отсутствует");
+            if (value.EndsWith("  ·  ACTIVE", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 11) + "  ·  АКТИВЕН";
             const string reviewPrefix = "Review exact files to delete · ";
             if (value.StartsWith(reviewPrefix, StringComparison.Ordinal))
                 return "Проверить список файлов для удаления · " + value.Substring(reviewPrefix.Length);
@@ -1129,10 +1153,10 @@ namespace KAVS.World.Trees.Editor
                         string lodName = lodIndex < TreeKitBuilder.LevelNames.Length
                             ? TreeKitBuilder.LevelNames[lodIndex]
                             : "LOD" + lodIndex;
-                        string meshInfo = mesh != null ? mesh.name + " · " + mesh.vertexCount + " vertices" : "MISSING MESH";
+                        string meshInfo = mesh != null ? mesh.name + " · " + mesh.vertexCount + " " + Tr("vertices") : Tr("MISSING MESH");
                         string materialInfo = material != null
-                            ? material.name + " · " + (material.shader != null ? material.shader.name : "no shader")
-                            : "MISSING MATERIAL";
+                            ? material.name + " · " + (material.shader != null ? material.shader.name : Tr("no shader"))
+                            : Tr("MISSING MATERIAL");
                         LabelField(lodName, meshInfo + "  |  " + materialInfo, EditorStyles.miniLabel);
                     }
                 }
@@ -1208,7 +1232,7 @@ namespace KAVS.World.Trees.Editor
                 TreeSpecies expected = (TreeSpecies)(i / ForestLayout.SeedsPerSpecies);
                 if (entry == null || entry.settings == null || entry.settings.species != expected)
                 {
-                    message = Tr("Slot ") + (i + 1) + Tr(" must reference a Library variant of ") + SpeciesLabel(expected) + "."
+                    message = Tr("Slot ") + (i + 1) + Tr(" must reference a Library variant of ") + SpeciesLabel(expected) + ".";
                     return false;
                 }
                 variants.Add(entry.settings.Clone());
