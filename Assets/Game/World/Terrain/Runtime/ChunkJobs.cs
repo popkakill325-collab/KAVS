@@ -163,12 +163,14 @@ namespace KAVS.World
     }
 
     /// <summary>
-    /// Near trees become interactive placements; distant trees, understorey bushes and rocks share a combined chunk mesh.
+    /// Emits deterministic tree placements for both near and far rendering. KAVSTreeChunk uses
+    /// interactive Tree Kit prefabs near the player and batches baked impostors at distance.
+    /// Only understorey bushes and rocks are written into the combined chunk props mesh.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     struct BuildPropsJob : IJob
     {
-        // Worst case: a 204-vertex oak/sakura plus the 180-vertex three-boulder cluster.
+        // Capacity covers the largest remaining per-cell bush and rock combination.
         public const int MaxPerCell = 384;
 
         public int2 coord;
