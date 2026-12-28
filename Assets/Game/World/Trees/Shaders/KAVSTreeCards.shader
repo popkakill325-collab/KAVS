@@ -95,7 +95,14 @@ Shader "KAVS/World/Trees/Cards"
 
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
-            o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+
+            // Compute canopy shading from the card centre before its billboard corners
+            // are expanded. This keeps the normal field fixed as the camera rotates.
+            float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+            if (leaf > 0.5 && input.crownVolume.w > 0.001)
+                normalWS = KAVSTreeCanopyNormal(input.positionOS.xyz, input.crownVolume,
+                                                normalWS, _VolumeShading);
+            o.normalWS = normalWS;
             // zero on leaves, so not normalised here
             o.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz, false), -GetOddNegativeScale());
             o.crownVolume = input.crownVolume;
@@ -136,8 +143,9 @@ Shader "KAVS/World/Trees/Cards"
             float3 n = normalize(input.normalWS);
             if (input.uv.z > 0.5)
             {
+                // Canopy normals were evaluated once at the card centre in Build().
                 if (input.crownVolume.w > 0.001)
-                    return KAVSTreeCanopyNormal(input.positionWS, input.crownVolume, n, _VolumeShading);
+                    return n;
                 float3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 return dot(n, view) < 0.0 ? -n : n;
             }
