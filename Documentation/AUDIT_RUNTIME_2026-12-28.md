@@ -240,7 +240,7 @@ At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates
 
 **Evidence:** run `52192222577` built the Unity Player and passed Core Harness, but the Integration Harness reported `tiles=126 near=29 far=97 correctly configured=122` for the smooth Terrain LOD assertion.
 
-**Failure mechanism:** the test compared the pixel-error setting of every resident chunk against the current camera center, including four hidden preloaded chunks retained for the next reveal. Those chunks are intentionally inactive and are not rendered; their previous LOD value is allowed to remain until they enter the visible radius. The test therefore treated valid hidden preload state as a render-policy failure.
+**Failure mechanism:** the test compared the pixel-error setting of every resident chunk against the current camera center, even though the resident set also contains hidden preload chunks. Such chunks are intentionally not rendered and may retain their previous LOD value until they enter the visible radius. The failure output did not include a visibility breakdown for the four mismatches, so it does not prove that all four were hidden; it does prove that the assertion checked more tiles than the visible-rendering contract requires.
 
 **Correction:** the Integration Harness now counts near/far LOD coverage and validates pixel error, maximum LOD, basemap distance and instancing only for chunks whose GameObject is active. It asserts that every visible chunk is correctly configured, while separate preload tests continue to validate hidden preparation and reveal reuse.
 
