@@ -25,6 +25,7 @@
 Исторические аудиты сохраняют состояние на дату создания и не являются гарантией текущего состояния:
 - [Baseline audit, 18 Dec 2026](BASELINE_AUDIT_2026-12-18.md).
 - [Optimization audit, 20 Dec 2026](OPTIMIZATION_AUDIT_2026-12-20.md).
+- [Performance regression review, 26 Dec 2026](PERFORMANCE_REGRESSION_REVIEW_2026-12-26.md) — историческое сравнение ветки аудита; гипотезы требуют актуального Unity Profiler A/B.
 - [Исторический аудит player-physics, 26 Dec 2026](AUDIT_LOG_CURRENT_2026-12-26.md) — относится к предыдущей ветке разработки.
 
 ## Художественные и игровые референсы
