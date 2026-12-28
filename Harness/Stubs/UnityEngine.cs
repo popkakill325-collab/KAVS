@@ -217,11 +217,11 @@ namespace UnityEngine
         public Material sharedMaterial;
         public Rendering.ShadowCastingMode shadowCastingMode;
         public bool receiveShadows;
-        public new bool enabled = true;
+        public bool enabled = true;
     }
     public class MeshRenderer : Renderer { }
     public class MeshFilter : Component { public Mesh sharedMesh; }
-    public class Collider : Component { public new bool enabled = true; }
+    public class Collider : Component { public bool enabled = true; }
     public class MeshCollider : Collider { public Mesh sharedMesh; }
 
     public class Mesh : Object
