@@ -143,7 +143,7 @@ Current architecture documents now describe the KCC water hookup and tree choppi
 
 - Scanned all 88 project-owned C# files under `Assets/Game`, `Assets/Editor` and `Harness` for TODO/FIXME, `NotImplementedException`, obsolete Starter Assets controller references and external service/provider mentions.
 - No TODO/FIXME or unimplemented exception stubs were found. Remaining occurrences of the word “temporary” refer to legitimate RenderTexture lifetime and TreeStudio preview-object ownership.
-- Scanned project-owned shader sources and Markdown/HTML documentation for external provider names and neural-network terminology. The three historical reference-note attributions were rewritten to cite the source videos directly; no provider attribution remains in the current project-owned docs/source scan.
+- Scanned project-owned shader sources and Markdown/HTML documentation for external service and vendor names. The three historical reference-note attributions were rewritten to cite the source videos directly; no external service attribution remains in the current project-owned docs/source scan.
 - Remaining `CharacterController` text in code is limited to a generic collision exclusion in `GroundProbe` and an explicit comment that the KCC player does not receive a Unity CharacterController. Water comments now describe KCC movement ownership.
 
 **Unity asset metadata**
@@ -214,3 +214,14 @@ At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates
 **Harness coverage:** `TreeRenderModeTest` verifies that a near chunk emits interactive tree placements, a far chunk emits merged tree vertices with zero prefab placements, and a felled ID is absent in both modes. `IntegrationTest` also verifies that the props-buffer pool matches all three capacities, including the new felled-ID snapshot capacity.
 
 **Runtime validation still required:** Unity Player build `52190004158` passed with `Errors: 0`, and Core Harness passed. Integration Harness compilation exposed stale buffer-pool test calls; these were corrected in `e2d18b9`. Follow-up run `52192222577` is queued. Play Mode and target-machine FPS have not been measured. The FPS improvement is strongly supported by the removed per-tree object workload, but it is not yet a measured benchmark. Compare `KAVSTreeChunk` active slot count, Renderer count, `BuildPropsJob` completion and frame time at the same seed/preset before and after.
+
+
+### AUD-RUNTIME-011 — Duplicate compile-time tree contracts in Harness (High, test infrastructure)
+
+**Evidence:** commit `852d213` appended tree contract types to `Harness/Stubs/Kavs.cs`, while the parent branch already contained the authoritative `Harness/Stubs/TreeRuntime.cs` with the same `TreeSpecies`, `TreeSpawnData`, `TreeKit` and `KAVSTreeChunk` declarations.
+
+**Failure mechanism:** compiling both stub files would declare those types twice. The source change was caught during review before the result of the queued Actions run was treated as valid.
+
+**Correction in `b4b9adc`:** removed the duplicate tree declarations from `Kavs.cs`. `TreeRuntime.cs` remains the single compile-time boundary for tree types. Kept the independent cleanup of two redundant `new` modifiers in the Unity API stubs, which removes CS0109 warnings.
+
+**Validation:** source re-fetch confirms that `Kavs.cs` no longer declares `KAVS.World.Trees` types and `TreeRuntime.cs` contains the complete compile-time boundary, including the seven species identifiers and `SetRenderingEnabled`. The Actions run for `852d213` predates this correction and is not valid evidence for `b4b9adc`; validation for the corrected HEAD is pending.
