@@ -85,6 +85,8 @@ namespace KAVS.World.Trees.Editor
         private TreeKitBuilder.CleanupReport cleanupReport;
         private readonly HashSet<string> cleanupSelection = new HashSet<string>(StringComparer.Ordinal);
         private Vector2 cleanupScroll;
+        private Vector2 cleanupPathScroll;
+        private bool showCleanupContents;
         private bool cleanupCompleted;
         private bool currentRuntimeKitMatches;
         private double nextRuntimeRefresh;
@@ -720,8 +722,35 @@ namespace KAVS.World.Trees.Editor
                         EditorGUILayout.EndScrollView();
 
                         int selectedCount = 0;
+                        int selectedAssetCount = 0;
                         foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
-                            if (cleanupSelection.Contains(group.root)) selectedCount++;
+                        {
+                            if (!cleanupSelection.Contains(group.root))
+                                continue;
+                            selectedCount++;
+                            selectedAssetCount += group.assetCount;
+                        }
+
+                        showCleanupContents = EditorGUILayout.Foldout(showCleanupContents,
+                            "Review exact files to delete · " + selectedAssetCount + " assets", true);
+                        if (showCleanupContents && selectedCount > 0)
+                        {
+                            cleanupPathScroll = EditorGUILayout.BeginScrollView(cleanupPathScroll,
+                                GUILayout.MinHeight(100f), GUILayout.MaxHeight(190f));
+                            foreach (string assetPath in cleanupReport.safePaths)
+                            {
+                                foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
+                                {
+                                    if (cleanupSelection.Contains(group.root) &&
+                                        assetPath.StartsWith(group.root + "/", StringComparison.Ordinal))
+                                    {
+                                        EditorGUILayout.LabelField(assetPath, EditorStyles.miniLabel);
+                                        break;
+                                    }
+                                }
+                            }
+                            EditorGUILayout.EndScrollView();
+                        }
 
                         using (new EditorGUI.DisabledScope(selectedCount == 0))
                         {
