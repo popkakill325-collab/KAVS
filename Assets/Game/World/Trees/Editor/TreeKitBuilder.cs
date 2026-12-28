@@ -21,8 +21,8 @@ namespace KAVS.World.Trees.Editor
         // LOD group order: Hero, then four card LODs, then the baked impostor.
         public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2", "LOD3", "LOD4" };
         // LODGroup uses a virtual size for screen-height calculations. The rendered meshes retain
-        // their real dimensions; 0.30 brings the Hero -> LOD0 handoff close to ~5 m for default trees.
-        private const float LodDistanceSizeMultiplier = 0.30f;
+        // their real dimensions; 0.36 brings the Hero -> LOD0 handoff close to ~5 m for default trees.
+        private const float LodDistanceSizeMultiplier = 0.36f;
         // Screen-relative handoffs: Hero, then progressively cheaper cards, then impostor and cull.
         private static readonly float[] Transitions = { 0.55f, 0.35f, 0.22f, 0.13f, 0.065f, 0.012f };
 
