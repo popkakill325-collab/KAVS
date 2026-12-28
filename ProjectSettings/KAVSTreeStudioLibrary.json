@@ -1,6 +1,414 @@
 {
-  "version": 1,
-  "entries": [],
-  "activeIds": [],
-  "activeSpeciesMask": 127
+    "version": 1,
+    "entries": [
+        {
+            "id": "oak_3",
+            "settings": {
+                "species": 0,
+                "seed": 3,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "oak_11",
+            "settings": {
+                "species": 0,
+                "seed": 11,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "birch_3",
+            "settings": {
+                "species": 1,
+                "seed": 3,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "birch_11",
+            "settings": {
+                "species": 1,
+                "seed": 11,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "pine_3",
+            "settings": {
+                "species": 2,
+                "seed": 3,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "pine_11",
+            "settings": {
+                "species": 2,
+                "seed": 11,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "spruce_3",
+            "settings": {
+                "species": 3,
+                "seed": 3,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "spruce_11",
+            "settings": {
+                "species": 3,
+                "seed": 11,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "acacia_3",
+            "settings": {
+                "species": 4,
+                "seed": 3,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "acacia_11",
+            "settings": {
+                "species": 4,
+                "seed": 11,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "sakura_3",
+            "settings": {
+                "species": 5,
+                "seed": 3,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "sakura_11",
+            "settings": {
+                "species": 5,
+                "seed": 11,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "palm_3",
+            "settings": {
+                "species": 6,
+                "seed": 3,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        },
+        {
+            "id": "palm_11",
+            "settings": {
+                "species": 6,
+                "seed": 11,
+                "height": 1.0,
+                "crownWidth": 1.0,
+                "trunkThickness": 1.0,
+                "foliageDensity": 1.0,
+                "leafSize": 1.0,
+                "asymmetry": 0.5,
+                "gnarliness": 0.5,
+                "colorVariation": 0.5,
+                "colorway": 0,
+                "leafTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                },
+                "barkTint": {
+                    "r": 1.0,
+                    "g": 1.0,
+                    "b": 1.0,
+                    "a": 1.0
+                }
+            }
+        }
+    ],
+    "activeIds": [
+        "oak_3",
+        "oak_11",
+        "birch_3",
+        "birch_11",
+        "pine_3",
+        "pine_11",
+        "spruce_3",
+        "spruce_11",
+        "acacia_3",
+        "acacia_11",
+        "sakura_3",
+        "sakura_11",
+        "palm_3",
+        "palm_11"
+    ],
+    "activeSpeciesMask": 127
 }
