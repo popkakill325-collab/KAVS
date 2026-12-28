@@ -359,6 +359,7 @@ namespace KAVS.World.Trees.Editor
 
         public sealed class CleanupReport
         {
+            public string blockingMessage;
             public readonly List<string> safePaths = new List<string>();
             public readonly List<string> referencedPaths = new List<string>();
             public readonly List<CleanupGroup> safeGroups = new List<CleanupGroup>();
@@ -373,12 +374,19 @@ namespace KAVS.World.Trees.Editor
         public static CleanupReport AnalyzeCleanup()
         {
             var report = new CleanupReport();
+            TreeKit activeKit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
+            string activeRoot = activeKit != null ? NormalizePath(activeKit.GeneratedRoot) : string.Empty;
+            if (activeKit == null || string.IsNullOrEmpty(activeKit.BuildId) ||
+                string.IsNullOrEmpty(activeRoot) || !AssetDatabase.IsValidFolder(activeRoot))
+            {
+                report.blockingMessage =
+                    "Cleanup is locked until Tree Studio has successfully baked and activated a versioned Active Set.";
+                return report;
+            }
+
             var candidateRoots = new List<string>();
             if (AssetDatabase.IsValidFolder(LegacyForestKitFolder))
                 candidateRoots.Add(LegacyForestKitFolder);
-
-            TreeKit activeKit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
-            string activeRoot = activeKit != null ? NormalizePath(activeKit.GeneratedRoot) : string.Empty;
             if (Directory.Exists(GeneratedRoot))
             {
                 foreach (string directory in Directory.GetDirectories(GeneratedRoot))
@@ -487,6 +495,9 @@ namespace KAVS.World.Trees.Editor
                     reviewedRoots.Add(NormalizePath(group.root));
 
             CleanupReport fresh = AnalyzeCleanup();
+            if (!string.IsNullOrEmpty(fresh.blockingMessage))
+                return 0;
+
             int deleted = 0;
             foreach (CleanupGroup group in fresh.safeGroups)
             {

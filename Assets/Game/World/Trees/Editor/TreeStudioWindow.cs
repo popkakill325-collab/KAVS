@@ -630,7 +630,11 @@ namespace KAVS.World.Trees.Editor
                 if (GUILayout.Button("Analyze obsolete generated assets"))
                     AnalyzeCleanup();
 
-                if (cleanupReport != null)
+                if (cleanupReport != null && !string.IsNullOrEmpty(cleanupReport.blockingMessage))
+                {
+                    EditorGUILayout.HelpBox(cleanupReport.blockingMessage, MessageType.Warning);
+                }
+                else if (cleanupReport != null)
                 {
                     EditorGUILayout.LabelField("Obsolete generations", cleanupReport.CandidateCount.ToString() + " assets");
                     EditorGUILayout.LabelField("Safe generations", cleanupReport.safeGroups.Count.ToString());
@@ -768,8 +772,11 @@ namespace KAVS.World.Trees.Editor
         {
             cleanupReport = TreeKitBuilder.AnalyzeCleanup();
             cleanupSelection.Clear();
-            cleanupCompleted = cleanupReport.safeGroups.Count == 0;
-            statusMessage = cleanupReport.CandidateCount == 0
+            cleanupCompleted = string.IsNullOrEmpty(cleanupReport.blockingMessage) &&
+                               cleanupReport.safeGroups.Count == 0;
+            statusMessage = !string.IsNullOrEmpty(cleanupReport.blockingMessage)
+                ? cleanupReport.blockingMessage
+                : cleanupReport.CandidateCount == 0
                 ? "No obsolete generated assets were found in the managed KAVS locations."
                 : "Dependency audit complete. Referenced assets are protected.";
         }
