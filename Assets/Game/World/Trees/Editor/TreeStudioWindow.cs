@@ -40,6 +40,275 @@ namespace KAVS.World.Trees.Editor
             public float height, width;
         }
 
+
+        private const string LanguagePreferenceKey = "KAVS.TreeStudio.Language";
+        private enum UiLanguage { Russian = 0, English = 1 }
+        private static UiLanguage CurrentLanguage =>
+            (UiLanguage)Mathf.Clamp(EditorPrefs.GetInt(LanguagePreferenceKey, (int)UiLanguage.Russian), 0, 1);
+        private static bool IsRussian => CurrentLanguage == UiLanguage.Russian;
+
+        private static readonly Dictionary<string, string> RussianTranslations =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "Tree Studio", "Студия деревьев" },
+                { "KAVS  /  TREE STUDIO", "KAVS  /  СТУДИЯ ДЕРЕВЬЕВ" },
+                { "Preview", "Просмотр" },
+                { "Library", "Библиотека" },
+                { "Active Set", "Активный набор" },
+                { "Runtime & Cleanup", "Состояние и очистка" },
+                { "PLAY MODE · LIVE RUNTIME", "РЕЖИМ ИГРЫ · ЗАГРУЖЕННЫЙ НАБОР" },
+                { "EDIT MODE · NEXT PLAY MODE", "РЕЖИМ РЕДАКТОРА · СЛЕДУЮЩИЙ ЗАПУСК" },
+                { "One pipeline for tree variants, the active world set, baking, runtime verification and safe cleanup.", "Единый процесс: варианты деревьев, активный набор мира, сборка, проверка загруженных данных и безопасная очистка." },
+                { "INTEGRATION GUIDE", "РУКОВОДСТВО ПО НАСТРОЙКЕ" },
+                { "Build", "Сборка" },
+                { "Runtime", "В игре" },
+                { "Cleanup", "Очистка" },
+                { "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.", "Собирайте варианты деревьев в общей библиотеке проекта. Эскиз можно сохранить здесь без создания игровых ассетов." },
+                { "Choose the two variants assigned to each species slot and enable or exclude complete species from world placement.", "Назначьте по два варианта для каждого вида дерева и включайте или исключайте целые виды из генерации мира." },
+                { "Bake the selected set into a new isolated generation. Validation runs before the stable runtime Kit reference is switched.", "Соберите выбранный набор в отдельную новую папку. Проверка завершится до переключения стабильной ссылки игрового набора." },
+                { "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.", "В режиме игры отображается именно тот TreeKit, который каждый InfiniteTerrain получил при Setup. В редакторе показан набор для следующего запуска." },
+                { "Audit old generated tree assets. Only files with no external asset dependencies can be deleted.", "Проверьте старые сгенерированные ассеты деревьев. Удалять можно только файлы, на которые нет внешних ссылок." },
+                { "Open library", "Открыть библиотеку" },
+                { "Configure Active Set", "Настроить активный набор" },
+                { "Build Active Set", "Собрать активный набор" },
+                { "Inspect live runtime", "Проверить загруженный набор" },
+                { "Open runtime monitor", "Открыть монитор игры" },
+                { "Analyze old assets", "Проверить старые ассеты" },
+                { "Next step  →", "Следующий шаг  →" },
+                { "Tree designer", "Конструктор деревьев" },
+                { "Changes here are non-destructive preview settings. Save a design to the Library before assigning it to the runtime Active Set.", "Изменения здесь влияют только на предпросмотр. Сначала сохраните вариант в библиотеку, затем назначьте его активному игровому набору." },
+                { "Species", "Вид дерева" },
+                { "Oak", "Дуб" },
+                { "Birch", "Берёза" },
+                { "Pine", "Сосна" },
+                { "Spruce", "Ель" },
+                { "Acacia", "Акация" },
+                { "Sakura", "Сакура" },
+                { "Palm", "Пальма" },
+                { "All species", "Все виды" },
+                { "Seed", "Сид" },
+                { "Seed ", "Сид " },
+                { "seed", "сид" },
+                { "Random seed", "Случайный сид" },
+                { "Height", "Высота" },
+                { "Crown width", "Ширина кроны" },
+                { "Trunk", "Ствол" },
+                { "Density", "Плотность листвы" },
+                { "Leaf size", "Размер листьев" },
+                { "Asymmetry", "Асимметрия" },
+                { "Gnarliness", "Извилистость ствола" },
+                { "Colour variation", "Вариативность окраски" },
+                { "Colorway", "Цветовая схема" },
+                { "Leaf tint", "Оттенок листвы" },
+                { "Bark tint", "Оттенок коры" },
+                { "Compare", "Сравнение" },
+                { "Representation", "Представление" },
+                { "Hero", "Главная модель" },
+                { "Lod0", "LOD 0" },
+                { "Lod1", "LOD 1" },
+                { "Lod2", "LOD 2" },
+                { "Lod3", "LOD 3" },
+                { "Impostor", "Импостор" },
+                { "Save design as new Library variant", "Сохранить дизайн как новый вариант библиотеки" },
+                { "Update selected Library variant", "Обновить выбранный вариант библиотеки" },
+                { "The preview species differs from the selected entry. Save it as a new variant or select a Library entry of the same species to update.", "Вид дерева в предпросмотре отличается от выбранной записи. Сохраните его как новый вариант или выберите запись того же вида для обновления." },
+                { "Under canopy", "Под кроной" },
+                { "Reset view", "Сбросить вид" },
+                { "Camera elevation", "Угол камеры" },
+                { "Variant Library", "Библиотека вариантов" },
+                { "Search", "Поиск" },
+                { "Assignment", "Назначение" },
+                { "All variants", "Все варианты" },
+                { "In Active Set", "В активном наборе" },
+                { "Library only", "Только в библиотеке" },
+                { "＋  Save current preview design to Library", "＋  Сохранить текущий дизайн в библиотеку" },
+                { "No variants match this search. Change the filter or save the current preview design.", "По этому запросу вариантов нет. Измените фильтр или сохраните текущий дизайн." },
+                { "Selected variant", "Выбранный вариант" },
+                { "Library ID", "ID записи" },
+                { "Remove from Library", "Удалить из библиотеки" },
+                { "This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Этот вариант назначен в активном наборе. Сначала замените его в слоте, затем удаляйте из библиотеки." },
+                { "Runtime Active Set", "Активный игровой набор" },
+                { "The world generator addresses variants as species × 2. Keep the 14 stable slots in species order; swap the source variant in each slot and disable a species when it must not spawn.", "Генератор мира обращается к вариантам по схеме «вид × 2». Сохраняйте 14 фиксированных слотов в порядке видов; меняйте варианты внутри слотов и отключайте вид, если он не должен появляться." },
+                { "Enabled in world", "Появляется в мире" },
+                { "This species has no library entries.", "Для этого вида пока нет вариантов в библиотеке." },
+                { "Create default variant", "Создать стандартные варианты" },
+                { "Slot ", "Слот " },
+                { "PREVIEW", "ПРЕДПРОСМОТР" },
+                { "Using ", "Используется: " },
+                { "Excluded from world placement", "Исключён из генерации мира" },
+                { "Build validation", "Проверка перед сборкой" },
+                { "BAKE & APPLY ACTIVE SET", "СОБРАТЬ И ПРИМЕНИТЬ АКТИВНЫЙ НАБОР" },
+                { "Runtime Tree Kit", "Игровой набор деревьев" },
+                { "NEXT PLAY MODE · stable Resources reference", "СЛЕДУЮЩИЙ ЗАПУСК · стабильная ссылка Resources" },
+                { "No active Kit.asset exists yet. Configure the Active Set and bake it from Tree Studio.", "Активный Kit.asset ещё не создан. Настройте активный набор и соберите его в Студии деревьев." },
+                { "The current Library / Active Set differs from this Kit. Build Active Set before relying on it in the next Play Mode.", "Текущая библиотека или активный набор отличаются от этого Kit. Перед следующим запуском пересоберите активный набор." },
+                { "This Kit matches the current Active Set and is the version that the next InfiniteTerrain.Setup() will load.", "Этот Kit соответствует текущему активному набору и будет загружен при следующем InfiniteTerrain.Setup()." },
+                { "ACTUALLY LOADED BY INFINITETERRAIN", "ФАКТИЧЕСКИ ЗАГРУЖЕНО INFINITETERRAIN" },
+                { "Trees enabled", "Деревья включены" },
+                { "Yes", "Да" },
+                { "No", "Нет" },
+                { "This world has not captured a TreeKit yet, or the runtime resource is missing.", "Этот мир ещё не получил TreeKit либо игровой ресурс отсутствует." },
+                { "Active tree chunks", "Активных чанков с деревьями" },
+                { "Spawned / batched trees", "Создано / объединено деревьев" },
+                { "Pending tree spawns", "Ожидает появления деревьев" },
+                { "The running world and/or next-run Kit is behind the current Active Set. Build the Active Set, then stop and start Play Mode to load it.", "Запущенный мир или Kit для следующего запуска отстаёт от активного набора. Пересоберите набор, затем перезапустите Play Mode." },
+                { "Live runtime and next Play Mode point to the same build generation.", "Текущая игровая сессия и следующий запуск используют одну сборку." },
+                { "Play Mode is active, but no loaded InfiniteTerrain component was found. Runtime load cannot be confirmed yet.", "Play Mode активен, но загруженный компонент InfiniteTerrain не найден. Подтвердить загрузку набора пока нельзя." },
+                { "Edit Mode shows what the next Play Mode will load. The live runtime section becomes authoritative only after InfiniteTerrain.Setup() has run in Play Mode.", "Режим редактора показывает, что загрузится при следующем запуске. Фактически загруженный набор подтверждается только после выполнения InfiniteTerrain.Setup() в Play Mode." },
+                { "Legacy asset cleanup", "Очистка старых ассетов" },
+                { "The audit is restricted to the old KAVS ForestKit folder and obsolete versioned KAVS Tree Kit builds. Other project folders and external reference packages are not scanned for deletion.", "Проверка ограничена старой папкой KAVS ForestKit и устаревшими версиями сборок KAVS Tree Kit. Остальные папки проекта и внешние пакеты не рассматриваются для удаления." },
+                { "Analyze obsolete generated assets", "Проверить устаревшие сгенерированные ассеты" },
+                { "Obsolete generations", "Устаревшие сборки" },
+                { "Safe generations", "Безопасные сборки" },
+                { "Protected generations", "Защищённые сборки" },
+                { "Select all safe", "Выбрать все безопасные" },
+                { "Clear selection", "Снять выделение" },
+                { "Review exact files to delete · ", "Проверить список файлов для удаления · " },
+                { "assets", "ассетов" },
+                { "Delete selected generations (", "Удалить выбранные сборки (" },
+                { "Remove obsolete KAVS tree generations?", "Удалить устаревшие сборки деревьев KAVS?" },
+                { "The selected generations will be audited again immediately before deletion. A generation is preserved in full if any of its assets has an external reference. The active Kit and protected generations are not deleted.", "Перед удалением выбранные сборки будут проверены повторно. Если хотя бы на один ассет сборки есть внешняя ссылка, вся сборка будет сохранена. Активный Kit и защищённые сборки не удаляются." },
+                { "Delete selected", "Удалить выбранное" },
+                { "Cancel", "Отмена" },
+                { "Removed ", "Удалено " },
+                { "assets from selected obsolete generations.", "ассетов из выбранных устаревших сборок." },
+                { "Finish and keep remaining generations", "Завершить проверку и сохранить остальные сборки" },
+                { "Cleanup review completed. Unselected safe generations were intentionally kept.", "Проверка очистки завершена. Невыбранные безопасные сборки оставлены без изменений." },
+                { "Protected generations · kept intact", "Защищённые сборки · сохранены целиком" },
+                { "external references", "внешние ссылки" },
+                { "Kit asset", "Ассет набора" },
+                { "Build ID", "ID сборки" },
+                { "Legacy / not yet versioned", "Старый формат / версия не назначена" },
+                { "Generated from", "Папка генерации" },
+                { "Legacy folder", "Старая папка" },
+                { "Source fingerprint", "Отпечаток исходных данных" },
+                { "Not recorded", "Не записан" },
+                { "Built UTC", "Время сборки (UTC)" },
+                { "Unknown", "Неизвестно" },
+                { "Variants", "Варианты" },
+                { "Missing", "Отсутствует" },
+                { "Enabled species", "Включённых видов" },
+                { "This Kit does not match the current 14-slot runtime contract.", "Этот Kit не соответствует текущей схеме из 14 игровых слотов." },
+                { "Loaded entries · prefab / LOD / mesh / material references", "Загруженные записи · ссылки на префабы / LOD / меши / материалы" },
+                { "Unknown species", "Неизвестный вид" },
+                { "ENABLED", "ВКЛЮЧЁН" },
+                { "EXCLUDED", "ИСКЛЮЧЁН" },
+                { "Prefab reference is missing.", "Ссылка на префаб отсутствует." },
+                { "Prefab", "Префаб" },
+                { "Asset path", "Путь к ассету" },
+                { "LODGroup", "Группа LOD" },
+                { "levels", "уровней" },
+                { "vertices", "вершин" },
+                { "MISSING MESH", "МЕШ НЕ НАЙДЕН" },
+                { "no shader", "шейдер отсутствует" },
+                { "MISSING MATERIAL", "МАТЕРИАЛ НЕ НАЙДЕН" },
+                { "No obsolete generated assets were found in the managed KAVS locations.", "В управляемых папках KAVS устаревшие сгенерированные ассеты не найдены." },
+                { "Dependency audit complete. Referenced assets are protected.", "Проверка зависимостей завершена. Ассеты с внешними ссылками защищены." },
+                { "Stop Play Mode before baking or changing the active runtime Kit.", "Перед сборкой или изменением активного игрового Kit остановите Play Mode." },
+                { "Build failed. The previous active runtime Kit was preserved; inspect the Unity Console.", "Сборка не удалась. Предыдущий активный игровой Kit сохранён; подробности — в Unity Console." },
+                { "Active Set built and validated. It will be loaded by the next InfiniteTerrain.Setup().", "Активный набор собран и проверен. Он будет загружен при следующем InfiniteTerrain.Setup()." },
+                { "Library data is not loaded.", "Данные библиотеки не загружены." },
+                { "No tree species are enabled. Enable at least one species before building the runtime set.", "Не включён ни один вид деревьев. Перед сборкой игрового набора включите хотя бы один вид." },
+                { " must reference a Library variant of ", " должен ссылаться на вариант вида " },
+                { "Valid: 14 ordered variants, two per species. Disabled species remain in the Kit layout but are skipped by both near and far runtime render paths.", "Проверка пройдена: 14 упорядоченных вариантов, по два на вид. Отключённые виды остаются в структуре Kit, но пропускаются при ближней и дальней отрисовке." },
+                { "Update ", "Обновить " },
+                { "This variant is assigned to the Active Set. The saved design changes immediately in the Library, but the game will continue using the baked Kit until you build again.", "Этот вариант назначен в активном наборе. В библиотеке дизайн изменится сразу, но игра продолжит использовать собранный Kit, пока вы не выполните новую сборку." },
+                { "This updates the saved Library variant in place. Existing baked runtime assets are unchanged until you build the Active Set.", "Сохранённый вариант библиотеки будет обновлён на месте. Уже собранные игровые ассеты не изменятся, пока вы не пересоберёте активный набор." },
+                { "Update Library variant", "Обновить вариант библиотеки" },
+                { "A Library entry can only be updated with a preview of the same species.", "Запись библиотеки можно обновить только предпросмотром того же вида дерева." },
+                { "Library variant updated. Rebuild the Active Set to publish this change to the next Play Mode.", "Вариант библиотеки обновлён. Пересоберите активный набор, чтобы применить изменение при следующем запуске." },
+                { "Library variant updated in place.", "Вариант библиотеки обновлён на месте." },
+                { "This exact design already exists in the Library.", "Такой дизайн уже есть в библиотеке." },
+                { "Saved ", "Сохранено: " },
+                { " to the project Library.", " — в библиотеку проекта." },
+                { "Could not add the preview design to the Library.", "Не удалось добавить дизайн предпросмотра в библиотеку." },
+                { "Library save failed. Check file permissions and the Unity Console.", "Не удалось сохранить библиотеку. Проверьте права доступа к файлу и Unity Console." },
+                { "Could not read the variant library. Rebuilding defaults.", "Не удалось прочитать библиотеку вариантов. Создаются стандартные записи." }
+            };
+
+        private static string Tr(string value)
+        {
+            if (!IsRussian || string.IsNullOrEmpty(value)) return value;
+            if (RussianTranslations.TryGetValue(value, out string translated)) return translated;
+            if (value.StartsWith("Slot ", StringComparison.Ordinal)) return "Слот " + value.Substring(5);
+            if (value.StartsWith("Seed ", StringComparison.Ordinal)) return "Сид " + value.Substring(5);
+            if (value.StartsWith("Using ", StringComparison.Ordinal)) return "Используется: " + value.Substring(6);
+            const string reviewPrefix = "Review exact files to delete · ";
+            if (value.StartsWith(reviewPrefix, StringComparison.Ordinal))
+                return "Проверить список файлов для удаления · " + value.Substring(reviewPrefix.Length);
+            const string deletePrefix = "Delete selected generations (";
+            if (value.StartsWith(deletePrefix, StringComparison.Ordinal))
+                return "Удалить выбранные сборки (" + value.Substring(deletePrefix.Length);
+            if (value.StartsWith("Removed ", StringComparison.Ordinal)) return "Удалено " + value.Substring(8);
+            if (value.StartsWith("Saved ", StringComparison.Ordinal) && value.EndsWith(" to the project Library.", StringComparison.Ordinal))
+                return "Сохранено: " + value.Substring(6, value.Length - 6 - 24) + " — в библиотеку проекта.";
+            if (value.EndsWith(" levels", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 7) + " уровней";
+            return value;
+        }
+
+        private static string[] TrAll(params string[] values)
+        {
+            var result = new string[values.Length];
+            for (int i = 0; i < values.Length; i++) result[i] = Tr(values[i]);
+            return result;
+        }
+
+        private static string SpeciesLabel(TreeSpecies species) => Tr(species.ToString());
+
+        private static T EnumPopup<T>(string label, T selected) where T : struct
+        {
+            if (!typeof(T).IsEnum) return selected;
+            Array values = Enum.GetValues(typeof(T));
+            string[] names = TrAll(Enum.GetNames(typeof(T)));
+            int current = Array.IndexOf(values, selected);
+            int next = EditorGUILayout.Popup(Tr(label), Mathf.Max(0, current), names);
+            return (T)values.GetValue(Mathf.Clamp(next, 0, values.Length - 1));
+        }
+
+        private static void LabelField(string value) => EditorGUILayout.LabelField(Tr(value));
+        private static void LabelField(string value, GUIStyle style, params GUILayoutOption[] options) =>
+            EditorGUILayout.LabelField(Tr(value), style, options);
+        private static void LabelField(string label, string value, GUIStyle style = null, params GUILayoutOption[] options)
+        {
+            if (style == null) EditorGUILayout.LabelField(Tr(label), Tr(value), options);
+            else EditorGUILayout.LabelField(Tr(label), Tr(value), style, options);
+        }
+        private static void HelpBox(string message, MessageType type) => EditorGUILayout.HelpBox(Tr(message), type);
+        private static bool Button(string text, params GUILayoutOption[] options) => GUILayout.Button(Tr(text), options);
+        private static bool Button(string text, GUIStyle style, params GUILayoutOption[] options) =>
+            GUILayout.Button(Tr(text), style, options);
+        private static string TextField(string label, string value) => EditorGUILayout.TextField(Tr(label), value);
+        private static int Popup(string label, int selected, string[] options) =>
+            EditorGUILayout.Popup(Tr(label), selected, TrAll(options));
+        private static bool ToggleLeft(string label, bool value, params GUILayoutOption[] options) =>
+            EditorGUILayout.ToggleLeft(Tr(label), value, options);
+        private static float Slider(string label, float value, float min, float max) =>
+            EditorGUILayout.Slider(Tr(label), value, min, max);
+        private static int IntField(string label, int value) => EditorGUILayout.IntField(Tr(label), value);
+        private static Color ColorField(string label, Color value) => EditorGUILayout.ColorField(Tr(label), value);
+        private static UnityEngine.Object ObjectField(string label, UnityEngine.Object value, Type objectType, bool allowSceneObjects) =>
+            EditorGUILayout.ObjectField(Tr(label), value, objectType, allowSceneObjects);
+        private static bool Foldout(bool value, string label, bool toggleOnLabelClick) =>
+            EditorGUILayout.Foldout(value, Tr(label), toggleOnLabelClick);
+        private static bool DisplayDialog(string title, string message, string ok, string cancel) =>
+            EditorUtility.DisplayDialog(Tr(title), Tr(message), Tr(ok), Tr(cancel));
+
+        private void ShowLanguageMenu()
+        {
+            var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("Русский"), IsRussian, () => SetLanguage(UiLanguage.Russian));
+            menu.AddItem(new GUIContent("English"), !IsRussian, () => SetLanguage(UiLanguage.English));
+            menu.ShowAsContext();
+        }
+
+        private void SetLanguage(UiLanguage language)
+        {
+            EditorPrefs.SetInt(LanguagePreferenceKey, (int)language);
+            titleContent = new GUIContent(Tr("Tree Studio"));
+            Repaint();
+        }
+
         private const string LibraryPath = "ProjectSettings/KAVSTreeStudioLibrary.json";
         private static string LibraryFullPath
         {
@@ -94,10 +363,16 @@ namespace KAVS.World.Trees.Editor
         private string statusMessage = string.Empty;
 
         [MenuItem("Tools/KAVS/Trees/Tree Studio")]
-        private static void Open() => GetWindow<TreeStudioWindow>("Tree Studio").minSize = new Vector2(900f, 560f);
+        private static void Open()
+        {
+            TreeStudioWindow window = GetWindow<TreeStudioWindow>(Tr("Tree Studio"));
+            window.titleContent = new GUIContent(Tr("Tree Studio"));
+            window.minSize = new Vector2(900f, 560f);
+        }
 
         private void OnEnable()
         {
+            titleContent = new GUIContent(Tr("Tree Studio"));
             preview = new PreviewRenderUtility();
             preview.camera.fieldOfView = 25f;
             preview.camera.nearClipPlane = 0.3f;
@@ -169,7 +444,7 @@ namespace KAVS.World.Trees.Editor
             DrawHeader();
             DrawWorkflowGuide();
             workspace = (Workspace)GUILayout.Toolbar((int)workspace,
-                new[] { "Preview", "Library", "Active Set", "Runtime & Cleanup" });
+                TrAll("Preview", "Library", "Active Set", "Runtime & Cleanup"));
 
             EditorGUILayout.Space(3f);
             using (new EditorGUILayout.HorizontalScope())
@@ -198,12 +473,15 @@ namespace KAVS.World.Trees.Editor
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                EditorGUILayout.LabelField("KAVS  /  TREE STUDIO", EditorStyles.boldLabel);
+                LabelField("KAVS  /  TREE STUDIO", EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
-                EditorGUILayout.LabelField(Application.isPlaying ? "PLAY MODE · LIVE RUNTIME" : "EDIT MODE · NEXT PLAY MODE",
+                if (Button(IsRussian ? "Язык: Русский  ▾" : "Language: English  ▾",
+                        EditorStyles.toolbarDropDown, GUILayout.Width(142f)))
+                    ShowLanguageMenu();
+                LabelField(Application.isPlaying ? "PLAY MODE · LIVE RUNTIME" : "EDIT MODE · NEXT PLAY MODE",
                     EditorStyles.miniBoldLabel, GUILayout.Width(220f));
             }
-            EditorGUILayout.LabelField(
+            LabelField(
                 "One pipeline for tree variants, the active world set, baking, runtime verification and safe cleanup.",
                 EditorStyles.wordWrappedMiniLabel);
         }
@@ -226,13 +504,13 @@ namespace KAVS.World.Trees.Editor
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    EditorGUILayout.LabelField("INTEGRATION GUIDE", EditorStyles.boldLabel, GUILayout.Width(130f));
+                    LabelField("INTEGRATION GUIDE", EditorStyles.boldLabel, GUILayout.Width(130f));
                     for (int i = 0; i < names.Length; i++)
                     {
                         string marker = IsWorkflowStepComplete(i) ? "✓ " : (i + 1) + " ";
                         using (new EditorGUI.DisabledScope(false))
                         {
-                            if (GUILayout.Button(marker + names[i],
+                            if (Button(marker + names[i],
                                     i == workflowStep ? EditorStyles.toolbarButton : EditorStyles.miniButton))
                                 workflowStep = i;
                         }
@@ -241,18 +519,18 @@ namespace KAVS.World.Trees.Editor
 
                 Rect progress = GUILayoutUtility.GetRect(1f, 5f, GUILayout.ExpandWidth(true));
                 EditorGUI.ProgressBar(progress, (workflowStep + (complete ? 1f : 0f)) / names.Length, string.Empty);
-                EditorGUILayout.LabelField((workflowStep + 1) + " / " + names.Length + " · " + names[workflowStep],
+                LabelField((workflowStep + 1) + " / " + names.Length + " · " + names[workflowStep],
                     EditorStyles.boldLabel);
-                EditorGUILayout.LabelField(descriptions[workflowStep], EditorStyles.wordWrappedLabel);
+                LabelField(descriptions[workflowStep], EditorStyles.wordWrappedLabel);
 
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button(GetWorkflowActionLabel(workflowStep), GUILayout.Width(190f)))
+                    if (Button(GetWorkflowActionLabel(workflowStep), GUILayout.Width(190f)))
                         RunWorkflowAction(workflowStep);
                     using (new EditorGUI.DisabledScope(!complete || workflowStep >= names.Length - 1))
                     {
-                        if (GUILayout.Button("Next step  →", GUILayout.Width(110f)))
+                        if (Button("Next step  →", GUILayout.Width(110f)))
                             workflowStep++;
                     }
                 }
@@ -305,38 +583,38 @@ namespace KAVS.World.Trees.Editor
 
         private void DrawPreviewControls()
         {
-            EditorGUILayout.LabelField("Tree designer", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
+            LabelField("Tree designer", EditorStyles.boldLabel);
+            HelpBox(
                 "Changes here are non-destructive preview settings. Save a design to the Library before assigning it to the runtime Active Set.",
                 MessageType.Info);
 
             EditorGUI.BeginChangeCheck();
-            TreeSpecies species = (TreeSpecies)EditorGUILayout.EnumPopup("Species", settings.species);
+            TreeSpecies species = (TreeSpecies)EnumPopup("Species", settings.species);
             if (species != settings.species)
                 settings = TreeSettings.Default(species, settings.seed);
 
-            settings.seed = EditorGUILayout.IntField("Seed", settings.seed);
-            if (GUILayout.Button("Random seed"))
+            settings.seed = IntField("Seed", settings.seed);
+            if (Button("Random seed"))
             {
                 settings.seed = UnityEngine.Random.Range(1, 100000);
                 GUI.changed = true;
             }
 
-            settings.height = EditorGUILayout.Slider("Height", settings.height, 0.5f, 1.6f);
-            settings.crownWidth = EditorGUILayout.Slider("Crown width", settings.crownWidth, 0.6f, 1.5f);
-            settings.trunkThickness = EditorGUILayout.Slider("Trunk", settings.trunkThickness, 0.6f, 1.6f);
-            settings.foliageDensity = EditorGUILayout.Slider("Density", settings.foliageDensity, 0.6f, 1.25f);
-            settings.leafSize = EditorGUILayout.Slider("Leaf size", settings.leafSize, 0.6f, 1.5f);
-            settings.asymmetry = EditorGUILayout.Slider("Asymmetry", settings.asymmetry, 0f, 1f);
-            settings.gnarliness = EditorGUILayout.Slider("Gnarliness", settings.gnarliness, 0f, 1f);
-            settings.colorVariation = EditorGUILayout.Slider("Colour variation", settings.colorVariation, 0f, 1f);
-            settings.colorway = (TreeColorway)EditorGUILayout.EnumPopup("Colorway", settings.colorway);
-            settings.leafTint = EditorGUILayout.ColorField("Leaf tint", settings.leafTint);
-            settings.barkTint = EditorGUILayout.ColorField("Bark tint", settings.barkTint);
+            settings.height = Slider("Height", settings.height, 0.5f, 1.6f);
+            settings.crownWidth = Slider("Crown width", settings.crownWidth, 0.6f, 1.5f);
+            settings.trunkThickness = Slider("Trunk", settings.trunkThickness, 0.6f, 1.6f);
+            settings.foliageDensity = Slider("Density", settings.foliageDensity, 0.6f, 1.25f);
+            settings.leafSize = Slider("Leaf size", settings.leafSize, 0.6f, 1.5f);
+            settings.asymmetry = Slider("Asymmetry", settings.asymmetry, 0f, 1f);
+            settings.gnarliness = Slider("Gnarliness", settings.gnarliness, 0f, 1f);
+            settings.colorVariation = Slider("Colour variation", settings.colorVariation, 0f, 1f);
+            settings.colorway = (TreeColorway)EnumPopup("Colorway", settings.colorway);
+            settings.leafTint = ColorField("Leaf tint", settings.leafTint);
+            settings.barkTint = ColorField("Bark tint", settings.barkTint);
             EditorGUILayout.Space(5f);
-            compare = (Compare)EditorGUILayout.EnumPopup("Compare", compare);
+            compare = (Compare)EnumPopup("Compare", compare);
             using (new EditorGUI.DisabledScope(compare == Compare.AllLods))
-                view = (View)EditorGUILayout.EnumPopup("Representation", view);
+                view = (View)EnumPopup("Representation", view);
             if (EditorGUI.EndChangeCheck())
             {
                 dirty = true;
@@ -344,12 +622,12 @@ namespace KAVS.World.Trees.Editor
             }
 
             foreach (PreviewItem item in items)
-                EditorGUILayout.LabelField(item.label, item.mesh.triangles.Length / 3 + " tris");
+                LabelField(item.label, item.mesh.triangles.Length / 3 + " tris");
 
             EditorGUILayout.Space(5f);
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
-                if (GUILayout.Button("Save design as new Library variant", GUILayout.Height(28f)))
+                if (Button("Save design as new Library variant", GUILayout.Height(28f)))
                     AddCurrentDesignToLibrary();
 
                 LibraryEntry selectedForUpdate = FindLibraryEntry(selectedLibraryId);
@@ -358,23 +636,23 @@ namespace KAVS.World.Trees.Editor
                                  selectedForUpdate.settings.species == settings.species;
                 using (new EditorGUI.DisabledScope(!canUpdate))
                 {
-                    if (GUILayout.Button("Update selected Library variant", GUILayout.Height(26f)))
+                    if (Button("Update selected Library variant", GUILayout.Height(26f)))
                         UpdateSelectedLibraryVariant();
                 }
 
                 if (selectedForUpdate != null && selectedForUpdate.settings != null &&
                     selectedForUpdate.settings.species != settings.species)
-                    EditorGUILayout.HelpBox("The preview species differs from the selected entry. Save it as a new variant or select a Library entry of the same species to update.", MessageType.Info);
+                    HelpBox("The preview species differs from the selected entry. Save it as a new variant or select a Library entry of the same species to update.", MessageType.Info);
             }
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Under canopy"))
+                if (Button("Under canopy"))
                 {
                     orbit.y = -72f;
                     Repaint();
                 }
-                if (GUILayout.Button("Reset view"))
+                if (Button("Reset view"))
                 {
                     orbit = new Vector2(25f, 10f);
                     zoom = 1f;
@@ -383,7 +661,7 @@ namespace KAVS.World.Trees.Editor
             }
 
             EditorGUI.BeginChangeCheck();
-            float elevation = EditorGUILayout.Slider("Camera elevation", orbit.y, -85f, 60f);
+            float elevation = Slider("Camera elevation", orbit.y, -85f, 60f);
             if (EditorGUI.EndChangeCheck())
             {
                 orbit.y = elevation;
@@ -391,24 +669,24 @@ namespace KAVS.World.Trees.Editor
             }
 
             if (!string.IsNullOrEmpty(statusMessage))
-                EditorGUILayout.HelpBox(statusMessage, MessageType.None);
+                HelpBox(statusMessage, MessageType.None);
         }
 
         private void DrawLibraryPanel()
         {
-            EditorGUILayout.LabelField("Variant Library", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField(library.entries.Count + " saved variants", EditorStyles.miniLabel);
-            librarySearch = EditorGUILayout.TextField("Search", librarySearch);
+            LabelField("Variant Library", EditorStyles.boldLabel);
+            LabelField(IsRussian ? "Сохранено вариантов: " + library.entries.Count : library.entries.Count + " saved variants", EditorStyles.miniLabel);
+            librarySearch = TextField("Search", librarySearch);
             librarySpeciesFilter = Mathf.Clamp(
-                EditorGUILayout.Popup("Species", librarySpeciesFilter, SpeciesFilterNames),
+                Popup("Species", librarySpeciesFilter, SpeciesFilterNames),
                 0, SpeciesFilterNames.Length - 1);
             libraryStateFilter = Mathf.Clamp(
-                EditorGUILayout.Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
+                Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
                 0, AssignmentFilterNames.Length - 1);
 
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
-                if (GUILayout.Button("＋  Save current preview design to Library", GUILayout.Height(28f)))
+                if (Button("＋  Save current preview design to Library", GUILayout.Height(28f)))
                     AddCurrentDesignToLibrary();
             }
 
@@ -435,19 +713,19 @@ namespace KAVS.World.Trees.Editor
             }
 
             if (visible == 0)
-                EditorGUILayout.HelpBox("No variants match this search. Change the filter or save the current preview design.", MessageType.Info);
+                HelpBox("No variants match this search. Change the filter or save the current preview design.", MessageType.Info);
             EditorGUILayout.EndScrollView();
 
             LibraryEntry selectedEntry = FindLibraryEntry(selectedLibraryId);
             if (selectedEntry != null)
             {
                 EditorGUILayout.Space(4f);
-                EditorGUILayout.LabelField("Selected variant", EditorStyles.boldLabel);
-                EditorGUILayout.LabelField(selectedEntry.settings.species + "  ·  seed " + selectedEntry.settings.seed);
-                EditorGUILayout.LabelField("Library ID", selectedEntry.id, EditorStyles.miniLabel);
+                LabelField("Selected variant", EditorStyles.boldLabel);
+                LabelField(SpeciesLabel(selectedEntry.settings.species) + "  ·  " + Tr("seed") + " " + selectedEntry.settings.seed);
+                LabelField("Library ID", selectedEntry.id, EditorStyles.miniLabel);
                 using (new EditorGUI.DisabledScope(Application.isPlaying || IsActiveLibraryEntry(selectedEntry.id)))
                 {
-                    if (GUILayout.Button("Remove from Library"))
+                    if (Button("Remove from Library"))
                     {
                         library.entries.Remove(selectedEntry);
                         selectedLibraryId = null;
@@ -455,11 +733,11 @@ namespace KAVS.World.Trees.Editor
                     }
                 }
                 if (IsActiveLibraryEntry(selectedEntry.id))
-                    EditorGUILayout.HelpBox("This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", MessageType.None);
+                    HelpBox("This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", MessageType.None);
             }
 
             if (!string.IsNullOrEmpty(statusMessage))
-                EditorGUILayout.HelpBox(statusMessage, MessageType.None);
+                HelpBox(statusMessage, MessageType.None);
         }
 
         private bool MatchesLibraryFilter(LibraryEntry entry)
@@ -477,15 +755,16 @@ namespace KAVS.World.Trees.Editor
                 return true;
 
             string query = librarySearch.Trim();
-            return entry.settings.species.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+            return (entry.settings.species.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   SpeciesLabel(entry.settings.species).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) ||
                    entry.settings.seed.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                    (entry.id ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void DrawActiveSetPanel()
         {
-            EditorGUILayout.LabelField("Runtime Active Set", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
+            LabelField("Runtime Active Set", EditorStyles.boldLabel);
+            HelpBox(
                 "The world generator addresses variants as species × 2. Keep the 14 stable slots in species order; swap the source variant in each slot and disable a species when it must not spawn.",
                 MessageType.Info);
 
@@ -501,9 +780,9 @@ namespace KAVS.World.Trees.Editor
                     {
                         using (new EditorGUILayout.HorizontalScope())
                         {
-                            EditorGUILayout.LabelField(species.ToString(), EditorStyles.boldLabel);
+                            LabelField(SpeciesLabel(species), EditorStyles.boldLabel);
                             bool enabled = (library.activeSpeciesMask & (1 << speciesIndex)) != 0;
-                            bool nextEnabled = EditorGUILayout.ToggleLeft("Enabled in world", enabled, GUILayout.Width(125f));
+                            bool nextEnabled = ToggleLeft("Enabled in world", enabled, GUILayout.Width(125f));
                             if (nextEnabled != enabled)
                             {
                                 if (nextEnabled) library.activeSpeciesMask |= 1 << speciesIndex;
@@ -514,8 +793,8 @@ namespace KAVS.World.Trees.Editor
 
                         if (variants.Count == 0)
                         {
-                            EditorGUILayout.HelpBox("This species has no library entries.", MessageType.Warning);
-                            if (GUILayout.Button("Create default variant"))
+                            HelpBox("This species has no library entries.", MessageType.Warning);
+                            if (Button("Create default variant"))
                             {
                                 LibraryEntry first = AddLibraryEntry(TreeSettings.Default(species, 3));
                                 LibraryEntry second = AddLibraryEntry(TreeSettings.Default(species, 11));
@@ -537,14 +816,14 @@ namespace KAVS.World.Trees.Editor
                                 int selected = FindVariantIndex(variants, activeId);
                                 string[] labels = new string[variants.Count];
                                 for (int i = 0; i < variants.Count; i++)
-                                    labels[i] = "Seed " + variants[i].settings.seed + "  ·  " + variants[i].id;
+                                    labels[i] = Tr("Seed ") + variants[i].settings.seed + "  ·  " + variants[i].id;
 
                                 using (new EditorGUILayout.HorizontalScope())
                                 {
                                     string slotLabel = selectedActiveSlot == activeIndex
-                                        ? "Slot " + (slot + 1) + "  ·  PREVIEW"
-                                        : "Slot " + (slot + 1);
-                                    int next = EditorGUILayout.Popup(slotLabel,
+                                        ? Tr("Slot ") + (slot + 1) + "  ·  " + Tr("PREVIEW")
+                                        : Tr("Slot ") + (slot + 1);
+                                    int next = Popup(slotLabel,
                                         Mathf.Max(0, selected), labels);
                                     if (next != selected && next >= 0 && next < variants.Count)
                                     {
@@ -561,7 +840,7 @@ namespace KAVS.World.Trees.Editor
 
                                     using (new EditorGUI.DisabledScope(selected < 0 || selected >= variants.Count))
                                     {
-                                        if (GUILayout.Button("Preview", GUILayout.Width(68f)))
+                                        if (Button("Preview", GUILayout.Width(68f)))
                                         {
                                             LibraryEntry chosen = variants[selected];
                                             selectedLibraryId = chosen.id;
@@ -575,12 +854,12 @@ namespace KAVS.World.Trees.Editor
                                 }
 
                                 if (selected >= 0 && selected < variants.Count)
-                                    EditorGUILayout.LabelField("Using " + variants[selected].id, EditorStyles.miniLabel);
+                                    LabelField(Tr("Using ") + variants[selected].id, EditorStyles.miniLabel);
                             }
                         }
 
                         if ((library.activeSpeciesMask & (1 << speciesIndex)) == 0)
-                            EditorGUILayout.LabelField("Excluded from world placement", EditorStyles.miniLabel);
+                            LabelField("Excluded from world placement", EditorStyles.miniLabel);
                     }
                 }
 
@@ -589,22 +868,22 @@ namespace KAVS.World.Trees.Editor
             }
 
             EditorGUILayout.Space(5f);
-            EditorGUILayout.LabelField("Build validation", EditorStyles.boldLabel);
+            LabelField("Build validation", EditorStyles.boldLabel);
             bool valid = TryGetActiveVariants(out _, out string validation);
-            EditorGUILayout.HelpBox(validation, valid ? MessageType.Info : MessageType.Error);
+            HelpBox(validation, valid ? MessageType.Info : MessageType.Error);
             using (new EditorGUI.DisabledScope(!valid || Application.isPlaying))
             {
-                if (GUILayout.Button("BAKE & APPLY ACTIVE SET", GUILayout.Height(34f)))
+                if (Button("BAKE & APPLY ACTIVE SET", GUILayout.Height(34f)))
                     BakeActiveSet();
             }
 
             if (!string.IsNullOrEmpty(statusMessage))
-                EditorGUILayout.HelpBox(statusMessage, MessageType.None);
+                HelpBox(statusMessage, MessageType.None);
         }
 
         private void DrawRuntimePanel()
         {
-            EditorGUILayout.LabelField("Runtime Tree Kit", EditorStyles.boldLabel);
+            LabelField("Runtime Tree Kit", EditorStyles.boldLabel);
             TreeKit nextKit = LoadNextRunKit();
             string currentFingerprint = CalculateActiveFingerprint();
             bool nextKitMatchesActiveSet = nextKit != null &&
@@ -613,26 +892,26 @@ namespace KAVS.World.Trees.Editor
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                EditorGUILayout.LabelField("NEXT PLAY MODE · stable Resources reference", EditorStyles.boldLabel);
+                LabelField("NEXT PLAY MODE · stable Resources reference", EditorStyles.boldLabel);
                 if (nextKit == null)
                 {
-                    EditorGUILayout.HelpBox("No active Kit.asset exists yet. Configure the Active Set and bake it from Tree Studio.", MessageType.Warning);
+                    HelpBox("No active Kit.asset exists yet. Configure the Active Set and bake it from Tree Studio.", MessageType.Warning);
                 }
                 else
                 {
                     DrawKitSummary(nextKit);
                     bool pendingChanges = !nextKitMatchesActiveSet;
                     if (pendingChanges)
-                        EditorGUILayout.HelpBox("The current Library / Active Set differs from this Kit. Build Active Set before relying on it in the next Play Mode.", MessageType.Warning);
+                        HelpBox("The current Library / Active Set differs from this Kit. Build Active Set before relying on it in the next Play Mode.", MessageType.Warning);
                     else
-                        EditorGUILayout.HelpBox("This Kit matches the current Active Set and is the version that the next InfiniteTerrain.Setup() will load.", MessageType.Info);
+                        HelpBox("This Kit matches the current Active Set and is the version that the next InfiniteTerrain.Setup() will load.", MessageType.Info);
                 }
             }
 
             EditorGUILayout.Space(5f);
             if (EditorApplication.isPlaying)
             {
-                EditorGUILayout.LabelField("ACTUALLY LOADED BY INFINITETERRAIN", EditorStyles.boldLabel);
+                LabelField("ACTUALLY LOADED BY INFINITETERRAIN", EditorStyles.boldLabel);
                 MonoBehaviour[] runtimeComponents = Resources.FindObjectsOfTypeAll<MonoBehaviour>();
                 int found = 0;
                 foreach (MonoBehaviour component in runtimeComponents)
@@ -645,68 +924,68 @@ namespace KAVS.World.Trees.Editor
                     found++;
                     using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                     {
-                        EditorGUILayout.LabelField(component.name, EditorStyles.boldLabel);
-                        EditorGUILayout.LabelField("Trees enabled", world.RuntimeTreesEnabled ? "Yes" : "No");
+                        LabelField(component.name, EditorStyles.boldLabel);
+                        LabelField("Trees enabled", world.RuntimeTreesEnabled ? "Yes" : "No");
                         TreeKit loadedKit = world.RuntimeTreeKit;
                         if (loadedKit == null)
                         {
-                            EditorGUILayout.HelpBox("This world has not captured a TreeKit yet, or the runtime resource is missing.", MessageType.Warning);
+                            HelpBox("This world has not captured a TreeKit yet, or the runtime resource is missing.", MessageType.Warning);
                             continue;
                         }
 
-                        EditorGUILayout.LabelField("Active tree chunks", world.RuntimeTreeChunkCount.ToString());
-                        EditorGUILayout.LabelField("Spawned / batched trees", world.RuntimeTreeInstanceCount.ToString());
-                        EditorGUILayout.LabelField("Pending tree spawns", world.RuntimePendingTreeCount.ToString());
+                        LabelField("Active tree chunks", world.RuntimeTreeChunkCount.ToString());
+                        LabelField("Spawned / batched trees", world.RuntimeTreeInstanceCount.ToString());
+                        LabelField("Pending tree spawns", world.RuntimePendingTreeCount.ToString());
                         DrawKitSummary(loadedKit);
                         bool stale = !nextKitMatchesActiveSet || nextKit == null ||
                                      !string.Equals(loadedKit.BuildId, nextKit.BuildId, StringComparison.Ordinal) ||
                                      !string.Equals(loadedKit.SourceFingerprint, nextKit.SourceFingerprint, StringComparison.Ordinal);
                         if (stale)
-                            EditorGUILayout.HelpBox("The running world and/or next-run Kit is behind the current Active Set. Build the Active Set, then stop and start Play Mode to load it.", MessageType.Warning);
+                            HelpBox("The running world and/or next-run Kit is behind the current Active Set. Build the Active Set, then stop and start Play Mode to load it.", MessageType.Warning);
                         else
-                            EditorGUILayout.HelpBox("Live runtime and next Play Mode point to the same build generation.", MessageType.Info);
+                            HelpBox("Live runtime and next Play Mode point to the same build generation.", MessageType.Info);
                     }
                 }
 
                 if (found == 0)
-                    EditorGUILayout.HelpBox("Play Mode is active, but no loaded InfiniteTerrain component was found. Runtime load cannot be confirmed yet.", MessageType.Warning);
+                    HelpBox("Play Mode is active, but no loaded InfiniteTerrain component was found. Runtime load cannot be confirmed yet.", MessageType.Warning);
             }
             else
             {
-                EditorGUILayout.HelpBox(
+                HelpBox(
                     "Edit Mode shows what the next Play Mode will load. The live runtime section becomes authoritative only after InfiniteTerrain.Setup() has run in Play Mode.",
                     MessageType.Info);
             }
 
             EditorGUILayout.Space(7f);
-            EditorGUILayout.LabelField("Legacy asset cleanup", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
+            LabelField("Legacy asset cleanup", EditorStyles.boldLabel);
+            HelpBox(
                 "The audit is restricted to the old KAVS ForestKit folder and obsolete versioned KAVS Tree Kit builds. Other project folders and external reference packages are not scanned for deletion.",
                 MessageType.None);
 
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
-                if (GUILayout.Button("Analyze obsolete generated assets"))
+                if (Button("Analyze obsolete generated assets"))
                     AnalyzeCleanup();
 
                 if (cleanupReport != null && !string.IsNullOrEmpty(cleanupReport.blockingMessage))
                 {
-                    EditorGUILayout.HelpBox(cleanupReport.blockingMessage, MessageType.Warning);
+                    HelpBox(cleanupReport.blockingMessage, MessageType.Warning);
                 }
                 else if (cleanupReport != null)
                 {
-                    EditorGUILayout.LabelField("Obsolete generations", cleanupReport.CandidateCount.ToString() + " assets");
-                    EditorGUILayout.LabelField("Safe generations", cleanupReport.safeGroups.Count.ToString());
-                    EditorGUILayout.LabelField("Protected generations", cleanupReport.protectedGroups.Count.ToString());
+                    LabelField("Obsolete generations", cleanupReport.CandidateCount.ToString() + " assets");
+                    LabelField("Safe generations", cleanupReport.safeGroups.Count.ToString());
+                    LabelField("Protected generations", cleanupReport.protectedGroups.Count.ToString());
 
                     if (cleanupReport.safeGroups.Count > 0)
                     {
                         using (new EditorGUILayout.HorizontalScope())
                         {
-                            if (GUILayout.Button("Select all safe"))
+                            if (Button("Select all safe"))
                                 foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
                                     cleanupSelection.Add(group.root);
-                            if (GUILayout.Button("Clear selection"))
+                            if (Button("Clear selection"))
                                 cleanupSelection.Clear();
                         }
 
@@ -714,7 +993,7 @@ namespace KAVS.World.Trees.Editor
                         foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
                         {
                             bool selected = cleanupSelection.Contains(group.root);
-                            bool next = EditorGUILayout.ToggleLeft(group.root + "  ·  " + group.assetCount + " assets", selected);
+                            bool next = ToggleLeft(group.root + "  ·  " + group.assetCount + " assets", selected);
                             if (next) cleanupSelection.Add(group.root);
                             else cleanupSelection.Remove(group.root);
                         }
@@ -730,7 +1009,7 @@ namespace KAVS.World.Trees.Editor
                             selectedAssetCount += group.assetCount;
                         }
 
-                        showCleanupContents = EditorGUILayout.Foldout(showCleanupContents,
+                        showCleanupContents = Foldout(showCleanupContents,
                             "Review exact files to delete · " + selectedAssetCount + " assets", true);
                         if (showCleanupContents && selectedCount > 0)
                         {
@@ -743,7 +1022,7 @@ namespace KAVS.World.Trees.Editor
                                     if (cleanupSelection.Contains(group.root) &&
                                         assetPath.StartsWith(group.root + "/", StringComparison.Ordinal))
                                     {
-                                        EditorGUILayout.LabelField(assetPath, EditorStyles.miniLabel);
+                                        LabelField(assetPath, EditorStyles.miniLabel);
                                         break;
                                     }
                                 }
@@ -753,9 +1032,9 @@ namespace KAVS.World.Trees.Editor
 
                         using (new EditorGUI.DisabledScope(selectedCount == 0))
                         {
-                            if (GUILayout.Button("Delete selected generations (" + selectedCount + ")", GUILayout.Height(28f)))
+                            if (Button(Tr("Delete selected generations (") + selectedCount + ")", GUILayout.Height(28f)))
                             {
-                                bool confirm = EditorUtility.DisplayDialog(
+                                bool confirm = DisplayDialog(
                                     "Remove obsolete KAVS tree generations?",
                                     "The selected generations will be audited again immediately before deletion. A generation is preserved in full if any of its assets has an external reference. The active Kit and protected generations are not deleted.",
                                     "Delete selected", "Cancel");
@@ -763,13 +1042,13 @@ namespace KAVS.World.Trees.Editor
                                 {
                                     int deleted = TreeKitBuilder.DeleteSafeGroups(cleanupReport, cleanupSelection);
                                     cleanupSelection.Clear();
-                                    statusMessage = "Removed " + deleted + " assets from selected obsolete generations.";
+                                    statusMessage = Tr("Removed ") + deleted + " " + Tr("assets from selected obsolete generations.");
                                     AnalyzeCleanup();
                                 }
                             }
                         }
 
-                        if (!cleanupCompleted && GUILayout.Button("Finish and keep remaining generations"))
+                        if (!cleanupCompleted && Button("Finish and keep remaining generations"))
                         {
                             cleanupCompleted = true;
                             statusMessage = "Cleanup review completed. Unselected safe generations were intentionally kept.";
@@ -778,9 +1057,9 @@ namespace KAVS.World.Trees.Editor
 
                     if (cleanupReport.protectedGroups.Count > 0)
                     {
-                        EditorGUILayout.LabelField("Protected generations · kept intact", EditorStyles.miniBoldLabel);
+                        LabelField("Protected generations · kept intact", EditorStyles.miniBoldLabel);
                         foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.protectedGroups)
-                            EditorGUILayout.LabelField(group.root + "  ·  " + group.assetCount + " assets (external references)", EditorStyles.miniLabel);
+                            LabelField(group.root + "  ·  " + group.assetCount + " assets (external references)", EditorStyles.miniLabel);
                     }
                     if (cleanupReport.safeGroups.Count == 0)
                         cleanupCompleted = true;
@@ -788,26 +1067,26 @@ namespace KAVS.World.Trees.Editor
             }
 
             if (!string.IsNullOrEmpty(statusMessage))
-                EditorGUILayout.HelpBox(statusMessage, MessageType.None);
+                HelpBox(statusMessage, MessageType.None);
         }
 
         private void DrawKitSummary(TreeKit kit)
         {
-            EditorGUILayout.ObjectField("Kit asset", kit, typeof(TreeKit), false);
-            EditorGUILayout.LabelField("Build ID", string.IsNullOrEmpty(kit.BuildId) ? "Legacy / not yet versioned" : kit.BuildId);
-            EditorGUILayout.LabelField("Generated from", string.IsNullOrEmpty(kit.GeneratedRoot) ? "Legacy folder" : kit.GeneratedRoot);
-            EditorGUILayout.LabelField("Source fingerprint", string.IsNullOrEmpty(kit.SourceFingerprint) ? "Not recorded" : kit.SourceFingerprint);
-            EditorGUILayout.LabelField("Built UTC", string.IsNullOrEmpty(kit.BuiltUtc) ? "Unknown" : kit.BuiltUtc);
-            EditorGUILayout.LabelField("Variants", kit.entries != null ? kit.entries.Length.ToString() : "Missing");
+            ObjectField("Kit asset", kit, typeof(TreeKit), false);
+            LabelField("Build ID", string.IsNullOrEmpty(kit.BuildId) ? "Legacy / not yet versioned" : kit.BuildId);
+            LabelField("Generated from", string.IsNullOrEmpty(kit.GeneratedRoot) ? "Legacy folder" : kit.GeneratedRoot);
+            LabelField("Source fingerprint", string.IsNullOrEmpty(kit.SourceFingerprint) ? "Not recorded" : kit.SourceFingerprint);
+            LabelField("Built UTC", string.IsNullOrEmpty(kit.BuiltUtc) ? "Unknown" : kit.BuiltUtc);
+            LabelField("Variants", kit.entries != null ? kit.entries.Length.ToString() : "Missing");
             int mask = kit.ActiveSpeciesMask;
             int enabled = 0;
             for (int i = 0; i < TreeSettings.SpeciesCount; i++)
                 if ((mask & (1 << i)) != 0) enabled++;
-            EditorGUILayout.LabelField("Enabled species", enabled + " / " + TreeSettings.SpeciesCount);
+            LabelField("Enabled species", enabled + " / " + TreeSettings.SpeciesCount);
             if (kit.entries != null && kit.entries.Length != TreeSettings.SpeciesCount * ForestLayout.SeedsPerSpecies)
-                EditorGUILayout.HelpBox("This Kit does not match the current 14-slot runtime contract.", MessageType.Error);
+                HelpBox("This Kit does not match the current 14-slot runtime contract.", MessageType.Error);
 
-            showKitEntries = EditorGUILayout.Foldout(showKitEntries, "Loaded entries · prefab / LOD / mesh / material references", true);
+            showKitEntries = Foldout(showKitEntries, "Loaded entries · prefab / LOD / mesh / material references", true);
             if (!showKitEntries || kit.entries == null)
                 return;
 
@@ -815,7 +1094,7 @@ namespace KAVS.World.Trees.Editor
             {
                 TreeKit.Entry entry = kit.entries[i];
                 TreeSettings variant = entry.settings;
-                string species = variant != null ? variant.species.ToString() : "Unknown species";
+                string species = variant != null ? SpeciesLabel(variant.species) : Tr("Unknown species");
                 string seed = variant != null ? variant.seed.ToString() : "?";
                 int speciesIndex = variant != null ? (int)variant.species : i / ForestLayout.SeedsPerSpecies;
                 bool active = speciesIndex >= 0 && speciesIndex < TreeSettings.SpeciesCount &&
@@ -823,20 +1102,20 @@ namespace KAVS.World.Trees.Editor
 
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
-                    EditorGUILayout.LabelField("Slot " + i + "  ·  " + species + "  ·  seed " + seed +
-                                               (active ? "  ·  ENABLED" : "  ·  EXCLUDED"), EditorStyles.boldLabel);
+                    LabelField(Tr("Slot ") + i + "  ·  " + species + "  ·  " + Tr("seed") + " " + seed +
+                                               (active ? "  ·  " + Tr("ENABLED") : "  ·  " + Tr("EXCLUDED")), EditorStyles.boldLabel);
 
                     if (entry.prefab == null)
                     {
-                        EditorGUILayout.HelpBox("Prefab reference is missing.", MessageType.Error);
+                        HelpBox("Prefab reference is missing.", MessageType.Error);
                         continue;
                     }
 
-                    EditorGUILayout.ObjectField("Prefab", entry.prefab, typeof(GameObject), false);
-                    EditorGUILayout.LabelField("Asset path", AssetDatabase.GetAssetPath(entry.prefab), EditorStyles.miniLabel);
+                    ObjectField("Prefab", entry.prefab, typeof(GameObject), false);
+                    LabelField("Asset path", AssetDatabase.GetAssetPath(entry.prefab), EditorStyles.miniLabel);
                     LODGroup group = entry.prefab.GetComponent<LODGroup>();
                     LOD[] lods = group != null ? group.GetLODs() : null;
-                    EditorGUILayout.LabelField("LODGroup", lods != null ? lods.Length + " levels" : "Missing");
+                    LabelField("LODGroup", lods != null ? lods.Length + " " + Tr("levels") : "Missing");
                     if (lods == null)
                         continue;
 
@@ -854,7 +1133,7 @@ namespace KAVS.World.Trees.Editor
                         string materialInfo = material != null
                             ? material.name + " · " + (material.shader != null ? material.shader.name : "no shader")
                             : "MISSING MATERIAL";
-                        EditorGUILayout.LabelField(lodName, meshInfo + "  |  " + materialInfo, EditorStyles.miniLabel);
+                        LabelField(lodName, meshInfo + "  |  " + materialInfo, EditorStyles.miniLabel);
                     }
                 }
             }
@@ -929,7 +1208,7 @@ namespace KAVS.World.Trees.Editor
                 TreeSpecies expected = (TreeSpecies)(i / ForestLayout.SeedsPerSpecies);
                 if (entry == null || entry.settings == null || entry.settings.species != expected)
                 {
-                    message = "Slot " + (i + 1) + " must reference a Library variant of " + expected + ".";
+                    message = Tr("Slot ") + (i + 1) + Tr(" must reference a Library variant of ") + SpeciesLabel(expected) + "."
                     return false;
                 }
                 variants.Add(entry.settings.Clone());
@@ -1048,7 +1327,7 @@ namespace KAVS.World.Trees.Editor
             switch (compare)
             {
                 case Compare.Single:
-                    AddPreview(settings, view, view.ToString());
+                    AddPreview(settings, view, Tr(view.ToString()));
                     break;
                 case Compare.AllLods:
                     AddPreview(settings, View.Hero, "LOD0.1");
@@ -1068,7 +1347,7 @@ namespace KAVS.World.Trees.Editor
                     break;
                 default:
                     for (int i = 0; i < TreeSettings.SpeciesCount; i++)
-                        AddPreview(TreeSettings.Default((TreeSpecies)i, settings.seed), view, ((TreeSpecies)i).ToString());
+                        AddPreview(TreeSettings.Default((TreeSpecies)i, settings.seed), view, SpeciesLabel((TreeSpecies)i));
                     break;
             }
             Repaint();
@@ -1262,7 +1541,7 @@ namespace KAVS.World.Trees.Editor
             string warning = active
                 ? "This variant is assigned to the Active Set. The saved design changes immediately in the Library, but the game will continue using the baked Kit until you build again."
                 : "This updates the saved Library variant in place. Existing baked runtime assets are unchanged until you build the Active Set.";
-            if (!EditorUtility.DisplayDialog("Update " + FormatEntry(selected) + "?", warning,
+            if (!DisplayDialog("Update " + FormatEntry(selected) + "?", warning,
                     "Update Library variant", "Cancel"))
                 return;
 
@@ -1339,7 +1618,7 @@ namespace KAVS.World.Trees.Editor
 
         private string FormatEntry(LibraryEntry entry)
         {
-            return entry.settings.species + "  ·  seed " + entry.settings.seed + "  ·  " + entry.id +
+            return SpeciesLabel(entry.settings.species) + "  ·  " + Tr("seed") + " " + entry.settings.seed + "  ·  " + entry.id +
                    (IsActiveLibraryEntry(entry.id) ? "  ·  ACTIVE" : string.Empty);
         }
     }
