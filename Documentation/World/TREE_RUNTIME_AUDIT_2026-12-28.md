@@ -139,7 +139,11 @@ The existing Harness stubs do not execute the real `KAVSTreeChunk` lifecycle. A 
 
 - `Assets/Settings/PC_RPAsset.asset` has `m_GPUResidentDrawerMode: 1` and `m_GPUResidentDrawerEnableOcclusionCullingInCameras: 1`.
 - `Assets/Settings/PC_RPAsset.asset.meta` GUID matches the PC quality profile's `customRenderPipeline` reference.
+- `Assets/Settings/PC_Renderer.asset` has `m_RenderingMode: 2`; Unity URP's `RenderingMode.ForwardPlus` enum value is 2.
+- `ProjectSettings/GraphicsSettings.asset` has `m_BrgStripping: 2`; Unity's `BatchRendererGroupStrippingMode.KeepAll` enum value is 2.
 - `PC_RPAsset` has SRP Batcher enabled.
+
+The project-level prerequisites are therefore already set: Forward+, GPU Resident Drawer, GPU occlusion culling, SRP Batcher and Keep All BRG shader variants. The key tree-specific exclusion found in this audit was the generated LODGroup's animated cross-fade flag, not a missing global graphics setting.
 - Both tree shaders include URP's DOTS pragma include and GPU instancing variants.
 - Tree renderers use Blend Probes and no custom probe anchor is assigned.
 - Normal pooled trees have no per-renderer MaterialPropertyBlock. `ChoppableTree` applies blocks only while a tree is falling and `ConfigureWorldIdentity` clears them before the pooled tree is reused.
