@@ -2,19 +2,35 @@
 
 Этот пакет — runtime-система деревьев KAVS. Он не размещает отдельный демонстрационный лес поверх острова: `InfiniteTerrain` получает детерминированные точки размещения из Burst job и создаёт деревья в соответствующих Terrain-чанках.
 
-## Подготовка Tree Kit
+## Правильный workflow: сначала preview, затем runtime Kit
 
-Один раз в Unity Editor после импорта/обновления исходников выполните:
+### 1. Проверка генератора без bake
 
-1. Откройте проект и дождитесь завершения импорта скриптов и шейдеров.
-2. Выполните **Tools → KAVS → Trees → Chopping → 1. Create Profile Assets**.
-3. Выполните **Tools → KAVS → Trees → Chopping → 4. Bake PBR Materials**.
-4. Выполните **Tools → KAVS → Trees → Build Tree Kit**.
-5. Проверьте, что создан `Assets/Game/World/Trees/Resources/KAVSTreeKit/ForestKit/Kit.asset` и заполнена папка `Assets/Game/World/Trees/Chopping/Resources/KAVSTreeProfiles`.
+После импорта изменений дождитесь окончания компиляции скриптов и шейдеров, затем откройте **Tools → KAVS → Trees → Tree Studio**.
 
-Kit загружается в runtime через `Resources.Load` по пути `KAVSTreeKit/ForestKit/Kit`. Его нужно пересобирать после изменений процедурной формы, LOD-мешей, данных ствола, атласов или шейдеров. Профили и их PBR-материалы пересобираются отдельно командами выше.
+1. Выберите **Compare → All Species**, **Representation → Hero** — проверьте все породы на ближнем уровне.
+2. Нажмите **Under canopy** и осмотрите крону снизу; кнопкой можно также выставить точный **Camera elevation**.
+3. Проверьте внешний силуэт и боковую проекцию, затем переключите **Compare → All LODs** и оцените переходы.
+4. При необходимости отдельно выберите породу и меняйте Seed/параметры, чтобы проверить устойчивость формы.
 
-**Add Test Forest To Scene** и **Tree Studio** — редакторские инструменты просмотра генератора. Они не используются для размещения деревьев в игровой сцене.
+**Tree Studio не запекает и не сохраняет Kit.** Окно напрямую вызывает `ShapeBuilder.Build` и `GameTreeGenerator.Build`, создаёт временные Mesh/Material для `PreviewRenderUtility` и удаляет их при закрытии. Это первый шаг визуальной итерации; он не изменяет игровые префабы или файлы в `Resources`.
+
+### 2. Пересборка игровых ресурсов — только после принятия preview
+
+Когда геометрия и шейдинг прошли визуальную проверку в Tree Studio, выполните **Tools → KAVS → Trees → Build Tree Kit**.
+
+Команда генерирует 14 вариантов из `ForestLayout.DefaultVariants()`, строит для каждого Hero/LOD0/LOD1, запекает восьмиракурсный impostor, создаёт/обновляет материалы, данные и prefab assets в:
+
+`Assets/Game/World/Trees/Resources/KAVSTreeKit/ForestKit/`
+
+Важные последствия:
+
+- Runtime не строит дерево из C# на каждом запуске. `InfiniteTerrain.Setup()` один раз загружает `TreeKit.LoadDefault()`, который читает `Resources/KAVSTreeKit/ForestKit/Kit.asset`; чанки затем инстанцируют prefab из этого Kit.
+- Поэтому изменения генератора видны в Tree Studio сразу после компиляции, но в игровом мире появятся только после пересборки Kit и повторной загрузки мира/перезапуска Play Mode.
+- `Build Tree Kit` перезаписывает существующие assets на тех же путях, сохраняя ссылки AssetDatabase через `EditorUtility.CopySerialized`.
+- **Не запускайте Chopping profile/material bake для каждой итерации кроны.** Команды `Chopping → 1. Create Profile Assets` и `Chopping → 4. Bake PBR Materials` относятся к отдельному pipeline профилей рубки/древесины. Они нужны только при изменениях самих chopping profiles или их PBR-материалов.
+
+**Add Test Forest To Scene** — отдельный тестовый лес для сцены, не источник деревьев в `InfiniteTerrain`. **Save this tree as prefab** в Tree Studio сохраняет одиночный вариант в отдельной папке и тоже не заменяет основной runtime Kit.
 
 ## Генератор и геометрия
 
@@ -62,6 +78,7 @@ Kit загружается в runtime через `Resources.Load` по пути 
 
 - Статическая проверка исходников генератора, связки vertex attributes (UV0–UV3) и shader semantics.
 - GitHub Actions выполняет Unity 6000.7.0f1 Linux Player build и KAVS Harness. Harness не проверяет визуальный рендер деревьев.
-- После импорта этой ветки необходимо выполнить **Tools → KAVS → Trees → Build Tree Kit**: в репозитории хранятся ранее запечённые Mesh assets, их геометрия автоматически не перестраивается от изменения C#.
-- После bake нужно отдельно осмотреть Hero снизу и с боковых ракурсов, сравнить все 7 пород, проверить тени, ветер, LOD cross-fade и профайлер.
+- Сначала проверить временные генерации через **Tree Studio**: Compare All Species, Hero, Under canopy и All LODs. На этом этапе bake не нужен.
+- Только после принятия preview пересобрать runtime Kit через **Tools → KAVS → Trees → Build Tree Kit**, затем перезапустить Play Mode/мир, чтобы `InfiniteTerrain` загрузил новый `Kit.asset`.
+- После пересборки runtime Kit проверить игровые префабы, тени, ветер, LOD cross-fade и профайлер.
 - Пока эти Editor/visual checks не выполнены, нельзя считать внешний вид, отсутствие шейдерных артефактов и итоговую производительность подтверждёнными.

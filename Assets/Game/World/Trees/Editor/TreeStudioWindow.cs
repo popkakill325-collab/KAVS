@@ -112,7 +112,33 @@ namespace KAVS.World.Trees.Editor
             }
             if (GUILayout.Button("Build KAVS tree kit (14 variants)"))
                 EditorApplication.delayCall += TreeKitBuilder.BuildForestKit;
-            EditorGUILayout.HelpBox("Drag to orbit, scroll to zoom. Saved trees always use cards + impostor.", MessageType.None);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Under canopy"))
+                {
+                    _orbit.y = -72f;
+                    Repaint();
+                }
+                if (GUILayout.Button("Reset view"))
+                {
+                    _orbit = new Vector2(25f, 10f);
+                    _zoom = 1f;
+                    Repaint();
+                }
+            }
+
+            EditorGUI.BeginChangeCheck();
+            float elevation = EditorGUILayout.Slider("Camera elevation", _orbit.y, -85f, 60f);
+            if (EditorGUI.EndChangeCheck())
+            {
+                _orbit.y = elevation;
+                Repaint();
+            }
+
+            EditorGUILayout.HelpBox(
+                "Drag to orbit, scroll to zoom. Use Under canopy to inspect the crown from below. " +
+                "This window generates temporary preview meshes only; it does not rebuild the runtime Tree Kit. " +
+                "Saved trees always use cards + impostor.", MessageType.None);
         }
 
         private void Regenerate()
@@ -204,7 +230,7 @@ namespace KAVS.World.Trees.Editor
                 if (e.type == EventType.MouseDrag)
                 {
                     _orbit.x += e.delta.x * 0.5f;
-                    _orbit.y = Mathf.Clamp(_orbit.y + e.delta.y * 0.3f, -5f, 60f);
+                    _orbit.y = Mathf.Clamp(_orbit.y + e.delta.y * 0.3f, -85f, 60f);
                     e.Use();
                     Repaint();
                 }
