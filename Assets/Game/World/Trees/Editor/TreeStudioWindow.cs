@@ -710,6 +710,12 @@ namespace KAVS.World.Trees.Editor
                                 }
                             }
                         }
+
+                        if (!cleanupCompleted && GUILayout.Button("Finish and keep remaining generations"))
+                        {
+                            cleanupCompleted = true;
+                            statusMessage = "Cleanup review completed. Unselected safe generations were intentionally kept.";
+                        }
                     }
 
                     if (cleanupReport.protectedGroups.Count > 0)
