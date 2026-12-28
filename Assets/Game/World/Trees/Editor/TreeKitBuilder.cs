@@ -66,6 +66,15 @@ namespace KAVS.World.Trees.Editor
                 var card = new Material(cardShader) { name = "TreeCards", enableInstancing = true };
                 card.SetTexture("_BaseMap", texture);
                 card.SetTexture("_BarkMaps", barkMaps);
+                // Keep foliage painted and shaded: no high PBR contribution or excessive backlight.
+                card.SetFloat("_LeafPBR", 0.18f);
+                card.SetFloat("_LeafSmoothness", 0.10f);
+                card.SetFloat("_LeafWrap", 0.24f);
+                card.SetFloat("_ShadowStrength", 0.72f);
+                card.SetFloat("_Translucency", 0.12f);
+                card.SetFloat("_VolumeShading", 0.98f);
+                card.SetFloat("_CrownLight", 0.72f);
+                card.SetFloat("_ClumpEdge", 0.78f);
                 card = Save(card, folder + "/TreeCards.mat");
 
                 int cell = ImpostorCellSize(), rows = variants.Count, width = cell * ImpostorBaker.Views, height = cell * rows;

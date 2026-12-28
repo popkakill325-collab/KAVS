@@ -37,12 +37,12 @@ Material:
     - _BarkSmoothness: 1
     - _CutHeight: -1000
     - _Cutoff: 0.5
-    - _LeafPBR: 1
-    - _LeafSmoothness: 0.22
-    - _LeafWrap: 0.5
+    - _LeafPBR: 0.18
+    - _LeafSmoothness: 0.1
+    - _LeafWrap: 0.24
     - _ShadeScale: 1.25
-    - _ShadowStrength: 0.5
-    - _Translucency: 0.3
+    - _ShadowStrength: 0.72
+    - _Translucency: 0.12
     - _WindAmount: 1
     m_Colors: []
   m_BuildTextureStacks: []

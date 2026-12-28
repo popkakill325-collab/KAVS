@@ -36,7 +36,7 @@ float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
     Light probe = GetMainLight();
     // leaves look up their shadow well toward the sun: a crown shades itself as masses, not card by card
-    float3 shadowPos = positionWS + probe.direction * (leaf ? 1.2 : 0.1);
+    float3 shadowPos = positionWS + probe.direction * (leaf ? 0.35 : 0.1);
     Light sun = GetMainLight(TransformWorldToShadowCoord(shadowPos), positionWS, half4(1, 1, 1, 1));
     float shadow = lerp(1.0, sun.shadowAttenuation, leaf ? shadowStrength : 0.85);
 
@@ -88,7 +88,7 @@ half3 SPLitLeaf(float3 albedo, float3 n, float3 positionWS, float4 positionCS, f
                 float smoothness, float wrap, float shadowStrength, float backLight)
 {
     Light probe = GetMainLight();
-    float4 shadowCoord = TransformWorldToShadowCoord(positionWS + probe.direction * 1.2);
+    float4 shadowCoord = TransformWorldToShadowCoord(positionWS + probe.direction * 0.35);
     float3 color = SPLit(albedo, n, positionWS, positionCS, shadowCoord, smoothness, ao, fog);
 
     Light sun = GetMainLight(shadowCoord, positionWS, half4(1, 1, 1, 1));

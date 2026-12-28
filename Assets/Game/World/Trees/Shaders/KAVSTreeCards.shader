@@ -15,9 +15,12 @@ Shader "KAVS/World/Trees/Cards"
         [NoScaleOffset] _BarkMaps ("Bark layers (r shade, gb normal, a smoothness)", 2DArray) = "" {}
         _BarkNormal ("Bark normal strength", Range(0, 2)) = 1
         _BarkSmoothness ("Bark smoothness scale", Range(0, 1)) = 1
-        _LeafPBR ("Leaf PBR (0 = painted toon)", Range(0, 1)) = 1
-        _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.22
-        _LeafWrap ("Light through leaves", Range(0, 1)) = 0.5
+        _LeafPBR ("Leaf PBR (0 = painted toon)", Range(0, 1)) = 0.18
+        _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.10
+        _LeafWrap ("Light through leaves", Range(0, 1)) = 0.24
+        _VolumeShading ("Canopy volume shading", Range(0, 1)) = 0.98
+        _CrownLight ("Whole crown light blend", Range(0, 1)) = 0.72
+        _ClumpEdge ("Local shape at canopy edge", Range(0, 1)) = 0.78
         [HideInInspector] _CutHeight ("Set while chopping: wood below is gone", Float) = -1000
     }
 
@@ -28,6 +31,7 @@ Shader "KAVS/World/Trees/Cards"
 
         HLSLINCLUDE
         #include "KAVSTreeCommon.hlsl"
+        #include "KAVSTreeCanopy.hlsl"
 
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D_ARRAY(_BarkMaps); SAMPLER(sampler_BarkMaps);
@@ -35,6 +39,7 @@ Shader "KAVS/World/Trees/Cards"
             float4 _BaseMap_ST;
             float _ShadeScale, _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
             float _BarkNormal, _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap, _CutHeight;
+            float _VolumeShading, _CrownLight, _ClumpEdge;
         CBUFFER_END
 
         struct Attributes
@@ -44,6 +49,8 @@ Shader "KAVS/World/Trees/Cards"
             float4 color : COLOR;
             float4 uv0 : TEXCOORD0;      // xy texture, zw card corner in metres (zero on bark)
             float4 wind : TEXCOORD1;
+            float4 volumeA : TEXCOORD2;
+            float4 volumeB : TEXCOORD3;
             float4 tangentOS : TANGENT;  // bark only: xyz tangent, w = -(1 + bark layer)
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
@@ -59,6 +66,8 @@ Shader "KAVS/World/Trees/Cards"
             float4 tangentWS : TEXCOORD4;
             nointerpolation float layer : TEXCOORD5;
             float heightOS : TEXCOORD6;
+            float4 volumeA : TEXCOORD7;
+            float4 volumeB : TEXCOORD8;
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
@@ -93,6 +102,8 @@ Shader "KAVS/World/Trees/Cards"
             o.normalWS = TransformObjectToWorldNormal(input.normalOS);
             // zero on leaves, so not normalised here
             o.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz, false), -GetOddNegativeScale());
+            o.volumeA = input.volumeA;
+            o.volumeB = input.volumeB;
             o.layer = max(0.0, round(-input.tangentOS.w) - 1.0);
             o.heightOS = input.positionOS.y;
             o.color = input.color;
@@ -128,7 +139,14 @@ Shader "KAVS/World/Trees/Cards"
         float3 SurfaceNormal(Varyings input, float4 bark)
         {
             float3 n = normalize(input.normalWS);
-            if (input.uv.z > 0.5) return n;
+            if (input.uv.z > 0.5)
+            {
+                if (input.volumeA.w > 0.001 && input.volumeB.w > 0.001)
+                    return KAVSTreeCanopyNormal(input.positionWS, input.volumeA, input.volumeB, n,
+                                                _VolumeShading, _CrownLight, _ClumpEdge);
+                float3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                return dot(n, view) < 0.0 ? -n : n;
+            }
             float3 t = normalize(input.tangentWS.xyz);
             float3 b = cross(n, t) * input.tangentWS.w;
             float2 xy = (bark.gb * 2.0 - 1.0) * _BarkNormal;
