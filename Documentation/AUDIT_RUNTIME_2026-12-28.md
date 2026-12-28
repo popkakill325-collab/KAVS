@@ -234,3 +234,14 @@ At `treeRadius = 6`, the circular radius contains 113 possible chunk coordinates
 **Correction:** removed `com.unity.cinemachine` from `Packages/manifest.json` and removed its three exclusive entries (`com.unity.cinemachine`, `com.unity.splines`, `com.unity.settings-manager`) from `Packages/packages-lock.json`. Shared dependencies such as Mathematics and IMGUI were retained.
 
 **Validation:** manifest/lock versions match for every remaining direct dependency. Unity Package Manager resolution and Player build for this change are pending; the next CI run is the acceptance check.
+
+
+### AUD-RUNTIME-013 — Integration Harness counted hidden preload chunks as rendered LOD tiles (Medium, test correctness)
+
+**Evidence:** run `52192222577` built the Unity Player and passed Core Harness, but the Integration Harness reported `tiles=126 near=29 far=97 correctly configured=122` for the smooth Terrain LOD assertion.
+
+**Failure mechanism:** the test compared the pixel-error setting of every resident chunk against the current camera center, including four hidden preloaded chunks retained for the next reveal. Those chunks are intentionally inactive and are not rendered; their previous LOD value is allowed to remain until they enter the visible radius. The test therefore treated valid hidden preload state as a render-policy failure.
+
+**Correction:** the Integration Harness now counts near/far LOD coverage and validates pixel error, maximum LOD, basemap distance and instancing only for chunks whose GameObject is active. It asserts that every visible chunk is correctly configured, while separate preload tests continue to validate hidden preparation and reveal reuse.
+
+**Validation:** source-level assertion review completed. The Unity build and all Harness stages for the corrected test and current package manifest are pending in the next CI run.
