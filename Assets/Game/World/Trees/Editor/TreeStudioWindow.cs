@@ -605,6 +605,10 @@ namespace KAVS.World.Trees.Editor
         {
             EditorGUILayout.LabelField("Runtime Tree Kit", EditorStyles.boldLabel);
             TreeKit nextKit = LoadNextRunKit();
+            string currentFingerprint = CalculateActiveFingerprint();
+            bool nextKitMatchesActiveSet = nextKit != null &&
+                !string.IsNullOrEmpty(currentFingerprint) &&
+                string.Equals(nextKit.SourceFingerprint, currentFingerprint, StringComparison.Ordinal);
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
@@ -616,9 +620,7 @@ namespace KAVS.World.Trees.Editor
                 else
                 {
                     DrawKitSummary(nextKit);
-                    string activeFingerprint = CalculateActiveFingerprint();
-                    bool pendingChanges = string.IsNullOrEmpty(nextKit.SourceFingerprint) ||
-                                          !string.Equals(nextKit.SourceFingerprint, activeFingerprint, StringComparison.Ordinal);
+                    bool pendingChanges = !nextKitMatchesActiveSet;
                     if (pendingChanges)
                         EditorGUILayout.HelpBox("The current Library / Active Set differs from this Kit. Build Active Set before relying on it in the next Play Mode.", MessageType.Warning);
                     else
@@ -655,11 +657,11 @@ namespace KAVS.World.Trees.Editor
                         EditorGUILayout.LabelField("Spawned / batched trees", world.RuntimeTreeInstanceCount.ToString());
                         EditorGUILayout.LabelField("Pending tree spawns", world.RuntimePendingTreeCount.ToString());
                         DrawKitSummary(loadedKit);
-                        bool stale = nextKit == null ||
+                        bool stale = !nextKitMatchesActiveSet || nextKit == null ||
                                      !string.Equals(loadedKit.BuildId, nextKit.BuildId, StringComparison.Ordinal) ||
                                      !string.Equals(loadedKit.SourceFingerprint, nextKit.SourceFingerprint, StringComparison.Ordinal);
                         if (stale)
-                            EditorGUILayout.HelpBox("The running world has a different Tree Kit generation from the next-run asset. Stop and start Play Mode to load the new set.", MessageType.Warning);
+                            EditorGUILayout.HelpBox("The running world and/or next-run Kit is behind the current Active Set. Build the Active Set, then stop and start Play Mode to load it.", MessageType.Warning);
                         else
                             EditorGUILayout.HelpBox("Live runtime and next Play Mode point to the same build generation.", MessageType.Info);
                     }
