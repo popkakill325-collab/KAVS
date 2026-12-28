@@ -27,7 +27,7 @@ namespace KAVS.World.Trees
             if (detail <= TreeDetail.Lod0)
                 foreach (var f in tree.fronds) Stalk(mesh, f, head, palette, sway, detail);
 
-            int perLeaflet = detail == TreeDetail.Hero ? 3 : 1;
+            int perLeaflet = detail <= TreeDetail.Lod0 ? 3 : 1;
             int total = Mathf.Max(0, triangles - (mesh.foliageTriangles.Count - before) / 3) / perLeaflet;
             int placed = 0;
             for (int i = 0; i < tree.fronds.Count; i++)
@@ -112,7 +112,7 @@ namespace KAVS.World.Trees
                     Vector3 half0 = along * (width * 0.5f);
                     mesh.Add(p - half0, n, inner, Solid, w0);
                     mesh.Add(p + half0, n, inner, Solid, w0);
-                    int rows = detail == TreeDetail.Hero ? 1 : 0;
+                    int rows = detail <= TreeDetail.Lod0 ? 1 : 0;
                     for (int r = 1; r <= rows; r++)
                     {
                         const float q = 0.5f;
