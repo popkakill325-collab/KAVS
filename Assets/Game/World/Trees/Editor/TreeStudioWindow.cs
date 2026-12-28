@@ -347,8 +347,22 @@ namespace KAVS.World.Trees.Editor
             EditorGUILayout.Space(5f);
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
-                if (GUILayout.Button("Save design to Library", GUILayout.Height(28f)))
+                if (GUILayout.Button("Save design as new Library variant", GUILayout.Height(28f)))
                     AddCurrentDesignToLibrary();
+
+                LibraryEntry selectedForUpdate = FindLibraryEntry(selectedLibraryId);
+                bool canUpdate = selectedForUpdate != null &&
+                                 selectedForUpdate.settings != null &&
+                                 selectedForUpdate.settings.species == settings.species;
+                using (new EditorGUI.DisabledScope(!canUpdate))
+                {
+                    if (GUILayout.Button("Update selected Library variant", GUILayout.Height(26f)))
+                        UpdateSelectedLibraryVariant();
+                }
+
+                if (selectedForUpdate != null && selectedForUpdate.settings != null &&
+                    selectedForUpdate.settings.species != settings.species)
+                    EditorGUILayout.HelpBox("The preview species differs from the selected entry. Save it as a new variant or select a Library entry of the same species to update.", MessageType.Info);
             }
 
             using (new EditorGUILayout.HorizontalScope())
@@ -1197,6 +1211,38 @@ namespace KAVS.World.Trees.Editor
             var entry = new LibraryEntry { id = id, settings = candidate.Clone() };
             library.entries.Add(entry);
             return entry;
+        }
+
+        private void UpdateSelectedLibraryVariant()
+        {
+            if (Application.isPlaying)
+                return;
+
+            LibraryEntry selected = FindLibraryEntry(selectedLibraryId);
+            if (selected == null || selected.settings == null)
+                return;
+
+            if (selected.settings.species != settings.species)
+            {
+                statusMessage = "A Library entry can only be updated with a preview of the same species.";
+                return;
+            }
+
+            bool active = IsActiveLibraryEntry(selected.id);
+            string warning = active
+                ? "This variant is assigned to the Active Set. The saved design changes immediately in the Library, but the game will continue using the baked Kit until you build again."
+                : "This updates the saved Library variant in place. Existing baked runtime assets are unchanged until you build the Active Set.";
+            if (!EditorUtility.DisplayDialog("Update " + FormatEntry(selected) + "?", warning,
+                    "Update Library variant", "Cancel"))
+                return;
+
+            selected.settings = settings.Clone();
+            selectedActiveSlot = -1;
+            SaveLibrary();
+            dirty = true;
+            statusMessage = active
+                ? "Library variant updated. Rebuild the Active Set to publish this change to the next Play Mode."
+                : "Library variant updated in place.";
         }
 
         private void AddCurrentDesignToLibrary()
