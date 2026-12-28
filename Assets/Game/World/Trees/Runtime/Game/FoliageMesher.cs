@@ -151,22 +151,28 @@ namespace KAVS.World.Trees
         {
             int before = mesh.foliageTriangles.Count;
             int maxCoreTriangles = Mathf.Max(240, Mathf.RoundToInt(triangleBudget * 0.28f));
-            int resolution = detail == TreeDetail.Hero ? 30 : detail == TreeDetail.Lod0 ? 20 : 12;
+            int[] resolutions = detail == TreeDetail.Hero
+                ? new[] { 30, 26, 22, 18, 14, 10, 8 }
+                : detail == TreeDetail.Lod0
+                    ? new[] { 20, 16, 12, 8 }
+                    : new[] { 12, 8 };
 
-            while (resolution >= 12)
+            for (int attempt = 0; attempt < resolutions.Length; attempt++)
             {
                 int vertexStart = mesh.VertexCount;
                 int triangleStart = mesh.foliageTriangles.Count;
-                BuildCanopyHeartAtResolution(mesh, tree, palette, bumps, resolution);
+                BuildCanopyHeartAtResolution(mesh, tree, palette, bumps, resolutions[attempt]);
 
                 int generated = mesh.foliageTriangles.Count - triangleStart;
-                if (generated <= maxCoreTriangles || resolution <= 12)
+                if (generated <= maxCoreTriangles)
                     return mesh.foliageTriangles.Count - before;
 
                 RollBack(mesh, vertexStart, triangleStart);
-                resolution -= 4;
             }
 
+            // Preserve the leaf-card budget when an unusually fragmented crown cannot fit a
+            // joined heart even at the coarsest grid. A missing heart is preferable to exceeding
+            // the advertised total mesh budget and starving the visible foliage shell.
             return mesh.foliageTriangles.Count - before;
         }
 
@@ -258,8 +264,8 @@ namespace KAVS.World.Trees
 
             if (inside == 1)
             {
-                int p0 = EdgeVertex(mesh, tree, palette, bumps, ia == inA || ib == inA || ic == inA || id == inA ? inA : inA,
-                    outA, iso, cell, nx, ny, positions, values, edgeVertices);
+                int p0 = EdgeVertex(mesh, tree, palette, bumps, inA, outA, iso, cell, nx, ny,
+                    positions, values, edgeVertices);
                 int p1 = EdgeVertex(mesh, tree, palette, bumps, inA, outB, iso, cell, nx, ny, positions, values, edgeVertices);
                 int p2 = EdgeVertex(mesh, tree, palette, bumps, inA, outC, iso, cell, nx, ny, positions, values, edgeVertices);
                 AddCoreTriangle(mesh, p0, p1, p2);
