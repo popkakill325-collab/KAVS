@@ -4,215 +4,541 @@ using UnityEngine;
 namespace KAVS.World.Trees
 {
     /// <summary>
-    /// Builds every leaf mass as a ragged opaque core wrapped in camera facing cards. Each mass gets its own
-    /// bumps, so crowns are uneven; normals and colours come from the mass, not from the card.
+    /// Builds a continuous, recessed canopy heart and a dense shell of overlapping leaf cards.
+    /// The heart is a smooth union of the species' leaf masses; cards are sampled on the exposed
+    /// surface and in a shallow inner layer so the crown stays closed when viewed from below.
     /// </summary>
     internal static class FoliageMesher
     {
-        private const float Coverage = 2.8f;       // card area per unit of exposed crown surface
-        private const float SprigShare = 0.14f;    // small cards sticking out, they break the outline
-        private const float CoreScale = 0.66f;     // opaque heart of a mass, relative to its radii
+        private const float SurfaceCoverage = 1.65f;
+        private const float SprigShare = 0.08f;
+        private const float InnerCardShare = 0.22f;
+        private const float CoreBlend = 0.42f;
+
+        private static readonly int[,] Tetrahedra =
+        {
+            { 0, 5, 1, 6 }, { 0, 1, 2, 6 }, { 0, 2, 3, 6 },
+            { 0, 3, 7, 6 }, { 0, 7, 4, 6 }, { 0, 4, 5, 6 }
+        };
 
         public static void Build(TreeMeshData mesh, TreeShape tree, int triangles, TreeDetail detail)
         {
             if (triangles <= 0 || tree.puffs.Count == 0) return;
-            var s = tree.settings;
-            var rng = new TreeRandom(s.seed).Fork(901 + (int)detail);
-            var palette = TreePalette.For(s);
 
-            int count = tree.puffs.Count;
-            var bumps = new Vector4[count][];
-            for (int i = 0; i < count; i++) bumps[i] = Bumps(s, i);
+            TreeSettings settings = tree.settings;
+            var rng = new TreeRandom(settings.seed).Fork(901 + (int)detail);
+            TreePalette palette = TreePalette.For(settings);
 
-            int cards = Mathf.Max(0, triangles - Cores(mesh, tree, palette, bumps, triangles, detail)) / 2;
+            int puffCount = tree.puffs.Count;
+            var bumps = new Vector4[puffCount][];
+            for (int i = 0; i < puffCount; i++)
+                bumps[i] = Bumps(settings, i);
 
-            var exposed = new List<Vector3>[count];
-            var area = new float[count];
-            float total = 0f;
-            for (int i = 0; i < count; i++)
+            int coreTriangles = BuildCanopyHeart(mesh, tree, palette, bumps, triangles, detail);
+            int cardBudget = Mathf.Max(0, triangles - coreTriangles) / 2;
+            if (cardBudget == 0) return;
+
+            int innerCards = Mathf.RoundToInt(cardBudget * InnerCardShare);
+            int sprigs = Mathf.RoundToInt(cardBudget * SprigShare);
+            int shellCards = Mathf.Max(0, cardBudget - innerCards - sprigs);
+
+            int samples = detail == TreeDetail.Hero ? 384 : detail == TreeDetail.Lod0 ? 192 : 96;
+            var exposed = new List<Vector3>[puffCount];
+            var area = new float[puffCount];
+            float totalArea = 0f;
+            float totalVolume = 0f;
+
+            for (int i = 0; i < puffCount; i++)
             {
-                Puff p = tree.puffs[i];
-                const int samples = 160;
+                Puff puff = tree.puffs[i];
                 exposed[i] = new List<Vector3>(samples);
                 for (int k = 0; k < samples; k++)
                 {
-                    Vector3 d = TreeMath.Sphere(k, samples, p.phase * 6.2832f);
-                    if (Visible(tree, i, p.center + Vector3.Scale(d, p.radii))) exposed[i].Add(d);
+                    Vector3 direction = TreeMath.Sphere(k, samples, puff.phase * 6.2832f);
+                    Vector3 point = puff.center + Vector3.Scale(direction, puff.radii) * Lump(bumps[i], direction);
+                    if (Visible(tree, i, point))
+                        exposed[i].Add(direction);
                 }
-                float r = p.radii.x, h = p.radii.y;
-                float surface = 4.19f * (r * r + 2f * r * h);
+
+                float radius = puff.radii.x;
+                float halfHeight = puff.radii.y;
+                float surface = 4.19f * (radius * radius + 2f * radius * halfHeight);
                 area[i] = surface * exposed[i].Count / samples;
-                total += area[i];
+                totalArea += area[i];
+                totalVolume += puff.radii.x * puff.radii.y * puff.radii.z;
             }
-            if (total <= 0f) return;
 
-            int sprigs = Mathf.RoundToInt(cards * SprigShare);
-            int shell = cards - sprigs;
-            float side = Mathf.Sqrt(Coverage * total / Mathf.Max(1, shell)) * s.leafSize;
-            // very dense crowns (spruce) would otherwise shrink their cards into noise
-            side = Mathf.Clamp(side, 0.3f, 2.4f);
+            if (totalArea <= 0f || totalVolume <= 0f) return;
 
-            // largest remainder: exactly "cards" cards, shared in proportion to exposed area
-            float running = 0f;
-            int placed = 0, stuck = 0;
-            for (int i = 0; i < count; i++)
+            int surfaceCards = shellCards + sprigs;
+            float cardSide = Mathf.Sqrt(SurfaceCoverage * totalArea / Mathf.Max(1, surfaceCards)) * settings.leafSize;
+            cardSide = Mathf.Clamp(cardSide, 0.27f, 0.82f);
+
+            // Distribute the shell by exposed surface area. The low-discrepancy sphere samples
+            // keep cards evenly spread instead of producing random clumps and bald patches.
+            float accumulatedArea = 0f;
+            int placedShell = 0;
+            int placedSprigs = 0;
+            for (int i = 0; i < puffCount; i++)
             {
-                running += area[i];
-                int upTo = Mathf.RoundToInt(shell * (running / total));
-                int sprigUpTo = Mathf.RoundToInt(sprigs * (running / total));
-                int n = upTo - placed, extra = sprigUpTo - stuck;
-                placed = upTo;
-                stuck = sprigUpTo;
+                accumulatedArea += area[i];
+                int shellUpTo = Mathf.RoundToInt(shellCards * accumulatedArea / totalArea);
+                int sprigUpTo = Mathf.RoundToInt(sprigs * accumulatedArea / totalArea);
+                int count = shellUpTo - placedShell;
+                int sprigCount = sprigUpTo - placedSprigs;
+                placedShell = shellUpTo;
+                placedSprigs = sprigUpTo;
+
                 if (exposed[i].Count == 0) continue;
-                Puff p = tree.puffs[i];
+
+                Puff puff = tree.puffs[i];
                 float start = rng.Value();
-                for (int j = 0; j < n; j++)
+                for (int j = 0; j < count; j++)
                 {
-                    int pick = (int)((j + start) * exposed[i].Count / n) % exposed[i].Count;
-                    Vector3 d = exposed[i][pick];
-                    float size = side * rng.Range(0.72f, 1.3f);
-                    float inset = Mathf.Min(size * 0.2f, p.radii.y * 0.35f);
-                    var radii = new Vector3(p.radii.x - inset, p.radii.y - inset, p.radii.z - inset);
-                    Vector3 pos = p.center + Vector3.Scale(d, radii) * (Lump(bumps[i], d) * rng.Range(0.82f, 1.1f));
-                    Card(mesh, tree, palette, rng, p, pos, d, size, rng.Range(0.92f, 1.07f));
+                    int pick = (int)((j + start) * exposed[i].Count / Mathf.Max(1, count)) % exposed[i].Count;
+                    Vector3 direction = exposed[i][pick];
+                    float lump = Lump(bumps[i], direction);
+                    float radial = rng.Range(0.935f, 1.025f);
+                    Vector3 position = puff.center + Vector3.Scale(direction, puff.radii) * (lump * radial);
+                    float size = cardSide * rng.Range(0.76f, 1.22f);
+                    Card(mesh, tree, palette, rng, puff, position, direction, size, rng.Range(0.91f, 1.02f));
                 }
-                for (int j = 0; j < extra; j++)
+
+                for (int j = 0; j < sprigCount; j++)
                 {
-                    Vector3 d = exposed[i][rng.Range(0, exposed[i].Count)];
-                    Vector3 pos = p.center + Vector3.Scale(d, p.radii) * (Lump(bumps[i], d) * rng.Range(1.02f, 1.24f));
-                    Card(mesh, tree, palette, rng, p, pos, d, side * rng.Range(0.45f, 0.72f), rng.Range(0.98f, 1.12f));
+                    Vector3 direction = exposed[i][rng.Range(0, exposed[i].Count)];
+                    float radial = rng.Range(0.975f, 1.045f);
+                    Vector3 position = puff.center + Vector3.Scale(direction, puff.radii) * (Lump(bumps[i], direction) * radial);
+                    float size = cardSide * rng.Range(0.42f, 0.66f);
+                    Card(mesh, tree, palette, rng, puff, position, direction, size, rng.Range(0.86f, 0.96f));
+                }
+            }
+
+            // A second, slightly darker layer sits just inside the outer cards. It is intentionally
+            // shallow: it closes pinholes and the underside without turning the crown into a solid
+            // wall of oversized cards or hiding the branches.
+            for (int j = 0; j < innerCards; j++)
+            {
+                int puffIndex = PickByVolume(tree, rng, totalVolume);
+                Puff puff = tree.puffs[puffIndex];
+                Vector3 direction = rng.OnSphere();
+                if (rng.Value() < 0.58f) direction.y = -Mathf.Abs(direction.y);
+                else direction.y = Mathf.Abs(direction.y);
+
+                float radial = rng.Range(0.865f, 0.945f);
+                float lump = Lump(bumps[puffIndex], direction);
+                Vector3 position = puff.center + Vector3.Scale(direction, puff.radii) * (lump * radial);
+                float size = cardSide * rng.Range(0.66f, 0.88f);
+                Card(mesh, tree, palette, rng, puff, position, direction, size, rng.Range(0.72f, 0.84f));
+            }
+        }
+
+        private static int PickByVolume(TreeShape tree, TreeRandom rng, float totalVolume)
+        {
+            float pick = rng.Value() * totalVolume;
+            for (int i = 0; i < tree.puffs.Count; i++)
+            {
+                Puff puff = tree.puffs[i];
+                pick -= puff.radii.x * puff.radii.y * puff.radii.z;
+                if (pick <= 0f) return i;
+            }
+            return tree.puffs.Count - 1;
+        }
+
+        /// <summary>Builds one recessed, smooth-union volume instead of a visible set of separate balls.</summary>
+        private static int BuildCanopyHeart(TreeMeshData mesh, TreeShape tree, TreePalette palette,
+                                            Vector4[][] bumps, int triangleBudget, TreeDetail detail)
+        {
+            int before = mesh.foliageTriangles.Count;
+            int maxCoreTriangles = Mathf.Max(240, Mathf.RoundToInt(triangleBudget * 0.28f));
+            int resolution = detail == TreeDetail.Hero ? 30 : detail == TreeDetail.Lod0 ? 20 : 12;
+
+            while (resolution >= 12)
+            {
+                int vertexStart = mesh.VertexCount;
+                int triangleStart = mesh.foliageTriangles.Count;
+                BuildCanopyHeartAtResolution(mesh, tree, palette, bumps, resolution);
+
+                int generated = mesh.foliageTriangles.Count - triangleStart;
+                if (generated <= maxCoreTriangles || resolution <= 12)
+                    return mesh.foliageTriangles.Count - before;
+
+                RollBack(mesh, vertexStart, triangleStart);
+                resolution -= 4;
+            }
+
+            return mesh.foliageTriangles.Count - before;
+        }
+
+        private static void BuildCanopyHeartAtResolution(TreeMeshData mesh, TreeShape tree, TreePalette palette,
+                                                         Vector4[][] bumps, int resolution)
+        {
+            float blend = CoreBlend;
+            Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            Vector3 max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+            for (int i = 0; i < tree.puffs.Count; i++)
+            {
+                Puff puff = tree.puffs[i];
+                Vector3 extent = puff.radii * 1.34f + Vector3.one * blend;
+                min = Vector3.Min(min, puff.center - extent);
+                max = Vector3.Max(max, puff.center + extent);
+            }
+
+            Vector3 size = max - min;
+            float cell = Mathf.Max(size.x, Mathf.Max(size.y, size.z)) / resolution;
+            cell = Mathf.Max(cell, 0.12f);
+            int nx = Mathf.Max(2, Mathf.CeilToInt(size.x / cell));
+            int ny = Mathf.Max(2, Mathf.CeilToInt(size.y / cell));
+            int nz = Mathf.Max(2, Mathf.CeilToInt(size.z / cell));
+            int sx = nx + 1;
+            int sy = ny + 1;
+            int total = sx * sy * (nz + 1);
+
+            var positions = new Vector3[total];
+            var values = new float[total];
+            for (int z = 0; z <= nz; z++)
+            for (int y = 0; y <= ny; y++)
+            for (int x = 0; x <= nx; x++)
+            {
+                int index = (z * sy + y) * sx + x;
+                Vector3 point = min + new Vector3(x, y, z) * cell;
+                positions[index] = point;
+                values[index] = CanopyField(point, tree, bumps, blend);
+            }
+
+            // Keep the solid heart slightly inside the leaf-card shell. Its surface should only
+            // show through tiny gaps as a dark, continuous depth layer.
+            float iso = -Mathf.Max(0.08f, cell * 0.55f);
+            var edgeVertices = new Dictionary<ulong, int>(total / 2);
+            int[] cube = new int[8];
+
+            for (int z = 0; z < nz; z++)
+            for (int y = 0; y < ny; y++)
+            for (int x = 0; x < nx; x++)
+            {
+                int origin = (z * sy + y) * sx + x;
+                cube[0] = origin;
+                cube[1] = origin + 1;
+                cube[2] = origin + sx + 1;
+                cube[3] = origin + sx;
+                cube[4] = origin + sy * sx;
+                cube[5] = cube[4] + 1;
+                cube[6] = cube[4] + sx + 1;
+                cube[7] = cube[4] + sx;
+
+                for (int t = 0; t < 6; t++)
+                {
+                    EmitTetra(mesh, tree, palette, bumps, positions, values, cube,
+                        Tetrahedra[t, 0], Tetrahedra[t, 1], Tetrahedra[t, 2], Tetrahedra[t, 3],
+                        iso, cell, nx, ny, edgeVertices);
                 }
             }
         }
 
-        /// <summary>Five random bumps per mass (xyz = direction, w = height).</summary>
-        private static Vector4[] Bumps(TreeSettings s, int puff)
+        private static void EmitTetra(TreeMeshData mesh, TreeShape tree, TreePalette palette, Vector4[][] bumps,
+                                      Vector3[] positions, float[] values, int[] cube,
+                                      int a, int b, int c, int d, float iso, float cell, int nx, int ny,
+                                      Dictionary<ulong, int> edgeVertices)
         {
-            var rng = new TreeRandom(s.seed).Fork(3100 + puff);
-            // conifer tiers keep a cleaner outline so the cone still reads
-            float strength = s.species == TreeSpecies.Spruce ? 0.55f : 1f;
-            var bumps = new Vector4[5];
-            for (int k = 0; k < bumps.Length; k++)
+            int ia = cube[a], ib = cube[b], ic = cube[c], id = cube[d];
+            int inA = -1, inB = -1, inC = -1, inD = -1;
+            int outA = -1, outB = -1, outC = -1, outD = -1;
+            int inside = 0, outside = 0;
+
+            AddClass(values[ia] < iso, ia, ref inside, ref inA, ref inB, ref inC, ref inD,
+                     ref outside, ref outA, ref outB, ref outC, ref outD);
+            AddClass(values[ib] < iso, ib, ref inside, ref inA, ref inB, ref inC, ref inD,
+                     ref outside, ref outA, ref outB, ref outC, ref outD);
+            AddClass(values[ic] < iso, ic, ref inside, ref inA, ref inB, ref inC, ref inD,
+                     ref outside, ref outA, ref outB, ref outC, ref outD);
+            AddClass(values[id] < iso, id, ref inside, ref inA, ref inB, ref inC, ref inD,
+                     ref outside, ref outA, ref outB, ref outC, ref outD);
+
+            if (inside == 0 || inside == 4) return;
+
+            if (inside == 1)
             {
-                Vector3 d = rng.OnSphere();
-                bumps[k] = new Vector4(d.x, d.y, d.z, rng.Range(0.14f, 0.36f) * strength);
+                int p0 = EdgeVertex(mesh, tree, palette, bumps, ia == inA || ib == inA || ic == inA || id == inA ? inA : inA,
+                    outA, iso, cell, nx, ny, positions, values, edgeVertices);
+                int p1 = EdgeVertex(mesh, tree, palette, bumps, inA, outB, iso, cell, nx, ny, positions, values, edgeVertices);
+                int p2 = EdgeVertex(mesh, tree, palette, bumps, inA, outC, iso, cell, nx, ny, positions, values, edgeVertices);
+                AddCoreTriangle(mesh, p0, p1, p2);
+                return;
             }
-            return bumps;
+
+            if (inside == 3)
+            {
+                int p0 = EdgeVertex(mesh, tree, palette, bumps, outA, inA, iso, cell, nx, ny, positions, values, edgeVertices);
+                int p1 = EdgeVertex(mesh, tree, palette, bumps, outA, inB, iso, cell, nx, ny, positions, values, edgeVertices);
+                int p2 = EdgeVertex(mesh, tree, palette, bumps, outA, inC, iso, cell, nx, ny, positions, values, edgeVertices);
+                AddCoreTriangle(mesh, p0, p2, p1);
+                return;
+            }
+
+            int q0 = EdgeVertex(mesh, tree, palette, bumps, inA, outA, iso, cell, nx, ny, positions, values, edgeVertices);
+            int q1 = EdgeVertex(mesh, tree, palette, bumps, inA, outB, iso, cell, nx, ny, positions, values, edgeVertices);
+            int q2 = EdgeVertex(mesh, tree, palette, bumps, inB, outA, iso, cell, nx, ny, positions, values, edgeVertices);
+            int q3 = EdgeVertex(mesh, tree, palette, bumps, inB, outB, iso, cell, nx, ny, positions, values, edgeVertices);
+            AddCoreTriangle(mesh, q0, q2, q3);
+            AddCoreTriangle(mesh, q0, q3, q1);
         }
 
-        private static float Lump(Vector4[] bumps, Vector3 d)
+        private static void AddClass(bool isInside, int index, ref int inside, ref int inA, ref int inB,
+                                     ref int inC, ref int inD, ref int outside, ref int outA, ref int outB,
+                                     ref int outC, ref int outD)
         {
-            float r = 0.9f;
-            foreach (var b in bumps)
+            if (isInside)
             {
-                float k = Mathf.Max(0f, d.x * b.x + d.y * b.y + d.z * b.z);
-                r += b.w * k * k * k * k;
+                if (inside == 0) inA = index;
+                else if (inside == 1) inB = index;
+                else if (inside == 2) inC = index;
+                else inD = index;
+                inside++;
             }
-            return r;
+            else
+            {
+                if (outside == 0) outA = index;
+                else if (outside == 1) outB = index;
+                else if (outside == 2) outC = index;
+                else outD = index;
+                outside++;
+            }
         }
 
-        /// <summary>
-        /// Solid lumpy bodies inside the masses: nothing shows through the crown. Returns the triangles used.
-        /// </summary>
-        private static int Cores(TreeMeshData mesh, TreeShape tree, TreePalette pal, Vector4[][] bumps,
-                                 int triangles, TreeDetail detail)
+        private static int EdgeVertex(TreeMeshData mesh, TreeShape tree, TreePalette palette, Vector4[][] bumps,
+                                      int a, int b, float iso, float cell, int nx, int ny,
+                                      Vector3[] positions, float[] values, Dictionary<ulong, int> cache)
         {
-            int count = tree.puffs.Count;
-            int allowed = (int)(triangles * (detail == TreeDetail.Lod1 ? 0.35f : 0.24f));
-            // the finest solid that fits: subdivided icosahedron, icosahedron, octahedron
-            int finest = detail == TreeDetail.Hero ? 80 : detail == TreeDetail.Lod0 ? 20 : 8;
-            int each = finest;
-            while (each > 8 && each * count > allowed) each = each == 80 ? 20 : 8;
+            int low = Mathf.Min(a, b);
+            int high = Mathf.Max(a, b);
+            ulong key = ((ulong)(uint)low << 32) | (uint)high;
+            if (cache.TryGetValue(key, out int known)) return known;
 
-            // when even that is too much (distant spruce), only the biggest masses get a core
-            var order = new List<int>(count);
-            for (int i = 0; i < count; i++) order.Add(i);
-            order.Sort((a, b) =>
-            {
-                int bySize = tree.puffs[b].radii.sqrMagnitude.CompareTo(tree.puffs[a].radii.sqrMagnitude);
-                return bySize != 0 ? bySize : a.CompareTo(b);
-            });
-            int n = Mathf.Min(count, allowed / each);
-            Solid.Get(each, out var points, out var faces);
+            float delta = values[b] - values[a];
+            float t = Mathf.Abs(delta) < 0.000001f ? 0.5f : Mathf.Clamp01((iso - values[a]) / delta);
+            Vector3 point = Vector3.LerpUnclamped(positions[a], positions[b], t);
+            Vector3 normal = FieldNormal(point, tree, bumps, cell * 0.45f);
+            int nearest = NearestPuff(point, tree, bumps, out Vector3 direction);
+            Puff puff = tree.puffs[nearest];
+            Shading(tree, palette, puff, point, direction, -0.12f, 0f, out _, out Color32 colour, 0.66f);
+            Wind(tree, puff, point, 0.001f, out Vector4 wind);
 
-            for (int k = 0; k < n; k++)
+            int index = mesh.Add(point, normal, colour, new Vector4(-1f, 0f, 0f, 0f), wind);
+            cache.Add(key, index);
+            return index;
+        }
+
+        private static void AddCoreTriangle(TreeMeshData mesh, int a, int b, int c)
+        {
+            Vector3 pa = mesh.positions[a];
+            Vector3 pb = mesh.positions[b];
+            Vector3 pc = mesh.positions[c];
+            Vector3 normal = mesh.normals[a] + mesh.normals[b] + mesh.normals[c];
+            if (Vector3.Dot(Vector3.Cross(pb - pa, pc - pa), normal) < 0f)
             {
-                int i = order[k];
-                Puff p = tree.puffs[i];
-                var rng = new TreeRandom(tree.settings.seed).Fork(5200 + i);
-                // a coarse solid lies inside the sphere it stands for, so it is scaled up a little
-                float scale = CoreScale * (each == 8 ? 1.12f : 1f);
-                int first = mesh.VertexCount;
-                foreach (var d in points)
+                int swap = b;
+                b = c;
+                c = swap;
+            }
+            mesh.foliageTriangles.Add(a);
+            mesh.foliageTriangles.Add(b);
+            mesh.foliageTriangles.Add(c);
+        }
+
+        private static Vector3 FieldNormal(Vector3 point, TreeShape tree, Vector4[][] bumps, float step)
+        {
+            float e = Mathf.Max(0.025f, step);
+            float x = CanopyField(point + Vector3.right * e, tree, bumps, CoreBlend) -
+                      CanopyField(point - Vector3.right * e, tree, bumps, CoreBlend);
+            float y = CanopyField(point + Vector3.up * e, tree, bumps, CoreBlend) -
+                      CanopyField(point - Vector3.up * e, tree, bumps, CoreBlend);
+            float z = CanopyField(point + Vector3.forward * e, tree, bumps, CoreBlend) -
+                      CanopyField(point - Vector3.forward * e, tree, bumps, CoreBlend);
+            Vector3 normal = new Vector3(x, y, z);
+            return normal.sqrMagnitude > 0.000001f ? normal.normalized : Vector3.up;
+        }
+
+        private static float CanopyField(Vector3 point, TreeShape tree, Vector4[][] bumps, float blend)
+        {
+            float nearest = float.MaxValue;
+            float second = float.MaxValue;
+            for (int i = 0; i < tree.puffs.Count; i++)
+            {
+                float distance = PuffDistance(point, tree.puffs[i], bumps[i]);
+                if (distance < nearest)
                 {
-                    Vector3 pos = p.center + Vector3.Scale(d, p.radii) * (scale * Lump(bumps[i], d) * rng.Range(0.86f, 1.14f));
-                    Shading(tree, pal, p, pos, d, -0.3f, rng.Signed(0.06f), out var normal, out var colour, 0.82f);
-                    Wind(tree, p, pos, 0.001f, out var wind);
-                    mesh.Add(pos, normal, colour, new Vector4(-1f, 0f, 0f, 0f), wind);
+                    second = nearest;
+                    nearest = distance;
                 }
-                foreach (int f in faces) mesh.foliageTriangles.Add(first + f);
+                else if (distance < second)
+                {
+                    second = distance;
+                }
             }
-            return n * each;
+            return second < float.MaxValue ? SmoothMin(nearest, second, blend) : nearest;
+        }
+
+        private static float PuffDistance(Vector3 point, Puff puff, Vector4[] bumps)
+        {
+            Vector3 q = new Vector3((point.x - puff.center.x) / puff.radii.x,
+                                    (point.y - puff.center.y) / puff.radii.y,
+                                    (point.z - puff.center.z) / puff.radii.z);
+            float radius = q.magnitude;
+            Vector3 direction = radius > 0.0001f ? q / radius : Vector3.up;
+            float lump = Lump(bumps, direction);
+            return (radius - lump) * Mathf.Min(puff.radii.x, Mathf.Min(puff.radii.y, puff.radii.z));
+        }
+
+        private static float SmoothMin(float a, float b, float k)
+        {
+            float h = Mathf.Clamp01(0.5f + 0.5f * (b - a) / Mathf.Max(k, 0.0001f));
+            return Mathf.Lerp(b, a, h) - k * h * (1f - h);
+        }
+
+        private static int NearestPuff(Vector3 point, TreeShape tree, Vector4[][] bumps, out Vector3 direction)
+        {
+            int best = 0;
+            float bestDistance = float.MaxValue;
+            direction = Vector3.up;
+            for (int i = 0; i < tree.puffs.Count; i++)
+            {
+                Puff puff = tree.puffs[i];
+                Vector3 q = new Vector3((point.x - puff.center.x) / puff.radii.x,
+                                        (point.y - puff.center.y) / puff.radii.y,
+                                        (point.z - puff.center.z) / puff.radii.z);
+                float radius = q.magnitude;
+                float distance = (radius - Lump(bumps[i], radius > 0.0001f ? q / radius : Vector3.up)) *
+                                 Mathf.Min(puff.radii.x, Mathf.Min(puff.radii.y, puff.radii.z));
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    best = i;
+                    direction = radius > 0.0001f ? q / radius : Vector3.up;
+                }
+            }
+            return best;
+        }
+
+        private static void RollBack(TreeMeshData mesh, int vertexStart, int triangleStart)
+        {
+            int vertexCount = mesh.VertexCount - vertexStart;
+            if (vertexCount > 0)
+            {
+                mesh.positions.RemoveRange(vertexStart, vertexCount);
+                mesh.normals.RemoveRange(vertexStart, vertexCount);
+                mesh.colors.RemoveRange(vertexStart, vertexCount);
+                mesh.uv0.RemoveRange(vertexStart, vertexCount);
+                mesh.uv1.RemoveRange(vertexStart, vertexCount);
+                mesh.tangents.RemoveRange(vertexStart, vertexCount);
+                mesh.uv2.RemoveRange(vertexStart, vertexCount);
+                mesh.uv3.RemoveRange(vertexStart, vertexCount);
+            }
+            int triangleCount = mesh.foliageTriangles.Count - triangleStart;
+            if (triangleCount > 0) mesh.foliageTriangles.RemoveRange(triangleStart, triangleCount);
+        }
+
+        /// <summary>Seven directional bumps make each joined mass less spherical.</summary>
+        private static Vector4[] Bumps(TreeSettings settings, int puff)
+        {
+            var rng = new TreeRandom(settings.seed).Fork(3100 + puff);
+            float strength = settings.species == TreeSpecies.Spruce ? 0.52f : 1f;
+            var result = new Vector4[7];
+            for (int i = 0; i < result.Length; i++)
+            {
+                Vector3 direction = rng.OnSphere();
+                result[i] = new Vector4(direction.x, direction.y, direction.z,
+                    rng.Range(0.10f, 0.27f) * strength);
+            }
+            return result;
+        }
+
+        private static float Lump(Vector4[] bumps, Vector3 direction)
+        {
+            float radius = 0.94f;
+            for (int i = 0; i < bumps.Length; i++)
+            {
+                Vector4 bump = bumps[i];
+                float alignment = Mathf.Max(0f, direction.x * bump.x + direction.y * bump.y + direction.z * bump.z);
+                radius += bump.w * alignment * alignment * alignment * alignment;
+            }
+            return radius;
         }
 
         private static bool Visible(TreeShape tree, int self, Vector3 point)
         {
             for (int i = 0; i < tree.puffs.Count; i++)
-                if (i != self && tree.puffs[i].Distance(point) < 0.82f) return false;
+                if (i != self && tree.puffs[i].Distance(point) < 0.96f)
+                    return false;
             return true;
         }
 
-        private static void Shading(TreeShape tree, TreePalette pal, Puff puff, Vector3 pos, Vector3 d, float offset,
-                                    float noise, out Vector3 normal, out Color32 colour, float shade)
+        private static void Shading(TreeShape tree, TreePalette palette, Puff puff, Vector3 position, Vector3 direction,
+                                    float offset, float noise, out Vector3 normal, out Color32 colour, float shade)
         {
-            var s = tree.settings;
-            Vector3 local = new Vector3(d.x / puff.radii.x, d.y / puff.radii.y, d.z / puff.radii.z).normalized;
-            Vector3 global = (pos - tree.crownCenter).normalized;
+            TreeSettings settings = tree.settings;
+            Vector3 local = new Vector3(direction.x / puff.radii.x,
+                                        direction.y / puff.radii.y,
+                                        direction.z / puff.radii.z).normalized;
+            Vector3 global = (position - tree.crownCenter).normalized;
             normal = (local * 0.75f + global * 0.4f + Vector3.up * 0.15f).normalized;
 
-            float high = Mathf.Clamp01((pos.y - tree.crownBottom) / Mathf.Max(0.1f, tree.crownTop - tree.crownBottom));
-            float own = Mathf.Clamp01((pos.y - puff.center.y) / puff.radii.y * 0.5f + 0.5f);
-            float t = Mathf.Clamp01(own * 0.78f + high * 0.42f - 0.12f + puff.tone * 0.14f * s.colorVariation
-                                    + offset + noise);
-            Color col = pal.Leaf(t) * s.leafTint * shade;
-            float ao = Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(own * 0.7f + high * 0.6f)) * shade;
-            colour = (Color32)new Color(Mathf.Clamp01(col.r), Mathf.Clamp01(col.g), Mathf.Clamp01(col.b), Mathf.Clamp01(ao));
+            float high = Mathf.Clamp01((position.y - tree.crownBottom) / Mathf.Max(0.1f, tree.crownTop - tree.crownBottom));
+            float own = Mathf.Clamp01((position.y - puff.center.y) / puff.radii.y * 0.5f + 0.5f);
+            float t = Mathf.Clamp01(own * 0.78f + high * 0.42f - 0.12f +
+                                    puff.tone * 0.14f * settings.colorVariation + offset + noise);
+            Color value = palette.Leaf(t) * settings.leafTint * shade;
+            float ao = Mathf.Lerp(0.48f, 1f, Mathf.Clamp01(own * 0.7f + high * 0.6f)) * shade;
+            colour = (Color32)new Color(Mathf.Clamp01(value.r), Mathf.Clamp01(value.g),
+                                        Mathf.Clamp01(value.b), Mathf.Clamp01(ao));
         }
 
-        private static void Wind(TreeShape tree, Puff puff, Vector3 pos, float flutter, out Vector4 wind)
+        private static void Wind(TreeShape tree, Puff puff, Vector3 position, float flutter, out Vector4 wind)
         {
-            float sway = Mathf.Pow(Mathf.Clamp01(pos.y / tree.height), 1.8f);
-            float bend = 0.35f + 0.35f * Mathf.Clamp01(Mathf.Sqrt(pos.x * pos.x + pos.z * pos.z) / tree.crownRadius);
+            float sway = Mathf.Pow(Mathf.Clamp01(position.y / tree.height), 1.8f);
+            float bend = 0.35f + 0.35f * Mathf.Clamp01(Mathf.Sqrt(position.x * position.x + position.z * position.z) / tree.crownRadius);
             wind = new Vector4(sway, bend, puff.phase, flutter);
         }
 
-        private static void Card(TreeMeshData mesh, TreeShape tree, TreePalette pal, TreeRandom rng,
-                                 Puff puff, Vector3 pos, Vector3 d, float size, float shade)
+        private static void Card(TreeMeshData mesh, TreeShape tree, TreePalette palette, TreeRandom rng,
+                                 Puff puff, Vector3 position, Vector3 direction, float size, float shade)
         {
-            var s = tree.settings;
-            Shading(tree, pal, puff, pos, d, 0f, rng.Signed(0.09f), out var n, out var colour, shade);
-            Wind(tree, puff, pos, 1f, out var wind);
-            Vector4 rect = LeafAtlas.CellRect(LeafAtlas.CellOf(s.species), rng.Range(0, LeafAtlas.Rows));
+            TreeSettings settings = tree.settings;
+            Shading(tree, palette, puff, position, direction, 0f, rng.Signed(0.07f),
+                    out Vector3 normal, out Color32 colour, shade);
+            Wind(tree, puff, position, 1f, out Vector4 wind);
+            Vector4 rect = LeafAtlas.CellRect(LeafAtlas.CellOf(settings.species), rng.Range(0, LeafAtlas.Rows));
 
-            // flat spruce and pine tufts stay nearly upright, leaves may roll freely
-            bool needles = s.species == TreeSpecies.Pine || s.species == TreeSpecies.Spruce;
-            float roll = needles ? rng.Signed(0.4f) : s.species == TreeSpecies.Acacia ? rng.Signed(0.55f) : rng.Value() * 6.2832f;
+            bool needles = settings.species == TreeSpecies.Pine || settings.species == TreeSpecies.Spruce;
+            float roll = needles ? rng.Signed(0.4f) :
+                         settings.species == TreeSpecies.Acacia ? rng.Signed(0.55f) : rng.Value() * 6.2832f;
             float stretch = rng.Range(0.84f, 1.2f);
-            float halfX = size * 0.5f * stretch, halfY = size * 0.5f / stretch;
-            float cs = Mathf.Cos(roll), sn = Mathf.Sin(roll);
+            float halfX = size * 0.5f * stretch;
+            float halfY = size * 0.5f / stretch;
+            float cosine = Mathf.Cos(roll);
+            float sine = Mathf.Sin(roll);
             float mirror = rng.Value() < 0.5f ? -1f : 1f;
+
+            float crownCenterY = (tree.crownBottom + tree.crownTop) * 0.5f;
+            float crownHalfHeight = Mathf.Max(0.1f, (tree.crownTop - tree.crownBottom) * 0.5f);
+            Vector4 volumeA = new Vector4(puff.center.x, puff.center.y, puff.center.z, puff.radii.x);
+            Vector4 volumeB = new Vector4(puff.radii.y, crownCenterY, tree.crownRadius, crownHalfHeight);
 
             int first = mesh.VertexCount;
             for (int k = 0; k < 4; k++)
             {
-                float x = k == 2 || k == 3 ? 1f : -1f, y = k == 1 || k == 2 ? 1f : -1f;
-                var uv = new Vector4(rect.x + rect.z * (x * mirror * 0.5f + 0.5f), rect.y + rect.w * (y * 0.5f + 0.5f),
-                    x * halfX * cs - y * halfY * sn, x * halfX * sn + y * halfY * cs);
-                mesh.Add(pos, n, colour, uv, wind);
+                float x = k == 2 || k == 3 ? 1f : -1f;
+                float y = k == 1 || k == 2 ? 1f : -1f;
+                Vector4 uv = new Vector4(
+                    rect.x + rect.z * (x * mirror * 0.5f + 0.5f),
+                    rect.y + rect.w * (y * 0.5f + 0.5f),
+                    x * halfX * cosine - y * halfY * sine,
+                    x * halfX * sine + y * halfY * cosine);
+                mesh.Add(position, normal, colour, uv, wind, default, volumeA, volumeB);
             }
-            var tris = mesh.foliageTriangles;
-            tris.Add(first); tris.Add(first + 1); tris.Add(first + 2);
-            tris.Add(first); tris.Add(first + 2); tris.Add(first + 3);
+
+            List<int> triangles = mesh.foliageTriangles;
+            triangles.Add(first); triangles.Add(first + 1); triangles.Add(first + 2);
+            triangles.Add(first); triangles.Add(first + 2); triangles.Add(first + 3);
             mesh.cardReach = Mathf.Max(mesh.cardReach, Mathf.Sqrt(halfX * halfX + halfY * halfY));
         }
     }

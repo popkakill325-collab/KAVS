@@ -8,16 +8,16 @@ namespace KAVS.World.Trees
 
     /// <summary>
     /// Builds one detail level inside a fixed triangle budget: the wood is built first and the crown
-    /// (solid cores and leaf cards) takes what is left.
+    /// (a joined volume plus layered leaf cards) takes what is left.
     /// </summary>
     public static class GameTreeGenerator
     {
         public const int DetailCount = 3;
 
         // indexed by TreeDetail
-        private static readonly int[] Target = { 5900, 1950, 490 };
-        private static readonly int[] Minimum = { 5000, 1200, 300 };
-        private static readonly int[] Maximum = { 6000, 2000, 500 };
+        private static readonly int[] Target = { 15000, 6400, 2200 };
+        private static readonly int[] Minimum = { 14000, 5800, 1900 };
+        private static readonly int[] Maximum = { 16000, 7000, 2500 };
 
         public static int MinTriangles(TreeDetail d) => Minimum[(int)d];
         public static int MaxTriangles(TreeDetail d) => Maximum[(int)d];
