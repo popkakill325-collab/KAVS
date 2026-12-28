@@ -21,6 +21,16 @@ namespace KAVS.World.Trees
     {
         public static TreeKit LoadDefault() => new TreeKit();
     }
+
+    // Mirrors the read-only diagnostics contract implemented by InfiniteTerrain.
+    public interface ITreeKitRuntimeSource
+    {
+        TreeKit RuntimeTreeKit { get; }
+        bool RuntimeTreesEnabled { get; }
+        int RuntimeTreeChunkCount { get; }
+        int RuntimeTreeInstanceCount { get; }
+        int RuntimePendingTreeCount { get; }
+    }
 }
 
 namespace KAVS.World.Trees.Chopping
@@ -29,8 +39,11 @@ namespace KAVS.World.Trees.Chopping
     {
         public bool HasPending => false;
         public bool HasFellingTrees => false;
+        public int RuntimeTreeCount => 0;
+        public int PendingTreeCount => 0;
 
-        public void BeginApply(TreeKit kit, Func<ulong, bool> isFelled, Action<ulong> markFelled) { }
+        public void BeginApply(TreeKit kit, Func<ulong, bool> isFelled,
+                               Action<ulong> markFelled, bool interactive = true) { }
         public void Enqueue(TreeSpawnData spawn) { }
         public void EndApply() { }
         public void SetCollisionEnabled(bool enabled) { }
