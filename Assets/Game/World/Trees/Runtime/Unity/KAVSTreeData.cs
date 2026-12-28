@@ -42,19 +42,34 @@ namespace KAVS.World.Trees
             {
                 if (seen[i]) continue;
                 seen[i] = true;
-                colours.Add(mesh.colors[i]);
+                var v = mesh.volumes[i];
+                if (v.kind == CanopyKind.Core) continue;   // hidden behind the cards
+                if (v.kind == CanopyKind.None)
+                {
+                    colours.Add(mesh.colors[i]);           // palm leaflets
+                    continue;
+                }
+                float t = CanopyShading.Banded(CanopyShading.Height(v, mesh.positions[i]));
+                Color c = CanopyShading.Gradient(mesh.shadeColours[i], mesh.colors[i], mesh.lightColours[i], t);
+                colours.Add(c * (mesh.colors[i].a / 255f * CanopyShading.ShadeRange));
             }
             colours.Sort((a, b) => (a.r + a.g + a.b).CompareTo(b.r + b.g + b.b));
             darker = Mean(colours, 0, colours.Count / 2);
             lighter = Mean(colours, colours.Count / 2, colours.Count);
         }
 
+        // averaged as light (gamma 2.2): the crown's bands would otherwise make the twigs too dark
         private static Color Mean(System.Collections.Generic.List<Color> list, int from, int to)
         {
             float r = 0f, g = 0f, b = 0f;
-            for (int i = from; i < to; i++) { r += list[i].r; g += list[i].g; b += list[i].b; }
+            for (int i = from; i < to; i++)
+            {
+                r += Mathf.Pow(Mathf.Clamp01(list[i].r), 2.2f);
+                g += Mathf.Pow(Mathf.Clamp01(list[i].g), 2.2f);
+                b += Mathf.Pow(Mathf.Clamp01(list[i].b), 2.2f);
+            }
             float n = Mathf.Max(1, to - from);
-            return new Color(r / n, g / n, b / n, 1f);
+            return new Color(Mathf.Pow(r / n, 1f / 2.2f), Mathf.Pow(g / n, 1f / 2.2f), Mathf.Pow(b / n, 1f / 2.2f), 1f);
         }
     }
 }

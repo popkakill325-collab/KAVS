@@ -15,6 +15,7 @@ Shader "KAVS/World/Trees/Impostor"
         _LeafPBR ("Leaf PBR (0 = painted toon)", Range(0, 1)) = 1
         _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.22
         _LeafWrap ("Light through leaves", Range(0, 1)) = 0.5
+        _Rim ("Rim light", Range(0, 2)) = 0.2
     }
 
     SubShader
@@ -29,7 +30,7 @@ Shader "KAVS/World/Trees/Impostor"
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
         CBUFFER_START(UnityPerMaterial)
             float _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
-            float _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap;
+            float _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap, _Rim;
             float4 _AtlasScale;
         CBUFFER_END
 
@@ -73,7 +74,8 @@ Shader "KAVS/World/Trees/Impostor"
             // short cross blend half way between two views
             o.blend = saturate((frac(sector) - 0.42) / 0.16);
             float v = (input.row.x + input.uv.y) / input.row.y;
-            o.uv = float4((viewA + input.uv.x) / 8.0, v, (viewB + input.uv.x) / 8.0, v);
+            o.uv = float4((viewA + input.uv.x) / 8.0 * _AtlasScale.x, v * _AtlasScale.y,
+                          (viewB + input.uv.x) / 8.0 * _AtlasScale.x, v * _AtlasScale.y);
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
             o.fog = ComputeFogFactor(o.positionCS.z);
@@ -91,13 +93,11 @@ Shader "KAVS/World/Trees/Impostor"
         // out: colour of the two blended views and the uv of the dominant one
         float3 SampleViews(Varyings input, out float2 dominant)
         {
-            float2 uvA = input.uv.xy * _AtlasScale.xy;
-            float2 uvB = input.uv.zw * _AtlasScale.xy;
-            float4 a = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvA);
-            float4 b = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvB);
+            float4 a = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, input.uv.xy);
+            float4 b = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, input.uv.zw);
             float wa = a.a * (1.0 - input.blend), wb = b.a * input.blend;
             clip(wa + wb - _Cutoff);
-            dominant = wa >= wb ? uvA : uvB;
+            dominant = wa >= wb ? input.uv.xy : input.uv.zw;
             return (a.rgb * wa + b.rgb * wb) / max(wa + wb, 1e-4);
         }
 
@@ -152,9 +152,11 @@ Shader "KAVS/World/Trees/Impostor"
                 float3 color;
                 if (data.b > 0.5)
                 {
-                    float3 painted = SPToon(albedo, n, input.positionWS, data.a, true, _ShadowStrength, _Translucency);
-                    float3 lit = SPLitLeaf(albedo, n, input.positionWS, input.positionCS, data.a, input.fog,
-                                           _LeafSmoothness, _LeafWrap, _ShadowStrength, _Translucency);
+                    float3 shadowPos = input.positionWS + GetMainLight().direction * 1.2;
+                    float3 rim = albedo * _Rim;
+                    float3 painted = SPToon(albedo, n, input.positionWS, shadowPos, data.a, _ShadowStrength, _Translucency, rim);
+                    float3 lit = SPLitLeaf(albedo, n, input.positionWS, input.positionCS, shadowPos, data.a, input.fog,
+                                           _LeafSmoothness, _LeafWrap, _ShadowStrength, _Translucency, rim);
                     color = lerp(painted, lit, _LeafPBR);
                 }
                 else

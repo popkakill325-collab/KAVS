@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -7,16 +8,81 @@ namespace KAVS.World.Trees
     /// <summary>Converts the engine independent data into Unity meshes and textures.</summary>
     public static class TreeMeshUtility
     {
+        // one interleaved stream in the attribute order Unity requires; 80 bytes per vertex
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Vertex
+        {
+            public Vector3 position;
+            public uint normal, tangent;      // SNorm8x4. Cards and cores: shade and light colour
+            public Color32 colour;
+            public Vector4 uv0;
+            public Half4 wind, puffCenter, puffRadii, crownCenter, crownSize;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Half4
+        {
+            public ushort x, y, z, w;
+
+            public Half4(float x, float y, float z, float w)
+            {
+                this.x = Mathf.FloatToHalf(x);
+                this.y = Mathf.FloatToHalf(y);
+                this.z = Mathf.FloatToHalf(z);
+                this.w = Mathf.FloatToHalf(w);
+            }
+        }
+
+        private static uint SNorm(float x, float y, float z, float w)
+        {
+            uint Byte(float v) => (uint)(byte)(sbyte)Mathf.RoundToInt(Mathf.Clamp(v, -1f, 1f) * 127f);
+            return Byte(x) | Byte(y) << 8 | Byte(z) << 16 | Byte(w) << 24;
+        }
+
+        private static uint Packed(Color32 c) => SNorm(c.r / 127.5f - 1f, c.g / 127.5f - 1f, c.b / 127.5f - 1f, 0f);
+
+        private static VertexAttributeDescriptor Attribute(VertexAttribute a, VertexAttributeFormat format, int size) =>
+            new VertexAttributeDescriptor(a, format, size);
+
         public static Mesh ToMesh(TreeMeshData data, string name)
         {
             var mesh = new Mesh { name = name };
+            var vertices = new Vertex[data.VertexCount];
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                var v = data.volumes[i];
+                Vector3 n = data.normals[i];
+                Vector4 t = data.tangents[i], w = data.uv1[i];
+                bool canopy = v.kind != CanopyKind.None;
+                vertices[i] = new Vertex
+                {
+                    position = data.positions[i],
+                    normal = canopy ? Packed(data.shadeColours[i]) : SNorm(n.x, n.y, n.z, 0f),
+                    // bark keeps its layer in w: -(1 + layer) / 8
+                    tangent = canopy ? Packed(data.lightColours[i]) : SNorm(t.x, t.y, t.z, t.w / 8f),
+                    colour = data.colors[i],
+                    uv0 = data.uv0[i],
+                    wind = new Half4(w.x, w.y, w.z, w.w),
+                    puffCenter = new Half4(v.puffCenter.x, v.puffCenter.y, v.puffCenter.z, v.buried),
+                    puffRadii = new Half4(v.puffRadii.x, v.puffRadii.y, v.puffRadii.z, (int)v.kind),
+                    crownCenter = new Half4(v.crownCenter.x, v.crownCenter.y, v.crownCenter.z, v.crownBottom),
+                    crownSize = new Half4(v.crownRadius, v.crownHalfHeight, v.crownTop, v.tone)
+                };
+            }
+            mesh.SetVertexBufferParams(vertices.Length,
+                Attribute(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                Attribute(VertexAttribute.Normal, VertexAttributeFormat.SNorm8, 4),
+                Attribute(VertexAttribute.Tangent, VertexAttributeFormat.SNorm8, 4),
+                Attribute(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+                Attribute(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 4),
+                Attribute(VertexAttribute.TexCoord1, VertexAttributeFormat.Float16, 4),
+                Attribute(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
+                Attribute(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
+                Attribute(VertexAttribute.TexCoord4, VertexAttributeFormat.Float16, 4),
+                Attribute(VertexAttribute.TexCoord5, VertexAttributeFormat.Float16, 4));
+            mesh.SetVertexBufferData(vertices, 0, 0, vertices.Length);
+
             if (data.VertexCount > 65535) mesh.indexFormat = IndexFormat.UInt32;
-            mesh.SetVertices(data.positions);
-            mesh.SetNormals(data.normals);
-            mesh.SetColors(data.colors);
-            mesh.SetUVs(0, data.uv0);
-            mesh.SetUVs(1, data.uv1);
-            mesh.SetTangents(data.tangents);
             var all = new List<int>(data.barkTriangles.Count + data.foliageTriangles.Count);
             all.AddRange(data.barkTriangles);
             all.AddRange(data.foliageTriangles);

@@ -29,6 +29,8 @@ namespace KAVS.World.Trees
         public const int Views = 8;
         public const float Elevation = 10f * Mathf.Deg2Rad;
         private const int Super = 2, Margin = 4;
+        // the same values as the Tree Cards material
+        public const float CoreSink = 0.35f, CoreSolid = 0.45f, CoreMaskExtent = 0.9f;
 
         public static ImpostorImage Bake(TreeMeshData mesh, List<Color32[]> atlasMips, int cell = 256)
         {
@@ -69,6 +71,7 @@ namespace KAVS.World.Trees
             var normal = new Vector4[n * n];
             var leafMask = new float[n * n];
             var projected = new Vector3[mesh.VertexCount];
+            var world = new Vector3[mesh.VertexCount];
             for (int v = 0; v < Views; v++)
             {
                 Basis(v, out var toCamera, out var right, out var up);
@@ -78,11 +81,17 @@ namespace KAVS.World.Trees
                     Vector3 p = mesh.positions[i];
                     // leaf corners live in the view plane, exactly as the vertex shader places them
                     Vector4 uv = mesh.uv0[i];
+                    float depthAt = Vector3.Dot(p, toCamera);
+                    var volume = mesh.volumes[i];
+                    // the core is sunk away from the viewer, as in the shader
+                    if (volume.kind == CanopyKind.Core) depthAt -= Mathf.Min(volume.puffRadii.x, volume.puffRadii.y) * CoreSink;
+                    // where on the tree this corner really is: the shading is traced from it
+                    world[i] = p + right * uv.z + up * uv.w;
                     projected[i] = new Vector3(((Vector3.Dot(p, right) + uv.z) / half * 0.5f + 0.5f) * n,
-                        ((Vector3.Dot(p, up) + uv.w - mid) / halfY * 0.5f + 0.5f) * n, Vector3.Dot(p, toCamera));
+                        ((Vector3.Dot(p, up) + uv.w - mid) / halfY * 0.5f + 0.5f) * n, depthAt);
                 }
-                Draw(mesh, mesh.barkTriangles, false, atlasMips, bark, projected, depth, colour, normal, leafMask, n);
-                Draw(mesh, mesh.foliageTriangles, true, atlasMips, bark, projected, depth, colour, normal, leafMask, n);
+                Draw(mesh, mesh.barkTriangles, false, atlasMips, bark, projected, world, right, up, depth, colour, normal, leafMask, n);
+                Draw(mesh, mesh.foliageTriangles, true, atlasMips, bark, projected, world, right, up, depth, colour, normal, leafMask, n);
                 Resolve(image, v, cell, colour, normal, leafMask);
             }
             return image;
@@ -114,7 +123,7 @@ namespace KAVS.World.Trees
         }
 
         private static void Draw(TreeMeshData m, List<int> tris, bool leaf, List<Color32[]> mips, Color32[][] bark,
-                                 Vector3[] pr, float[] depth, Vector4[] colour, Vector4[] normal, float[] leafMask, int n)
+                                 Vector3[] pr, Vector3[] world, Vector3 right, Vector3 up, float[] depth, Vector4[] colour, Vector4[] normal, float[] leafMask, int n)
         {
             for (int t = 0; t < tris.Count; t += 3)
             {
@@ -155,7 +164,22 @@ namespace KAVS.World.Trees
                             barkShade = layer[Mathf.Clamp((int)(w * size), 0, size - 1) * size
                                               + Mathf.Clamp((int)(u * size), 0, size - 1)].r * 2f / 255f;
                         }
-                        if (leaf && ua.x >= 0f)   // palm leaflets are solid, uv.x = -1
+                        var volume = m.volumes[ia];
+                        Vector3 at = world[ia] * l0 + world[ib] * l1 + world[ic] * l2;
+                        if (volume.kind == CanopyKind.Core)
+                        {
+                            // the same ragged rim as in the shader
+                            Vector3 off = at - volume.puffCenter;
+                            float extent = Mathf.Max(volume.puffRadii.x, volume.puffRadii.y) * CoreMaskExtent;
+                            float qx = Vector3.Dot(off, right) / extent, qy = Vector3.Dot(off, up) / extent;
+                            float u = ua.x + (0.5f + Mathf.Clamp(qx * 0.5f, -0.49f, 0.49f)) / LeafAtlas.Cells;
+                            float w = ua.y + (0.5f + Mathf.Clamp(qy * 0.5f, -0.49f, 0.49f)) / LeafAtlas.Rows;
+                            tex = mips[0][Mathf.Clamp((int)(w * LeafAtlas.Height), 0, LeafAtlas.Height - 1) * LeafAtlas.Width
+                                          + Mathf.Clamp((int)(u * LeafAtlas.Width), 0, LeafAtlas.Width - 1)];
+                            if (Mathf.Sqrt(qx * qx + qy * qy) > CoreSolid && tex.a / 255f < LeafAtlas.Cutoff) continue;
+                            if (tex.a < 128) tex = new Color32(204, 204, 204, 255);
+                        }
+                        else if (leaf && ua.x >= 0f)   // palm leaflets are solid, uv.x = -1
                         {
                             float u = ua.x * l0 + ub.x * l1 + uc.x * l2, w = ua.y * l0 + ub.y * l1 + uc.y * l2;
                             tex = pixels[Mathf.Clamp((int)(w * th), 0, th - 1) * tw + Mathf.Clamp((int)(u * tw), 0, tw - 1)];
@@ -166,11 +190,23 @@ namespace KAVS.World.Trees
                         const float s = LeafAtlas.ShadeScale / (255f * 255f);
                         leafMask[k] = leaf ? 1f : 0f;
                         float shade = leaf ? tex.r * s : barkShade / 255f;
-                        colour[k] = new Vector4(Mathf.Clamp01((ca.r * l0 + cb.r * l1 + cc.r * l2) * shade),
-                            Mathf.Clamp01((ca.g * l0 + cb.g * l1 + cc.g * l2) * shade),
-                            Mathf.Clamp01((ca.b * l0 + cb.b * l1 + cc.b * l2) * shade), 1f);
                         Vector3 nn = (m.normals[ia] * l0 + m.normals[ib] * l1 + m.normals[ic] * l2).normalized;
-                        normal[k] = new Vector4(nn.x, nn.y, nn.z, (ca.a * l0 + cb.a * l1 + cc.a * l2) / 255f);
+                        float occlusion = (ca.a * l0 + cb.a * l1 + cc.a * l2) / 255f;
+                        float red = ca.r * l0 + cb.r * l1 + cc.r * l2, green = ca.g * l0 + cb.g * l1 + cc.g * l2,
+                            blue = ca.b * l0 + cb.b * l1 + cc.b * l2;
+                        if (volume.kind != CanopyKind.None)
+                        {
+                            float step = CanopyShading.Banded(CanopyShading.Height(volume, at));
+                            Color leafColour = CanopyShading.Gradient(m.shadeColours[ia], ca, m.lightColours[ia], step);
+                            float scale = ca.a / 255f * CanopyShading.ShadeRange * 255f;
+                            red = leafColour.r * scale; green = leafColour.g * scale; blue = leafColour.b * scale;
+                            Vector3 centre = volume.kind == CanopyKind.Card ? m.positions[ia] : at;
+                            nn = CanopyShading.Normal(volume, centre, at);
+                            occlusion = CanopyShading.Occlusion(volume, at);
+                        }
+                        colour[k] = new Vector4(Mathf.Clamp01(red * shade), Mathf.Clamp01(green * shade),
+                            Mathf.Clamp01(blue * shade), 1f);
+                        normal[k] = new Vector4(nn.x, nn.y, nn.z, occlusion);
                     }
             }
         }

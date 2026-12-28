@@ -1,1 +1,0 @@
-{ "name": "SolarpunkTrees.Editor", "rootNamespace": "SolarpunkTrees.Editor", "references": ["SolarpunkTrees.Runtime"], "includePlatforms": ["Editor"], "autoReferenced": true }

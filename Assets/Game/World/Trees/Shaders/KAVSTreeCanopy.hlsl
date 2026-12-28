@@ -1,5 +1,5 @@
-#ifndef SOLARPUNK_CANOPY_INCLUDED
-#define SOLARPUNK_CANOPY_INCLUDED
+#ifndef KAVS_TREE_CANOPY_INCLUDED
+#define KAVS_TREE_CANOPY_INCLUDED
 
 // Volume shading of the crown. CanopyShading (C#) repeats it for the impostor bake: change both together.
 

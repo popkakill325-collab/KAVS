@@ -1,12 +1,12 @@
 using UnityEngine;
 
-namespace SolarpunkTrees
+namespace KAVS.World.Trees
 {
     public enum CanopyKind { None = 0, Card = 1, Core = 2 }
 
     /// <summary>
     /// Volume data baked into every vertex of a leaf card or inner core (tree local space). The mesh stores it
-    /// in TEXCOORD2..5 (half precision); SolarpunkCanopy.hlsl reads it back.
+    /// in TEXCOORD2..5 (half precision); KAVSTreeCanopy.hlsl reads it back.
     /// </summary>
     public struct CanopyVolume
     {
@@ -22,7 +22,7 @@ namespace SolarpunkTrees
 
     /// <summary>
     /// The crown's shading, as the shader computes it: the impostor baker and the loose twigs use this copy.
-    /// Change it together with SolarpunkCanopy.hlsl.
+    /// Change it together with KAVSTreeCanopy.hlsl.
     /// </summary>
     public static class CanopyShading
     {
