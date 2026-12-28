@@ -2086,7 +2086,6 @@ namespace KAVS.World
                 rockDensity = rockDensity,
                 makeTrees = trees,
                 makeRocks = rocks,
-                makeChoppableTrees = individualTrees,
                 noiseP = noiseParams,
                 pal = paletteParams,
                 trees = buf.trees,
@@ -2182,15 +2181,20 @@ namespace KAVS.World
                 }
                 else if (ch.propGO != null) ch.propGO.SetActive(false);
 
-                if (j.individualTrees && trees && runtimeTreeKit != null &&
+                if (trees && runtimeTreeKit != null &&
                     (treeCount > 0 || ch.treeChunk != null))
                 {
+                    // Every visible tree now comes from the same baked Tree Kit.
+                    // Near chunks use interactive prefab instances; farther chunks batch their
+                    // baked impostors into one renderer and keep the old merged prop mesh tree-free.
                     EnsureTreeChunk(ch);
-                    ch.treeChunk.BeginApply(runtimeTreeKit, IsTreeFelled, MarkTreeFelled);
+                    ch.treeChunk.BeginApply(runtimeTreeKit, IsTreeFelled, MarkTreeFelled,
+                                             j.individualTrees);
                     for (int i = 0; i < treeCount; i++)
                         ch.treeChunk.Enqueue(j.buffers.trees[i]);
                     ch.treeChunk.EndApply();
-                    ch.treeChunk.SetCollisionEnabled(IsCollisionWanted(ch, lastCenter));
+                    ch.treeChunk.SetCollisionEnabled(j.individualTrees &&
+                                                      IsCollisionWanted(ch, lastCenter));
                     QueueTreeSpawnApply(ch.treeChunk);
                 }
                 else if (ch.treeChunk != null)
