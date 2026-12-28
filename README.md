@@ -15,6 +15,8 @@ KAVS is a **PC-only Unity 6 island sandbox** in active technical development. Th
 - Terrain generation uses Jobs/Burst, pooled native staging buffers and a shared main-thread work budget. Unity Terrain API calls remain on the supported Unity thread.
 - Terrain runtime uses exactly five layers in a fixed order: GRAS, SOIL, LIMESTONE, SAND and SNOW. Former bright/dark grass weights are combined in GRAS; dry/lowland soil in SOIL; coastal/underwater sand in SAND. Granite is not a runtime Terrain layer.
 - Water combines KAVS runtime components/shaders under Assets/Game/World/Water with the integrated ShoreLine package under Assets/HardArtcore/ShoreLine.
+- The local first-person player is created at runtime by KavsGameWorldBootstrap. KinematicCharacterMotor + CapsuleCollider own movement/collision; KAVSKCCFirstPersonInput bridges the project's Player action map. The player does not use Rigidbody or Unity CharacterController.
+- KAVSWaterInteractor is attached by the bootstrap. It calculates buoyancy/drag acceleration; the KCC velocity callback integrates that acceleration once per movement step. Dedicated swim locomotion still needs in-game tuning/validation.
 - The current streamed world is still an effectively infinite procedural landscape. A finite, composed island boundary and core gathering/building/farming gameplay remain future work.
 
 ## Open the project
@@ -37,7 +39,9 @@ Build settings enable MainMenu first and GameWorld second. The menu stores selec
 - `Assets/Game/World/Terrain/` — KAVS Terrain runtime, editor tools, materials and shaders.
 - `Assets/Game/World/Water/` — KAVS water interaction, underwater effects, buoyancy and related shaders.
 - `Assets/HardArtcore/ShoreLine/` — integrated third-party water package. Preserve vendor code and its license/documentation.
-- `Assets/Starter Assets/Runtime/` — retained player controllers, keyboard/mouse/gamepad input and character resources.
+- `Assets/KinematicCharacterController/` — KCC Core and the KAVS-customized ExampleCharacterController used by the runtime player.
+- `Assets/Game/Input/` — KAVSKCCFirstPersonInput and the project Input System action asset.
+- `Assets/Game/World/KavsGameWorldBootstrap.cs` — restores the selected spawn, waits for Terrain collision, then creates the local player.
 - `Assets/Game/UI/`, `Assets/Game/Input/`, `Assets/Game/Scenes/` — menu/preview, PC input actions and game scenes.
 - `Assets/Settings/` and `ProjectSettings/` — URP assets versus Unity project configuration.
 - `Design/Stitch/` — UI design references and HTML mockups; not runtime UI.

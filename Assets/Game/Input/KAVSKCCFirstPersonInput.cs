@@ -2,6 +2,7 @@ using System;
 using KinematicCharacterController.Examples;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using KAVS.World.Trees.Chopping;
 
 namespace KAVS.Character
 {
@@ -29,6 +30,9 @@ namespace KAVS.Character
         private InputAction _lookAction;
         private InputAction _jumpAction;
         private InputAction _sprintAction;
+        private InputAction _interactAction;
+        private ChopTool _chopTool;
+        private bool _inputSuspended;
         private float _yaw;
         private float _pitch;
 
@@ -91,6 +95,19 @@ namespace KAVS.Character
                 _lookAction = _playerMap.FindAction("Look", true);
                 _jumpAction = _playerMap.FindAction("Jump", true);
                 _sprintAction = _playerMap.FindAction("Sprint", true);
+                _interactAction = _playerMap.FindAction("Interact", true);
+
+                Camera viewCamera = viewTransform.GetComponent<Camera>();
+                if (viewCamera != null)
+                {
+                    _chopTool = viewCamera.GetComponent<ChopTool>();
+                    if (_chopTool == null)
+                        _chopTool = viewCamera.gameObject.AddComponent<ChopTool>();
+
+                    _chopTool.view = viewCamera;
+                    _chopTool.useMouse = false;
+                    _chopTool.reach = 3f;
+                }
             }
             catch (Exception exception)
             {
@@ -105,6 +122,8 @@ namespace KAVS.Character
                 _lookAction = null;
                 _jumpAction = null;
                 _sprintAction = null;
+                _interactAction = null;
+                _chopTool = null;
 
                 Debug.LogError("[KAVS KCC Input] Failed to create the Player action map.", this);
                 Debug.LogException(exception, this);
@@ -146,9 +165,28 @@ namespace KAVS.Character
             }
         }
 
+        public bool IsInputSuspended => _inputSuspended;
+
+        /// <summary>Temporarily gives movement input exclusively to the development free camera.</summary>
+        public void SetInputSuspended(bool suspended)
+        {
+            if (_inputSuspended == suspended) return;
+            _inputSuspended = suspended;
+
+            if (!suspended || character == null) return;
+
+            // Clear the last cached movement/jump/sprint command so KCC does not keep
+            // walking while FlyCamera consumes the same keyboard controls.
+            PlayerCharacterInputs idleInputs = new PlayerCharacterInputs
+            {
+                CameraRotation = Quaternion.Euler(0f, _yaw, 0f)
+            };
+            character.SetInputs(ref idleInputs);
+        }
+
         private void Update()
         {
-            if (_playerMap == null || character == null || viewTransform == null)
+            if (_inputSuspended || _playerMap == null || character == null || viewTransform == null)
                 return;
 
             if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
@@ -186,6 +224,9 @@ namespace KAVS.Character
             };
 
             character.SetInputs(ref inputs);
+
+            if (_interactAction != null && _interactAction.WasPressedThisFrame() && _chopTool != null)
+                _chopTool.TryChop(new Ray(viewTransform.position, viewTransform.forward));
         }
 
         private void DisableWithError(string message)

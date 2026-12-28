@@ -3,7 +3,7 @@ using UnityEngine;
 namespace KAVS.Water
 {
     /// <summary>
-    /// Pure fluid-force calculation used by the CharacterController movement owner.
+    /// Pure fluid-force calculation used by the KCC movement owner.
     /// Inputs and output use SI units; the returned value is acceleration in m/s^2.
     /// </summary>
     internal static class KAVSWaterPhysicsMath
@@ -54,7 +54,7 @@ namespace KAVS.Water
             if (!IsFinite(buoyancyAcceleration))
                 buoyancyAcceleration = 0f;
 
-            // This acceleration is integrated directly into CharacterController velocity.
+            // This acceleration is integrated directly into KCC velocity by ExampleCharacterController.UpdateVelocity.
             // A non-finite current or velocity must never poison the controller state.
             playerVelocity = FiniteOrZero(playerVelocity);
             waterVelocity = FiniteOrZero(waterVelocity);

@@ -3,6 +3,7 @@ using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
+using KAVS.World.Trees;
 
 namespace KAVS.World
 {
@@ -18,15 +19,22 @@ namespace KAVS.World
     public sealed class PropBuffers
     {
         public readonly int capacity;
+        public readonly int treeCapacity;
+        public readonly int felledCapacity;
         public NativeArray<float3> vertices, normals;
         public NativeArray<Color32> colors;
         public NativeArray<float2> uvs;
         public NativeArray<ushort> indices;
-        public NativeArray<float3> info; // x = число вершин, y = min Y, z = max Y
+        public NativeArray<float3> info; // x = vertex count, y = min Y, z = max Y
+        public NativeArray<TreeSpawnData> trees;
+        public NativeArray<int> treeInfo; // x = tree placement count
+        public NativeArray<ulong> felledIds;
 
-        public PropBuffers(int cap)
+        public PropBuffers(int cap, int treeCap, int felledCap)
         {
             capacity = cap;
+            treeCapacity = treeCap;
+            felledCapacity = felledCap;
             const Allocator A = Allocator.Persistent;
             const NativeArrayOptions U = NativeArrayOptions.UninitializedMemory;
             try
@@ -37,6 +45,9 @@ namespace KAVS.World
                 uvs = new NativeArray<float2>(cap, A, U);
                 indices = new NativeArray<ushort>(cap, A, U);
                 info = new NativeArray<float3>(1, A);
+                trees = new NativeArray<TreeSpawnData>(treeCap, A, U);
+                treeInfo = new NativeArray<int>(1, A);
+                felledIds = new NativeArray<ulong>(felledCap > 0 ? felledCap : 1, A, U);
             }
             catch
             {
@@ -53,6 +64,9 @@ namespace KAVS.World
             if (uvs.IsCreated) uvs.Dispose();
             if (indices.IsCreated) indices.Dispose();
             if (info.IsCreated) info.Dispose();
+            if (trees.IsCreated) trees.Dispose();
+            if (treeInfo.IsCreated) treeInfo.Dispose();
+            if (felledIds.IsCreated) felledIds.Dispose();
         }
     }
 
@@ -149,14 +163,12 @@ namespace KAVS.World
     }
 
     /// <summary>
-    /// Деревья (дуб, берёза, сосна, ель, акация), кусты и камни/валуны. Виды зависят от высоты и влажности.
-    /// UV0.x = материал (кора, листва, хвоя, камень…), UV0.y = раскачивание на ветру.
+    /// Near trees become interactive placements; distant trees, understorey bushes and rocks share a combined chunk mesh.
     /// </summary>
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     struct BuildPropsJob : IJob
     {
-        // Worst case in one cell: a 204-vertex oak plus a 180-vertex three-boulder cluster.
-        // Reserve the full cell budget so capacity limits never cut a tree or boulder in half.
+        // Worst case: a 204-vertex oak/sakura plus the 180-vertex three-boulder cluster.
         public const int MaxPerCell = 384;
 
         public int2 coord;
@@ -166,16 +178,21 @@ namespace KAVS.World
         public float treeDensity;
         public float rockDensity;
         public bool makeTrees, makeRocks;
+        public bool makeChoppableTrees;
         public NoiseParams noiseP;
         public PaletteParams pal;
 
+        public NativeArray<TreeSpawnData> trees;
+        public NativeArray<int> treeInfo;
+        [ReadOnly] public NativeArray<ulong> felledIds;
+        public int felledCount;
         public NativeArray<float3> vertices;
         public NativeArray<float3> normals;
         public NativeArray<Color32> colors;
         public NativeArray<float2> uvs;
         public NativeArray<ushort> indices;
         public NativeArray<float3> info;
-        int vi, cap;
+        int vi, cap, treeCount;
         float minY, maxY;
         float curMat, curMoss, swayBase, swayInv;
         float3 mossRgb;
@@ -187,6 +204,8 @@ namespace KAVS.World
             minY = float.MaxValue;
             maxY = float.MinValue;
             mossRgb = pal.forest;
+            treeCount = 0;
+            treeInfo[0] = 0;
 
             float2 origin = new float2(coord.x, coord.y) * chunkSize;
             float spacing = chunkSize / cells;
@@ -231,21 +250,71 @@ namespace KAVS.World
                         if (r2 < prob)
                         {
                             placedTree = true;
-                            if (h > 40f) { if (r5 < 0.6f) Spruce(b, size, rot, jit); else Pine(b, size, rot, jit); }
-                            else if (moist < -0.05f) { if (r5 < 0.55f) Acacia(b, size, rot, jit, seedA); else Bush(b, size * 0.8f, jit, seedA); }
-                            else if (h > 24f) { if (r5 < 0.5f) Pine(b, size, rot, jit); else Spruce(b, size, rot, jit); }
+                            int species = -1;
+                            bool humidCoast = h <= pal.waterLevel + pal.sandWidth * 4f && moist > 0.05f;
+                            if (humidCoast && r5 < 0.22f)
+                            {
+                                // Palms stay in the warm, damp coastal belt, not on dry beach sand.
+                                species = (int)TreeSpecies.Palm;
+                            }
+                            else if (h > 40f) species = r5 < 0.6f ? (int)TreeSpecies.Spruce : (int)TreeSpecies.Pine;
+                            else if (moist < -0.05f)
+                            {
+                                if (r5 < 0.55f) species = (int)TreeSpecies.Acacia;
+                                else Bush(b, size * 0.8f, jit, seedA);
+                            }
+                            else if (h > 24f) species = r5 < 0.5f ? (int)TreeSpecies.Pine : (int)TreeSpecies.Spruce;
                             else if (moist > 0.35f)
                             {
-                                if (r5 < 0.55f) Oak(b, size, rot, jit, seedA);
-                                else if (r5 < 0.85f) Birch(b, size, rot, jit, seedA);
+                                // Reserve 8% for sakura; the old oak/birch/bush weights retain their
+                                // relative proportions in the remaining 92%.
+                                if (r5 < 0.08f) species = (int)TreeSpecies.Sakura;
+                                else if (r5 < 0.586f) species = (int)TreeSpecies.Oak;
+                                else if (r5 < 0.862f) species = (int)TreeSpecies.Birch;
                                 else Bush(b, size, jit, seedA);
                             }
                             else
                             {
-                                if (r5 < 0.4f) Oak(b, size, rot, jit, seedA);
-                                else if (r5 < 0.65f) Birch(b, size, rot, jit, seedA);
-                                else if (r5 < 0.82f) Pine(b, size, rot, jit);
+                                if (r5 < 0.4f) species = (int)TreeSpecies.Oak;
+                                else if (r5 < 0.65f) species = (int)TreeSpecies.Birch;
+                                else if (r5 < 0.82f) species = (int)TreeSpecies.Pine;
                                 else Bush(b, size, jit, seedA);
+                            }
+
+                            if (species >= 0)
+                            {
+                                int cellX = coord.x * cells + cx;
+                                int cellZ = coord.y * cells + cz;
+                                uint idHigh = math.hash(new int4(cellX, cellZ, seed, 7919));
+                                uint idLow = math.hash(new int4(cellX, cellZ, seed, 104729));
+                                ulong id = ((ulong)idHigh << 32) | idLow;
+
+                                // A felled world ID must stay absent when its chunk switches from
+                                // interactive prefabs back to the merged far-forest mesh.
+                                if (!IsFelled(id))
+                                {
+                                    if (makeChoppableTrees)
+                                    {
+                                        if (treeCount < trees.Length)
+                                        {
+                                            trees[treeCount++] = new TreeSpawnData
+                                            {
+                                                x = lx,
+                                                y = h,
+                                                z = lz,
+                                                yawDegrees = rot * 57.2957795f,
+                                                scale = size,
+                                                variant = species * 2 + (int)(idLow & 1u),
+                                                id = id
+                                            };
+                                        }
+                                    }
+                                    else
+                                    {
+                                        // Far forest uses one combined chunk mesh instead of one GameObject per tree.
+                                        BuildMergedTree(species, b, size, rot, jit, seedA);
+                                    }
+                                }
                             }
                         }
                         else if (r6 < treeDensity * 0.22f * math.smoothstep(-0.5f, 0.2f, moist))
@@ -255,7 +324,7 @@ namespace KAVS.World
                     }
 
                     // ---- камни и валуны ----
-                    // The per-cell reservation above guarantees room for the full worst-case tree + rock cluster.
+                    // The per-cell reservation above guarantees room for the understorey bush and rock cluster.
                     if (makeRocks)
                     {
                         float rf = noise.snoise(new float2(wx, wz) / 70f + noiseP.offset + 300f);
@@ -295,18 +364,66 @@ namespace KAVS.World
             Finish();
         }
 
+        bool IsFelled(ulong id)
+        {
+            int low = 0;
+            int high = felledCount - 1;
+            while (low <= high)
+            {
+                int middle = (low + high) >> 1;
+                ulong candidate = felledIds[middle];
+                if (candidate == id) return true;
+                if (candidate < id) low = middle + 1;
+                else high = middle - 1;
+            }
+
+            return false;
+        }
+
         void Finish()
         {
             if (vi == 0) { minY = 0f; maxY = 0f; }
             info[0] = new float3(vi, minY, maxY);
+            treeInfo[0] = treeCount;
         }
 
-        // ---------------- виды ----------------
+        // ---------------- understorey and rocks ----------------
 
         void SetSway(float baseY, float height)
         {
             swayBase = baseY;
             swayInv = height > 0f ? 1f / height : 0f;
+        }
+
+        void BuildMergedTree(int species, float3 b, float s, float rot, float j, uint seed)
+        {
+            switch ((TreeSpecies)species)
+            {
+                case TreeSpecies.Oak: Oak(b, s, rot, j, seed); break;
+                case TreeSpecies.Birch: Birch(b, s, rot, j, seed); break;
+                case TreeSpecies.Pine: Pine(b, s, rot, j); break;
+                case TreeSpecies.Spruce: Spruce(b, s, rot, j); break;
+                case TreeSpecies.Acacia: Acacia(b, s, rot, j, seed); break;
+                case TreeSpecies.Sakura: Sakura(b, s, rot, j, seed); break;
+                // The distant palm silhouette uses the low-poly umbrella crown; close palms
+                // use their dedicated Tree Kit prefab and retain their full chopping setup.
+                case TreeSpecies.Palm: Acacia(b, s, rot, j, seed); break;
+            }
+        }
+
+        void Sakura(float3 b, float s, float rot, float j, uint seed)
+        {
+            SetSway(b.y, 7f * s);
+            curMat = MatId.Bark;
+            float2 lean = new float2(math.cos(rot + 1.3f), math.sin(rot + 1.3f)) * 0.35f * s;
+            Prism(new float3(b.x, b.y - 0.35f * s, b.z), 0.36f * s, 0.22f * s, 3.0f * s, rot, lean, pal.trunk * j);
+
+            curMat = MatId.Leaves;
+            float3 cc = new float3(b.x + lean.x, b.y + 4.2f * s, b.z + lean.y);
+            float3 blossom = new float3(0.82f, 0.43f, 0.58f) * j;
+            Blob(cc, new float3(2.7f, 2.0f, 2.7f) * s, seed, 0.22f, blossom);
+            Blob(cc + new float3(math.cos(rot) * 1.8f * s, -0.6f * s, math.sin(rot) * 1.8f * s), new float3(1.8f, 1.35f, 1.8f) * s, seed + 1u, 0.25f, blossom * 0.94f);
+            Blob(cc + new float3(math.cos(rot + 3.3f) * 1.5f * s, -0.3f * s, math.sin(rot + 3.3f) * 1.5f * s), new float3(1.5f, 1.2f, 1.5f) * s, seed + 2u, 0.25f, blossom * 1.06f);
         }
 
         void Oak(float3 b, float s, float rot, float j, uint seed)

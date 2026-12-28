@@ -1,0 +1,6 @@
+{
+  "name": "KAVSTrees.Runtime",
+  "rootNamespace": "KAVS.World.Trees",
+  "references": [],
+  "autoReferenced": true
+}

@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d21966fa4da3cb6c1d08311a04d7589, type: 3}
+  m_Name: Oak
+  m_EditorClassIdentifier: KAVSTreeChopping.Runtime::KAVS.World.Trees.Chopping.TreeProfile
+  matchName: Oak
+  barkPattern: 0
+  bark: {r: 0.5019608, g: 0.3764706, b: 0.2901961, a: 1}
+  sapwood: {r: 0.85, g: 0.66, b: 0.42, a: 1}
+  ring: {r: 0.66, g: 0.44, b: 0.25, a: 1}
+  core: {r: 0.54, g: 0.34, b: 0.19, a: 1}
+  barkMaterial: {fileID: 2100000, guid: 07c09da6a3b29f4438877d543dc971f7, type: 2}
+  endGrainMaterial: {fileID: 2100000, guid: bf4130eab11bb4640aecf8c51010159b, type: 2}
+  splitMaterial: {fileID: 2100000, guid: 8fe128868bfa94a4c83daf5857821949, type: 2}
+  foliage: 0
+  foliageA: {r: 0.37254903, g: 0.57254905, b: 0.21960784, a: 1}
+  foliageB: {r: 0.65882355, g: 0.8352941, b: 0.28235295, a: 1}
+  useTreeColors: 1
+  height: 10
+  trunkRadius: 0.46
+  crownRadius: 5.3
+  logShare: 0.48
+  logCount: 3
+  stumpHeight: 0.55
+  knotsMin: 1
+  knotsMax: 3
+  logBranch: 1
+  treeHealth: 5
+  logHealth: 2
+  stumpHealth: 2
+  fallDuration: 1.05
+  breakAngle: 80
+  branchCount: 12
+  branchLifetime: 5
+  stumpLifetime: 0
+  woodPerLog: 2
+  hitChips: 7
+  hitFoliage: 6
+  logChips: 10
+  vanishBits: 7
+  crownBurst: 70
+  branchMesh: {fileID: 0}
+  hitPrefab: {fileID: 0}
+  chopPrefab: {fileID: 0}
+  vanishPrefab: {fileID: 0}

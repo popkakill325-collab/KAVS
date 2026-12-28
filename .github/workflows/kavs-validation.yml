@@ -6,6 +6,7 @@ on:
       - main
       - feature/reactive-water-surface-parity
       - feature/player-physics
+      - work/MAIN-2026-12-27
       - audit/full-project-current-2026-12
     paths:
       - '.github/workflows/kavs-validation.yml'

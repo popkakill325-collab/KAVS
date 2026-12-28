@@ -135,3 +135,14 @@ Audio и Water исходники не менялись:
 - Audio/Water actor-facing исходники по-прежнему не менялись и с KCC не интегрированы.
 
 Это статическое состояние исходников и сцены. Unity compile, Play Mode, scene load, физические сценарии и Profiler не запускались; runtime acceptance остаётся открытой проверкой.
+
+
+## Follow-up — 2026-12-28: current KCC water integration
+
+The historical statements above describe the state of the earlier cleanup checkpoint. They are superseded for the current branch `work/MAIN-2026-12-27` by commit `ea40504f630cc94872003c7ec5aa3628fb3e0f2d`.
+
+- `KavsGameWorldBootstrap` now ensures that the runtime player receives `KAVSWaterInteractor`; the GameWorld scene itself still does not serialize this component.
+- `KAVSWaterInteractor` accepts the active `KinematicCharacterMotor` as a supported movement owner. It no longer rejects KCC solely because there is no Unity `CharacterController`.
+- The KCC `ExampleCharacterController.UpdateVelocity` calls the water provider once and integrates its returned acceleration in m/s². No Rigidbody or second movement component was introduced.
+- KCC stable-ground state is now used by shallow-water footstep selection. Sprint state is suppressed while the interactor reports swimming.
+- This is a code-level integration, not proof of correct water feel. Buoyancy balance, surface transitions, wading, jumping and swim control still require Unity Play Mode validation. Dedicated swimming locomotion is not implemented by this commit.

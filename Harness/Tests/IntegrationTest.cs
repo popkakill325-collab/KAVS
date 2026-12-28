@@ -254,7 +254,7 @@ public static class Program
                 if (distanceSquared <= retainRadius * retainRadius) maximumRetainedTiles++;
             }
 
-        int tileCount = 0, heightmaps = 0, alphamaps = 0, fiveLayerMaps = 0, configuredRenderTiles = 0;
+        int tileCount = 0, heightmaps = 0, alphamaps = 0, fiveLayerMaps = 0;
         int completeAlphamapBatchSets = 0;
         const int expectedAlphamapResolution = 128;
         const int expectedBaseMapResolution = 128;
@@ -262,7 +262,7 @@ public static class Program
         int baseMapConfiguredTiles = 0, alignedTextureTiles = 0;
         int synchronizedHeightmaps = 0, delayedHeightmapUploads = 0;
         int visibleChunks = 0, visibleSynchronizedChunks = 0, hiddenPreparedChunks = 0;
-        int nearLodTiles = 0, farLodTiles = 0;
+        int nearLodTiles = 0, farLodTiles = 0, configuredVisibleRenderTiles = 0;
         float worstWeightSum = 0f;
         foreach (DictionaryEntry entry in active)
         {
@@ -273,14 +273,20 @@ public static class Program
             float expectedPixelError = (float)Call("GetTerrainPixelError",
                 new Unity.Mathematics.int2(cx, cz), new Unity.Mathematics.int2(0, 0));
             var terrainComponent = Get(entry.Value, "terrain") as Terrain;
-            if (distant) farLodTiles++;
-            else nearLodTiles++;
-            if (terrainComponent != null &&
-                Math.Abs(terrainComponent.heightmapPixelError - expectedPixelError) < 1e-4f &&
-                terrainComponent.heightmapMaximumLOD == 0 &&
-                Math.Abs(terrainComponent.basemapDistance - expectedBaseMapDistance) < 1e-4f &&
-                terrainComponent.drawInstanced)
-                configuredRenderTiles++;
+            var chunkObject = Get(entry.Value, "go") as GameObject;
+            bool isVisible = chunkObject != null && chunkObject.activeSelf;
+            if (isVisible)
+            {
+                if (distant) farLodTiles++;
+                else nearLodTiles++;
+
+                if (terrainComponent != null &&
+                    Math.Abs(terrainComponent.heightmapPixelError - expectedPixelError) < 1e-4f &&
+                    terrainComponent.heightmapMaximumLOD == 0 &&
+                    Math.Abs(terrainComponent.basemapDistance - expectedBaseMapDistance) < 1e-4f &&
+                    terrainComponent.drawInstanced)
+                    configuredVisibleRenderTiles++;
+            }
             var data = Get(entry.Value, "terrainData") as TerrainData;
             if (data == null) continue;
             if (data.baseMapResolution == expectedBaseMapResolution) baseMapConfiguredTiles++;
@@ -304,8 +310,7 @@ public static class Program
             if (data.lastHeights != null && data.lastHeights.GetLength(0) == 65) heightmaps++;
             if (data.usedDelayedSetHeights) delayedHeightmapUploads++;
             if (data.heightmapSynchronized) synchronizedHeightmaps++;
-            var chunkObject = Get(entry.Value, "go") as GameObject;
-            if (chunkObject != null && chunkObject.activeSelf)
+            if (isVisible)
             {
                 visibleChunks++;
                 if (data.heightmapSynchronized) visibleSynchronizedChunks++;
@@ -392,9 +397,11 @@ public static class Program
         Check("Terrain alphamap weights are normalized",
             worstWeightSum < 1e-4f, "worst |sum-1|=" + worstWeightSum);
         Check("near and far Terrain use the smooth distance-based LOD policy",
-            nearLodTiles > 0 && farLodTiles > 0 && configuredRenderTiles == tileCount,
-            "tiles=" + tileCount + " near=" + nearLodTiles +
-            " far=" + farLodTiles + " correctly configured=" + configuredRenderTiles);
+            nearLodTiles > 0 && farLodTiles > 0 &&
+            configuredVisibleRenderTiles == visibleChunks,
+            "resident=" + tileCount + " visible=" + visibleChunks +
+            " near visible=" + nearLodTiles + " far visible=" + farLodTiles +
+            " correctly configured visible=" + configuredVisibleRenderTiles);
 
         terrain.viewRadius = 22;
         Check("Terrain visible and preload radii respect the explicit safety cap",
@@ -411,23 +418,23 @@ public static class Program
             Count(Get(terrain, "terrainBufferPool")) == 0,
             "pooled before shutdown=" + pooledBeforeShutdown);
 
-        // A mismatched top entry must not evict a compatible buffer deeper in the pool.
+        // A mismatched felled-ID capacity must not evict a compatible buffer deeper in the pool.
         terrain.maxJobsInFlight = 10;
         terrain.maxTotalJobsInFlight = 9;
-        var reusable = new PropBuffers(96);
-        var mismatched = new PropBuffers(192);
+        var reusable = new PropBuffers(96, 8, 1);
+        var mismatched = new PropBuffers(96, 8, 2);
         Call("ReturnPropBuffers", reusable);
         Call("ReturnPropBuffers", mismatched);
 
-        var rented = (PropBuffers)Call("RentPropBuffers", 96);
-        Check("Props buffer pool finds matching capacity below a mismatched entry",
+        var rented = (PropBuffers)Call("RentPropBuffers", 96, 8, 1);
+        Check("Props buffer pool finds matching felled-ID capacity below a mismatched entry",
             ReferenceEquals(rented, reusable) && Count(Get(terrain, "propBufferPool")) == 1,
-            "reused 96-capacity buffer; retained 192-capacity buffer");
+            "reused 96/8/1 buffer; retained 96/8/2 buffer");
         Call("ReturnPropBuffers", rented);
 
         int propsPoolLimit = Math.Min(terrain.maxTotalJobsInFlight, Math.Max(1, terrain.maxJobsInFlight / 2));
         for (int i = 0; i < 6; i++)
-            Call("ReturnPropBuffers", new PropBuffers(300 + i));
+            Call("ReturnPropBuffers", new PropBuffers(300 + i, 8, 1));
         int propsPoolCount = Count(Get(terrain, "propBufferPool"));
         Check("Props buffer pool respects the props job concurrency ceiling",
             propsPoolCount <= propsPoolLimit,

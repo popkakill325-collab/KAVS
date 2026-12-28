@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d21966fa4da3cb6c1d08311a04d7589, type: 3}
+  m_Name: Acacia
+  m_EditorClassIdentifier: KAVSTreeChopping.Runtime::KAVS.World.Trees.Chopping.TreeProfile
+  matchName: Acacia
+  barkPattern: 6
+  bark: {r: 0.56078434, g: 0.42352942, b: 0.30588236, a: 1}
+  sapwood: {r: 0.8784314, g: 0.68235296, b: 0.41568628, a: 1}
+  ring: {r: 0.70980394, g: 0.49803922, b: 0.25882354, a: 1}
+  core: {r: 0.57254905, g: 0.37254903, b: 0.17254902, a: 1}
+  barkMaterial: {fileID: 2100000, guid: c0f0f3400d3eec74096435cf1963f72e, type: 2}
+  endGrainMaterial: {fileID: 2100000, guid: 5564d457a0c19fa44a1c65aaf9ccb321, type: 2}
+  splitMaterial: {fileID: 2100000, guid: acd399d8498b4e146b3ba185ca81f92b, type: 2}
+  foliage: 0
+  foliageA: {r: 0.4862745, g: 0.61960787, b: 0.20392157, a: 1}
+  foliageB: {r: 0.78431374, g: 0.8392157, b: 0.31764707, a: 1}
+  useTreeColors: 1
+  height: 8.1
+  trunkRadius: 0.38
+  crownRadius: 5.6
+  logShare: 0.42
+  logCount: 2
+  stumpHeight: 0.55
+  knotsMin: 1
+  knotsMax: 3
+  logBranch: 1
+  treeHealth: 4
+  logHealth: 2
+  stumpHealth: 2
+  fallDuration: 1.05
+  breakAngle: 80
+  branchCount: 10
+  branchLifetime: 5
+  stumpLifetime: 0
+  woodPerLog: 2
+  hitChips: 7
+  hitFoliage: 6
+  logChips: 10
+  vanishBits: 7
+  crownBurst: 70
+  branchMesh: {fileID: 0}
+  hitPrefab: {fileID: 0}
+  chopPrefab: {fileID: 0}
+  vanishPrefab: {fileID: 0}

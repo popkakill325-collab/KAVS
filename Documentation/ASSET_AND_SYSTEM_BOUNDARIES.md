@@ -1,74 +1,60 @@
 # Границы ассетов и систем
 
-Документ фиксирует ownership и runtime-состояние ветки `active/KCC-WORK` после удаления прежнего Starter Assets player stack.
+Актуальное состояние рабочей ветки `work/MAIN-2026-12-27`. Документ описывает текущие ownership и runtime-связи, а не промежуточные состояния проекта.
 
-## Проектный код
+## Игровой runtime
 
-- `Assets/Game/World/Terrain/Runtime/` — Unity Terrain, WorldField/WorldNoise, heightmap/alphamap, стриминг чанков, Jobs/Burst, Terrain colliders и процедурные props.
-- `Assets/Game/World/Terrain/Editor/` — настройка Terrain и редакторские инструменты.
-- `Assets/Game/World/Grass/Runtime/` — генерация травы, NativeList/GraphicsBuffer ownership, culling и cuts.
-- `Assets/Game/World/KavsGameWorldBootstrap.cs` — восстановление seed/spawn из сохранения, ожидание готового TerrainCollider, создание runtime KCC FPS capsule и назначение player root целью Terrain; underwater camera effect остаётся на Main Camera.
-- `Assets/Game/World/KavsGraphicsSettings.cs` — графические пресеты и применение runtime-настроек.
-- `Assets/Game/World/Water/Runtime/` — KAVS underwater controller, water FX/interactor, buoyancy и calm-water body.
-- `Assets/Game/Audio/` — KAVS audio library, runtime playback и editor builder.
-- `Assets/Game/UI/` — UI Toolkit меню и world preview.
-- `Assets/Game/KAVSCharacterContract.cs` — временный bridge типов для текущих Audio/Water consumers, не gameplay controller.
+- `Assets/Game/World/KavsGameWorldBootstrap.cs` восстанавливает seed/spawn, ждёт готовый TerrainCollider и создаёт runtime KCC FPS player.
+- `Assets/KinematicCharacterController/` содержит KCC Core и используемый `ExampleCharacterController`; `Assets/Game/Input/KAVSKCCFirstPersonInput.cs` передаёт ему Player action map.
+- Локальный игрок использует `CapsuleCollider` + `KinematicCharacterMotor`. Rigidbody и Unity CharacterController на игроке нет.
+- `Assets/Game/World/Terrain/Runtime/` владеет Unity Terrain, WorldField/WorldNoise, heightmap/alphamap, Jobs/Burst, стримингом, Terrain colliders и размещением окружения.
+- `Assets/Game/World/Grass/Runtime/` владеет генерацией травы, NativeList/GraphicsBuffer, culling, cuts и отложенным освобождением тайлов.
+- `Assets/Game/World/Trees/Runtime/` содержит генератор, данные, kit и LOD-подготовку деревьев. `Trees/Chopping/Runtime/` содержит рубку, распад на брёвна/пень, debris и пул экземпляров. `InfiniteTerrain` передаёт деревьям deterministic spawn records и управляет жизненным циклом чанков.
+- `Assets/Game/World/Water/Runtime/` содержит KAVS water interaction, underwater camera effects, stamps, buoyancy и calm-water body. Базовые WaterSurface, Render Feature и wave infrastructure находятся в ShoreLine.
+- `Assets/Game/Audio/` содержит runtime audio library, пространственные emitters и Editor builder. Наземные шаги используют KCC grounding и Terrain alphamap; WaterInteractor передаёт шаги, wading и splash события в ту же библиотеку.
+- `Assets/Game/UI/` содержит UI Toolkit menu и world preview; `Assets/Editor/` — Play Mode bootstrap и ShoreLine package installer.
 
-## Character controller
+## Персонаж, вода и звук
+
+KCC — единственный владелец движения персонажа. `ExampleCharacterController.UpdateVelocity` получает рассчитанное `KAVSWaterInteractor.GetMovementAcceleration` и интегрирует ускорение один раз в velocity callback. WaterInteractor не двигает игрока самостоятельно и не добавляет Rigidbody/Unity CharacterController.
+
+`KavsGameWorldBootstrap` устанавливает WaterInteractor и PlayerAudio на runtime player. WaterInteractor также обслуживает визуальные stamps для движущихся Rigidbody и buoyancy objects; их физическая плавучесть остаётся в `KAVSBuoyancyBody`.
+
+Отдельное управление плаванием (вертикальный input и специализированная swim locomotion) пока не реализовано. Физические параметры воды, wading, шаги и splash требуют Play Mode проверки; наличие исходного кода само по себе не подтверждает игровое ощущение.
+
+## Vendor assets и восстановление
 
 ### Kinematic Character Controller
 
-`Assets/KinematicCharacterController/Core/` сохранён. Штатный `ExampleCharacterController` из KCC 3.4.4 восстановлен в `ExampleCharacter/Scripts/` и остаётся единственной реализацией `ICharacterController`; он не переписан с нуля. К нему подключён `KAVSKCCFirstPersonInput`.
-
-Локальный FPS игрок создаётся в runtime bootstrap-ом: `CapsuleCollider` + `KinematicCharacterMotor` + штатный controller + Input System bridge + `KAVSPlayerAudio`. На нём нет Rigidbody и Unity CharacterController. Main Camera становится дочерней `First Person View`; yaw принадлежит KCC root, камера получает локальный pitch; third-person модели пока нет. Отдельный player prefab для текущего одиночного FPS-потока не требуется.
-
-Точку появления выбирает `KavsMenuWorldPreview` для seed мира. `WorldSettings` сохраняет seed, XYZ и yaw. Bootstrap восстанавливает сохранённую позицию, ждёт готовый TerrainCollider и только затем активирует игрока; новую случайную позицию в GameWorld не выбирает.
-
-`Examples`, `Walkthrough` и Starter Assets не восстанавливались. См. [KCC architecture](Character/KCC_ARCHITECTURE.md).
-
-### Compatibility bridge
-
-`KAVSCharacterContract.cs` временно объявляет legacy namespace/type contract, который пока нужен Water consumer. Абстрактный `FirstPersonController` не является рабочим контроллером и не должен добавляться на GameObject.
-
-`KAVSPlayerAudio` отвязан от legacy controller: он читает состояние KCC motor/capsule и получает jump/landing events от штатного ExampleCharacterController. `KAVSWaterInteractor` по-прежнему использует legacy CharacterController/movement contract и ещё не подключён к KCC player.
-
-## Vendor assets
-
-### KCC
-
-`Assets/KinematicCharacterController/Core/` — стороннее ядро Kinematic Character Controller. Оно предоставляет capsule motor и интерфейс обратных вызовов, но не игровое управление. В текущем tree сохранены Core runtime/editor scripts и документация; демонстрационные контроллеры и сцены удалены.
-
-Точная версия локального source copy не закреплена в `Packages/manifest.json` или отдельном lock-файле; не считать номер версии подтверждённым до сравнения с исходным asset archive.
+`Assets/KinematicCharacterController/Core/` — стороннее ядро KCC. Оно предоставляет motor и callback interfaces, но не игровое управление. Локальный controller использует сохранённый исходник KCC; vendor Core не обновлять автоматически. Точная версия исходной копии не закреплена в Package Manager manifest.
 
 ### ShoreLine
 
-`Assets/HardArtcore/ShoreLine/` — интегрированная сторонняя система воды. В дереве присутствуют Runtime, Editor, Materials, Textures, Props, Demo и документация поставщика. KAVS использует её water surface/render feature/wave infrastructure.
+`Assets/HardArtcore/ShoreLine/` — интегрированная сторонняя система воды. Сохранять её Runtime, Editor, Materials, Textures, Props, Demo и документацию, пока не проверены зависимости и лицензия.
 
-Root-файл ShoreLine .unitypackage используется `Assets/Editor/KavsShoreLinePackageInstaller.cs`, если папка `Assets/HardArtcore/ShoreLine/Runtime` отсутствует. Это не случайный архив. Удалять его или vendor Demo можно только после изменения и проверки import/recovery workflow.
+Архив `Tools/Packages/ShoreLine/ShoreLine_Stylized_Water_URP_6000.0.84f1.unitypackage` используется `Assets/Editor/KavsShoreLinePackageInstaller.cs` для восстановления пакета, если интегрированная папка Runtime отсутствует. Это не мусорный архив.
 
-## Art и материалы
+## Art, материалы и инструменты
 
 - `Assets/Game/Art/Terrain/Island/` — исходные Terrain Albedo.
-- `Assets/Game/Art/Terrain/Library/` — библиотека дополнительных/вариантных исходников.
-- `Assets/Game/World/Terrain/Materials/` — импортированные Unity material assets и их карты.
-- `Tools/MaterialMaker/KAVS_Terrain_PBR/` — поддерживаемые Material Maker graphs.
-- `Tools/MaterialGeneration/` — генератор и curated candidate set; его PNG artifacts не автоматически интегрируются в игру.
-- Корневые `.ptex` — сохранённые графы/эксперименты, не runtime assets. Их назначение следует выяснить до удаления.
+- `Assets/Game/Art/Terrain/Library/` — библиотека дополнительных и вариантных исходников.
+- `Assets/Game/World/Terrain/Materials/` — импортированные Unity materials и их карты.
+- `Tools/MaterialMaker/KAVS_Terrain_PBR/` — поддерживаемые Material Maker graphs (`.ptex`).
+- `Tools/MaterialGeneration/` — поддерживаемый скрипт и curated candidate set; его output не подключается в Unity автоматически.
+- Runtime Terrain использует пять слоёв в фиксированном порядке: `GRAS`, `SOIL`, `LIMESTONE`, `SAND`, `SNOW`. Granite не является отдельным runtime layer.
 
-Runtime Terrain использует пять слоёв в фиксированном порядке: `GRAS`, `SOIL`, `LIMESTONE`, `SAND`, `SNOW`. Bright/dark grass объединены в GRAS; dry/lowland soil — в SOIL; Granite не является отдельным runtime layer. См. `Terrain/TERRAIN_MATERIALS.md`.
+## Документация и проверки
 
-## Дизайн, документация и тесты
-
+- `Documentation/` — актуальная архитектура, спецификации, reference notes и датированные аудиты. Датированные документы сохраняют исторические факты; актуальное состояние фиксируется follow-up.
+- `Harness/` — внешний .NET harness со stubs. Он проверяет выбранные детерминированные алгоритмы, но не исполняет реальную логику Grass/Tree, Unity Physics, Burst, URP или GPU.
+- `Packages/` и `ProjectSettings/` — зависимости и конфигурация Unity.
 - `Design/Stitch/` — UI-макеты и дизайн-система; это не runtime UI.
-- `Documentation/` — актуальная архитектура, спецификации, reference notes и датированные аудиты.
-- `Harness/` — внешний .NET harness со stubs. Он тестирует только выбранные алгоритмы и не заменяет Unity Test Framework, Editor compile или Play Mode.
-- `Packages/` и `ProjectSettings/` — Unity dependencies и конфигурация проекта.
 
 ## Правила удаления
 
-1. Проверьте GUID-ссылки в сценах, префабах, материалах, Terrain layers и ScriptableObjects.
-2. Проверьте динамическую загрузку через Resources, AssetDatabase, package installer и код.
-3. Проверьте vendor dependencies, build settings и package manifest.
-4. Перемещайте Unity asset вместе с `.meta`, сохраняя GUID.
-5. Не удаляйте vendor-ассеты без проверки лицензии и условий повторного импорта.
-6. Не смешивайте удаление runtime-системы с чисткой документации или tools в одном необратимом шаге.
+1. Проверять GUID-ссылки из сцен, префабов, материалов, Terrain layers и ScriptableObjects.
+2. Проверять динамическую загрузку через Resources, AssetDatabase, package installer и код.
+3. Проверять asmdef references, build settings и package manifest/lock.
+4. Unity assets перемещать вместе с `.meta`, сохраняя GUID.
+5. Не удалять vendor-ассеты без проверки лицензии и условий повторного импорта.
+6. Не удалять экспериментальные graphs и исходники, пока не доказано, что они не нужны для поддерживаемого authoring/recovery workflow.

@@ -49,11 +49,11 @@ Relative arguments are resolved from the directory where the command is run. Gen
 
 ## Test coverage
 
-- CoreTest.cs: world-grid alignment, Terrain heightmap edge continuity and normalization, five-layer palette weights, material blending, and all six user presets.
+- CoreTest.cs: world-grid alignment, Terrain heightmap edge continuity and normalization, five-layer palette weights, material blending, all six user presets, and near/far tree render-mode generation.
 - IntegrationTest.cs: PC Terrain streaming, generated heightmaps, incremental 32-row/five-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, preload radius, radius cap, and job cleanup.
 
 ## Scope and limitations
 
-Harness uses Unity API stubs. The `KavsGrass` stub only satisfies the Terrain runtime's scheduling interface; grass mesh generation, wind, rendering, cutting, regrowth, real Unity Physics, Burst compilation, URP rendering, GPU work, and device performance are not tested here.
+Harness uses Unity API stubs. `KavsGrass` and `KAVSTreeChunk`/`TreeKit`/`TreeSpecies` stubs satisfy Terrain's external scheduling, placement and rendering-visibility interfaces; they do not execute grass or tree runtime behavior. Grass mesh generation, tree pooling/chopping/PhysX, wind, rendering, cutting, regrowth, real Unity Physics, Burst compilation, URP rendering, GPU work, and device performance are not tested here.
 
 Passing these tests validates only the code paths represented by the Harness. A passing result is not proof that every Unity system works in Play Mode; Unity Editor/Play Mode and Profiler validation are still required.

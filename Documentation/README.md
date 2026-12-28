@@ -7,7 +7,7 @@
 - [Обзор проекта](KAVS_PROJECT_OVERVIEW.md) — подтверждённая реализация и намеренно отсутствующие игровые системы.
 - [Структура репозитория](PROJECT_STRUCTURE.md) — каталоги, ownership, Unity metadata и правила изменений.
 - [Границы ассетов и систем](ASSET_AND_SYSTEM_BOUNDARIES.md) — проектный код, vendor assets, инструменты и тесты.
-- [KCC: архитектура и интеграция](Character/KCC_ARCHITECTURE.md) — оставленное ядро Kinematic Character Controller и требования к будущей интеграции.
+- [KCC: архитектура и интеграция](Character/KCC_ARCHITECTURE.md) — runtime player, движение, вода, input ownership и статус проверок.
 - [Единый мир](World/UNIFIED_WORLD.md) — Terrain backend, чанки и материалы.
 - [Вода](World/KAVS_WATER.md) — KAVS water integration и ShoreLine.
 
@@ -18,14 +18,14 @@
 
 ## Аудиты и контрольные точки
 
-- [Аудит очистки персонажа и KCC baseline, 27 Dec 2026](AUDIT_PLAYER_REMOVAL_KCC_2026-12-27.md) — текущая контрольная точка, изменения, найденные остатки и следующие шаги.
-- Контрольная ветка: `checkpoint/kcc-work-clean-2026-12-27`, commit `05c92c1aaa459322f9eb3041fb70272129ababb6`.
-- Рабочая ветка аудита: `active/KCC-WORK`.
+- [Текущий runtime и repository hygiene audit, 28 Dec 2026](AUDIT_RUNTIME_2026-12-28.md) — проверка связей runtime, KCC/Water, Terrain/Grass/Tree lifecycle, Unity metadata, пакетов, Harness и чистоты исходников.
+- [Исторический аудит удаления Starter Assets и KCC baseline, 27 Dec 2026](AUDIT_PLAYER_REMOVAL_KCC_2026-12-27.md) — исходная контрольная точка и последующие уточнения.
+- Активная рабочая ветка: `work/MAIN-2026-12-27`; `main` и архивные ветки в ходе аудита не изменялись.
 
-Исторические аудиты не являются гарантией состояния текущей ветки:
+Исторические аудиты сохраняют состояние на дату создания и не являются гарантией текущего состояния:
 - [Baseline audit, 18 Dec 2026](BASELINE_AUDIT_2026-12-18.md).
 - [Optimization audit, 20 Dec 2026](OPTIMIZATION_AUDIT_2026-12-20.md).
-- [Исторический аудит player-physics, 26 Dec 2026](AUDIT_LOG_CURRENT_2026-12-26.md) — относится к другой ветке и не описывает нынешний characterless baseline.
+- [Исторический аудит player-physics, 26 Dec 2026](AUDIT_LOG_CURRENT_2026-12-26.md) — относится к предыдущей ветке разработки.
 
 ## Художественные и игровые референсы
 

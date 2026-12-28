@@ -1,0 +1,9 @@
+{
+  "name": "KAVSTreeChopping.Runtime",
+  "rootNamespace": "KAVS.World.Trees.Chopping",
+  "references": [
+    "KAVSTrees.Runtime",
+    "Unity.InputSystem"
+  ],
+  "autoReferenced": true
+}
