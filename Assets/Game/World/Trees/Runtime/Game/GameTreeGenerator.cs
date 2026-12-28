@@ -7,8 +7,8 @@ namespace KAVS.World.Trees
     public enum TreeDetail { Hero, Lod0, Lod1 }
 
     /// <summary>
-    /// Builds one detail level inside a fixed triangle budget: the wood is built first and the crown
-    /// (a joined volume plus layered leaf cards) takes what is left.
+    /// Builds one detail level inside a fixed triangle budget: the wood is built first and the
+    /// remaining foliage budget is filled with large overlapping cards distributed through the crown.
     /// </summary>
     public static class GameTreeGenerator
     {
