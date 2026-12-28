@@ -200,8 +200,6 @@ namespace KAVS.World.Trees.Editor
             _cards.SetFloat("_ShadowStrength", 0.72f);
             _cards.SetFloat("_Translucency", 0.12f);
             _cards.SetFloat("_VolumeShading", 0.98f);
-            _cards.SetFloat("_CrownLight", 0.72f);
-            _cards.SetFloat("_ClumpEdge", 0.78f);
             _cards.SetFloat("_WindAmount", 0f);
             return _cards;
         }

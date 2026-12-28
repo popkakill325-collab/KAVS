@@ -73,8 +73,6 @@ namespace KAVS.World.Trees.Editor
                 card.SetFloat("_ShadowStrength", 0.72f);
                 card.SetFloat("_Translucency", 0.12f);
                 card.SetFloat("_VolumeShading", 0.98f);
-                card.SetFloat("_CrownLight", 0.72f);
-                card.SetFloat("_ClumpEdge", 0.78f);
                 card = Save(card, folder + "/TreeCards.mat");
 
                 int cell = ImpostorCellSize(), rows = variants.Count, width = cell * ImpostorBaker.Views, height = cell * rows;

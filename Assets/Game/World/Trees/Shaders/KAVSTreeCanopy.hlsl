@@ -1,9 +1,9 @@
 #ifndef KAVS_TREE_CANOPY_INCLUDED
 #define KAVS_TREE_CANOPY_INCLUDED
 
-// The camera ray and the card's baked mass data recover one shared ellipsoid normal.
-// This makes overlapping cards shade as a continuous canopy volume instead of
-// exposing a separate bright/dark normal on every billboard.
+// Recover one shared normal from the whole crown. Per-Puff ellipsoid normals
+// create visible circular lighting patches on the individual foliage masses;
+// every card should instead shade as part of the same continuous canopy.
 float3 KAVSTreeEllipsoidNormal(float3 surfaceOS, float3 cameraOS,
                                float3 centreOS, float3 radiiOS)
 {
@@ -36,26 +36,17 @@ float3 KAVSTreeEllipsoidNormal(float3 surfaceOS, float3 cameraOS,
     return normalOS;
 }
 
-float3 KAVSTreeCanopyNormal(float3 positionWS, float4 volumeA, float4 volumeB,
-                            float3 fallbackNormalWS, float volumeShading,
-                            float crownLight, float clumpEdge)
+float3 KAVSTreeCanopyNormal(float3 positionWS, float4 volumeB,
+                            float3 fallbackNormalWS, float volumeShading)
 {
     float3 surfaceOS = TransformWorldToObject(positionWS);
     float3 cameraOS = TransformWorldToObject(_WorldSpaceCameraPos);
 
-    float3 clumpCentre = volumeA.xyz;
-    float3 clumpRadii = float3(volumeA.w, volumeB.x, volumeA.w);
+    // All cards use the crown envelope, never a separate ellipsoid per Puff.
     float3 crownCentre = float3(0.0, volumeB.y, 0.0);
     float3 crownRadii = float3(volumeB.z, volumeB.w, volumeB.z);
-
-    float3 clumpNormal = KAVSTreeEllipsoidNormal(surfaceOS, cameraOS, clumpCentre, clumpRadii);
     float3 crownNormal = KAVSTreeEllipsoidNormal(surfaceOS, cameraOS, crownCentre, crownRadii);
-
-    float crownRadius = length((surfaceOS - crownCentre) / max(crownRadii, 0.001));
-    float edge = smoothstep(0.52, 1.02, crownRadius);
-    float globalShare = saturate(crownLight * (1.0 - edge * clumpEdge));
-    float3 volumeNormalOS = normalize(lerp(clumpNormal, crownNormal, globalShare));
-    float3 volumeNormalWS = TransformObjectToWorldNormal(volumeNormalOS);
+    float3 volumeNormalWS = TransformObjectToWorldNormal(crownNormal);
     return normalize(lerp(fallbackNormalWS, volumeNormalWS, saturate(volumeShading)));
 }
 

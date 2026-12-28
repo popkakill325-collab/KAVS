@@ -19,8 +19,6 @@ Shader "KAVS/World/Trees/Cards"
         _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.10
         _LeafWrap ("Light through leaves", Range(0, 1)) = 0.24
         _VolumeShading ("Canopy volume shading", Range(0, 1)) = 0.98
-        _CrownLight ("Whole crown light blend", Range(0, 1)) = 0.72
-        _ClumpEdge ("Local shape at canopy edge", Range(0, 1)) = 0.78
         [HideInInspector] _CutHeight ("Set while chopping: wood below is gone", Float) = -1000
     }
 
@@ -39,7 +37,7 @@ Shader "KAVS/World/Trees/Cards"
             float4 _BaseMap_ST;
             float _ShadeScale, _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
             float _BarkNormal, _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap, _CutHeight;
-            float _VolumeShading, _CrownLight, _ClumpEdge;
+            float _VolumeShading;
         CBUFFER_END
 
         struct Attributes
@@ -142,8 +140,7 @@ Shader "KAVS/World/Trees/Cards"
             if (input.uv.z > 0.5)
             {
                 if (input.volumeA.w > 0.001 && input.volumeB.w > 0.001)
-                    return KAVSTreeCanopyNormal(input.positionWS, input.volumeA, input.volumeB, n,
-                                                _VolumeShading, _CrownLight, _ClumpEdge);
+                    return KAVSTreeCanopyNormal(input.positionWS, input.volumeB, n, _VolumeShading);
                 float3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
                 return dot(n, view) < 0.0 ? -n : n;
             }
