@@ -72,6 +72,7 @@ namespace KAVS.World.Trees.Editor
         private readonly HashSet<string> cleanupSelection = new HashSet<string>(StringComparer.Ordinal);
         private Vector2 cleanupScroll;
         private bool cleanupCompleted;
+        private double nextRuntimeRefresh;
         private string statusMessage = string.Empty;
 
         [MenuItem("Tools/KAVS/Trees/Tree Studio")]
@@ -85,12 +86,14 @@ namespace KAVS.World.Trees.Editor
             preview.camera.farClipPlane = 500f;
             LoadLibrary();
             EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            EditorApplication.update += OnEditorUpdate;
             dirty = true;
         }
 
         private void OnDisable()
         {
             EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.update -= OnEditorUpdate;
             Release();
             if (cards != null)
             {
@@ -106,6 +109,18 @@ namespace KAVS.World.Trees.Editor
 
         private void OnPlayModeStateChanged(PlayModeStateChange state)
         {
+            Repaint();
+        }
+
+        private void OnEditorUpdate()
+        {
+            if (!EditorApplication.isPlaying || workspace != Workspace.Runtime)
+                return;
+
+            if (EditorApplication.timeSinceStartup < nextRuntimeRefresh)
+                return;
+
+            nextRuntimeRefresh = EditorApplication.timeSinceStartup + 0.25d;
             Repaint();
         }
 
