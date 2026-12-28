@@ -238,7 +238,7 @@ namespace KAVS.World.Trees.Chopping
                     _warnedMissingFarImpostor = true;
                     Debug.LogWarning(
                         "[KAVS Trees] Far impostor is missing for one or more variants; using prefab LODs. " +
-                        "Run Tools > KAVS > Trees > Build Tree Kit to update the baked LOD4 assets.", this);
+                        "Open Tree Studio and build the Active Set to update the baked LOD4 assets.", this);
                 }
                 ApplySpawn(spawn);
                 return;

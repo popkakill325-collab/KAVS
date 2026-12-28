@@ -293,7 +293,10 @@ namespace KAVS.World.Trees.Editor
             using (new EditorGUI.DisabledScope(compare == Compare.AllLods))
                 view = (View)EditorGUILayout.EnumPopup("Representation", view);
             if (EditorGUI.EndChangeCheck())
+            {
                 dirty = true;
+                selectedActiveSlot = -1;
+            }
 
             foreach (PreviewItem item in items)
                 EditorGUILayout.LabelField(item.label, item.mesh.triangles.Length / 3 + " tris");
@@ -1128,6 +1131,7 @@ namespace KAVS.World.Trees.Editor
 
             LibraryEntry added = AddLibraryEntry(settings);
             selectedLibraryId = added != null ? added.id : null;
+            selectedActiveSlot = -1;
             SaveLibrary();
             statusMessage = added != null
                 ? "Saved " + FormatEntry(added) + " to the project Library."
