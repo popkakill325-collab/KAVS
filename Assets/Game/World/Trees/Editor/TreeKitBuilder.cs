@@ -143,31 +143,41 @@ namespace KAVS.World.Trees.Editor
                 {
                     var settings = variants[i];
                     var root = new GameObject(settings.species + "_" + settings.seed);
-                    var lods = new LOD[LevelNames.Length];
-                    for (int lod = 0; lod < lods.Length; lod++)
+                    try
                     {
-                        var child = new GameObject(LevelNames[lod]);
-                        child.transform.SetParent(root.transform, false);
-                        child.AddComponent<MeshFilter>().sharedMesh = meshes[i][lod];
-                        var renderer = child.AddComponent<MeshRenderer>();
-                        renderer.sharedMaterial = lod == lods.Length - 1 ? impostor : card;
-                        // PBR takes ambient light and reflections from the scene, like the chopped logs
-                        renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
-                        renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
-                        lods[lod] = new LOD(Transitions[lod], new Renderer[] { renderer });
+                        var lods = new LOD[LevelNames.Length];
+                        for (int lod = 0; lod < lods.Length; lod++)
+                        {
+                            var child = new GameObject(LevelNames[lod]);
+                            child.transform.SetParent(root.transform, false);
+                            child.AddComponent<MeshFilter>().sharedMesh = meshes[i][lod];
+                            var renderer = child.AddComponent<MeshRenderer>();
+                            renderer.sharedMaterial = lod == lods.Length - 1 ? impostor : card;
+                            // PBR takes ambient light and reflections from the scene, like the chopped logs
+                            renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
+                            renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+                            lods[lod] = new LOD(Transitions[lod], new Renderer[] { renderer });
+                        }
+                        var group = root.AddComponent<LODGroup>();
+                        group.fadeMode = LODFadeMode.CrossFade;
+                        group.animateCrossFading = true;
+                        group.SetLODs(lods);
+                        // switch on tree height, not on crown width
+                        group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
+                        group.size = bounds[i];
+                        var info = root.AddComponent<KAVSTreeInfo>();
+                        info.data = data[i];
+                        var prefab = PrefabUtility.SaveAsPrefabAsset(root,
+                            folder + "/" + i + "_" + root.name + ".prefab");
+                        if (prefab == null)
+                            throw new InvalidOperationException("Failed to save tree prefab for Active Set slot " + i + ".");
+                        entries[i] = new TreeKit.Entry { prefab = prefab, settings = settings.Clone() };
                     }
-                    var group = root.AddComponent<LODGroup>();
-                    group.fadeMode = LODFadeMode.CrossFade;
-                    group.animateCrossFading = true;
-                    group.SetLODs(lods);
-                    // switch on tree height, not on crown width
-                    group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
-                    group.size = bounds[i];
-                    var info = root.AddComponent<KAVSTreeInfo>();
-                    info.data = data[i];
-                    var prefab = PrefabUtility.SaveAsPrefabAsset(root, folder + "/" + i + "_" + root.name + ".prefab");
-                    UnityEngine.Object.DestroyImmediate(root);
-                    entries[i] = new TreeKit.Entry { prefab = prefab, settings = settings.Clone() };
+                    finally
+                    {
+                        if (root != null)
+                            UnityEngine.Object.DestroyImmediate(root);
+                    }
                 }
                 var kit = ScriptableObject.CreateInstance<TreeKit>();
                 kit.name = "Kit";
