@@ -20,7 +20,10 @@ namespace KAVS.World.Trees.Editor
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: Hero, then four card LODs, then the baked impostor.
         public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2", "LOD3", "LOD4" };
-        // Screen-relative height at each handoff; the final value culls below the impostor.
+        // LODGroup uses a virtual size for screen-height calculations. The rendered meshes retain
+        // their real dimensions; 0.30 brings the Hero -> LOD0 handoff close to ~5 m for default trees.
+        private const float LodDistanceSizeMultiplier = 0.30f;
+        // Screen-relative handoffs: Hero, then progressively cheaper cards, then impostor and cull.
         private static readonly float[] Transitions = { 0.55f, 0.35f, 0.22f, 0.13f, 0.065f, 0.012f };
 
         // Kept as a code entry point for older internal callers; Tree Studio is the only user-facing build surface.
@@ -164,7 +167,7 @@ namespace KAVS.World.Trees.Editor
                         group.SetLODs(lods);
                         // switch on tree height, not on crown width
                         group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
-                        group.size = bounds[i];
+                        group.size = bounds[i] * LodDistanceSizeMultiplier;
                         var info = root.AddComponent<KAVSTreeInfo>();
                         info.data = data[i];
                         var prefab = PrefabUtility.SaveAsPrefabAsset(root,
