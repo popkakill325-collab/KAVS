@@ -55,6 +55,7 @@ namespace KAVS.World.Trees.Editor
         [SerializeField] private string selectedLibraryId;
         [SerializeField] private string librarySearch = string.Empty;
         [SerializeField] private int librarySpeciesFilter;
+        [SerializeField] private int selectedActiveSlot = -1;
         [SerializeField] private Vector2 panelScroll;
         [SerializeField] private Vector2 libraryScroll;
 
@@ -463,12 +464,35 @@ namespace KAVS.World.Trees.Editor
                                 for (int i = 0; i < variants.Count; i++)
                                     labels[i] = "Seed " + variants[i].settings.seed + "  ·  " + variants[i].id;
 
-                                int next = EditorGUILayout.Popup("Slot " + (slot + 1), Mathf.Max(0, selected), labels);
-                                if (next != selected && next >= 0 && next < variants.Count)
+                                using (new EditorGUILayout.HorizontalScope())
                                 {
-                                    library.activeIds[activeIndex] = variants[next].id;
-                                    changed = true;
+                                    int next = EditorGUILayout.Popup("Slot " + (slot + 1),
+                                        Mathf.Max(0, selected), labels);
+                                    if (next != selected && next >= 0 && next < variants.Count)
+                                    {
+                                        library.activeIds[activeIndex] = variants[next].id;
+                                        activeId = variants[next].id;
+                                        selected = next;
+                                        changed = true;
+                                    }
+
+                                    using (new EditorGUI.DisabledScope(selected < 0 || selected >= variants.Count))
+                                    {
+                                        if (GUILayout.Button("Preview", GUILayout.Width(68f)))
+                                        {
+                                            LibraryEntry chosen = variants[selected];
+                                            selectedLibraryId = chosen.id;
+                                            selectedActiveSlot = activeIndex;
+                                            settings = chosen.settings.Clone();
+                                            compare = Compare.Single;
+                                            view = View.Hero;
+                                            dirty = true;
+                                        }
+                                    }
                                 }
+
+                                if (selected >= 0 && selected < variants.Count)
+                                    EditorGUILayout.LabelField("Using " + variants[selected].id, EditorStyles.miniLabel);
                             }
                         }
 
@@ -1030,8 +1054,12 @@ namespace KAVS.World.Trees.Editor
 
             library.activeSpeciesMask &= TreeKit.FullSpeciesMask;
             SaveLibrary();
-            if (string.IsNullOrEmpty(selectedLibraryId) && library.entries.Count > 0)
+            if (FindLibraryEntry(selectedLibraryId) == null && library.entries.Count > 0)
                 selectedLibraryId = library.entries[0].id;
+
+            LibraryEntry selected = FindLibraryEntry(selectedLibraryId);
+            if (selected != null && selected.settings != null)
+                settings = selected.settings.Clone();
         }
 
         private void SaveLibrary()
