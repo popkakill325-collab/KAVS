@@ -49,6 +49,7 @@ Shader "KAVS/World/Trees/Impostor"
             float4 uv : TEXCOORD1;                          // uv for view A (xy) and view B (zw)
             nointerpolation float blend : TEXCOORD2;
             float fog : TEXCOORD3;
+            nointerpolation float treeYaw : TEXCOORD4;
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
@@ -84,6 +85,7 @@ Shader "KAVS/World/Trees/Impostor"
             o.blend = saturate((frac(sector) - 0.42) / 0.16);
             float v = (input.row.x + input.uv.y) / input.row.y;
             o.uv = float4((viewA + input.uv.x) / 8.0, v, (viewB + input.uv.x) / 8.0, v);
+            o.treeYaw = input.treeData.w;
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
             o.fog = ComputeFogFactor(o.positionCS.z);
@@ -113,7 +115,7 @@ Shader "KAVS/World/Trees/Impostor"
         }
 
         // world normal from the baked atlas; data.b = leaf mask, data.a = occlusion
-        float3 ViewNormal(float2 uv, out float4 data)
+        float3 ViewNormal(float2 uv, out float4 data, float treeYaw)
         {
             data = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uv);
             float x = data.r * 2 - 1, z = data.g * 2 - 1;
@@ -124,7 +126,13 @@ Shader "KAVS/World/Trees/Impostor"
                 x = (1 - abs(z)) * (ox >= 0 ? 1 : -1);
                 z = (1 - abs(ox)) * (z >= 0 ? 1 : -1);
             }
-            return TransformObjectToWorldNormal(normalize(float3(x, y, z)));
+            float3 normalOS = normalize(float3(x, y, z));
+            float sy = sin(treeYaw);
+            float cy = cos(treeYaw);
+            normalOS = float3(cy * normalOS.x + sy * normalOS.z,
+                              normalOS.y,
+                              -sy * normalOS.x + cy * normalOS.z);
+            return TransformObjectToWorldNormal(normalOS);
         }
         ENDHLSL
 
@@ -159,7 +167,7 @@ Shader "KAVS/World/Trees/Impostor"
                     LODFadeCrossFade(input.positionCS);
                 #endif
                 float4 data;
-                float3 n = ViewNormal(uv, data);
+                float3 n = ViewNormal(uv, data, input.treeYaw);
                 float3 color;
                 if (data.b > 0.5)
                 {
@@ -200,7 +208,7 @@ Shader "KAVS/World/Trees/Impostor"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
-                    float3 origin = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
+                    float3 origin = TransformObjectToWorld(input.treeData.xyz);
                     float3 lightDir = normalize(_LightPosition - origin);
                 #else
                     float3 lightDir = _LightDirection;
@@ -245,7 +253,7 @@ Shader "KAVS/World/Trees/Impostor"
             Varyings Vert(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                return Build(input, TowardCamera());
+                return Build(input, TowardCamera(input.treeData.xyz));
             }
 
             float Frag(Varyings input) : SV_Target
@@ -280,7 +288,7 @@ Shader "KAVS/World/Trees/Impostor"
             Varyings Vert(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                return Build(input, TowardCamera());
+                return Build(input, TowardCamera(input.treeData.xyz));
             }
 
             half4 NormalFrag(Varyings input) : SV_Target
@@ -293,7 +301,7 @@ Shader "KAVS/World/Trees/Impostor"
                     LODFadeCrossFade(input.positionCS);
                 #endif
                 float4 data;
-                float3 n = ViewNormal(uv, data);
+                float3 n = ViewNormal(uv, data, input.treeYaw);
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 oct = PackNormalOctQuadEncode(n);
                     return half4(PackFloat2To888(saturate(oct * 0.5 + 0.5)), 0);
