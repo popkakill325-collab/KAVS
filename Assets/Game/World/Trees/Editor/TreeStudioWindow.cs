@@ -632,15 +632,6 @@ namespace KAVS.World.Trees.Editor
                 EditorGUILayout.HelpBox(statusMessage, MessageType.None);
         }
 
-        private void DrawPathPreview(List<string> paths)
-        {
-            int shown = Mathf.Min(paths.Count, 5);
-            for (int i = 0; i < shown; i++)
-                EditorGUILayout.LabelField(paths[i], EditorStyles.miniLabel);
-            if (paths.Count > shown)
-                EditorGUILayout.LabelField("… and " + (paths.Count - shown) + " more", EditorStyles.miniLabel);
-        }
-
         private void DrawKitSummary(TreeKit kit)
         {
             EditorGUILayout.ObjectField("Kit asset", kit, typeof(TreeKit), false);
@@ -762,6 +753,11 @@ namespace KAVS.World.Trees.Editor
             if (library.activeIds.Count != required)
             {
                 message = "Active Set must contain exactly " + required + " ordered species slots.";
+                return false;
+            }
+            if ((library.activeSpeciesMask & TreeKit.FullSpeciesMask) == 0)
+            {
+                message = "No tree species are enabled. Enable at least one species before building the runtime set.";
                 return false;
             }
 
