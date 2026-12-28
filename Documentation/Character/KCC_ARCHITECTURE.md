@@ -73,7 +73,7 @@ Yaw передаётся в KCC controller, который вращает тол
 - KCC jump/landing event path и ground-only footsteps;
 - jump momentum policy и разделение ground/air sprint.
 
-**CI status на 28 Dec 2026:** успешный завершённый run [52197546005](https://github.com/popkakill325-collab/KAVS/actions/runs/52197546005) проверил Unity 6000.7.0f1 Linux Player build и все Harness jobs на code commit `7ed83f6fd3df7db617c94299a48572f2c0058736`. Этот код вошёл в `main` через merge `3d8a332`; после `7ed83f6` до merge были только документальные изменения. Для самого merge-коммита выполняется отдельный run [52201872887](https://github.com/popkakill325-collab/KAVS/actions/runs/52201872887); не считать его успешным до завершения. Play Mode, scene load, физические сценарии и Profiler capture не выполнялись. GitHub source/tree review и CI Player build не заменяют runtime verification. Нужны MainMenu new/continue, collider readiness, ground/slope, jump momentum, sprint takeoff/landing, chunk boundaries, water entry/exit и dynamic Rigidbody interaction.
+**CI status на 28 Dec 2026:** Unity 6000.7.0f1 Linux Player build успешно завершился на commit `b97a470`. Harness затем завершился ошибкой компиляции: его набор исходников не содержал stubs для новых tree spawn/chunk types. Эти stubs добавлены в `61c6bda`; CI для этого commit запущен отдельно. Play Mode, scene load, физические сценарии и Profiler capture не выполнялись. GitHub source/tree review не заменяет runtime verification. Перед принятием в основную ветку нужны MainMenu new/continue, collider readiness, ground/slope, jump momentum, sprint takeoff/landing, chunk boundaries, water entry/exit и dynamic Rigidbody interaction.
 
 ## 7. Version provenance
 
