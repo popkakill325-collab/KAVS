@@ -248,6 +248,42 @@ namespace KAVS.World
         public TreeKit RuntimeTreeKit => runtimeTreeKit;
         public bool RuntimeTreesEnabled => trees;
 
+        public int RuntimeTreeChunkCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Chunk chunk in active.Values)
+                    if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy && chunk.treeChunk != null)
+                        count++;
+                return count;
+            }
+        }
+
+        public int RuntimeTreeInstanceCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Chunk chunk in active.Values)
+                    if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy && chunk.treeChunk != null)
+                        count += chunk.treeChunk.RuntimeTreeCount;
+                return count;
+            }
+        }
+
+        public int RuntimePendingTreeCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Chunk chunk in active.Values)
+                    if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy && chunk.treeChunk != null)
+                        count += chunk.treeChunk.PendingTreeCount;
+                return count;
+            }
+        }
+
         const int UnityTerrainHeightmapResolution = 65;
         const int UnityTerrainAlphamapResolution = 128;
         const int TerrainAlphamapRowsPerBatch = 32;

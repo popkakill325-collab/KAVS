@@ -33,8 +33,9 @@ namespace KAVS.World.Trees.Editor
 
         public static void AddDemoForest()
         {
-            var kit = AssetDatabase.LoadAssetAtPath<TreeKit>(DefaultFolder + "/ForestKit/Kit.asset");
-            if (kit == null) kit = Build(ForestLayout.DefaultVariants(), DefaultFolder + "/ForestKit");
+            var kit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
+            if (kit == null)
+                kit = BuildActiveSet(ForestLayout.DefaultVariants(), TreeKit.FullSpeciesMask, "test-forest");
             if (kit == null) return;
             var root = new GameObject("KAVS Test Forest");
             Undo.RegisterCreatedObjectUndo(root, "Add KAVS Test Forest");
@@ -328,16 +329,24 @@ namespace KAVS.World.Trees.Editor
             }
         }
 
+        public sealed class CleanupGroup
+        {
+            public string root;
+            public int assetCount;
+        }
+
         public sealed class CleanupReport
         {
             public readonly List<string> safePaths = new List<string>();
             public readonly List<string> referencedPaths = new List<string>();
+            public readonly List<CleanupGroup> safeGroups = new List<CleanupGroup>();
+            public readonly List<CleanupGroup> protectedGroups = new List<CleanupGroup>();
             public int CandidateCount => safePaths.Count + referencedPaths.Count;
         }
 
         /// <summary>
-        /// Audits only KAVS-generated Tree Kit locations. Every asset referenced by anything outside
-        /// the obsolete candidates is protected, including indirect dependencies of scenes and prefabs.
+        /// Audits only KAVS-generated Tree Kit locations. A generation is offered as one selection
+        /// unit; if any asset in it is referenced from outside, the whole generation is protected.
         /// </summary>
         public static CleanupReport AnalyzeCleanup()
         {
@@ -361,27 +370,32 @@ namespace KAVS.World.Trees.Editor
                 }
             }
 
-            var candidates = new HashSet<string>();
+            var candidatesByRoot = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var allCandidates = new HashSet<string>();
             foreach (string root in candidateRoots)
             {
                 string[] guids = AssetDatabase.FindAssets(string.Empty, new[] { root });
+                var rootCandidates = new List<string>();
                 foreach (string guid in guids)
                 {
                     string path = NormalizePath(AssetDatabase.GUIDToAssetPath(guid));
                     if (string.IsNullOrEmpty(path) || string.Equals(path, ActiveKitPath, StringComparison.Ordinal))
                         continue;
-                    candidates.Add(path);
+                    if (allCandidates.Add(path))
+                        rootCandidates.Add(path);
                 }
+                if (rootCandidates.Count > 0)
+                    candidatesByRoot[root] = rootCandidates;
             }
 
-            if (candidates.Count == 0)
+            if (allCandidates.Count == 0)
                 return report;
 
             var externalAssets = new List<string>();
             foreach (string path in AssetDatabase.GetAllAssetPaths())
             {
                 string normalized = NormalizePath(path);
-                if (!string.IsNullOrEmpty(normalized) && !candidates.Contains(normalized))
+                if (!string.IsNullOrEmpty(normalized) && !allCandidates.Contains(normalized))
                     externalAssets.Add(normalized);
             }
 
@@ -393,38 +407,91 @@ namespace KAVS.World.Trees.Editor
                     externallyReferenced.Add(NormalizePath(dependency));
             }
 
-            foreach (string candidate in candidates)
+            foreach (KeyValuePair<string, List<string>> group in candidatesByRoot)
             {
-                if (externallyReferenced.Contains(candidate))
-                    report.referencedPaths.Add(candidate);
+                bool protectedByReference = false;
+                foreach (string candidate in group.Value)
+                {
+                    if (externallyReferenced.Contains(candidate))
+                    {
+                        protectedByReference = true;
+                        report.referencedPaths.Add(candidate);
+                    }
+                    else
+                    {
+                        report.safePaths.Add(candidate);
+                    }
+                }
+
+                var summary = new CleanupGroup { root = group.Key, assetCount = group.Value.Count };
+                if (protectedByReference)
+                {
+                    report.protectedGroups.Add(summary);
+                    // Do not offer partial deletion: keep an entire generation intact if anything uses it.
+                    foreach (string candidate in group.Value)
+                    {
+                        report.safePaths.Remove(candidate);
+                        if (!externallyReferenced.Contains(candidate))
+                            report.referencedPaths.Add(candidate);
+                    }
+                }
                 else
-                    report.safePaths.Add(candidate);
+                {
+                    report.safeGroups.Add(summary);
+                }
             }
 
             report.safePaths.Sort(StringComparer.Ordinal);
             report.referencedPaths.Sort(StringComparer.Ordinal);
+            report.safeGroups.Sort((a, c) => string.CompareOrdinal(a.root, c.root));
+            report.protectedGroups.Sort((a, c) => string.CompareOrdinal(a.root, c.root));
             return report;
         }
 
-        /// <summary>Re-audits immediately before deletion; only still-unreferenced candidates are removed.</summary>
-        public static int DeleteSafeAssets(CleanupReport reviewedReport)
+        /// <summary>
+        /// Re-audits immediately before deleting selected generations. Any generation that gained
+        /// an external dependency since review is preserved in full.
+        /// </summary>
+        public static int DeleteSafeGroups(CleanupReport reviewedReport, HashSet<string> selectedRoots)
         {
-            if (reviewedReport == null || reviewedReport.safePaths.Count == 0)
+            if (reviewedReport == null || selectedRoots == null || selectedRoots.Count == 0)
                 return 0;
 
-            var requested = new HashSet<string>(reviewedReport.safePaths);
+            var reviewedRoots = new HashSet<string>(StringComparer.Ordinal);
+            foreach (CleanupGroup group in reviewedReport.safeGroups)
+                if (group != null && !string.IsNullOrEmpty(group.root))
+                    reviewedRoots.Add(NormalizePath(group.root));
+
             CleanupReport fresh = AnalyzeCleanup();
             int deleted = 0;
-            foreach (string path in fresh.safePaths)
+            foreach (CleanupGroup group in fresh.safeGroups)
             {
-                if (requested.Contains(path) && AssetDatabase.DeleteAsset(path))
-                    deleted++;
+                string root = NormalizePath(group.root);
+                if (!reviewedRoots.Contains(root) || !selectedRoots.Contains(root))
+                    continue;
+
+                if (string.Equals(root, LegacyForestKitFolder, StringComparison.Ordinal))
+                {
+                    foreach (string path in fresh.safePaths)
+                        if (IsInside(path, root) && AssetDatabase.DeleteAsset(path))
+                            deleted++;
+                }
+                else if (root.StartsWith(GeneratedRoot + "/Build_", StringComparison.Ordinal) &&
+                         AssetDatabase.IsValidFolder(root))
+                {
+                    // A generated version folder is our own complete output unit.
+                    if (AssetDatabase.DeleteAsset(root))
+                        deleted += group.assetCount;
+                }
             }
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             return deleted;
         }
+
+        private static bool IsInside(string path, string root) =>
+            !string.IsNullOrEmpty(path) && path.StartsWith(root + "/", StringComparison.Ordinal);
 
         private static string NormalizePath(string path) => string.IsNullOrEmpty(path)
             ? string.Empty

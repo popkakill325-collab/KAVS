@@ -68,6 +68,8 @@ namespace KAVS.World.Trees.Editor
         private bool showKitEntries = true;
         private LibraryFile library;
         private TreeKitBuilder.CleanupReport cleanupReport;
+        private readonly HashSet<string> cleanupSelection = new HashSet<string>(StringComparer.Ordinal);
+        private Vector2 cleanupScroll;
         private bool cleanupCompleted;
         private string statusMessage = string.Empty;
 
@@ -401,7 +403,7 @@ namespace KAVS.World.Trees.Editor
             string query = librarySearch.Trim();
             return entry.settings.species.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
                    entry.settings.seed.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   entry.id.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                   (entry.id ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void DrawActiveSetPanel()
@@ -525,6 +527,9 @@ namespace KAVS.World.Trees.Editor
                             continue;
                         }
 
+                        EditorGUILayout.LabelField("Active tree chunks", world.RuntimeTreeChunkCount.ToString());
+                        EditorGUILayout.LabelField("Spawned / batched trees", world.RuntimeTreeInstanceCount.ToString());
+                        EditorGUILayout.LabelField("Pending tree spawns", world.RuntimePendingTreeCount.ToString());
                         DrawKitSummary(loadedKit);
                         bool stale = nextKit == null ||
                                      !string.Equals(loadedKit.BuildId, nextKit.BuildId, StringComparison.Ordinal) ||
@@ -559,35 +564,61 @@ namespace KAVS.World.Trees.Editor
 
                 if (cleanupReport != null)
                 {
-                    EditorGUILayout.LabelField("Candidates", cleanupReport.CandidateCount.ToString());
-                    EditorGUILayout.LabelField("Safe to delete", cleanupReport.safePaths.Count.ToString());
-                    EditorGUILayout.LabelField("Protected by references", cleanupReport.referencedPaths.Count.ToString());
+                    EditorGUILayout.LabelField("Obsolete generations", cleanupReport.CandidateCount.ToString() + " assets");
+                    EditorGUILayout.LabelField("Safe generations", cleanupReport.safeGroups.Count.ToString());
+                    EditorGUILayout.LabelField("Protected generations", cleanupReport.protectedGroups.Count.ToString());
 
-                    if (cleanupReport.safePaths.Count > 0)
+                    if (cleanupReport.safeGroups.Count > 0)
                     {
-                        EditorGUILayout.LabelField("Unreferenced files", EditorStyles.miniBoldLabel);
-                        DrawPathPreview(cleanupReport.safePaths);
-                        if (GUILayout.Button("Delete " + cleanupReport.safePaths.Count + " unreferenced generated assets"))
+                        using (new EditorGUILayout.HorizontalScope())
                         {
-                            bool confirm = EditorUtility.DisplayDialog(
-                                "Remove obsolete KAVS tree assets?",
-                                "Only the listed generated assets that remain unreferenced after a fresh dependency scan will be deleted. The active Kit and all referenced assets are protected.",
-                                "Delete safe assets", "Cancel");
-                            if (confirm)
+                            if (GUILayout.Button("Select all safe"))
+                                foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
+                                    cleanupSelection.Add(group.root);
+                            if (GUILayout.Button("Clear selection"))
+                                cleanupSelection.Clear();
+                        }
+
+                        cleanupScroll = EditorGUILayout.BeginScrollView(cleanupScroll, GUILayout.MinHeight(130f), GUILayout.MaxHeight(260f));
+                        foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
+                        {
+                            bool selected = cleanupSelection.Contains(group.root);
+                            bool next = EditorGUILayout.ToggleLeft(group.root + "  ·  " + group.assetCount + " assets", selected);
+                            if (next) cleanupSelection.Add(group.root);
+                            else cleanupSelection.Remove(group.root);
+                        }
+                        EditorGUILayout.EndScrollView();
+
+                        int selectedCount = 0;
+                        foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
+                            if (cleanupSelection.Contains(group.root)) selectedCount++;
+
+                        using (new EditorGUI.DisabledScope(selectedCount == 0))
+                        {
+                            if (GUILayout.Button("Delete selected generations (" + selectedCount + ")", GUILayout.Height(28f)))
                             {
-                                int deleted = TreeKitBuilder.DeleteSafeAssets(cleanupReport);
-                                statusMessage = "Removed " + deleted + " unreferenced generated assets.";
-                                AnalyzeCleanup();
+                                bool confirm = EditorUtility.DisplayDialog(
+                                    "Remove obsolete KAVS tree generations?",
+                                    "The selected generations will be audited again immediately before deletion. A generation is preserved in full if any of its assets has an external reference. The active Kit and protected generations are not deleted.",
+                                    "Delete selected", "Cancel");
+                                if (confirm)
+                                {
+                                    int deleted = TreeKitBuilder.DeleteSafeGroups(cleanupReport, cleanupSelection);
+                                    cleanupSelection.Clear();
+                                    statusMessage = "Removed " + deleted + " assets from selected obsolete generations.";
+                                    AnalyzeCleanup();
+                                }
                             }
                         }
                     }
 
-                    if (cleanupReport.referencedPaths.Count > 0)
+                    if (cleanupReport.protectedGroups.Count > 0)
                     {
-                        EditorGUILayout.LabelField("Protected files", EditorStyles.miniBoldLabel);
-                        DrawPathPreview(cleanupReport.referencedPaths);
+                        EditorGUILayout.LabelField("Protected generations · kept intact", EditorStyles.miniBoldLabel);
+                        foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.protectedGroups)
+                            EditorGUILayout.LabelField(group.root + "  ·  " + group.assetCount + " assets (external references)", EditorStyles.miniLabel);
                     }
-                    if (cleanupReport.safePaths.Count == 0)
+                    if (cleanupReport.safeGroups.Count == 0)
                         cleanupCompleted = true;
                 }
             }
@@ -677,7 +708,8 @@ namespace KAVS.World.Trees.Editor
         private void AnalyzeCleanup()
         {
             cleanupReport = TreeKitBuilder.AnalyzeCleanup();
-            cleanupCompleted = cleanupReport.safePaths.Count == 0;
+            cleanupSelection.Clear();
+            cleanupCompleted = cleanupReport.safeGroups.Count == 0;
             statusMessage = cleanupReport.CandidateCount == 0
                 ? "No obsolete generated assets were found in the managed KAVS locations."
                 : "Dependency audit complete. Referenced assets are protected.";

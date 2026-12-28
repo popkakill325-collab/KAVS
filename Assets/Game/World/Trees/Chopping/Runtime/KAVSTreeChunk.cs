@@ -52,6 +52,28 @@ namespace KAVS.World.Trees.Chopping
         private bool _hasFarBounds;
 
         public bool HasPending => _pendingReady && _pendingCursor < _pending.Count;
+        public int PendingTreeCount => HasPending ? _pending.Count - _pendingCursor : 0;
+
+        /// <summary>Current trees represented by this chunk: live prefab instances or far impostors.</summary>
+        public int RuntimeTreeCount
+        {
+            get
+            {
+                if (!_interactiveMode)
+                    return _farMeshRenderer != null && _farMeshRenderer.enabled && _farMesh != null
+                        ? _farCombine.Count
+                        : 0;
+
+                int count = 0;
+                for (int i = 0; i < _slots.Count; i++)
+                {
+                    Slot slot = _slots[i];
+                    if (slot.used && slot.root != null && slot.root.activeInHierarchy)
+                        count++;
+                }
+                return count;
+            }
+        }
 
         public bool HasFellingTrees
         {
