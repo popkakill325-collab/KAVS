@@ -392,7 +392,11 @@ namespace KAVS.World.Trees
             float radius = q.magnitude;
             Vector3 direction = radius > 0.0001f ? q / radius : Vector3.up;
             float lump = Lump(bumps, direction);
-            return (radius - lump) * Mathf.Min(puff.radii.x, Mathf.Min(puff.radii.y, puff.radii.z));
+            // Convert the radial offset back to metres along this ellipsoid direction.
+            // Using the smallest radius for every direction compressed the blend zone on
+            // flat Acacia/Spruce masses and made their joins behave differently from Oak.
+            float radialScale = Vector3.Scale(direction, puff.radii).magnitude;
+            return (radius - lump) * Mathf.Max(radialScale, 0.001f);
         }
 
         private static float SmoothMin(float a, float b, float k)
@@ -413,8 +417,9 @@ namespace KAVS.World.Trees
                                         (point.y - puff.center.y) / puff.radii.y,
                                         (point.z - puff.center.z) / puff.radii.z);
                 float radius = q.magnitude;
-                float distance = (radius - Lump(bumps[i], radius > 0.0001f ? q / radius : Vector3.up)) *
-                                 Mathf.Min(puff.radii.x, Mathf.Min(puff.radii.y, puff.radii.z));
+                Vector3 radialDirection = radius > 0.0001f ? q / radius : Vector3.up;
+                float radialScale = Vector3.Scale(radialDirection, puff.radii).magnitude;
+                float distance = (radius - Lump(bumps[i], radialDirection)) * Mathf.Max(radialScale, 0.001f);
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;
