@@ -36,15 +36,15 @@ float3 KAVSTreeEllipsoidNormal(float3 surfaceOS, float3 cameraOS,
     return normalOS;
 }
 
-float3 KAVSTreeCanopyNormal(float3 positionWS, float4 volumeB,
+float3 KAVSTreeCanopyNormal(float3 positionWS, float4 crownVolume,
                             float3 fallbackNormalWS, float volumeShading)
 {
     float3 surfaceOS = TransformWorldToObject(positionWS);
     float3 cameraOS = TransformWorldToObject(_WorldSpaceCameraPos);
 
     // All cards use the crown envelope, never a separate ellipsoid per Puff.
-    float3 crownCentre = float3(0.0, volumeB.y, 0.0);
-    float3 crownRadii = float3(volumeB.z, volumeB.w, volumeB.z);
+    float3 crownCentre = float3(0.0, crownVolume.x, 0.0);
+    float3 crownRadii = float3(crownVolume.y, crownVolume.z, crownVolume.y);
     float3 crownNormal = KAVSTreeEllipsoidNormal(surfaceOS, cameraOS, crownCentre, crownRadii);
     float3 volumeNormalWS = TransformObjectToWorldNormal(crownNormal);
     return normalize(lerp(fallbackNormalWS, volumeNormalWS, saturate(volumeShading)));
