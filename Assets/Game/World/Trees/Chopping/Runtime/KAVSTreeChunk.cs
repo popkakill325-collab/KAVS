@@ -32,6 +32,22 @@ namespace KAVS.World.Trees.Chopping
         private TreeKit _kit;
         private Func<ulong, bool> _isFelled;
         private Action<ulong> _markFelled;
+        private bool _interactiveMode = true;
+
+        // Far trees share the same two-triangle, eight-view impostor as the Tree Kit LOD4.
+        // Their pivots are stored in TEXCOORD2 so a combined chunk mesh still faces the camera
+        // independently per tree instead of treating the whole chunk as one billboard.
+        private TreeKit _farAssetsKit;
+        private Mesh[] _farMeshes;
+        private Matrix4x4[] _farMeshToRoot;
+        private Material _farMaterial;
+        private readonly List<CombineInstance> _farCombine = new List<CombineInstance>(128);
+        private readonly List<Vector3> _farTreeOrigins = new List<Vector3>(512);
+        private GameObject _farBatchObject;
+        private MeshFilter _farMeshFilter;
+        private MeshRenderer _farMeshRenderer;
+        private Mesh _farMesh;
+        private bool _warnedMissingFarImpostor;
 
         public bool HasPending => _pendingReady && _pendingCursor < _pending.Count;
 
@@ -50,14 +66,22 @@ namespace KAVS.World.Trees.Chopping
             }
         }
 
-        public void BeginApply(TreeKit kit, Func<ulong, bool> isFelled, Action<ulong> markFelled)
+        public void BeginApply(TreeKit kit, Func<ulong, bool> isFelled, Action<ulong> markFelled,
+                               bool interactive = true)
         {
+            if (_kit != kit)
+                ClearFarAssetCache();
             _kit = kit;
             _isFelled = isFelled;
             _markFelled = markFelled;
+            _interactiveMode = interactive;
             _pending.Clear();
             _pendingCursor = 0;
             _pendingReady = false;
+            _farCombine.Clear();
+            _farTreeOrigins.Clear();
+            if (_farMeshRenderer != null)
+                _farMeshRenderer.enabled = false;
 
             for (int i = 0; i < _slots.Count; i++)
             {
@@ -90,7 +114,10 @@ namespace KAVS.World.Trees.Chopping
             }
 
             TreeSpawnData spawn = _pending[_pendingCursor++];
-            ApplySpawn(spawn);
+            if (_interactiveMode)
+                ApplySpawn(spawn);
+            else
+                ApplyFarImpostor(spawn);
 
             if (!HasPending)
                 CompleteApply();
@@ -159,6 +186,155 @@ namespace KAVS.World.Trees.Chopping
             ApplyRenderingState(slot);
         }
 
+        private void ApplyFarImpostor(TreeSpawnData spawn)
+        {
+            if (_kit == null || _kit.entries == null ||
+                spawn.variant < 0 || spawn.variant >= _kit.entries.Length)
+            {
+                ApplySpawn(spawn); // Reuse the normal validation and one-time diagnostic.
+                return;
+            }
+
+            if (_isFelled != null && _isFelled(spawn.id))
+                return;
+
+            if (!TryGetFarImpostor(spawn.variant, out Mesh mesh, out Matrix4x4 meshToRoot))
+            {
+                // An older Kit may not contain the impostor LOD yet. Keep the tree visible
+                // through its prefab LODGroup until the Kit has been rebuilt.
+                if (!_warnedMissingFarImpostor)
+                {
+                    _warnedMissingFarImpostor = true;
+                    Debug.LogWarning(
+                        "[KAVS Trees] Far impostor is missing for one or more variants; using prefab LODs. " +
+                        "Run Tools > KAVS > Trees > Build Tree Kit to update the baked LOD4 assets.", this);
+                }
+                ApplySpawn(spawn);
+                return;
+            }
+
+            Matrix4x4 treeToChunk = Matrix4x4.TRS(
+                new Vector3(spawn.x, spawn.y, spawn.z),
+                Quaternion.Euler(0f, spawn.yawDegrees, 0f),
+                Vector3.one * Mathf.Max(0.01f, spawn.scale));
+            _farCombine.Add(new CombineInstance
+            {
+                mesh = mesh,
+                transform = treeToChunk * meshToRoot
+            });
+
+            // The impostor shader uses this per-tree pivot to calculate its eight-view angle.
+            // Every source impostor is a four-vertex quad, but derive the count from the asset.
+            Vector3 origin = new Vector3(spawn.x, 0f, spawn.z);
+            for (int i = 0; i < mesh.vertexCount; i++)
+                _farTreeOrigins.Add(origin);
+        }
+
+        private bool TryGetFarImpostor(int variant, out Mesh mesh, out Matrix4x4 meshToRoot)
+        {
+            mesh = null;
+            meshToRoot = Matrix4x4.identity;
+            if (_kit == null || _kit.entries == null ||
+                variant < 0 || variant >= _kit.entries.Length)
+                return false;
+
+            if (_farAssetsKit != _kit || _farMeshes == null || _farMeshes.Length != _kit.entries.Length)
+                BuildFarAssetCache();
+
+            if (_farMeshes == null || variant >= _farMeshes.Length ||
+                _farMeshes[variant] == null || _farMaterial == null)
+                return false;
+
+            mesh = _farMeshes[variant];
+            meshToRoot = _farMeshToRoot[variant];
+            return true;
+        }
+
+        private void BuildFarAssetCache()
+        {
+            _farAssetsKit = _kit;
+            int count = _kit != null && _kit.entries != null ? _kit.entries.Length : 0;
+            _farMeshes = new Mesh[count];
+            _farMeshToRoot = new Matrix4x4[count];
+            _farMaterial = null;
+
+            for (int i = 0; i < count; i++)
+            {
+                GameObject prefab = _kit.entries[i].prefab;
+                if (prefab == null) continue;
+
+                var group = prefab.GetComponent<LODGroup>();
+                LOD[] lods = group != null ? group.GetLODs() : null;
+                if (lods == null || lods.Length == 0) continue;
+
+                Renderer[] renderers = lods[lods.Length - 1].renderers;
+                if (renderers == null || renderers.Length == 0) continue;
+                Renderer renderer = renderers[0];
+                if (renderer == null || renderer.sharedMaterial == null ||
+                    renderer.sharedMaterial.shader == null ||
+                    renderer.sharedMaterial.shader.name != "KAVS/World/Trees/Impostor")
+                    continue;
+
+                var filter = renderer.GetComponent<MeshFilter>();
+                if (filter == null || filter.sharedMesh == null) continue;
+
+                if (_farMaterial == null)
+                    _farMaterial = renderer.sharedMaterial;
+                else if (_farMaterial != renderer.sharedMaterial)
+                    continue; // TreeKitBuilder deliberately shares one impostor material across variants.
+
+                _farMeshes[i] = filter.sharedMesh;
+                _farMeshToRoot[i] = prefab.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
+            }
+        }
+
+        private void ClearFarAssetCache()
+        {
+            _farAssetsKit = null;
+            _farMeshes = null;
+            _farMeshToRoot = null;
+            _farMaterial = null;
+        }
+
+        private void BuildFarBatch()
+        {
+            if (_farCombine.Count == 0 || _farMaterial == null)
+            {
+                if (_farMesh != null) _farMesh.Clear(false);
+                if (_farMeshRenderer != null) _farMeshRenderer.enabled = false;
+                return;
+            }
+
+            EnsureFarBatchObjects();
+            _farMesh.Clear(false);
+            _farMesh.CombineMeshes(_farCombine.ToArray(), true, true, false);
+            if (_farMesh.vertexCount == _farTreeOrigins.Count)
+                _farMesh.SetUVs(2, _farTreeOrigins); // TEXCOORD2 / UV3: local pivot per tree.
+            else
+                Debug.LogError("[KAVS Trees] Far impostor pivot data does not match the combined mesh vertex count.", this);
+            _farMesh.RecalculateBounds();
+            _farMeshFilter.sharedMesh = _farMesh;
+            _farMeshRenderer.sharedMaterial = _farMaterial;
+            _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
+            _farMeshRenderer.enabled = _farMesh.vertexCount > 0;
+        }
+
+        private void EnsureFarBatchObjects()
+        {
+            if (_farBatchObject == null)
+            {
+                _farBatchObject = new GameObject("Far Tree Impostors");
+                _farBatchObject.transform.SetParent(transform, false);
+                _farMeshFilter = _farBatchObject.AddComponent<MeshFilter>();
+                _farMeshRenderer = _farBatchObject.AddComponent<MeshRenderer>();
+            }
+            if (_farMesh == null)
+            {
+                _farMesh = new Mesh { name = "KAVS Far Tree Impostors" };
+                _farMesh.MarkDynamic();
+            }
+        }
+
         private Slot FindById(ulong id)
         {
             for (int i = 0; i < _slots.Count; i++)
@@ -223,6 +399,8 @@ namespace KAVS.World.Trees.Chopping
                 if (slot.used && slot.root != null && slot.root.activeSelf)
                     ApplyRenderingState(slot);
             }
+            if (_farMeshRenderer != null)
+                _farMeshRenderer.forceRenderingOff = !enabled;
         }
 
         private void ApplyRenderingState(Slot slot)
@@ -274,6 +452,16 @@ namespace KAVS.World.Trees.Chopping
 
         private void CompleteApply()
         {
+            if (_interactiveMode)
+            {
+                if (_farMeshRenderer != null)
+                    _farMeshRenderer.enabled = false;
+            }
+            else
+            {
+                BuildFarBatch();
+            }
+
             _pendingReady = false;
             _pending.Clear();
             _pendingCursor = 0;
@@ -307,6 +495,10 @@ namespace KAVS.World.Trees.Chopping
             _pendingCursor = 0;
             _pendingReady = false;
             _collisionsEnabled = false;
+            _farCombine.Clear();
+            _farTreeOrigins.Clear();
+            if (_farMesh != null) _farMesh.Clear(false);
+            if (_farMeshRenderer != null) _farMeshRenderer.enabled = false;
 
             for (int i = 0; i < _slots.Count; i++)
             {
