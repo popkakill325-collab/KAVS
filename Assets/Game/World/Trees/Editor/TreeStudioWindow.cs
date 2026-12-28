@@ -42,6 +42,16 @@ namespace KAVS.World.Trees.Editor
         }
 
         private const string LibraryPath = "ProjectSettings/KAVSTreeStudioLibrary.json";
+        private static string LibraryFullPath
+        {
+            get
+            {
+                DirectoryInfo projectRoot = Directory.GetParent(Application.dataPath);
+                string root = projectRoot != null ? projectRoot.FullName : Environment.CurrentDirectory;
+                return Path.Combine(root, LibraryPath);
+            }
+        }
+
         private static readonly string[] SpeciesFilterNames =
         {
             "All species", "Oak", "Birch", "Pine", "Spruce", "Acacia", "Sakura", "Palm"
@@ -191,6 +201,7 @@ namespace KAVS.World.Trees.Editor
                 "Audit old generated tree assets. Only files with no external asset dependencies can be deleted."
             };
 
+            workflowStep = Mathf.Clamp(workflowStep, 0, names.Length - 1);
             bool complete = IsWorkflowStepComplete(workflowStep);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
@@ -1026,11 +1037,11 @@ namespace KAVS.World.Trees.Editor
         private void LoadLibrary()
         {
             library = null;
-            if (File.Exists(LibraryPath))
+            if (File.Exists(LibraryFullPath))
             {
                 try
                 {
-                    library = JsonUtility.FromJson<LibraryFile>(File.ReadAllText(LibraryPath));
+                    library = JsonUtility.FromJson<LibraryFile>(File.ReadAllText(LibraryFullPath));
                 }
                 catch (Exception exception)
                 {
@@ -1101,8 +1112,10 @@ namespace KAVS.World.Trees.Editor
 
             try
             {
-                Directory.CreateDirectory("ProjectSettings");
-                File.WriteAllText(LibraryPath, JsonUtility.ToJson(library, true) + Environment.NewLine);
+                string directory = Path.GetDirectoryName(LibraryFullPath);
+                if (!string.IsNullOrEmpty(directory))
+                    Directory.CreateDirectory(directory);
+                File.WriteAllText(LibraryFullPath, JsonUtility.ToJson(library, true) + Environment.NewLine);
             }
             catch (Exception exception)
             {
