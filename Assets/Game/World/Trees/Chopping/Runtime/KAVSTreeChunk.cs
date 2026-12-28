@@ -509,6 +509,19 @@ namespace KAVS.World.Trees.Chopping
             }
         }
 
+        private void OnDestroy()
+        {
+            if (_farMeshFilter != null)
+                _farMeshFilter.sharedMesh = null;
+
+            if (_farMesh != null)
+            {
+                if (Application.isPlaying) Destroy(_farMesh);
+                else DestroyImmediate(_farMesh);
+                _farMesh = null;
+            }
+        }
+
         public void Clear()
         {
             _pending.Clear();
