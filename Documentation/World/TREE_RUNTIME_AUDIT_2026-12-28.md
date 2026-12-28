@@ -166,3 +166,16 @@ References:
 ### Additional deletion review
 
 No files were deleted in this follow-up. No generated prefab was manually edited. The existing Active Set must be rebuilt through Tree Studio so that the generated prefab data and its stable `Kit.asset` reference match BuildRevision r3.
+
+
+### TREE-RUNTIME-006 — Far impostor bounds omitted shader wind displacement (Medium)
+
+**Evidence:** the impostor vertex shader calls `SPWindOffset` after converting each vertex to world space. `KAVSTreeChunk.ApplyFarImpostor` previously accumulated bounds from the static source mesh only. The supported global wind strength and material wind amount both reach 2; the shader's maximum horizontal displacement is approximately 1.06 world metres. The renderer's custom bounds therefore did not fully enclose its animated geometry, allowing frustum or GPU occlusion culling to remove a tree before its visible wind-deformed silhouette left the camera.
+
+**Correction:**
+
+- Expand each far tree's horizontal bounds by 1.1 m and vertical bounds by 0.05 m, covering the shader's supported wind range.
+- Validate the per-vertex pivot/yaw buffer count before publishing. If the combined mesh vertex count differs, cancel publication and log an explicit error instead of rendering a corrupted batch with missing UV3 pivot data.
+- Remove `Mesh.RecalculateBounds()` from the far-batch build. Its result was immediately overwritten by the custom pivot-aware bounds, so it was a redundant full vertex scan on the main thread.
+
+**Validation limit:** this is a source-derived conservative bound. Confirm in Play Mode at maximum `KAVSTreeWind.strength` and material `_WindAmount`, while moving the camera along frustum edges and through GPU-occluded forest rows.

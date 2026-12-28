@@ -260,9 +260,15 @@ namespace KAVS.World.Trees.Chopping
             });
 
             Vector3 origin = new Vector3(spawn.x, spawn.y, spawn.z);
-            float radius = Mathf.Max(mesh.bounds.extents.x, mesh.bounds.extents.z) * scale;
-            float minY = mesh.bounds.min.y * scale;
-            float maxY = mesh.bounds.max.y * scale;
+            // SPWindOffset can move the impostor by up to ~1.06 world metres when both
+            // the global wind and material amount are at their supported maximum (2).
+            // Include that deformation in the CPU bounds or frustum/occlusion culling can pop.
+            const float horizontalWindPadding = 1.1f;
+            const float verticalWindPadding = 0.05f;
+            float radius = Mathf.Max(mesh.bounds.extents.x, mesh.bounds.extents.z) * scale +
+                           horizontalWindPadding;
+            float minY = mesh.bounds.min.y * scale - verticalWindPadding;
+            float maxY = mesh.bounds.max.y * scale + verticalWindPadding;
             var treeBounds = new Bounds(
                 origin + Vector3.up * ((minY + maxY) * 0.5f),
                 new Vector3(radius * 2f, maxY - minY, radius * 2f));
@@ -359,13 +365,20 @@ namespace KAVS.World.Trees.Chopping
             EnsureFarBatchObjects();
             _farMesh.Clear(false);
             _farMesh.CombineMeshes(_farCombine.ToArray(), true, true, false);
-            if (_farMesh.vertexCount == _farTreeData.Count)
-                _farMesh.SetUVs(2, _farTreeData); // TEXCOORD2 / UV3: per-tree pivot and yaw.
-            else
-                Debug.LogError("[KAVS Trees] Far impostor pivot data does not match the combined mesh vertex count.", this);
-            _farMesh.RecalculateBounds();
+            if (_farMesh.vertexCount != _farTreeData.Count)
+            {
+                Debug.LogError("[KAVS Trees] Far impostor pivot data does not match the combined mesh vertex count; batch publication was cancelled.", this);
+                _farMesh.Clear(false);
+                _farMeshRenderer.enabled = false;
+                _publishedFarTreeCount = 0;
+                return;
+            }
+
+            _farMesh.SetUVs(2, _farTreeData); // TEXCOORD2 / UV3: per-tree pivot and yaw.
             // Vertex shader rebuilds every quad around its individual pivot, so CPU mesh bounds
             // must enclose all tree positions rather than the overlapping source quads at origin.
+            // _farBounds was accumulated per tree, including the maximum supported wind offset;
+            // RecalculateBounds would scan the unexpanded source quads and then be overwritten.
             if (_hasFarBounds)
                 _farMesh.bounds = _farBounds;
             _farMeshFilter.sharedMesh = _farMesh;
