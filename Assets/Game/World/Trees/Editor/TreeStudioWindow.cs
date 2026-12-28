@@ -8,7 +8,7 @@ namespace KAVS.World.Trees.Editor
     /// <summary>Preview, compare and save trees: Tools > KAVS > Trees > Tree Studio.</summary>
     public class TreeStudioWindow : EditorWindow
     {
-        private enum View { Hero, Lod0, Lod1, Impostor }
+        private enum View { Hero, Lod0, Lod1, Lod2, Lod3, Impostor }
         private enum Compare { Single, FourSeeds, AllSpecies, AllLods }
 
         private sealed class Item
@@ -154,7 +154,9 @@ namespace KAVS.World.Trees.Editor
                     Add(settings, View.Hero, "LOD0.1");
                     Add(settings, View.Lod0, "LOD0");
                     Add(settings, View.Lod1, "LOD1");
-                    Add(settings, View.Impostor, "LOD2");
+                    Add(settings, View.Lod2, "LOD2");
+                    Add(settings, View.Lod3, "LOD3");
+                    Add(settings, View.Impostor, "LOD4");
                     break;
                 case Compare.FourSeeds:
                     for (int i = 0; i < 4; i++)

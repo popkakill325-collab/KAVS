@@ -15,10 +15,10 @@ namespace KAVS.World.Trees.Editor
     public static class TreeKitBuilder
     {
         public const string DefaultFolder = "Assets/Game/World/Trees/Resources/KAVSTreeKit";
-        // LOD group order: LOD0.1 (hero), LOD0, LOD1, impostor
-        public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2" };
-        // screen relative height at which each level hands over to the next; the last value culls
-        private static readonly float[] Transitions = { 0.55f, 0.27f, 0.12f, 0.012f };
+        // LOD group order: Hero, then four card LODs, then the baked impostor.
+        public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2", "LOD3", "LOD4" };
+        // Screen-relative height at each handoff; the final value culls below the impostor.
+        private static readonly float[] Transitions = { 0.55f, 0.35f, 0.22f, 0.13f, 0.065f, 0.012f };
 
         [MenuItem("Tools/KAVS/Trees/Build Tree Kit")]
         public static void BuildForestKit()
@@ -98,8 +98,8 @@ namespace KAVS.World.Trees.Editor
                     for (int d = 0; d < levels.Length; d++)
                         meshes[i][d] = GpuOnly(Save(TreeMeshUtility.ToMesh(levels[d], id + "_" + LevelNames[d]),
                             folder + "/" + id + "_" + LevelNames[d] + ".asset"));
-                    meshes[i][levels.Length] = Save(TreeMeshUtility.ImpostorMesh(image.frame, i, rows, id + "_LOD2"),
-                        folder + "/" + id + "_LOD2.asset");
+                    meshes[i][levels.Length] = Save(TreeMeshUtility.ImpostorMesh(image.frame, i, rows, id + "_LOD4"),
+                        folder + "/" + id + "_LOD4.asset");
                     bounds[i] = shape.height;
                     var facts = ScriptableObject.CreateInstance<KAVSTreeData>();
                     facts.name = id + "_Data";

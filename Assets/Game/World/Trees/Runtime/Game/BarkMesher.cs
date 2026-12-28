@@ -34,7 +34,7 @@ namespace KAVS.World.Trees
                     segments = detail == TreeDetail.Hero ? PalmRings(limb) * 2 : detail == TreeDetail.Lod0 ? 12 : 4;
                 }
                 // a crowded species keeps only its trunk and main limbs inside the smaller budgets
-                if (detail == TreeDetail.Lod1 && limb.level == 1 && limb.r0 < 0.11f) continue;
+                if (detail >= TreeDetail.Lod1 && limb.level == 1 && limb.r0 < 0.11f) continue;
                 Tube(mesh, tree, limb, sides, segments, palette, detail == TreeDetail.Hero);
             }
         }
