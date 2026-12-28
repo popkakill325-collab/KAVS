@@ -254,7 +254,9 @@ namespace KAVS.World
             {
                 int count = 0;
                 foreach (Chunk chunk in active.Values)
-                    if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy && chunk.treeChunk != null)
+                    if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy &&
+                        chunk.treeChunk != null &&
+                        (chunk.treeChunk.RuntimeTreeCount > 0 || chunk.treeChunk.PendingTreeCount > 0))
                         count++;
                 return count;
             }

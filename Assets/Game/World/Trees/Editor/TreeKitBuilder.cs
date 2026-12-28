@@ -207,6 +207,12 @@ namespace KAVS.World.Trees.Editor
                                    " must belong to species " + (TreeSpecies)(i / ForestLayout.SeedsPerSpecies) + ".");
                     return null;
                 }
+
+                if (!ValidateSettings(variants[i], out string validationError))
+                {
+                    Debug.LogError("[KAVS Trees] Active Set slot " + i + " is invalid: " + validationError);
+                    return null;
+                }
             }
 
             string buildId = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + "_" +
@@ -379,7 +385,8 @@ namespace KAVS.World.Trees.Editor
                 foreach (string guid in guids)
                 {
                     string path = NormalizePath(AssetDatabase.GUIDToAssetPath(guid));
-                    if (string.IsNullOrEmpty(path) || string.Equals(path, ActiveKitPath, StringComparison.Ordinal))
+                    if (string.IsNullOrEmpty(path) || AssetDatabase.IsValidFolder(path) ||
+                        string.Equals(path, ActiveKitPath, StringComparison.Ordinal))
                         continue;
                     if (allCandidates.Add(path))
                         rootCandidates.Add(path);
@@ -496,6 +503,48 @@ namespace KAVS.World.Trees.Editor
         private static string NormalizePath(string path) => string.IsNullOrEmpty(path)
             ? string.Empty
             : path.Replace('\\', '/');
+
+        private static bool ValidateSettings(TreeSettings settings, out string error)
+        {
+            if (settings == null)
+            {
+                error = "settings are missing";
+                return false;
+            }
+
+            if (!Enum.IsDefined(typeof(TreeSpecies), settings.species) ||
+                !Enum.IsDefined(typeof(TreeColorway), settings.colorway))
+            {
+                error = "species or colourway enum is out of range";
+                return false;
+            }
+
+            if (!InRange(settings.height, 0.5f, 1.6f) ||
+                !InRange(settings.crownWidth, 0.6f, 1.5f) ||
+                !InRange(settings.trunkThickness, 0.6f, 1.6f) ||
+                !InRange(settings.foliageDensity, 0.6f, 1.25f) ||
+                !InRange(settings.leafSize, 0.6f, 1.5f) ||
+                !InRange(settings.asymmetry, 0f, 1f) ||
+                !InRange(settings.gnarliness, 0f, 1f) ||
+                !InRange(settings.colorVariation, 0f, 1f) ||
+                !IsFinite(settings.leafTint.r) || !IsFinite(settings.leafTint.g) ||
+                !IsFinite(settings.leafTint.b) || !IsFinite(settings.leafTint.a) ||
+                !IsFinite(settings.barkTint.r) || !IsFinite(settings.barkTint.g) ||
+                !IsFinite(settings.barkTint.b) || !IsFinite(settings.barkTint.a))
+            {
+                error = "one or more dimensions, density or colour values are outside the supported range";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private static bool InRange(float value, float min, float max) =>
+            IsFinite(value) && value >= min && value <= max;
+
+        private static bool IsFinite(float value) =>
+            !float.IsNaN(value) && !float.IsInfinity(value);
 
         private static bool Mobile
         {

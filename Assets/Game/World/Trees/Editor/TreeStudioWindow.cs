@@ -441,9 +441,14 @@ namespace KAVS.World.Trees.Editor
                             EditorGUILayout.HelpBox("This species has no library entries.", MessageType.Warning);
                             if (GUILayout.Button("Create default variant"))
                             {
-                                AddLibraryEntry(TreeSettings.Default(species, 3));
-                                AddLibraryEntry(TreeSettings.Default(species, 11));
+                                LibraryEntry first = AddLibraryEntry(TreeSettings.Default(species, 3));
+                                LibraryEntry second = AddLibraryEntry(TreeSettings.Default(species, 11));
                                 variants = GetLibraryVariants(species);
+                                if (first != null && second != null)
+                                {
+                                    library.activeIds[speciesIndex * ForestLayout.SeedsPerSpecies] = first.id;
+                                    library.activeIds[speciesIndex * ForestLayout.SeedsPerSpecies + 1] = second.id;
+                                }
                                 changed = true;
                             }
                         }
