@@ -56,6 +56,10 @@ namespace KAVS.World.Trees.Editor
         {
             "All species", "Oak", "Birch", "Pine", "Spruce", "Acacia", "Sakura", "Palm"
         };
+        private static readonly string[] AssignmentFilterNames =
+        {
+            "All variants", "In Active Set", "Library only"
+        };
 
         [SerializeField] private TreeSettings settings = TreeSettings.Default(TreeSpecies.Oak, 3);
         [SerializeField] private View view = View.Hero;
@@ -65,6 +69,7 @@ namespace KAVS.World.Trees.Editor
         [SerializeField] private string selectedLibraryId;
         [SerializeField] private string librarySearch = string.Empty;
         [SerializeField] private int librarySpeciesFilter;
+        [SerializeField] private int libraryStateFilter;
         [SerializeField] private int selectedActiveSlot = -1;
         [SerializeField] private Vector2 panelScroll;
         [SerializeField] private Vector2 libraryScroll;
@@ -366,7 +371,12 @@ namespace KAVS.World.Trees.Editor
             EditorGUILayout.LabelField("Variant Library", EditorStyles.boldLabel);
             EditorGUILayout.LabelField(library.entries.Count + " saved variants", EditorStyles.miniLabel);
             librarySearch = EditorGUILayout.TextField("Search", librarySearch);
-            librarySpeciesFilter = EditorGUILayout.Popup("Species", librarySpeciesFilter, SpeciesFilterNames);
+            librarySpeciesFilter = Mathf.Clamp(
+                EditorGUILayout.Popup("Species", librarySpeciesFilter, SpeciesFilterNames),
+                0, SpeciesFilterNames.Length - 1);
+            libraryStateFilter = Mathf.Clamp(
+                EditorGUILayout.Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
+                0, AssignmentFilterNames.Length - 1);
 
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
@@ -428,6 +438,13 @@ namespace KAVS.World.Trees.Editor
         {
             if (librarySpeciesFilter > 0 && (int)entry.settings.species != librarySpeciesFilter - 1)
                 return false;
+
+            bool active = IsActiveLibraryEntry(entry.id);
+            if (libraryStateFilter == 1 && !active)
+                return false;
+            if (libraryStateFilter == 2 && active)
+                return false;
+
             if (string.IsNullOrWhiteSpace(librarySearch))
                 return true;
 
@@ -1222,9 +1239,10 @@ namespace KAVS.World.Trees.Editor
             return library.activeIds.Contains(id);
         }
 
-        private static string FormatEntry(LibraryEntry entry)
+        private string FormatEntry(LibraryEntry entry)
         {
-            return entry.settings.species + "  ·  seed " + entry.settings.seed + "  ·  " + entry.id;
+            return entry.settings.species + "  ·  seed " + entry.settings.seed + "  ·  " + entry.id +
+                   (IsActiveLibraryEntry(entry.id) ? "  ·  ACTIVE" : string.Empty);
         }
     }
 }
