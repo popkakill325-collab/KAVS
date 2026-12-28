@@ -38,7 +38,7 @@ Shader "KAVS/World/Trees/Impostor"
             float4 positionOS : POSITION;     // x = lateral offset, y = height
             float2 uv : TEXCOORD0;            // position inside an atlas cell
             float2 row : TEXCOORD1;           // x = atlas row, y = row count
-            float3 treeOriginOS : TEXCOORD2;  // per-tree pivot for combined far-forest meshes
+            float4 treeData : TEXCOORD2;      // xyz = per-tree pivot, w = yaw in radians
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
 
@@ -60,14 +60,23 @@ Shader "KAVS/World/Trees/Impostor"
             UNITY_SETUP_INSTANCE_ID(input);
             UNITY_TRANSFER_INSTANCE_ID(input, o);
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-            float2 d = normalize(towardOS.xz + float2(1e-5, 1e-5));
-            float3 right = float3(-d.y, 0, d.x);
-            float3 positionOS = right * input.positionOS.x + float3(0, input.positionOS.y, 0);
+            // The billboard itself always faces the camera/light in chunk space.
+            float2 facing = normalize(towardOS.xz + float2(1e-5, 1e-5));
+            float3 right = float3(-facing.y, 0, facing.x);
+            float3 positionOS = input.treeData.xyz + right * input.positionOS.x +
+                                float3(0, input.positionOS.y, 0);
             float3 positionWS = TransformObjectToWorld(positionOS);
             float sway = pow(saturate(input.uv.y), 1.8);
             positionWS += SPWindOffset(positionWS, float4(sway, sway * 0.25, 0, 0), _WindAmount);
 
-            float sector = atan2(d.x, d.y) / (PI * 0.25);   // view k was baked from azimuth k * 45 degrees
+            // The eight-view atlas was baked in the tree's local orientation. Undo each
+            // tree's yaw for view selection without rotating the billboard away from camera.
+            float sy = sin(input.treeData.w);
+            float cy = cos(input.treeData.w);
+            float2 atlasDirection = float2(cy * towardOS.x - sy * towardOS.z,
+                                            sy * towardOS.x + cy * towardOS.z);
+            float sector = atan2(atlasDirection.x, atlasDirection.y) /
+                           (PI * 0.25);   // view k was baked from azimuth k * 45 degrees
             sector = fmod(sector + 8.0, 8.0);
             float viewA = fmod(floor(sector), 8.0);
             float viewB = fmod(viewA + 1.0, 8.0);
@@ -137,7 +146,7 @@ Shader "KAVS/World/Trees/Impostor"
             Varyings Vert(Attributes input)
             {
                 UNITY_SETUP_INSTANCE_ID(input);
-                return Build(input, TowardCamera(input.treeOriginOS));
+                return Build(input, TowardCamera(input.treeData.xyz));
             }
 
             half4 Frag(Varyings input) : SV_Target
