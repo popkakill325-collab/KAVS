@@ -1,0 +1,20 @@
+fileFormatVersion: 2
+guid: c57dfb5e5c5686047aed3f163240a13d
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures:
+  - _BaseColor: {fileID: 2800000, guid: 6106ce28c26d9894aa839b394341e9d2, type: 3}
+  - _LargeStains: {fileID: 2800000, guid: 6106ce28c26d9894aa839b394341e9d2, type: 3}
+  - _Normal: {fileID: 2800000, guid: e3d8a37caa85fbe4183f30aa42e429bf, type: 3}
+  - _OcclusionRoughnessMetallic: {fileID: 2800000, guid: a89e81ee39e2e2b42ac50bcec47e6aab, type: 3}
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 453944
+  packageName: Free Interactive Water - URP
+  packageVersion: 1.0.2026.12.27
+  assetPath: Assets/Vefects/Free Interactive Water VFX URP/Demo/Resources/Shaders/SH_Vefects_Water_Demo_Scene_01.shader
+  uploadId: 1104898
