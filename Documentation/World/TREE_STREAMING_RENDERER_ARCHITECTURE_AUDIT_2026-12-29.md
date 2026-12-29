@@ -53,12 +53,12 @@ The tree shader's `DisableBatching=True` tag only disables Dynamic Batching; it 
 - Terrain chunk: 64 × 64 m.
 - Tree spacing: 5.5 m.
 - Placement grid: 12 × 12 = 144 candidate cells per Terrain chunk. This is an upper bound; terrain masks and spawn probability remove many candidates.
-- Individual prefab representation is retained for any chunk whose AABB is within 2.9 Terrain chunks of the interaction target: 2.9 × 64 = 185.6 m.
-- A chunk outside this radius is represented by one combined far-impostor mesh renderer.
+- Individual prefab representation is retained while a chunk AABB is inside the near/far hysteresis band: far chunks enter near mode at 180 m, and published near chunks leave it at 190 m.
+- A far chunk is represented by one combined far-impostor mesh renderer.
 - The far combined mesh is built per Terrain chunk.
 - Tree placement is generated on a Burst job, but the result is then materialised as GameObjects for the near representation.
 
-At a player position near a chunk centre, the 185.6 m AABB rule can include about 37 chunk squares. Multiplying by the 144 candidate cells gives an upper placement-grid envelope of 5,328 candidates before terrain filtering. This is not a measured live tree count; it demonstrates why the current "interactive" radius creates a large GameObject working set.
+At a player position near a chunk centre, the 180 / 190 m AABB hysteresis can still retain roughly three dozen chunk squares in individual prefab mode. Multiplying by the 144 candidate cells gives a broad upper placement-grid envelope before terrain filtering. This is not a measured live tree count; it demonstrates why the current near representation still creates a large GameObject working set even after the LOD setup path has been simplified.
 
 ### Per-tree creation path
 
@@ -111,31 +111,36 @@ The original code retained Renderer[] but did not cache trunk colliders, and it 
 
 The remaining first-use hierarchy search is limited to building the cache for a tree that actually receives trunk colliders. Ordinary staging and repeated disabled-state updates do not traverse the hierarchy.
 
-### C. LODGroup is rebuilt separately for every tree
+### C. Per-tree LOD setup — array rebuild removed, object count remains
 
-`KAVSTreeChunk.ApplyDistanceLodPolicy` does the following for each new/reused tree:
-- Gets a fresh `LOD[]` from `LODGroup.GetLODs()`.
-- Allocates a new distance array.
-- Recalculates each level's screen-relative threshold.
-- Calls `LODGroup.SetLODs()` on that instance.
+The original code copied an `LOD[]`, allocated a distance array, rewrote four thresholds and called `SetLODs()` for every newly materialised tree. The follow-up pass removes that work:
 
-The method also calculates camera-to-tree `Vector3.Distance`, but the resulting distance value is not used. More importantly, this work exists because individual GameObjects own their own LODGroup. Keeping thousands of individual LODGroups in the forest keeps the CPU setup path expensive even when GRD handles the settled render batches well.
+- The Slot captures the prefab's original local `LODGroup.size` once.
+- Runtime preserves the baked four-level thresholds and changes only the scalar local `LODGroup.size`.
+- Scale, FOV and LOD-bias compensation is calculated without `GetLODs()`, `SetLODs()` or temporary threshold arrays.
 
-Do not simply remove the scale compensation while individual LODGroups remain active: spawn scale varies and the authored 35 / 80 / 140 / 250 m ranges must remain correct. The proposed architecture below removes individual LODGroups from the large medium-distance population rather than weakening LOD policy.
+This removes per-tree LOD array allocations and repeated renderer-level LOD rewrites. It does **not** remove the individual GameObject, LODGroup component, renderer hierarchy or the runtime LOD evaluation for each tree. Thousands of individual LODGroups can still have meaningful CPU cost.
 
-### D. Linear slot searches and far mesh rebuilds are secondary costs
+The active r13 prefabs were checked: their baked thresholds resolve to 35 / 80 / 140 / 250 m at FOV 60° / lodBias 2. A 108-case formula test across instance scale, FOV and bias preserved those world-distance targets to below 1e-10 m calculated error. This is not yet a Unity runtime LOD measurement.
 
-For each new spawn, `FindById` and `FindReusable` each walk the slot list. A chunk refresh can therefore perform many repeated linear searches as its tree population grows. This is a secondary CPU candidate; a dictionary by stable tree ID and per-variant free lists could remove it, but should not precede the larger renderer/lifecycle change.
+The next architecture step still removes individual LODGroups from the medium-distance population using a chunk/sector instanced renderer, rather than weakening the LOD policy.
 
-When a far chunk is published, `BuildFarBatch` allocates `_farCombine.ToArray()`, calls `Mesh.CombineMeshes`, uploads per-tree pivot data and swaps the mesh. This can create a build/upload burst when several far chunks complete. Keep it as a separate profiling candidate, not the primary explanation until the source timings are known.
+### D. Slot lookup and far batch allocation — first-pass fixes applied
+
+- `FindById` now uses a dictionary keyed by stable tree ID instead of walking the Slot list. Slot reassignment and old-Kit retirement update the index with reference checks.
+- Far batch staging reuses a cached `CombineInstance[]` scratch buffer instead of allocating `_farCombine.ToArray()` for each publication.
+- Far combine records, stable IDs and per-vertex pivot data are checked for count/vertex alignment before upload.
+- Far records are filtered against active falling/felled IDs before publication, preventing a live falling prefab from being duplicated by its far proxy.
+
+`Mesh.CombineMeshes`, the native mesh upload, per-vertex pivot upload and the final renderer publication remain. A batch commit can still cause CPU/GPU work; measure it with Profiler and Frame Debugger before deciding whether a different far representation is warranted.
 
 ### E. Distant trees initialise the chopping system even though they cannot be chopped
 
 Every near-representation tree slot still receives a `ChoppableTree` component. Its profile, baked colour variant and shared chopping surfaces now prepare through `PrepareForWorld` in the time-budgeted staging queue, before activation. The trunk spine adapter is still lazy and is only created on the first hit.
 
-This moves gameplay setup away from the commit/activation frame, but does not yet remove `ChoppableTree` from the 185.6 m individual-tree population. Moving the chopping component into a smaller interaction bubble remains a separate architecture change; it is not part of this staging fix.
+This moves gameplay setup away from the commit/activation frame, but does not remove `ChoppableTree` from every individual-representation tree in the 180 / 190 m near/far band. Distant trees still carry gameplay components and prepare chopping profiles/materials even though the player cannot interact with most of them. Moving those components into a smaller interaction bubble remains a separate architecture change.
 
-The 20 m enter / 24 m exit proposal is also inside the current 35 m LOD0 band. This means the representation handoff can use the same LOD0 mesh on both sides; no intermediate LOD has to be loaded at the interaction boundary. The exact fade width remains a visual design parameter, and the same tree ID must never be published by both representations at full opacity.
+The proposed 20 m enter / 24 m exit interaction bubble is inside the current 35 m LOD0 band. That would allow the near/far renderer handoff to use the same LOD0 mesh on either side while only a nearby subset keeps chopping and collision components. It remains a design target, not an implementation in this branch.
 
 ### F. Chunk publication concentrates renderer changes into one frame
 
@@ -156,20 +161,17 @@ This makes the reported ~130 Standard Instanced draws plausible as a substantial
 
 ## 6. Root-cause ranking
 
-| Priority | Finding | Confidence from source | Why it matters |
+| Priority | Finding | Current status | Why it matters |
 |---|---|---|---|
-| 1 | Individual GameObjects / LODGroups retained out to 185.6 m | High | Large object population and repeated lifecycle work |
-| 2 | Chunk commit publishes many previously hidden child renderers together | High | Concentrates renderer state changes in the frame that completes a chunk |
-| 3 | Colliders enabled during identity reset, then disabled for staged / non-collision slots | High | Avoidable PhysX state changes and hierarchy scans |
-| 4 | LODGroup.GetLODs / SetLODs plus arrays rebuilt per tree | High | CPU and GC pressure during each spawn |
-| 5 | ChoppableTree and chopping surfaces initialised for every individual-representation tree | High | Gameplay-only work is performed for trees the player cannot interact with |
-| 6 | GRD updates while streamed GameObjects / renderers are created or changed | Strong hypothesis | Fits the transient spike; exact cost must be measured to prove the 2,000-call peak |
-| 7 | Foliage shader evaluates separate painted and PBR lighting paths | Plausible GPU cost | May contribute to the stable 105–120 FPS baseline, not the streaming spike |
-| 8 | Far-impostor CombineMeshes and Props mesh uploads | Medium | Can generate transient native/GPU upload spikes |
-| 9 | SSAO DepthNormals and 4-cascade foliage shadows | Plausible GPU cost | Reprocess foliage in additional passes |
-| 10 | Slot-list scans | Medium / secondary | Scaling cost during large per-chunk population changes |
+| 1 | Individual GameObjects / LODGroups / ChoppableTree retained through the 180 / 190 m handoff | Still present | Large object population and per-object lifecycle/LOD work remain the biggest source-level CPU candidate |
+| 2 | Chunk commit activates previously staged roots atomically | Still present by design | Preserves a complete forest handoff, but may concentrate Renderer/GRD registration in one frame |
+| 3 | Chopping profiles/components exist on all individual-representation trees | Still present | Gameplay-only CPU and memory overhead extends well beyond the interaction area |
+| 4 | Far batch mesh combine/upload | Partially optimised | Array allocation is removed and alignment is checked, but native combine and mesh upload remain |
+| 5 | Shadows, DepthNormals and SSAO over dense foliage | Requires profiling | Reprocess foliage in additional passes and may dominate GPU cost |
+| 6 | Grass tiles and foliage overdraw | Requires profiling | May contribute a large part of total frame work; no density changes made |
+| 7 | GRD renderer registration during chunk publish | Ordering fixed; cost unmeasured | Staging no longer mutates Renderer state, but final activation still occurs at commit |
 
-The most likely shape remains two different problems: (1) a high steady GPU cost from dense foliage and render passes, and (2) a short CPU/renderer/physics publication cost during chunk transitions. The duplicate foliage shading and staging-time renderer churn have now been removed at source level, but their effect on the observed FPS and hitch still requires a runtime capture.
+The likely shape remains two different problems: (1) a high steady GPU cost from dense foliage and render passes, and (2) CPU cost from the large GameObject/LODGroup/ChoppableTree working set plus chunk publication. The duplicate leaf-lighting path, repeated LOD array setup, linear stable-ID lookup and staging-time renderer churn have been addressed at source level. Their effect on actual FPS and hitch time still requires a same-seed runtime capture.
 
 One important refinement: the standing tree renderers appear to be GRD-compatible already. Therefore explicit instancing is not proposed because GRD is "broken" or because it must produce fewer settled draw calls. The purpose is to remove the large medium-distance population of GameObjects, LODGroups, ChoppableTree components and unused physics objects. The tree geometry can stay visually identical. A custom instance renderer may move some submissions from the GRD counter to Standard Instanced while reducing lifecycle work; judge the total frame cost and total submissions, not one counter in isolation.
 
@@ -186,8 +188,9 @@ Proposed distance bands, measured from the camera / interaction target using the
 - 20–35 m: instanced LOD0.
 - 35–80 m: instanced LOD1.
 - 80–140 m: instanced LOD2.
-- 140–185.6 m: instanced LOD4 impostor.
-- Beyond 185.6 m: retain the existing per-chunk combined far-impostor path for the first implementation.
+- 140–180 m: instanced LOD4 impostor.
+- 180–190 m: hysteretic ownership handoff from near instanced representation to the chunk's combined far impostor.
+- Beyond 190 m: retain the existing per-chunk combined far-impostor path for the first implementation.
 
 Keep the existing authored 35 / 80 / 140 / 250 m LOD policy and the existing impostor assets. The new short interaction bubble is only a representation boundary; it is not permission to reduce tree density or remove the canopy.
 
@@ -356,3 +359,28 @@ Static source checks completed:
 Not performed:
 - Unity compilation, shader import/variant compilation, Play Mode, visual comparison, Rendering Profiler, Frame Debugger or PhysX profiling.
 - No FPS or hitch improvement is claimed until these are measured.
+
+
+## 12. Follow-up implementation status — r13 runtime optimisation branch
+
+Branch: `work/tree-impostor-r13-followup-2026-12-29`, based on user commit `220`.
+
+Implemented in this follow-up:
+- Stable Slot lookup by `Dictionary<ulong, Slot>`.
+- Reusable far `CombineInstance[]` staging array rather than `ToArray()` allocations.
+- Stable ID tracking parallel to far combine records and pivot data, with pre-publish alignment validation.
+- Falling/felled tree filtering before far impostor publication to prevent two representations of one active falling tree.
+- Chunk AABB handoff hysteresis at 180 m enter / 190 m exit.
+- Per-tree LOD setup now stores the prefab's base local size once and adjusts only `LODGroup.size` for current instance scale/FOV/LOD bias. It does not allocate or copy `LOD[]` or call `GetLODs()` / `SetLODs()` at spawn.
+- Tree Cards skips the leaf atlas for bark/solid geometry and skips bark-array sampling for leaves.
+- Tree Impostor samples a single atlas view outside the existing 16% angular blend window and both views only inside it.
+- Tree Kit builder reuses already-built LOD0 data for crown metadata and validates generated LOD triangle budgets before activation.
+- Harness covers the new 180 / 190 m chunk-handoff hysteresis; GitHub Actions push validation includes this branch.
+
+Active Asset verification: the eight current Tree Kit entries contain 5,599–5,600 LOD0 tris, 2,498–2,500 LOD1 tris, 700 LOD2 tris and a 2-triangle / 4-vertex LOD4. This verifies the serialized asset budgets, not the runtime total-vertex count or per-frame pass cost.
+
+Static source checks passed for the new dictionary, far-buffer alignment and filtering, scratch-array reuse, LOD scalar path, shader fetch branches, metadata reuse and mesh budget validation. The active prefabs' baked transition values resolve to 35 / 80 / 140 / 250 m under the checked GameWorld FOV60 / PC lodBias2 configuration. A 108-case formula check of scale/FOV/bias compensation preserved those targets mathematically.
+
+**Still not performed:** Unity Editor compile/import, Player build result, Play Mode, visual LOD sweep, Frame Debugger, Rendering Profiler, GPU timings, FPS A/B or memory capture. No numeric FPS increase is claimed. The GitHub Actions run was pending at the source inspection checkpoint.
+
+The main unresolved CPU-side cost remains individual prefab objects and gameplay components retained through the near/far chunk boundary. A medium-distance instanced tree renderer plus a smaller interaction bubble remains the recommended next major architecture phase. It must preserve per-tree transforms, wind, shadows, bounds, felling state and a single-owner visual handoff; do not simply shorten the current chunk radius.
