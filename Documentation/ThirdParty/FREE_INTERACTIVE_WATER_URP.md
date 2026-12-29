@@ -23,7 +23,7 @@
 
 - Активная система KAVS остаётся в `Assets/Game/World/Water/`.
 - Базовый water surface/rendering backend текущей игры остаётся в `Assets/HardArtcore/ShoreLine/`.
-- `KAVSWaterInteractor`, `KAVSWaterFx`, `KAVSWaterUnderwaterController`, buoyancy и KCC bridge не переключены на Vefects API.
+- `KAVSWaterInteractor`, `KAVSWaterFx`, `KAVSUnderwaterController`, buoyancy и KCC bridge не переключены на Vefects API.
 - Игровые сцены, bootstrap, материалы, Renderer Data, Build Settings и Project Settings не переключались.
 - `Packages/manifest.json` и `Packages/packages-lock.json` не изменялись: отдельная зависимость Package Manager этому Asset Store пакету не добавлялась.
 
