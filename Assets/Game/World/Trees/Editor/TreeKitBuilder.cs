@@ -20,7 +20,8 @@ namespace KAVS.World.Trees.Editor
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
         // r13: rebuild all impostor atlases and LOD4 meshes with a level, upright billboard projection.
-        public const string BuildRevision = "2026-12-29-r13";
+        // r14: serialize the zero per-prefab pivot required by TEXCOORD2 in KAVSTreeImpostor.shader.
+        public const string BuildRevision = "2026-12-29-r14";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
         public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
@@ -410,6 +411,23 @@ namespace KAVS.World.Trees.Editor
                         if (triangleCount != 2 || mesh.vertexCount != 4)
                             throw new InvalidOperationException("Tree " + prefab.name +
                                 " LOD4 must remain a two-triangle, four-vertex impostor.");
+
+                        // The impostor shader reads TEXCOORD2 for its per-tree pivot/yaw.
+                        // A prefab LOD4 has a zero local pivot because its root Transform
+                        // already carries world placement, rotation and scale. Do not rely
+                        // on an absent vertex attribute being initialized by a graphics API.
+                        var pivotData = new List<Vector4>(mesh.vertexCount);
+                        mesh.GetUVs(2, pivotData);
+                        if (pivotData.Count != mesh.vertexCount)
+                            throw new InvalidOperationException("Tree " + prefab.name +
+                                " LOD4 is missing TEXCOORD2 / UV3 pivot data.");
+                        for (int vertex = 0; vertex < pivotData.Count; vertex++)
+                        {
+                            if (pivotData[vertex].sqrMagnitude > 1e-8f)
+                                throw new InvalidOperationException("Tree " + prefab.name +
+                                    " LOD4 prefab pivot data must be zero; vertex " + vertex + " is " +
+                                    pivotData[vertex] + ".");
+                        }
                     }
                     else
                     {
