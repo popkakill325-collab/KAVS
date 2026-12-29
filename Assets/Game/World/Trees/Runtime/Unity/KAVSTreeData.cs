@@ -18,6 +18,13 @@ namespace KAVS.World.Trees
 
         public void Fill(TreeShape tree)
         {
+            Fill(tree, GameTreeGenerator.Build(tree, TreeDetail.Lod0));
+        }
+
+        // TreeKitBuilder already has the generated LOD0 mesh while baking the levels and impostor.
+        // Reuse it for colour metadata instead of generating the full canopy a second time.
+        public void Fill(TreeShape tree, TreeMeshData lod0Mesh)
+        {
             var s = tree.settings;
             species = s.species.ToString();
             height = tree.height;
@@ -27,7 +34,7 @@ namespace KAVS.World.Trees
             spine = BarkMesher.Spine(tree);
             var colour = TreePalette.For(s).bark * s.barkTint;
             bark = new Color(Mathf.Clamp01(colour.r), Mathf.Clamp01(colour.g), Mathf.Clamp01(colour.b), 1f);
-            CrownColours(GameTreeGenerator.Build(tree, TreeDetail.Lod0), out foliageA, out foliageB);
+            CrownColours(lod0Mesh, out foliageA, out foliageB);
         }
 
         /// <summary>
