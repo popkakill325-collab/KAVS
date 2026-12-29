@@ -117,7 +117,7 @@ Active Set сохраняет стабильный GUID файла `ForestKit/Ki
 - `treeData.xyz` как локальный pivot quad;
 - `treeData.w` как yaw для выбора ракурса atlas.
 
-До исправления `TreeMeshUtility.ImpostorMesh()` создавал только POSITION, UV0 (`mesh.uv`) и UV1 (`mesh.uv`2). Канал UV3 / `TEXCOORD2` для prefab LOD4 явно не сериализовался. Общий far-batch, напротив, всегда заполнял его через `staging.SetUVs(2, _farTreeData)`. Получались два разных vertex-input контракта для одного shader.
+До исправления `TreeMeshUtility.ImpostorMesh()` создавал только POSITION, UV0 (`mesh.uv`) и UV1 (`mesh.uv2`). Канал UV3 / `TEXCOORD2` для prefab LOD4 явно не сериализовался. Общий far-batch, напротив, всегда заполнял его через `staging.SetUVs(2, _farTreeData)`. Получались два разных vertex-input контракта для одного shader.
 
 Проверены все восемь LOD4 asset текущего активного build `Build_20261229_170016_071_92e28c51`: во всех сериализованы POSITION, TEXCOORD0 и TEXCOORD1, а слот `TEXCOORD2` имеет dimension 0 (канал отсутствует). Это общий результат `TreeMeshUtility.ImpostorMesh()`, а не отличие одной породы.
 
@@ -127,16 +127,16 @@ Active Set сохраняет стабильный GUID файла `ForestKit/Ki
 
 - `TreeMeshUtility.ImpostorMesh()` теперь записывает четыре Vector4.zero в UV3 / `TEXCOORD2`. У prefab pivot/yaw равны нулю, потому что мировое положение, yaw и scale уже находятся в Transform корня.
 - Дальний batch после CombineMeshes() по-прежнему перезаписывает этот же канал реальным pivot/yaw каждого дерева. Добавленные нулевые значения не меняют его контракт.
-- `TreeKitBuilder.BuildRevision` повышен до 2026-12-29-r14, чтобы требовать новую сборку Active Set.
+- `TreeKitBuilder.BuildRevision` повышен до `2026-12-29-r14`, чтобы требовать новую сборку Active Set.
 - `ValidateBakedKit()` теперь отклоняет LOD4 prefab, если UV3 отсутствует, число записей не совпадает с количеством вершин или хотя бы один prefab pivot не равен нулю.
 
 ### Обязательная проверка в Unity
 
-Уже сохранённые ресурсы `Kit.asset` и Build_* содержат старые LOD4-меши. Изменение кода не переписывает их автоматически. После получения этой ветки требуется:
+Уже сохранённые ресурсы `Kit.asset` и `Build_*` содержат старые LOD4-меши. Изменение кода не переписывает их автоматически. После получения этой ветки требуется:
 
 1. Открыть Tree Studio → Active Set и выполнить **BAKE & APPLY ACTIVE SET**. Убедиться, что проверка LOD4 проходит для всех восьми вариантов.
 2. Перезапустить Play Mode/мир, чтобы InfiniteTerrain загрузил новый runtime Kit.
 3. На одном и том же дереве сравнить near LOD4 и LOD2 в зоне реального игрока, затем far batch вне interaction zone через F2. Проверить основание дерева относительно Terrain, а не только верх/силуэт кроны.
 4. Повторить переход в обе стороны через границы 180/190 м и убедиться, что нет зависшего старого batch, двойного дерева или скачка основания.
 
-**Статус:** исправление vertex-input контракта и bake-валидация внесены в дочернюю диагностическую ветку. GitHub Actions Unity build может проверить компиляцию кода, но не визуальное поведение GPU Resident Drawer/`LODGroup`. До повторного bake и проверки в Play Mode нельзя утверждать, что визуальный дефект окончательно устранён. Если подъём сохранится, следующий этап — захватить на одном и том же дереве фактические `ObjectToWorld`, treeData и `positionWS` для near prefab и far batch; произвольный Y-offset и изменение `LODGroup`.localReferencePoint не являются допустимыми обходами.
+**Статус:** исправление vertex-input контракта и bake-валидация внесены в дочернюю диагностическую ветку. GitHub Actions Unity build может проверить компиляцию кода, но не визуальное поведение GPU Resident Drawer/`LODGroup`. До повторного bake и проверки в Play Mode нельзя утверждать, что визуальный дефект окончательно устранён. Если подъём сохранится, следующий этап — захватить на одном и том же дереве фактические `ObjectToWorld`, treeData и `positionWS` для near prefab и far batch; произвольный Y-offset и изменение `LODGroup.localReferencePoint` не являются допустимыми обходами.
