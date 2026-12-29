@@ -236,6 +236,7 @@ All eight prefabs in the active Resources Kit were inspected from serialized Uni
 ### Runtime CPU/allocation changes
 
 - Stable tree ID lookup uses a dictionary rather than scanning every Slot for each spawn.
+- Idle roots are stored in per-variant free stacks; `FindReusable` now pops an eligible slot instead of rescanning the whole list. Duplicate pool membership is guarded on each Slot and old stacks are cleared when the active Tree Kit changes.
 - The far impostor batch reuses its `CombineInstance[]` scratch storage rather than allocating `ToArray()` each commit.
 - Parallel far combine records, IDs and per-vertex pivot values are validated before publication. Trees that are already felled or actively falling are filtered before the far mesh becomes visible, so a falling prefab cannot overlap its own far proxy.
 - The prefab/far representation handoff uses chunk-AABB distance with 180 m enter / 190 m exit hysteresis.
