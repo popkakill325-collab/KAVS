@@ -137,5 +137,11 @@ namespace KAVS.World.Trees.Chopping
             _shakeTime = -1f;
             _shaken = null;
         }
+
+        protected virtual void OnDisable()
+        {
+            // A disabled pooled target must not keep a shake coroutine alive.
+            StopShake();
+        }
     }
 }
