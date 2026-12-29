@@ -61,6 +61,9 @@ namespace KAVS.World.Trees.Chopping
         private Mesh _farMesh;
         private Mesh _farStagingMesh;
         private bool _warnedMissingFarImpostor;
+        private Camera _lodCamera;
+        private static bool _warnedMissingLodCamera;
+        private static bool _warnedInvalidLodGroup;
         private bool _applyFailed;
         private string _applyFailureReason;
         private string _lastApplyFailure;
@@ -271,11 +274,82 @@ namespace KAVS.World.Trees.Chopping
                 // Only an inactive/recycled slot is reset. A published tree with unchanged
                 // identity and transform keeps its current health until the new layout commits.
                 slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
+                ApplyDistanceLodPolicy(slot.root);
             }
 
             // Staging instances remain hidden and non-collidable until CompleteApply commits them.
             ApplyCollisionState(slot);
             ApplyRenderingState(slot);
+        }
+
+        private void ApplyDistanceLodPolicy(GameObject root)
+        {
+            if (root == null)
+                return;
+
+            LODGroup group = root.GetComponent<LODGroup>();
+            if (group == null)
+            {
+                if (!_warnedInvalidLodGroup)
+                {
+                    _warnedInvalidLodGroup = true;
+                    Debug.LogWarning("[KAVS Trees] A Tree Kit prefab has no LODGroup; its baked renderer thresholds remain active.", this);
+                }
+                return;
+            }
+
+            LOD[] lods = group.GetLODs();
+            if (lods == null || lods.Length != 4)
+            {
+                if (!_warnedInvalidLodGroup)
+                {
+                    _warnedInvalidLodGroup = true;
+                    Debug.LogWarning("[KAVS Trees] A Tree Kit prefab does not contain the expected four LOD levels; its baked thresholds remain active.", this);
+                }
+                return;
+            }
+
+            if (_lodCamera == null)
+                _lodCamera = Camera.main;
+            if (_lodCamera == null)
+            {
+                if (!_warnedMissingLodCamera)
+                {
+                    _warnedMissingLodCamera = true;
+                    Debug.LogWarning("[KAVS Trees] Main Camera is unavailable; baked fallback LOD thresholds are being used.", this);
+                }
+                return;
+            }
+
+            Vector3 scale = root.transform.lossyScale;
+            float maxScale = Mathf.Max(Mathf.Abs(scale.x),
+                Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
+            float worldSize = Mathf.Max(0.01f, group.size * maxScale);
+            Vector3 referencePosition = root.transform.TransformPoint(group.localReferencePoint);
+            bool orthographic = _lodCamera.orthographic;
+            float distance = Vector3.Distance(_lodCamera.transform.position, referencePosition);
+            float fov = _lodCamera.fieldOfView;
+            float orthographicSize = _lodCamera.orthographicSize;
+
+            float[] distances =
+            {
+                TreeLODPolicy.FullDetailEnd,
+                TreeLODPolicy.MidDetailEnd,
+                TreeLODPolicy.ReducedDetailEnd,
+                TreeLODPolicy.ImpostorEnd
+            };
+
+            for (int i = 0; i < lods.Length; i++)
+            {
+                lods[i].screenRelativeTransitionHeight = orthographic
+                    ? TreeLODPolicy.ScreenRelativeHeightOrthographic(worldSize, orthographicSize)
+                    : TreeLODPolicy.ScreenRelativeHeight(worldSize, Mathf.Max(0.01f, distance), fov);
+                lods[i].fadeTransitionWidth = TreeLODPolicy.CrossFadeWidth;
+            }
+
+            group.fadeMode = LODFadeMode.CrossFade;
+            group.animateCrossFading = false;
+            group.SetLODs(lods);
         }
 
         private static bool MatchesTransform(Slot slot, TreeSpawnData spawn)
