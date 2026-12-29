@@ -118,7 +118,7 @@ namespace KAVS.World.Trees.Chopping
         }
 
         private static readonly string[] LeafLighting =
-            { "_LeafPBR", "_LeafSmoothness", "_LeafWrap", "_ShadowStrength", "_Translucency" };
+            { "_ShadowStrength", "_Translucency" };
 
         public static void MatchFoliage(TreeProfile p, Material crown)
         {
