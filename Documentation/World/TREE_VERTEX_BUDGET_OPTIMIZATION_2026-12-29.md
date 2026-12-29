@@ -69,6 +69,33 @@ The illustrative weighted tree-vertex load falls by approximately **40%**. This 
 
 The actual percentage must be measured in the Unity Frame Debugger/Profiler in the same forest view before and after the change.
 
+## Root cause found after the first tuning pass: global LOD Bias
+
+The PC quality asset stores `lodBias = 2` in `ProjectSettings/QualitySettings.asset`. Unity 6.7 documents that values above 1 delay transitions to lower-quality LODs; at a bias of 2, the LOD transition happens at half the normal screen-height threshold, which means the higher-detail representation persists to roughly twice the intended camera distance.
+
+This explains why the authored bands did not behave like the world-metre values in the table:
+- Original `50 / 100 / 180 m` bands could behave approximately like `100 / 200 / 360 m`.
+- First tuning `35 / 80 / 140 m` could behave approximately like `70 / 160 / 280 m`.
+- But individual tree prefabs are replaced by the combined far-impostor representation at about **185.6 m** (2.9 × 64 m). So the original policy could leave many individual trees at LOD0/LOD1 until the representation handoff, and could fail to reach the intended lower mesh LODs.
+
+Unity reference: https://docs.unity.com/en-us/engine/6000.7/manual/unity-editor/editor-settings-reference/comp-manager-group/class-quality-settings
+
+### Correction committed
+
+`TreeLODPolicy.ScreenRelativeHeight` now compensates for the active global `QualitySettings.lodBias` by calculating the threshold at `authoredDistance / lodBias`. Unity then applies its global bias, leaving the intended authored world-distance transition intact. The orthographic helper applies the equivalent compensation to its screen-height threshold.
+
+This compensation is deliberately local to KAVS tree thresholds:
+- The project-wide PC `lodBias = 2` is unchanged.
+- Unrelated LODGroups in the rest of the world retain their existing quality behavior.
+- Both runtime per-tree thresholds and Tree Studio baked fallback thresholds use the same helper.
+- Tree Kit BuildRevision has advanced to `2026-12-29-r11` so Tree Studio invalidates the previous baked fingerprint.
+
+Commit:
+- `28a97afa3cb24f7e30e5dd40f9b3f665cb386b4a` — `fix(trees): compensate global LOD bias in distance policy`.
+- `2551e27a2bc5e8a9e8dfe7b547285014d28354a9` — `chore(trees): invalidate kit after LOD bias correction`.
+
+The nominal tree bands `35 / 80 / 140 / 250 m` now represent actual camera-distance targets under the current PC bias of 2, instead of being silently delayed. This is a source-level correction, not yet a Unity runtime measurement.
+
 ## Why geometry and density were not reduced
 
 - LOD0/1/2 meshes are built around a deliberate two-layer canopy. Reducing the card count globally risks making the crown sparse when seen from below.
