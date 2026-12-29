@@ -145,8 +145,17 @@ namespace KAVS.World.Trees.Chopping
         public void EndApply()
         {
             _pendingReady = true;
-            if (!HasPending)
+            if (HasPending)
+                return;
+
+            try
+            {
                 CompleteApply();
+            }
+            catch (Exception exception)
+            {
+                AbortApply("Tree chunk apply failed while publishing its completed layout.", exception);
+            }
         }
 
         public bool PumpOne()
@@ -620,7 +629,7 @@ namespace KAVS.World.Trees.Chopping
             _pending.Clear();
             _pendingCursor = 0;
 
-            for (int i = 0; i < _slots.Count; i++)
+            for (int i = _slots.Count - 1; i >= 0; i--)
             {
                 Slot slot = _slots[i];
                 if (slot.used && slot.root != null)
@@ -632,6 +641,17 @@ namespace KAVS.World.Trees.Chopping
                 slot.published = false;
                 if (slot.root != null && slot.root.activeSelf)
                     slot.root.SetActive(false);
+
+                // A successfully replaced Kit must not leave an unreachable pool of old prefabs.
+                if (slot.kit != _kit)
+                {
+                    if (slot.root != null)
+                    {
+                        if (Application.isPlaying) Destroy(slot.root);
+                        else DestroyImmediate(slot.root);
+                    }
+                    _slots.RemoveAt(i);
+                }
             }
 
             _lastApplyFailure = null;
