@@ -378,6 +378,8 @@ namespace KAVS.World.Trees.Editor
         private bool showKitEntries = true;
         private LibraryFile library;
         private TreeKitBuilder.CleanupReport cleanupReport;
+        private bool libraryLoadBlocked;
+        private string libraryLoadError = string.Empty;
         private readonly HashSet<string> cleanupSelection = new HashSet<string>(StringComparer.Ordinal);
         private Vector2 cleanupScroll;
         private Vector2 cleanupPathScroll;
@@ -464,10 +466,27 @@ namespace KAVS.World.Trees.Editor
 
         private void OnGUI()
         {
-            if (library == null)
+            if (library == null && !libraryLoadBlocked)
                 LoadLibrary();
 
             DrawHeader();
+            if (libraryLoadBlocked)
+            {
+                EditorGUILayout.HelpBox(libraryLoadError, MessageType.Error);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(IsRussian ? "Показать исходный файл" : "Reveal original file"))
+                        EditorUtility.RevealInFinder(LibraryFullPath);
+                    if (GUILayout.Button(IsRussian ? "Повторить чтение" : "Retry loading"))
+                    {
+                        library = null;
+                        libraryLoadBlocked = false;
+                        libraryLoadError = string.Empty;
+                        LoadLibrary();
+                    }
+                }
+                return;
+            }
             DrawWorkflowGuide();
             workspace = (Workspace)GUILayout.Toolbar((int)workspace,
                 TrAll("Preview", "Library", "Active Set", "Runtime & Cleanup"));
@@ -1446,25 +1465,86 @@ namespace KAVS.World.Trees.Editor
         private void LoadLibrary()
         {
             library = null;
-            if (File.Exists(LibraryFullPath))
+            libraryLoadBlocked = false;
+            libraryLoadError = string.Empty;
+
+            bool hasExistingFile = File.Exists(LibraryFullPath);
+            if (hasExistingFile)
             {
                 try
                 {
-                    library = JsonUtility.FromJson<LibraryFile>(File.ReadAllText(LibraryFullPath));
+                    string json = File.ReadAllText(LibraryFullPath);
+                    if (string.IsNullOrWhiteSpace(json))
+                    {
+                        BlockLibraryLoad("The Tree Studio Library file is empty. The original file was left untouched.");
+                        return;
+                    }
+
+                    library = JsonUtility.FromJson<LibraryFile>(json);
                 }
                 catch (Exception exception)
                 {
-                    Debug.LogWarning("[KAVS Tree Studio] Could not read the variant library. Rebuilding defaults.\\n" + exception.Message);
+                    BlockLibraryLoad("Could not read the Tree Studio Library. The original file was left untouched.\n" +
+                                     exception.Message);
+                    return;
+                }
+
+                if (library == null)
+                {
+                    BlockLibraryLoad("The Tree Studio Library could not be deserialized. The original file was left untouched.");
+                    return;
+                }
+
+                if (library.version < 1)
+                {
+                    BlockLibraryLoad("The Tree Studio Library has no supported version marker. The original file was left untouched.");
+                    return;
+                }
+
+                if (library.version > 3)
+                {
+                    BlockLibraryLoad("This Tree Studio Library was written by a newer version (v" +
+                                     library.version + "). Update KAVS before editing it. The original file was left untouched.");
+                    return;
+                }
+
+                if (library.version == 3 && (library.entries == null || library.activeIds == null))
+                {
+                    BlockLibraryLoad("The version 3 Tree Studio Library is missing its entries or Active Set data. " +
+                                     "The original file was left untouched.");
+                    return;
                 }
             }
-
-            if (library == null || library.version < 1 || library.version > 3)
+            else
+            {
                 library = new LibraryFile();
+            }
+
             if (library.entries == null) library.entries = new List<LibraryEntry>();
             if (library.activeIds == null) library.activeIds = new List<string>();
 
             bool compactLegacyLibrary = library.version < 3 ||
                                         library.activeIds.Count == ForestLayout.LegacyVariantCount;
+            if (hasExistingFile && compactLegacyLibrary)
+            {
+                // Version migration can intentionally discard unassigned legacy variants.
+                // Keep the exact pre-migration file so this conversion is reversible.
+                string backupPath = LibraryFullPath + ".pre-v3.bak";
+                if (!File.Exists(backupPath))
+                {
+                    try
+                    {
+                        File.Copy(LibraryFullPath, backupPath, false);
+                    }
+                    catch (Exception exception)
+                    {
+                        BlockLibraryLoad("Could not create the pre-migration Library backup. " +
+                                         "The original file was left untouched.\n" + exception.Message);
+                        return;
+                    }
+                }
+            }
+
             if (library.activeIds.Count == ForestLayout.LegacyVariantCount)
             {
                 // Keep one selected variant for each regular species and both Palm slots.
@@ -1552,9 +1632,19 @@ namespace KAVS.World.Trees.Editor
                 settings = selected.settings.Clone();
         }
 
+        private void BlockLibraryLoad(string reason)
+        {
+            library = null;
+            libraryLoadBlocked = true;
+            libraryLoadError = IsRussian
+                ? "Библиотека деревьев не загружена. Исходный файл не изменён.\n" + reason
+                : reason;
+            Debug.LogError("[KAVS Tree Studio] " + reason);
+        }
+
         private void SaveLibrary()
         {
-            if (library == null || Application.isPlaying)
+            if (library == null || libraryLoadBlocked || Application.isPlaying)
                 return;
 
             library.version = 3;
