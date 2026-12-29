@@ -21,6 +21,7 @@ namespace KAVS.World.Trees.Chopping
             public ChoppableTree choppable;
             public Renderer[] renderers;
             public TreeKit kit;
+            public float baseLodGroupSize;
             public bool used;
             public bool published;
         }
@@ -60,13 +61,6 @@ namespace KAVS.World.Trees.Chopping
         private readonly List<ulong> _farTreeIds = new List<ulong>(128);
         private readonly List<Vector4> _farTreeData = new List<Vector4>(512);
         private CombineInstance[] _farCombineScratch;
-        private static readonly float[] LodDistances =
-        {
-            TreeLODPolicy.FullDetailEnd,
-            TreeLODPolicy.MidDetailEnd,
-            TreeLODPolicy.ReducedDetailEnd,
-            TreeLODPolicy.ImpostorEnd
-        };
         private GameObject _farBatchObject;
         private MeshFilter _farMeshFilter;
         private MeshRenderer _farMeshRenderer;
@@ -339,68 +333,62 @@ namespace KAVS.World.Trees.Chopping
                 // Prepare profiles and shared chopping surfaces in the staged, budgeted path.
                 // This does not enable Renderers, colliders or GRD registration.
                 slot.choppable.PrepareForWorld();
-                ApplyDistanceLodPolicy(slot.root);
+                ApplyDistanceLodPolicy(slot);
             }
         }
 
-        private void ApplyDistanceLodPolicy(GameObject root)
+        private void ApplyDistanceLodPolicy(Slot slot)
         {
-            if (root == null)
+            if (slot == null || slot.root == null)
                 return;
 
-            LODGroup group = root.GetComponent<LODGroup>();
-            if (group == null)
+            LODGroup group = slot.root.GetComponent<LODGroup>();
+            if (group == null || group.lodCount != 4)
             {
                 if (!_warnedInvalidLodGroup)
                 {
                     _warnedInvalidLodGroup = true;
-                    Debug.LogWarning("[KAVS Trees] A Tree Kit prefab has no LODGroup; its baked renderer thresholds remain active.", this);
+                    Debug.LogWarning("[KAVS Trees] A Tree Kit prefab has no valid four-level LODGroup; its baked renderer settings remain active.", this);
                 }
                 return;
             }
 
-            LOD[] lods = group.GetLODs();
-            if (lods == null || lods.Length != 4)
-            {
-                if (!_warnedInvalidLodGroup)
-                {
-                    _warnedInvalidLodGroup = true;
-                    Debug.LogWarning("[KAVS Trees] A Tree Kit prefab does not contain the expected four LOD levels; its baked thresholds remain active.", this);
-                }
+            // LOD thresholds are baked once for a 60-degree reference camera and the
+            // project's calibrated lodBias. Keep those thresholds immutable at runtime.
+            // Compensate only the local LODGroup size for instance scale and camera settings.
+            // This preserves the same world-distance bands without per-tree LOD array copies.
+            if (slot.baseLodGroupSize <= 0f)
+                slot.baseLodGroupSize = group.size;
+            if (slot.baseLodGroupSize <= 0f)
                 return;
-            }
 
             if (_lodCamera == null)
                 _lodCamera = Camera.main;
-            if (_lodCamera == null)
+
+            Vector3 scale = slot.root.transform.lossyScale;
+            float maxScale = Mathf.Max(0.01f, Mathf.Max(Mathf.Abs(scale.x),
+                Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z))));
+            float targetSize = slot.baseLodGroupSize / maxScale;
+
+            if (_lodCamera != null && !_lodCamera.orthographic)
             {
-                if (!_warnedMissingLodCamera)
-                {
-                    _warnedMissingLodCamera = true;
-                    Debug.LogWarning("[KAVS Trees] Main Camera is unavailable; baked fallback LOD thresholds are being used.", this);
-                }
-                return;
+                float referenceHalfFov = TreeLODPolicy.FallbackFieldOfView * Mathf.Deg2Rad * 0.5f;
+                float runtimeHalfFov = Mathf.Clamp(_lodCamera.fieldOfView, 1f, 179f) *
+                                       Mathf.Deg2Rad * 0.5f;
+                float projectionScale = Mathf.Tan(runtimeHalfFov) /
+                                        Mathf.Max(0.001f, Mathf.Tan(referenceHalfFov));
+                float biasScale = TreeLODPolicy.BakedLodBias /
+                                  Mathf.Max(0.1f, QualitySettings.lodBias);
+                targetSize *= projectionScale * biasScale;
+            }
+            else if (_lodCamera == null && !_warnedMissingLodCamera)
+            {
+                _warnedMissingLodCamera = true;
+                Debug.LogWarning("[KAVS Trees] Main Camera is unavailable; using the baked 60-degree LOD calibration.", this);
             }
 
-            Vector3 scale = root.transform.lossyScale;
-            float maxScale = Mathf.Max(Mathf.Abs(scale.x),
-                Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
-            float worldSize = Mathf.Max(0.01f, group.size * maxScale);
-            bool orthographic = _lodCamera.orthographic;
-            float fov = _lodCamera.fieldOfView;
-
-            for (int i = 0; i < lods.Length; i++)
-            {
-                // Orthographic previews have no perspective distance mapping. Keep the four
-                // levels ordered using the same fallback-FOV metre bands as the baked prefab.
-                lods[i].screenRelativeTransitionHeight = TreeLODPolicy.ScreenRelativeHeight(
-                    worldSize, LodDistances[i], orthographic ? TreeLODPolicy.FallbackFieldOfView : fov);
-                lods[i].fadeTransitionWidth = TreeLODPolicy.CrossFadeWidth;
-            }
-
-            group.fadeMode = LODFadeMode.CrossFade;
-            group.animateCrossFading = false;
-            group.SetLODs(lods);
+            if (Mathf.Abs(group.size - targetSize) > Mathf.Max(0.001f, targetSize * 0.0001f))
+                group.size = targetSize;
         }
 
         private static bool MatchesTransform(Slot slot, TreeSpawnData spawn)
@@ -826,6 +814,8 @@ namespace KAVS.World.Trees.Chopping
                 var choppable = root.GetComponent<ChoppableTree>();
                 if (choppable == null)
                     choppable = root.AddComponent<ChoppableTree>();
+                LODGroup lodGroup = root.GetComponent<LODGroup>();
+                float baseLodGroupSize = lodGroup != null ? lodGroup.size : 0f;
                 if (choppable == null)
                     throw new InvalidOperationException("Tree prefab could not provide a ChoppableTree component for variant " + variant + ".");
 
@@ -837,6 +827,7 @@ namespace KAVS.World.Trees.Chopping
                     kit = _kit,
                     choppable = choppable,
                     renderers = renderers,
+                    baseLodGroupSize = baseLodGroupSize,
                     used = false,
                 };
                 _slots.Add(slot);
