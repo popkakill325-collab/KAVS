@@ -153,3 +153,28 @@ The shader reconstructs each far quad around its per-tree pivot in the vertex st
 - Inspect `KAVSTreeImpostor.shader` vertex reconstruction from pivot to world position, including camera-facing basis and wind.
 - Inspect `TreeSpawnData` declaration and the Terrain chunk transform setup to prove the local-to-world coordinate contract.
 - Inspect the active `TreeKit` mask and the current `GameWorld` scene values before altering species weights or tree radius.
+
+
+## Scene and active-kit configuration confirmed
+
+The checked-in `Assets/Game/Scenes/GameWorld.unity` currently serializes:
+
+- `treeRadius: 4` (four 64 m chunks; this is a chunk-grid radius, not an exact 256 m circular cutoff).
+- `treeSpacing: 5.5`.
+- `treeDensity: 0.8`.
+- `viewRadius: 22` for Terrain streaming.
+
+The active `ForestKit/Kit.asset` has `activeSpeciesMask: 127`, which enables all seven defined species (`Oak`, `Birch`, `Pine`, `Spruce`, `Acacia`, `Sakura`, `Palm`). Therefore the active Kit does not restrict the streamed generator to a subset of species. Combined with the height/moisture probability rules above, the runtime is currently configured to allow the full species set across the generated world.
+
+This is a concrete contributor to the user's biome-composition complaint: the selection algorithm is climate-heuristic rather than biome-locked, and the active Kit permits every species. The correct fix belongs in the placement policy, not in deleting canonical tree assets or arbitrarily shrinking the active Kit.
+
+## LOD interpretation — two distinct impostor paths
+
+There are two different impostor mechanisms in the current runtime:
+
+1. **Per-tree prefab LOD4:** every generated prefab includes the baked impostor as its fourth `LODGroup` level. Its current screen-relative threshold is `0.04`. This can display impostors inside the interactive-tree radius, well before the combined far-forest handoff.
+2. **Combined far chunk impostor:** once a whole Terrain chunk is outside the 185.6 m individual-tree AABB radius, its tree records are rendered by one combined impostor mesh owned by that chunk.
+
+This distinction is important. Seeing impostor cards among ordinary trees does not necessarily mean the combined far batch is being overlaid on top of near trees; it may be the prefab's own LOD4. The requested 180–250 m impostor band requires controlling both paths with one distance policy, not merely moving the chunk handoff.
+
+The current scene's `treeRadius: 4` is a chunk-grid inclusion radius, while `InteractiveTreeRadius: 2.9` is a nearest-AABB distance test. They are separate policies and should be unified under the new distance controller after the tree spawn/streaming lifecycle is fully mapped.
