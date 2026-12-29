@@ -27,6 +27,7 @@ namespace KAVS.World.Trees.Chopping
 
         private readonly List<Slot> _slots = new List<Slot>(96);
         private readonly List<TreeSpawnData> _pending = new List<TreeSpawnData>(96);
+        private Transform _stagingRoot;
         private int _pendingCursor;
         private bool _pendingReady;
         private bool _warnedInvalidVariant;
@@ -69,6 +70,38 @@ namespace KAVS.World.Trees.Chopping
         private string _lastApplyFailure;
         private Bounds _farBounds;
         private bool _hasFarBounds;
+
+        private void Awake()
+        {
+            EnsureStagingRoot();
+        }
+
+        private Transform EnsureStagingRoot()
+        {
+            if (_stagingRoot != null)
+                return _stagingRoot;
+
+            var staging = new GameObject("Staged Trees");
+            staging.transform.SetParent(transform, false);
+            staging.SetActive(false);
+            _stagingRoot = staging.transform;
+            return _stagingRoot;
+        }
+
+        private void OnEnable()
+        {
+            // A Terrain chunk can be deactivated for streaming and later reactivated.
+            // Reapply state only to the last committed trees, never to staging instances.
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                Slot slot = _slots[i];
+                if (!slot.published || slot.root == null || !slot.root.activeSelf)
+                    continue;
+
+                ApplyRenderingState(slot);
+                ApplyCollisionState(slot);
+            }
+        }
 
         public bool HasPending => _pendingReady && _pendingCursor < _pending.Count;
         public bool ApplyFailed => _applyFailed;
@@ -266,19 +299,20 @@ namespace KAVS.World.Trees.Chopping
                 treeTransform.localRotation = Quaternion.Euler(0f, spawn.yawDegrees, 0f);
                 treeTransform.localScale = Vector3.one * Mathf.Max(0.01f, spawn.scale);
 
-                // Activate before touching LODGroup: a pooled root or its Terrain-chunk
-                // parent may have been inactive when it was selected for reuse.
-                if (!slot.root.activeSelf)
-                    slot.root.SetActive(true);
+                // Keep the new root inactive under the staging parent. The component and LOD
+                // metadata can be prepared here, but renderer / PhysX activation is post-commit.
+                Transform stagingRoot = EnsureStagingRoot();
+                if (slot.root.transform.parent != stagingRoot)
+                {
+                    slot.root.transform.SetParent(stagingRoot, false);
+                    slot.root.SetActive(false);
+                }
 
                 // Only an inactive/recycled slot is reset. A published tree with unchanged
                 // identity and transform keeps its current health until the new layout commits.
                 slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
                 ApplyDistanceLodPolicy(slot.root);
             }
-
-            // Staging instances remain hidden and non-collidable until CompleteApply commits them.
-            ApplyCollisionState(slot);
             ApplyRenderingState(slot);
         }
 
@@ -649,23 +683,17 @@ namespace KAVS.World.Trees.Chopping
             GameObject root = null;
             try
             {
-                root = Instantiate(prefab, transform, false);
+                root = Instantiate(prefab, EnsureStagingRoot(), false);
                 if (root == null)
                     throw new InvalidOperationException("Tree prefab instantiation returned no object for variant " + variant + ".");
 
                 root.name = prefab.name;
+                // The inactive parent prevents OnEnable/Start, GRD registration and PhysX
+                // activation while the layout is being prepared. Keep the instance inactive
+                // itself so it can be reparented after publication without becoming visible.
+                root.SetActive(false);
 
-                // Hide the instance before any component setup can fail. The slot is not yet
-                // registered, so AbortApply cannot otherwise find or deactivate this object.
                 Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
-                for (int i = 0; i < renderers.Length; i++)
-                    if (renderers[i] != null)
-                        renderers[i].forceRenderingOff = true;
-
-                Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
-                for (int i = 0; i < colliders.Length; i++)
-                    if (colliders[i] != null)
-                        colliders[i].enabled = false;
 
                 var choppable = root.GetComponent<ChoppableTree>();
                 if (choppable == null)
@@ -709,9 +737,8 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                // A slot can remain active as the old published representation while a
-                // replacement is being staged; it still has to follow chunk visibility.
-                if (slot.root != null && slot.root.activeSelf)
+                // Renderer state is never changed for an unpublished/staged tree.
+                if (slot.published && slot.root != null && slot.root.activeInHierarchy)
                     ApplyRenderingState(slot);
             }
             if (_farMeshRenderer != null)
@@ -723,11 +750,11 @@ namespace KAVS.World.Trees.Chopping
             if (slot == null || slot.renderers == null)
                 return;
 
-            bool forceOff = !_renderingEnabled || !slot.published;
+            bool forceOff = !_renderingEnabled;
             for (int i = 0; i < slot.renderers.Length; i++)
             {
                 Renderer renderer = slot.renderers[i];
-                if (renderer != null)
+                if (renderer != null && renderer.forceRenderingOff != forceOff)
                     renderer.forceRenderingOff = forceOff;
             }
         }
@@ -741,17 +768,17 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                if (slot.root == null || !slot.root.activeSelf)
+                // A collision-radius change must not wake or mutate staged GameObjects.
+                if (!slot.published || slot.root == null || !slot.root.activeInHierarchy)
                     continue;
 
-                // Also update old published slots that are not part of the staged layout.
                 ApplyCollisionState(slot);
             }
         }
 
         private void ApplyCollisionState(Slot slot)
         {
-            if (slot.root == null)
+            if (slot == null || !slot.published || slot.root == null || !slot.root.activeInHierarchy)
                 return;
 
             bool enable = _collisionsEnabled && slot.published &&
@@ -781,17 +808,13 @@ namespace KAVS.World.Trees.Chopping
                 return;
             }
 
-            if (_interactiveMode)
-            {
-                if (_farMeshRenderer != null)
-                    _farMeshRenderer.enabled = false;
-                _publishedFarTreeCount = 0;
-            }
-
             _pendingReady = false;
             _pending.Clear();
             _pendingCursor = 0;
 
+            // Phase 1: publish ownership and move inactive staging roots into the chunk.
+            // No renderer is enabled and no staged collider is touched in this phase.
+            Transform stagingRoot = EnsureStagingRoot();
             for (int i = _slots.Count - 1; i >= 0; i--)
             {
                 Slot slot = _slots[i];
@@ -799,17 +822,28 @@ namespace KAVS.World.Trees.Chopping
                 if ((slot.used || isFelling) && slot.root != null)
                 {
                     // A player can start felling an old published tree after BeginApply
-                    // but before this commit. Do not let the representation swap cancel its fall.
+                    // but before this commit. Preserve that live fall outside the staging set.
                     slot.used = true;
                     slot.published = true;
-                    ApplyCollisionState(slot);
-                    ApplyRenderingState(slot);
+                    if (slot.root.transform.parent == stagingRoot)
+                        slot.root.transform.SetParent(transform, false);
                     continue;
                 }
 
                 slot.published = false;
-                if (slot.root != null && slot.root.activeSelf)
-                    slot.root.SetActive(false);
+                if (slot.root != null)
+                {
+                    // Clear a previous collision request before deactivation, otherwise
+                    // KAVSTreeInfo.OnEnable could recreate colliders when the slot is reused.
+                    var treeInfo = slot.root.GetComponent<KAVSTreeInfo>();
+                    if (treeInfo != null)
+                        treeInfo.SetCollidersEnabled(false);
+
+                    if (slot.root.activeSelf)
+                        slot.root.SetActive(false);
+                    if (slot.root.transform.parent != stagingRoot)
+                        slot.root.transform.SetParent(stagingRoot, false);
+                }
 
                 // A successfully replaced Kit must not leave an unreachable pool of old prefabs.
                 if (slot.kit != _kit)
@@ -821,6 +855,31 @@ namespace KAVS.World.Trees.Chopping
                     }
                     _slots.RemoveAt(i);
                 }
+            }
+
+            // Phase 2: the complete chunk layout is now published. Only now change Renderer
+            // visibility, activate staged roots and register their renderers with GRD.
+            if (_interactiveMode)
+            {
+                if (_farMeshRenderer != null)
+                    _farMeshRenderer.enabled = false;
+                _publishedFarTreeCount = 0;
+            }
+
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                Slot slot = _slots[i];
+                if (!slot.published || slot.root == null)
+                    continue;
+
+                // Set forceRenderingOff while a newly published root is still inactive.
+                // This keeps collision-only chunks out of the camera without an enable/disable
+                // round trip through GPU Resident Drawer.
+                ApplyRenderingState(slot);
+                if (!slot.root.activeSelf)
+                    slot.root.SetActive(true);
+
+                ApplyCollisionState(slot);
             }
 
             _lastApplyFailure = null;
@@ -857,8 +916,14 @@ namespace KAVS.World.Trees.Chopping
                 }
 
                 slot.used = false;
-                if (slot.root != null && slot.root.activeSelf)
-                    slot.root.SetActive(false);
+                if (slot.root != null)
+                {
+                    if (slot.root.activeSelf)
+                        slot.root.SetActive(false);
+                    Transform stagingRoot = EnsureStagingRoot();
+                    if (slot.root.transform.parent != stagingRoot)
+                        slot.root.transform.SetParent(stagingRoot, false);
+                }
             }
 
             string message = string.IsNullOrEmpty(reason) ? "Tree chunk apply failed." : reason;
@@ -880,7 +945,17 @@ namespace KAVS.World.Trees.Chopping
                     continue;
 
                 if (slot.root != null)
+                {
+                    var treeInfo = slot.root.GetComponent<KAVSTreeInfo>();
+                    if (treeInfo != null)
+                        treeInfo.SetCollidersEnabled(false);
+
                     slot.root.SetActive(false);
+                    tree.ResetRendererOverridesAfterPool();
+                    Transform stagingRoot = EnsureStagingRoot();
+                    if (slot.root.transform.parent != stagingRoot)
+                        slot.root.transform.SetParent(stagingRoot, false);
+                }
                 slot.used = false;
                 slot.published = false;
                 return;
@@ -948,7 +1023,11 @@ namespace KAVS.World.Trees.Chopping
                     foreach (var collider in slot.root.GetComponentsInChildren<Collider>(true))
                         collider.enabled = false;
 
-                slot.root.SetActive(false);
+                if (slot.root.activeSelf)
+                    slot.root.SetActive(false);
+                Transform stagingRoot = EnsureStagingRoot();
+                if (slot.root.transform.parent != stagingRoot)
+                    slot.root.transform.SetParent(stagingRoot, false);
             }
         }
     }
