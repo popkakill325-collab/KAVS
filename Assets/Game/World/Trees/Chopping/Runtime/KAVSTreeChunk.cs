@@ -311,6 +311,9 @@ namespace KAVS.World.Trees.Chopping
                 // Only an inactive/recycled slot is reset. A published tree with unchanged
                 // identity and transform keeps its current health until the new layout commits.
                 slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
+                // Prepare profiles and shared chopping surfaces in the staged, budgeted path.
+                // This does not enable Renderers, colliders or GRD registration.
+                slot.choppable.PrepareForWorld();
                 ApplyDistanceLodPolicy(slot.root);
             }
         }
