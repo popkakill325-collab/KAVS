@@ -2199,7 +2199,9 @@ namespace KAVS.World
                 QueueProps(j.coord);
                 return;
             }
-            bool representationRefresh = ch.hasProps && ch.hasIndividualTrees != j.individualTrees;
+            bool treeApplyRetry = ch.treeChunk != null && ch.treeChunk.ApplyFailed;
+            bool representationRefresh = ch.hasProps &&
+                                         (ch.hasIndividualTrees != j.individualTrees || treeApplyRetry);
             try
             {
                 float3 info = j.buffers.info[0];
