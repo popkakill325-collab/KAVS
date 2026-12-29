@@ -37,6 +37,12 @@ namespace KAVS.World.Trees.Chopping
         private Action<ulong> _markFelled;
         private bool _interactiveMode = true;
 
+        // Match generated tree bases to Unity Terrain's sampled/interpolated surface.
+        // BuildPropsJob evaluates the continuous WorldField, while Terrain renders its 65x65 heightmap.
+        private TerrainData _terrainSurface;
+        private float _terrainBaseHeight;
+        private float _terrainChunkSize;
+
         // Far trees share the same two-triangle, eight-view impostor as the Tree Kit LOD4.
         // Their pivots are stored in TEXCOORD2 so a combined chunk mesh still faces the camera
         // independently per tree instead of treating the whole chunk as one billboard.
@@ -101,6 +107,13 @@ namespace KAVS.World.Trees.Chopping
                 }
                 return false;
             }
+        }
+
+        public void SetTerrainSurface(TerrainData terrainData, float baseHeight, float chunkSize)
+        {
+            _terrainSurface = terrainData;
+            _terrainBaseHeight = baseHeight;
+            _terrainChunkSize = chunkSize > 0f ? chunkSize : 0f;
         }
 
         public void BeginApply(TreeKit kit, Func<ulong, bool> isFelled, Action<ulong> markFelled,
@@ -169,6 +182,15 @@ namespace KAVS.World.Trees.Chopping
             try
             {
                 TreeSpawnData spawn = _pending[_pendingCursor++];
+                if (_terrainSurface != null && _terrainChunkSize > 0f)
+                {
+                    float inverseSize = 1f / _terrainChunkSize;
+                    float normalizedX = Mathf.Clamp01(spawn.x * inverseSize);
+                    float normalizedZ = Mathf.Clamp01(spawn.z * inverseSize);
+                    spawn.y = _terrainBaseHeight +
+                               _terrainSurface.GetInterpolatedHeight(normalizedX, normalizedZ);
+                }
+
                 if (_interactiveMode)
                     ApplySpawn(spawn);
                 else

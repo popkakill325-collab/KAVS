@@ -2249,6 +2249,7 @@ namespace KAVS.World
                     // Near chunks use interactive prefab instances; farther chunks batch their
                     // baked impostors into one renderer and keep the old merged prop mesh tree-free.
                     EnsureTreeChunk(ch);
+                    ch.treeChunk.SetTerrainSurface(ch.terrainData, terrainMinHeight, chunkSize);
                     ch.treeChunk.BeginApply(runtimeTreeKit, IsTreeFelled, MarkTreeFelled,
                                              j.individualTrees);
                     for (int i = 0; i < treeCount; i++)
