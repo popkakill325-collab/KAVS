@@ -44,13 +44,20 @@ namespace KAVS.World.Trees
         public static float ScreenRelativeHeight(float worldSize, float distance, float fieldOfView)
         {
             float halfFov = Mathf.Clamp(fieldOfView, 1f, 179f) * Mathf.Deg2Rad * 0.5f;
-            float denominator = 2f * Mathf.Tan(halfFov) * Mathf.Max(0.01f, distance);
+            // Unity applies QualitySettings.lodBias to every LODGroup threshold.
+            // Compensate here so the authored world-metre bands remain the actual
+            // camera distances even when the PC quality profile uses lodBias > 1.
+            float lodBias = Mathf.Max(0.1f, QualitySettings.lodBias);
+            float thresholdDistance = Mathf.Max(0.01f, distance / lodBias);
+            float denominator = 2f * Mathf.Tan(halfFov) * thresholdDistance;
             return Mathf.Clamp(worldSize / denominator, 0.0001f, 0.99f);
         }
 
         public static float ScreenRelativeHeightOrthographic(float worldSize, float orthographicSize)
         {
-            return Mathf.Clamp(worldSize / (2f * Mathf.Max(0.01f, orthographicSize)), 0.0001f, 0.99f);
+            float lodBias = Mathf.Max(0.1f, QualitySettings.lodBias);
+            return Mathf.Clamp(worldSize * lodBias /
+                (2f * Mathf.Max(0.01f, orthographicSize)), 0.0001f, 0.99f);
         }
     }
 }
