@@ -34,6 +34,10 @@ KCC — единственный владелец движения персон�
 
 Архив `Tools/Packages/ShoreLine/ShoreLine_Stylized_Water_URP_6000.0.84f1.unitypackage` используется `Assets/Editor/KavsShoreLinePackageInstaller.cs` для восстановления пакета, если интегрированная папка Runtime отсутствует. Это не мусорный архив.
 
+### Point Grass Renderer
+
+`Assets/ThirdParty/PointGrassRenderer/` — изолированный сторонний пакет для оценки. Он содержит собственные Runtime/Editor scripts, Shader Graph и Demo. Это не часть текущего KAVS grass runtime и не заменяет `Assets/Game/World/Grass/`. До Unity Editor compile, sample-scene проверки и GPU profiling пакет не подключать к `InfiniteTerrain` и не смешивать с KAVS Grass. Подробности и статус — `Documentation/ThirdParty/POINT_GRASS_RENDERER.md`.
+
 ## Art, материалы и инструменты
 
 - `Assets/Game/Art/Terrain/Island/` — исходные Terrain Albedo.

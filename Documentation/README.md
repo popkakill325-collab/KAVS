@@ -11,6 +11,8 @@
 - [Единый мир](World/UNIFIED_WORLD.md) — Terrain backend, чанки и материалы.
 - [Вода](World/KAVS_WATER.md) — KAVS water integration и ShoreLine.
 
+- [Point Grass Renderer](ThirdParty/POINT_GRASS_RENDERER.md) — расположение vendor-пакета, структура, ownership и статус проверки Unity 6.
+
 ## Технические спецификации
 
 - [Terrain materials](Terrain/TERRAIN_MATERIALS.md) — Albedo, runtime layer order, Unity materials и Material Maker graphs.
