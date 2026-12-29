@@ -9,6 +9,7 @@ on:
       - work/MAIN-2026-12-27
       - work/MAIN-2026-12-28
       - feat/tree-studio-library-runtime-2026-12-28
+      - audit/tree-studio-library-runtime-2026-12-29
       - audit/full-project-current-2026-12
     paths:
       - '.github/workflows/kavs-validation.yml'
