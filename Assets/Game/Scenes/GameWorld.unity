@@ -507,7 +507,7 @@ MonoBehaviour:
     terraceStep: 0
     terraceStrength: 0.5
   trees: 1
-  treeRadius: 6
+  treeRadius: 4
   treeSpacing: 5.5
   treeDensity: 0.8
   treeSway: 0.35

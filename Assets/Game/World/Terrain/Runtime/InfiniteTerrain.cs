@@ -291,7 +291,9 @@ namespace KAVS.World
         const int TerrainAlphamapRowsPerBatch = 32;
         const int MaxRefreshOffsetsPerFrame = 64;
         const int MaxTreeSpawnsPerFrame = 24;
-        const float InteractiveTreeRadius = 1.5f;
+        // Keep individual LODGroup trees active through their natural LOD4 transition.
+        // At 2.5 chunks (160 m), most species are already at or entering the 4% impostor band.
+        const float InteractiveTreeRadius = 2.5f;
         const double RefreshWorkBudgetMilliseconds = 0.45;
 
         static int GetTerrainAlphamapResolution() => UnityTerrainAlphamapResolution;
