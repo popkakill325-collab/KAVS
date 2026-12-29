@@ -539,25 +539,58 @@ namespace KAVS.World.Trees.Chopping
             }
 
             GameObject prefab = entry.prefab;
-
-            GameObject root = Instantiate(prefab, transform, false);
-            root.name = prefab.name;
-            var choppable = root.GetComponent<ChoppableTree>();
-            if (choppable == null)
-                choppable = root.AddComponent<ChoppableTree>();
-
-            var slot = new Slot
+            GameObject root = null;
+            try
             {
-                id = 0,
-                variant = variant,
-                root = root,
-                kit = _kit,
-                choppable = choppable,
-                renderers = root.GetComponentsInChildren<Renderer>(true),
-                used = false,
-            };
-            _slots.Add(slot);
-            return slot;
+                root = Instantiate(prefab, transform, false);
+                if (root == null)
+                    throw new InvalidOperationException("Tree prefab instantiation returned no object for variant " + variant + ".");
+
+                root.name = prefab.name;
+
+                // Hide the instance before any component setup can fail. The slot is not yet
+                // registered, so AbortApply cannot otherwise find or deactivate this object.
+                Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                    if (renderers[i] != null)
+                        renderers[i].forceRenderingOff = true;
+
+                Collider[] colliders = root.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < colliders.Length; i++)
+                    if (colliders[i] != null)
+                        colliders[i].enabled = false;
+
+                var choppable = root.GetComponent<ChoppableTree>();
+                if (choppable == null)
+                    choppable = root.AddComponent<ChoppableTree>();
+                if (choppable == null)
+                    throw new InvalidOperationException("Tree prefab could not provide a ChoppableTree component for variant " + variant + ".");
+
+                var slot = new Slot
+                {
+                    id = 0,
+                    variant = variant,
+                    root = root,
+                    kit = _kit,
+                    choppable = choppable,
+                    renderers = renderers,
+                    used = false,
+                };
+                _slots.Add(slot);
+                return slot;
+            }
+            catch
+            {
+                if (root != null)
+                {
+                    root.SetActive(false);
+                    if (Application.isPlaying)
+                        Destroy(root);
+                    else
+                        DestroyImmediate(root);
+                }
+                throw;
+            }
         }
 
         public void SetRenderingEnabled(bool enabled)
