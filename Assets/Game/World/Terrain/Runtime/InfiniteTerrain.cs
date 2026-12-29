@@ -2057,8 +2057,10 @@ namespace KAVS.World
                 }
 
                 bool wantsIndividualTrees = trees && runtimeTreeKit != null && IsIndividualTreesWanted(c);
-                bool representationRefresh = ch.hasProps && ch.hasIndividualTrees != wantsIndividualTrees;
-                if (ch.hasProps && !representationRefresh)
+                bool treeApplyRetry = ch.treeChunk != null && ch.treeChunk.ApplyFailed;
+                bool representationRefresh = ch.hasProps &&
+                                             (ch.hasIndividualTrees != wantsIndividualTrees || treeApplyRetry);
+                if (ch.hasProps && !representationRefresh && !treeApplyRetry)
                 {
                     propQueueHead++;
                     continue;
