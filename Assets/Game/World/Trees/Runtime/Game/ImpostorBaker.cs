@@ -27,7 +27,9 @@ namespace KAVS.World.Trees
     public static class ImpostorBaker
     {
         public const int Views = 8;
-        public const float Elevation = 10f * Mathf.Deg2Rad;
+        // Keep the bake level: the runtime shader builds an upright billboard and only yaws it around world Y.
+        // A pitched bake folds horizontal depth into atlas Y, shifting each view's silhouette above/below the root.
+        public const float Elevation = 0f;
         private const int Super = 2, Margin = 4;
 
         public static ImpostorImage Bake(TreeMeshData mesh, List<Color32[]> atlasMips, int cell = 256)
