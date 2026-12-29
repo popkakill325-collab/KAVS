@@ -59,17 +59,15 @@ LODGroup:
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 1796645029613930452}
-  - screenRelativeHeight: 0.065
-    fadeTransitionWidth: 0
-    renderers:
-    - renderer: {fileID: 4383243000801336720}
   - screenRelativeHeight: 0.04
     fadeTransitionWidth: 0
     renderers:
-    - renderer: {fileID: 6640015714972554055}
+    - renderer: {fileID: 4383243000801336720}
   - screenRelativeHeight: 0.012
     fadeTransitionWidth: 0
-    renderers: []
+    renderers:
+    - renderer: {fileID: 6640015714972554055}
+
   m_Enabled: 1
   m_GlobalIlluminationLOD: 0
 --- !u!114 &4025794389922724990
