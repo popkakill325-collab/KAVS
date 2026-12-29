@@ -363,19 +363,21 @@ namespace KAVS.World.Trees.Editor
                 LOD[] lods = group != null ? group.GetLODs() : null;
                 if (lods == null || lods.Length != LevelNames.Length)
                     throw new InvalidOperationException("Tree " + prefab.name + " does not contain all four LOD levels.");
+
+                KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
+                if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
+                    throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
                 if (group.animateCrossFading || group.fadeMode != LODFadeMode.None)
                     throw new InvalidOperationException("Tree " + prefab.name + " must use hard LOD transitions without cross-fading.");
                 if (Mathf.Abs(group.size - info.data.height) > Mathf.Max(0.01f, info.data.height * 0.001f))
                     throw new InvalidOperationException("Tree " + prefab.name + " must use its actual world height for LODGroup.size.");
-                
-                KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
-                if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
-                    throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
 
                 for (int lod = 0; lod < lods.Length; lod++)
                 {
-                    if (lods[lod].fadeTransitionWidth <= 0f || lods[lod].fadeTransitionWidth > 1f)
-                        throw new InvalidOperationException("Tree " + prefab.name + " has no valid static fade width in LOD" + lod + ".");
+                    if (Mathf.Abs(lods[lod].fadeTransitionWidth) > 0.0001f)
+                        throw new InvalidOperationException("Tree " + prefab.name + " must not use a fade transition width in LOD" + lod + ".");
+                    if (!Mathf.Approximately(lods[lod].screenRelativeTransitionHeight, Transitions[lod]))
+                        throw new InvalidOperationException("Tree " + prefab.name + " has an outdated screen-size threshold in LOD" + lod + ".");
                     Renderer[] renderers = lods[lod].renderers;
                     if (renderers == null || renderers.Length != 1 || renderers[0] == null ||
                         renderers[0].sharedMaterial == null || renderers[0].sharedMaterial.shader == null)
@@ -391,8 +393,6 @@ namespace KAVS.World.Trees.Editor
                     if (!string.Equals(renderers[0].sharedMaterial.shader.name, expectedShader, StringComparison.Ordinal))
                         throw new InvalidOperationException("Tree " + prefab.name + " uses the wrong shader in LOD" + lod + ".");
                 }
-
-
             }
         }
 
