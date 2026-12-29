@@ -186,6 +186,9 @@ public static class Program
         bool oldHasProps = (bool)Get(chunk, "hasProps");
         bool oldIndividualMode = (bool)Get(chunk, "hasIndividualTrees");
         var oldTreeChunk = Get(chunk, "treeChunk") as KAVS.World.Trees.Chopping.KAVSTreeChunk;
+        bool oldApplyFailed = oldTreeChunk != null && oldTreeChunk.ApplyFailed;
+        KAVS.World.Trees.Chopping.KAVSTreeChunk retryTreeChunk = oldTreeChunk;
+        bool createdRetryTreeChunk = false;
         var queue = (IList)Get(terrain, "propQueue");
 
         try
@@ -216,9 +219,11 @@ public static class Program
             Check("unchanged tree representation does not queue a redundant Props rebuild",
                 queue.Count == 0, "matching published mode is not re-queued");
 
-            var retryTreeChunk = oldTreeChunk;
             if (retryTreeChunk == null)
+            {
                 retryTreeChunk = chunkObject.AddComponent<KAVS.World.Trees.Chopping.KAVSTreeChunk>();
+                createdRetryTreeChunk = true;
+            }
             retryTreeChunk.ApplyFailed = true;
             Set(chunk, "treeChunk", retryTreeChunk);
             Set(chunk, "hasProps", true);
@@ -235,6 +240,10 @@ public static class Program
             Set(terrain, "propQueueHead", 0);
             Set(chunk, "hasProps", oldHasProps);
             Set(chunk, "hasIndividualTrees", oldIndividualMode);
+            if (retryTreeChunk != null)
+                retryTreeChunk.ApplyFailed = oldApplyFailed;
+            if (createdRetryTreeChunk && retryTreeChunk != null)
+                UnityEngine.Object.DestroyImmediate(retryTreeChunk);
             Set(chunk, "treeChunk", oldTreeChunk);
             Set(terrain, "runtimeTreeKit", oldKit);
             terrain.trees = oldTrees;
