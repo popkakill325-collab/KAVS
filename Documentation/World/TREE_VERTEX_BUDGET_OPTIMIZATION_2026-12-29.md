@@ -130,6 +130,49 @@ Record in Unity Profiler and Frame Debugger:
 
 Capture at approximately 25, 35, 50, 80, 100, 140, 180, 200 and 250 m in a dense forest, then repeat in open terrain. Compare steady-state and cross-fade frames.
 
+## Second CPU-side finding: idle per-tree shake callback
+
+Every spawned world tree receives `ChoppableTree`, which derives from `ChopTarget`. Before the follow-up change, `ChopTarget` implemented a `LateUpdate` method. Unity therefore dispatched this callback for every active tree on every frame, including trees that were standing still; the first line only checked `_shakeTime < 0` and returned.
+
+For a dense streamed forest, this is a concrete avoidable CPU cost: one managed per-object callback per active tree per frame, even when no tree is being hit.
+
+The callback was replaced by a short coroutine:
+- It starts only when a tree is hit and begins shaking.
+- It executes the same damped sine rotation for approximately 0.4 seconds.
+- Additional hits during the same shake update the direction and restart the shake time without creating another coroutine.
+- The coroutine is stopped and the original local rotation restored when the target is disabled/returned to a pool or the shake is cancelled.
+
+Commits:
+- `4c2ff45559e2626afd1e3c73b6f8ba3eb9f3201b` — `perf(chopping): tick tree shakes only while active`.
+- `a6941f0584275ecb5ee341da70de86d710871c92` — `fix(chopping): stop active shake when target disables`.
+
+This does not change tree geometry, shader work, LODs, crown silhouette, placement density or steady-state visible pixels. It removes the idle callback dispatch path. The expected CPU benefit scales with the number of active tree GameObjects; it has not been measured in Unity.
+
+## Renderer pipeline configuration audit
+
+The PC configuration was inspected in source rather than assuming instancing was disabled:
+
+- `ProjectSettings/QualitySettings.asset` selects the `PC` quality level and references `PC_RPAsset.asset`.
+- `PC_RPAsset.asset` has `m_GPUResidentDrawerMode = 1` (`GPUResidentDrawerMode.InstancedDrawing`), `m_UseSRPBatcher = 1`, and LOD cross-fade enabled.
+- `PC_Renderer.asset` has `m_RenderingMode = 2`, which is URP Forward+.
+- `ProjectSettings/GraphicsSettings.asset` has BRG shader stripping set to `2` (KeepAll in the Unity enum).
+- Tree card and impostor shaders include instancing and DOTS variants.
+
+This means "enable GPU instancing" is not the next code change. The serialized project already requests GPU Resident Drawer / BatchRendererGroup instanced drawing. It does **not** prove that every KAVS renderer is actually covered by that path. The Rendering Profiler must report GPU Resident Drawer coverage and exclusion reasons; the Frame Debugger should show Hybrid Batch Group draws. Any fallback renderers must be investigated by material, renderer type, property blocks and shader compatibility.
+
+Official Unity references:
+- GPU Resident Drawer setup and requirements: https://docs.unity.com/6000.3/Documentation/Manual/urp/gpu-resident-drawer
+- Profiling GPU Resident Drawer coverage: https://docs.unity.com/6000.3/Documentation/Manual/urp/gpu-resident-drawer-profile
+- Rendering at scale and batching strategies: https://unity.com/blog/rendering-at-scale-efficient-strategies-for-massive-object-counts
+
+## Next bottleneck candidates, in evidence order
+
+1. **Measure GPU Resident Drawer coverage first.** Do not add a custom indirect renderer until the Profiler shows the current path is failing to batch a material class.
+2. **Count active tree colliders.** `colliderRadius = 2` in the current scene and `KAVSTreeInfo.SyncColliders()` can create up to four capsule segments for each enabled trunk. The collision system currently enables colliders by whole Terrain chunk, not by each tree's exact distance. This is a plausible PhysX/broadphase cost in dense forest, but no runtime collider count has been captured. Do not blindly shrink the radius; design a distance-to-tree/sector residency policy that keeps nearby trunks solid while preparing collision before the player reaches them.
+3. **Inspect tree shadow passes.** LOD0/1/2 renderers cast shadows; the PC pipeline uses a 120 m shadow distance, four cascades and a 2048 main-light shadow map. The tree card shader has a two-sided foliage surface and a ShadowCaster pass. Measure shadow-caster vertices and cost separately from the camera colour pass before changing shadow policy.
+4. **Profile grass and overdraw.** The grass vertex shader repeats wind noise and an eight-entry trail loop for every vertex in each clump. This is a strong shader-side candidate for per-instance precomputation, but its contribution and GPU cost need a capture. Do not reduce grass density or crown coverage to hide this.
+5. **Replace distant per-tree prefab submission with a batched LOD2/cluster representation only if CPU submission remains high.** The existing far impostor combines trees by Terrain chunk, but individual prefabs remain active until a 2.9-chunk (~185.6 m) threshold. A batched intermediate mesh or instance buffer can preserve exact LOD2 geometry, transforms, colour and silhouette without keeping thousands of independent GameObjects. The current prefab-to-far-impostor handoff should not simply be moved inward without accounting for tree scale and visible LOD transitions.
+
 ## Validation limits
 
 No Unity Editor, Play Mode, Frame Debugger or GPU Profiler was available during this source-level change. GitHub source and generated asset YAML were inspected. The new LOD distances are committed, but the image quality and actual vertex reduction are **not yet runtime-verified**.
