@@ -91,6 +91,19 @@ namespace KAVS.World.Trees.Chopping
 
         private void Start()
         {
+            PrepareForWorld();
+        }
+
+        /// <summary>
+        /// Prepares gameplay metadata and shared chopping materials without touching Renderer state
+        /// or enabling streamed physics objects. KAVSTreeChunk runs this inside its time-budgeted
+        /// staging queue so the first Start after publication is effectively empty.
+        /// </summary>
+        internal void PrepareForWorld()
+        {
+            if (_initialized)
+                return;
+
             // Profile and foliage colours are available directly from the baked immutable metadata.
             // Keep the full trunk-spine adapter lazy: almost every forest tree is never chopped.
             var treeInfo = GetComponent<KAVS.World.Trees.KAVSTreeInfo>();
@@ -102,22 +115,22 @@ namespace KAVS.World.Trees.Chopping
             if (treeData != null)
                 profile = ChopProfiles.Variant(profile, treeData.bark, treeData.foliageA, treeData.foliageB);
 
-            // Streamed trees create detailed trunk colliders only near the player.
-            // Standalone/editor trees enable them on their own; ungenerated trees get a fallback capsule.
+            // Streamed trees create detailed trunk colliders only after publication and only
+            // inside colliderRadius. Standalone/editor trees retain their previous collider setup.
             var treeChunk = GetComponentInParent<KAVS.World.Trees.Chopping.KAVSTreeChunk>();
             if (treeInfo != null && treeChunk == null)
                 treeInfo.SetCollidersEnabled(true);
             else if (treeInfo == null && GetComponentInChildren<Collider>() == null)
             {
-                // trunk only, so the player can stand under the crown
                 var capsule = gameObject.AddComponent<CapsuleCollider>();
                 float s = Mathf.Max(0.01f, Scale);
                 capsule.radius = Radius * 1.2f / s;
                 capsule.height = Height * 0.6f / s;
                 capsule.center = new Vector3(0f, capsule.height * 0.5f, 0f);
             }
+
             ChopAssets.TryTag(gameObject, "ChopTree");
-            ChopAssets.Surfaces(profile);   // generate textures now, not at the moment the tree falls
+            ChopAssets.Surfaces(profile);
             _initialized = true;
             ResetHealth();
         }
