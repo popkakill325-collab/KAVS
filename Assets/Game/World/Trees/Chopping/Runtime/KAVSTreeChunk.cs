@@ -343,7 +343,7 @@ namespace KAVS.World.Trees.Chopping
             {
                 lods[i].screenRelativeTransitionHeight = orthographic
                     ? TreeLODPolicy.ScreenRelativeHeightOrthographic(worldSize, orthographicSize)
-                    : TreeLODPolicy.ScreenRelativeHeight(worldSize, Mathf.Max(0.01f, distance), fov);
+                    : TreeLODPolicy.ScreenRelativeHeight(worldSize, distances[i], fov);
                 lods[i].fadeTransitionWidth = TreeLODPolicy.CrossFadeWidth;
             }
 
