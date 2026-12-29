@@ -101,7 +101,7 @@ jobs:
           echo "Using Unity 6000.7.0f1 UnityEngine.MathematicsModule.dll for locked Mathematics $expected_version."
 
       - name: Set up .NET 8 for KAVS Harness
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
