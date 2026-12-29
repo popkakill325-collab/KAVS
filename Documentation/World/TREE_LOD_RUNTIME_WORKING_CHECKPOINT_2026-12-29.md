@@ -120,3 +120,36 @@ Before changing batching or reducing the number of tree species, capture Frame D
 - Unity compilation / Play Mode: not performed.
 - Frame Debugger / Profiler capture: not available.
 - No runtime source, scene, prefab, mesh, material, or shader changes are included in this checkpoint commit.
+
+
+## Follow-up audit findings — streamed species selection
+
+A follow-up trace from `InfiniteTerrain.ScheduleProps` into `Assets/Game/World/Terrain/Runtime/ChunkJobs.cs` confirmed that the streamed forest does not use `ForestLayout.Generate`. The streamed placement path is `BuildPropsJob`.
+
+The current streamed species decision is a set of height/moisture thresholds and random weights, not a discrete biome-to-species lookup:
+
+- Humid coastal belt: palms can be selected with a 22% random threshold when the local moisture test is met.
+- Above 40 m: spruce or pine.
+- Below that, dry moisture: acacia or understorey bush.
+- Above 24 m: pine or spruce.
+- Moist areas above 0.35: sakura, oak, birch, or bush.
+- Remaining eligible areas: oak, birch, pine, or bush.
+
+This explains why the runtime can legitimately emit multiple species within one broad region even though it has height/moisture rules. It does **not** prove the precise cause of the user's observed scene composition, because the actual terrain palette, moisture field, active kit mask, and scene seed still need to be evaluated together.
+
+The next biome pass should replace or refine the random threshold selection with an explicit, deterministic species suitability policy driven by the project's actual biome classification (if one exists) or a documented climate/height region model. It must preserve per-cell stable IDs so chopping persistence and near/far representation swaps remain deterministic. Do not patch this by globally disabling species.
+
+## Follow-up audit findings — ownership and transition
+
+The streamed job emits the same `TreeSpawnData` record format for both near and far representations. The record stores local chunk coordinates `x/y/z`, a stable ID derived from world cell coordinates and seed, a canonical kit variant, yaw, and scale.
+
+`KAVSTreeChunk` stages either individual prefab slots or a combined far impostor batch according to the chunk mode. The code has a publication/commit path intended to keep the previous representation visible while a replacement is staged. This is a useful basis for a safe handoff, but it does not yet establish per-tree distance ownership: the current choice is still made for the whole Terrain chunk.
+
+The shader reconstructs each far quad around its per-tree pivot in the vertex stage. The CPU bounds code includes horizontal wind padding and vertical padding, but the exact vertex reconstruction and coordinate-space contract must be compared against the chunk transform before changing the bounds formula. Floating impostors remain an open defect, not a diagnosed root cause.
+
+## Next concrete source checks
+
+- Inspect the remainder of `KAVSTreeChunk.CompleteApply` and abort/cleanup paths to prove the old renderer is disabled only after the new representation is fully published.
+- Inspect `KAVSTreeImpostor.shader` vertex reconstruction from pivot to world position, including camera-facing basis and wind.
+- Inspect `TreeSpawnData` declaration and the Terrain chunk transform setup to prove the local-to-world coordinate contract.
+- Inspect the active `TreeKit` mask and the current `GameWorld` scene values before altering species weights or tree radius.
