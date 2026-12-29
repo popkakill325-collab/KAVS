@@ -69,9 +69,10 @@ A failed tree apply could be re-queued by `QueueProps`, but `PumpProps` had a se
 
 Changes:
 - `ApplyFailed` is part of the chunk-to-terrain retry contract.
-- Both `QueueProps` and `PumpProps` allow a failed tree publication to be rescheduled even when the previous representation mode is unchanged.
+- `QueueProps`, `PumpProps`, and `FinishProps` all treat a failed tree publication as a representation refresh even when the previous representation mode is unchanged.
+- This includes the `FinishProps` exception path: an error while reapplying a failed tree chunk no longer falls into the ordinary initial-build cleanup path that clears the last published Props mesh/tree layout.
 - The asynchronous tree-spawn queue retries failed applies with a one-second delay, avoiding a tight per-frame retry loop.
-- The Harness stub mirrors the `ApplyFailed` property and an integration regression covers the scheduler's failed-publication queue path.
+- The Harness stub mirrors the `ApplyFailed` property and an integration regression covers the scheduler's failed-publication queue path. Its teardown restores the previous stub state and removes any temporary component created by the test.
 
 ### TREE-HARDEN-006 — A tree could be removed from its fall during an overlapping chunk apply
 
