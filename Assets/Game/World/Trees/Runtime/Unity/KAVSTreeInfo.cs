@@ -122,6 +122,9 @@ namespace KAVS.World.Trees
                 if (info == null) info = tree.AddComponent<KAVSTreeInfo>();
                 info.contract = ContractVersion;
                 info.data = source.data;
+                // The kit contract may have changed the trunk spine. Force one refresh of the
+                // cached capsule geometry even when this adopted object was already collidable.
+                info.SetCollidersEnabled(false);
                 info.SetCollidersEnabled(true);
                 foreach (var r in tree.GetComponentsInChildren<MeshRenderer>(true))
                 {
