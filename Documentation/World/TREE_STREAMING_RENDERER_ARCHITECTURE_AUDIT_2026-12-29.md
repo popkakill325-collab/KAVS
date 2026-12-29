@@ -367,6 +367,7 @@ Branch: `work/tree-impostor-r13-followup-2026-12-29`, based on user commit `220`
 
 Implemented in this follow-up:
 - Stable Slot lookup by `Dictionary<ulong, Slot>`.
+- Idle roots are held in per-variant free stacks; `FindReusable` no longer scans the full Slot list. Duplicate membership is guarded and stacks are cleared when the active Tree Kit changes.
 - Reusable far `CombineInstance[]` staging array rather than `ToArray()` allocations.
 - Stable ID tracking parallel to far combine records and pivot data, with pre-publish alignment validation.
 - Falling/felled tree filtering before far impostor publication to prevent two representations of one active falling tree.
