@@ -96,12 +96,19 @@ namespace KAVS.World.Trees.Chopping
 
         private void Start()
         {
-            _link = TreeLink.Read(gameObject);
-            if (profile == null) profile = ChopProfiles.ForTree(gameObject);
-            if (_link != null) profile = ChopProfiles.Variant(profile, _link.bark, _link.foliageA, _link.foliageB);
+            // Profile and foliage colours are available directly from the baked immutable metadata.
+            // Keep the full trunk-spine adapter lazy: almost every forest tree is never chopped.
+            var treeInfo = GetComponent<KAVS.World.Trees.KAVSTreeInfo>();
+            var treeData = treeInfo != null && treeInfo.contract == KAVS.World.Trees.KAVSTreeInfo.ContractVersion
+                ? treeInfo.data
+                : null;
+            if (profile == null)
+                profile = ChopProfiles.ForName(treeData != null ? treeData.species : gameObject.name);
+            if (treeData != null)
+                profile = ChopProfiles.Variant(profile, treeData.bark, treeData.foliageA, treeData.foliageB);
+
             // Streamed trees create detailed trunk colliders only near the player.
             // Standalone/editor trees enable them on their own; ungenerated trees get a fallback capsule.
-            var treeInfo = GetComponent<KAVS.World.Trees.KAVSTreeInfo>();
             var treeChunk = GetComponentInParent<KAVS.World.Trees.Chopping.KAVSTreeChunk>();
             if (treeInfo != null && treeChunk == null)
                 treeInfo.SetCollidersEnabled(true);
@@ -120,8 +127,16 @@ namespace KAVS.World.Trees.Chopping
             ResetHealth();
         }
 
+        private void EnsureTreeLink()
+        {
+            if (_link == null)
+                _link = TreeLink.Read(gameObject);
+        }
+
         protected override void OnHit(HitInfo hit)
         {
+            // The trunk profile is copied once, only when this tree first receives an axe hit.
+            EnsureTreeLink();
             Vector3 point = hit.point;
             Color wood = profile.sapwood;
             ChopFx.Burst(ChopFx.ChipShape(profile), point, 0.08f, profile.hitChips, wood, profile.ring, -hit.direction, 2.6f, 0.16f);
@@ -135,6 +150,8 @@ namespace KAVS.World.Trees.Chopping
 
         protected override void OnDepleted(HitInfo hit)
         {
+            // Keep this safe if OnDepleted is invoked by a future gameplay path that bypasses OnHit.
+            EnsureTreeLink();
             if (_hasWorldIdentity && !_worldFelled)
             {
                 _worldFelled = true;
