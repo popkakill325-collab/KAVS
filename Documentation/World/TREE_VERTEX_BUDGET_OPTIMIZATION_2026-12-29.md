@@ -58,16 +58,19 @@ LOD1 ends at 80 m instead of 100 m, and LOD2 ends at 140 m instead of 180 m. The
 
 The end of the impostor range remains 250 m because this is the current baked material cutoff. The scene's visual props radius is four 64 m chunks (nominally 256 m); the small margin between 250 and 256 m is retained rather than changing the far shader/material contract in this patch. The separate switch from individual tree prefabs to a combined far-impostor mesh remains at the existing 2.9-chunk threshold (185.6 m); it was not moved in this change.
 
-## Expected geometry effect — model, not benchmark
+## Expected geometry effect — corrected model, not benchmark
 
-For a uniform-density illustration, use the representative per-tree vertex counts 9,500 / 4,700 / 1,350 / 4 for LOD0 / LOD1 / LOD2 / impostor. Weight each LOD by the area of its circular distance band:
+The original 40% estimate in the first version of this document is **withdrawn**. It assumed the table's nominal distances were the distances at which Unity actually switched LODs. The PC quality profile's `lodBias = 2` invalidated that assumption.
 
-- Previous bands: 0–50, 50–100, 100–180, 180–250 m.
-- New bands: 0–35, 35–80, 80–140, 140–250 m.
+Before the compensation fix, the idealized effective tree-LOD bands for the PC profile were approximately:
+- Original authored `50 / 100 / 180 m` → effective `100 / 200 / 360 m`.
+- First authored tuning `35 / 80 / 140 m` → effective `70 / 160 / 280 m`.
 
-The illustrative weighted tree-vertex load falls by approximately **40%**. This is not a measured runtime result and is not a promise that a 17M scene total becomes 10M. Real placement is terrain-mask dependent, chunks switch representation as units, large foliage may be occluded, and CrossFade temporarily draws both adjacent levels in transition zones.
+The individual tree-prefab mode is handed off to the combined far-impostor representation at the chunk-level threshold of about 185.6 m. In the original setup, this meant individual prefabs could remain at LOD0 until about 100 m and then at LOD1 until the prefab-to-batch handoff; LOD2 could effectively be skipped. The first tuning improved that only partially.
 
-The actual percentage must be measured in the Unity Frame Debugger/Profiler in the same forest view before and after the change.
+With the bias compensation now in `TreeLODPolicy`, the target bands are again the authored world distances: `35 / 80 / 140 / 250 m`. This lets LOD2 and the four-vertex prefab impostor participate at their intended distances before the chunk-level far batch takes over.
+
+This is still not a measured vertex reduction. The chunk selection uses distance to chunk AABBs rather than a perfect circle, tree scales vary, foliage is mask-dependent, and CrossFade temporarily draws both adjacent representations. Measure the same seed, view and camera position in Unity before reporting a percentage or an FPS gain.
 
 ## Root cause found after the first tuning pass: global LOD Bias
 
