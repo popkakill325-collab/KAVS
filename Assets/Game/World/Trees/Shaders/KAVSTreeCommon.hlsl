@@ -31,9 +31,11 @@ float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
               float shadowStrength, float backLight)
 {
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
-    Light probe = GetMainLight();
-    // leaves look up their shadow well toward the sun: a crown shades itself as masses, not card by card
-    float3 shadowPos = positionWS + probe.direction * (leaf ? 0.35 : 0.1);
+    // Read the main-light direction from URP's frame globals. GetMainLight below
+    // performs the single light fetch, including the shadow mask, cookie and fog attenuation.
+    float3 lightDirection = _MainLightPosition.xyz;
+    // Leaves look up their shadow well toward the sun: a crown shades itself as masses, not card by card.
+    float3 shadowPos = positionWS + lightDirection * (leaf ? 0.35 : 0.1);
     Light sun = GetMainLight(TransformWorldToShadowCoord(shadowPos), positionWS, half4(1, 1, 1, 1));
     float shadow = lerp(1.0, sun.shadowAttenuation, leaf ? shadowStrength : 0.85);
 
