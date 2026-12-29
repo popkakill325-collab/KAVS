@@ -76,7 +76,7 @@ namespace KAVS.World.Trees.Chopping
                 for (int i = 0; i < _slots.Count; i++)
                 {
                     Slot slot = _slots[i];
-                    if (slot.root != null && slot.root.activeInHierarchy)
+                    if (slot.published && slot.root != null && slot.root.activeInHierarchy)
                         count++;
                 }
 
@@ -226,6 +226,7 @@ namespace KAVS.World.Trees.Chopping
                 slot.kit = _kit;
             }
 
+            bool alreadyPublished = slot.published;
             slot.used = true;
             if (slot.root == null || slot.choppable == null)
             {
@@ -233,21 +234,24 @@ namespace KAVS.World.Trees.Chopping
                 return;
             }
 
-            Transform treeTransform = slot.root.transform;
-            treeTransform.localPosition = new Vector3(spawn.x, spawn.y, spawn.z);
-            treeTransform.localRotation = Quaternion.Euler(0f, spawn.yawDegrees, 0f);
-            treeTransform.localScale = Vector3.one * Mathf.Max(0.01f, spawn.scale);
+            if (!alreadyPublished)
+            {
+                Transform treeTransform = slot.root.transform;
+                treeTransform.localPosition = new Vector3(spawn.x, spawn.y, spawn.z);
+                treeTransform.localRotation = Quaternion.Euler(0f, spawn.yawDegrees, 0f);
+                treeTransform.localScale = Vector3.one * Mathf.Max(0.01f, spawn.scale);
 
-            // Activate before touching LODGroup: a pooled root or its Terrain-chunk
-            // parent may have been inactive when it was selected for reuse.
-            if (!slot.root.activeSelf)
-                slot.root.SetActive(true);
+                // Activate before touching LODGroup: a pooled root or its Terrain-chunk
+                // parent may have been inactive when it was selected for reuse.
+                if (!slot.root.activeSelf)
+                    slot.root.SetActive(true);
 
-            // Applying a fresh chunk layout is also a pooled-object reset boundary.
-            // Partial damage is not persisted, so the same world ID must return pristine after unload.
-            slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
+                // Only an inactive/recycled slot is reset. A published tree with unchanged
+                // identity and transform keeps its current health until the new layout commits.
+                slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
+            }
 
-            // Apply after SetActive/configuration: KAVSTreeInfo.OnEnable may restore its requested colliders.
+            // Staging instances remain hidden and non-collidable until CompleteApply commits them.
             ApplyCollisionState(slot);
             ApplyRenderingState(slot);
         }
@@ -579,7 +583,7 @@ namespace KAVS.World.Trees.Chopping
             if (slot == null || slot.renderers == null)
                 return;
 
-            bool forceOff = !_renderingEnabled;
+            bool forceOff = !_renderingEnabled || !slot.published;
             for (int i = 0; i < slot.renderers.Length; i++)
             {
                 Renderer renderer = slot.renderers[i];
@@ -610,7 +614,8 @@ namespace KAVS.World.Trees.Chopping
             if (slot.root == null)
                 return;
 
-            bool enable = _collisionsEnabled && slot.choppable != null && slot.choppable.IsAlive;
+            bool enable = _collisionsEnabled && slot.published &&
+                          slot.choppable != null && slot.choppable.IsAlive;
             var treeInfo = slot.root.GetComponent<KAVSTreeInfo>();
             if (treeInfo != null)
             {
@@ -653,6 +658,8 @@ namespace KAVS.World.Trees.Chopping
                 if (slot.used && slot.root != null)
                 {
                     slot.published = true;
+                    ApplyCollisionState(slot);
+                    ApplyRenderingState(slot);
                     continue;
                 }
 
