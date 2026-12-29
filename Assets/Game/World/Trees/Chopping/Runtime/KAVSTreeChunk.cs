@@ -56,7 +56,10 @@ namespace KAVS.World.Trees.Chopping
         // Far trees share the same two-triangle, eight-view impostor as the Tree Kit LOD4.
         // Their pivots are stored in TEXCOORD2 so a combined chunk mesh still faces the camera
         // independently per tree instead of treating the whole chunk as one billboard.
+        // Kit.asset is intentionally stable: TreeKitBuilder updates this ScriptableObject in place.
+        // Cache identity must therefore include the generated build, not only the Unity object reference.
         private TreeKit _farAssetsKit;
+        private string _farAssetsBuildId;
         private Mesh[] _farMeshes;
         private Matrix4x4[] _farMeshToRoot;
         private Material _farMaterial;
@@ -171,7 +174,10 @@ namespace KAVS.World.Trees.Chopping
         public void BeginApply(TreeKit kit, Func<ulong, bool> isFelled, Action<ulong> markFelled,
                                bool interactive = true)
         {
-            if (_kit != kit)
+            bool kitReferenceChanged = _kit != kit;
+            bool kitBuildChanged = !kitReferenceChanged && _farAssetsKit == kit &&
+                !string.Equals(_farAssetsBuildId, kit != null ? kit.BuildId : null, StringComparison.Ordinal);
+            if (kitReferenceChanged || kitBuildChanged)
             {
                 ClearFarAssetCache();
                 ClearReusableSlotStacks();
@@ -486,7 +492,11 @@ namespace KAVS.World.Trees.Chopping
             if (_kit == null || !_kit.TryResolveEntryIndex(variant, out int entryIndex))
                 return false;
 
-            if (_farAssetsKit != _kit || _farMeshes == null || _farMeshes.Length != _kit.entries.Length)
+            // A successful Active Set bake changes BuildId while preserving the Kit object reference.
+            // Rebuild this cache before combining any tree from the new generation.
+            if (_farAssetsKit != _kit ||
+                !string.Equals(_farAssetsBuildId, _kit.BuildId, StringComparison.Ordinal) ||
+                _farMeshes == null || _farMeshes.Length != _kit.entries.Length)
                 BuildFarAssetCache();
 
             if (_farMeshes == null || entryIndex < 0 || entryIndex >= _farMeshes.Length ||
@@ -501,6 +511,7 @@ namespace KAVS.World.Trees.Chopping
         private void BuildFarAssetCache()
         {
             _farAssetsKit = _kit;
+            _farAssetsBuildId = _kit != null ? _kit.BuildId : null;
             int count = _kit != null && _kit.entries != null ? _kit.entries.Length : 0;
             _farMeshes = new Mesh[count];
             _farMeshToRoot = new Matrix4x4[count];
@@ -550,6 +561,7 @@ namespace KAVS.World.Trees.Chopping
         private void ClearFarAssetCache()
         {
             _farAssetsKit = null;
+            _farAssetsBuildId = null;
             _farMeshes = null;
             _farMeshToRoot = null;
             _farMaterial = null;
