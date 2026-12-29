@@ -3,6 +3,7 @@ using System.Collections;
 using System.Reflection;
 using UnityEngine;
 using KAVS.World;
+using KAVS.World.Trees;
 
 public static class Program
 {
@@ -21,6 +22,13 @@ public static class Program
         var field = instance.GetType().GetField(name, Flags);
         if (field == null) throw new Exception("Missing field: " + name);
         return field.GetValue(instance);
+    }
+
+    static void Set(object instance, string name, object value)
+    {
+        var field = instance.GetType().GetField(name, Flags);
+        if (field == null) throw new Exception("Missing field: " + name);
+        field.SetValue(instance, value);
     }
 
     static object Call(string method, params object[] args)
@@ -148,6 +156,156 @@ public static class Program
             }
         }
         return false;
+    }
+
+    static void TreeRepresentationHysteresisTest()
+    {
+        var active = (IDictionary)Get(terrain, "active");
+        var coord = new Unity.Mathematics.int2(0, 0);
+        if (!active.Contains(coord))
+        {
+            Check("tree representation handoff uses enter/exit hysteresis",
+                false, "chunk (0,0) was not resident");
+            return;
+        }
+
+        object chunk = active[coord];
+        bool oldHasProps = (bool)Get(chunk, "hasProps");
+        bool oldIndividualMode = (bool)Get(chunk, "hasIndividualTrees");
+        Vector3 oldPosition = (Vector3)Get(terrain, "treeInteractionLocalPosition");
+        bool initialOutsideEnter, farInsideEnter, farOutsideEnter, nearInsideExit, nearOutsideExit;
+
+        bool WantedAtDistance(float distance, bool hasProps, bool individual)
+        {
+            Set(chunk, "hasProps", hasProps);
+            Set(chunk, "hasIndividualTrees", individual);
+            Set(terrain, "treeInteractionLocalPosition",
+                new Vector3(terrain.chunkSize + distance, 0f, terrain.chunkSize * 0.5f));
+            return (bool)Call("IsIndividualTreesWanted", coord);
+        }
+
+        try
+        {
+            // The test chunk spans [0, chunkSize] in XZ; placing the anchor beyond +X
+            // makes the supplied distance equal to the nearest point on its AABB.
+            initialOutsideEnter = !WantedAtDistance(
+                TreeLODPolicy.NearRepresentationEnter + 1f, false, false);
+            farInsideEnter = WantedAtDistance(
+                TreeLODPolicy.NearRepresentationEnter - 1f, true, false);
+            farOutsideEnter = !WantedAtDistance(
+                TreeLODPolicy.NearRepresentationEnter + 1f, true, false);
+            nearInsideExit = WantedAtDistance(
+                TreeLODPolicy.NearRepresentationExit - 1f, true, true);
+            nearOutsideExit = !WantedAtDistance(
+                TreeLODPolicy.NearRepresentationExit + 1f, true, true);
+        }
+        finally
+        {
+            Set(chunk, "hasProps", oldHasProps);
+            Set(chunk, "hasIndividualTrees", oldIndividualMode);
+            Set(terrain, "treeInteractionLocalPosition", oldPosition);
+        }
+
+        Check("tree representation handoff uses enter/exit hysteresis",
+            initialOutsideEnter && farInsideEnter && farOutsideEnter &&
+            nearInsideExit && nearOutsideExit,
+            "far enters at " + TreeLODPolicy.NearRepresentationEnter +
+            " m; near exits at " + TreeLODPolicy.NearRepresentationExit + " m");
+    }
+
+    static void TreeRepresentationRefreshQueueTest()
+    {
+        var active = (IDictionary)Get(terrain, "active");
+        var coord = new Unity.Mathematics.int2(0, 0);
+        if (!active.Contains(coord))
+        {
+            Check("tree representation refresh can be queued for a populated active chunk",
+                false, "chunk (0,0) was not resident");
+            return;
+        }
+
+        object chunk = active[coord];
+        var chunkObject = Get(chunk, "go") as GameObject;
+        if (chunkObject == null || !chunkObject.activeSelf)
+        {
+            Check("tree representation refresh can be queued for a populated active chunk",
+                false, "chunk (0,0) was not active");
+            return;
+        }
+
+        object oldKit = Get(terrain, "runtimeTreeKit");
+        bool oldTrees = terrain.trees;
+        int oldTreeRadius = terrain.treeRadius;
+        var oldCenter = (Unity.Mathematics.int2)Get(terrain, "lastCenter");
+        bool oldAnchor = (bool)Get(terrain, "hasCollisionAnchor");
+        bool oldHasProps = (bool)Get(chunk, "hasProps");
+        bool oldIndividualMode = (bool)Get(chunk, "hasIndividualTrees");
+        var oldTreeChunk = Get(chunk, "treeChunk") as KAVS.World.Trees.Chopping.KAVSTreeChunk;
+        bool oldApplyFailed = oldTreeChunk != null && oldTreeChunk.ApplyFailed;
+        KAVS.World.Trees.Chopping.KAVSTreeChunk retryTreeChunk = oldTreeChunk;
+        bool createdRetryTreeChunk = false;
+        var queue = (IList)Get(terrain, "propQueue");
+
+        try
+        {
+            terrain.trees = true;
+            terrain.treeRadius = 1;
+            Set(terrain, "runtimeTreeKit", TreeKit.LoadDefault());
+            Set(terrain, "lastCenter", coord);
+            Set(terrain, "hasCollisionAnchor", false);
+            Set(chunk, "hasProps", true);
+            Set(chunk, "hasIndividualTrees", false);
+            queue.Clear();
+            Set(terrain, "propQueueHead", 0);
+
+            Call("QueueProps", coord);
+            bool refreshQueued = queue.Count == 1 &&
+                                 ((Unity.Mathematics.int2)queue[0]).Equals(coord);
+            bool publishedStatePreserved = (bool)Get(chunk, "hasProps") &&
+                                           !(bool)Get(chunk, "hasIndividualTrees");
+            Check("tree representation mode changes queue a refresh without clearing published props",
+                refreshQueued && publishedStatePreserved,
+                "far -> interactive mismatch queued; current far mode remains published");
+
+            queue.Clear();
+            Set(terrain, "propQueueHead", 0);
+            Set(chunk, "hasIndividualTrees", true);
+            Call("QueueProps", coord);
+            Check("unchanged tree representation does not queue a redundant Props rebuild",
+                queue.Count == 0, "matching published mode is not re-queued");
+
+            if (retryTreeChunk == null)
+            {
+                retryTreeChunk = chunkObject.AddComponent<KAVS.World.Trees.Chopping.KAVSTreeChunk>();
+                createdRetryTreeChunk = true;
+            }
+            retryTreeChunk.ApplyFailed = true;
+            Set(chunk, "treeChunk", retryTreeChunk);
+            Set(chunk, "hasProps", true);
+            Set(chunk, "hasIndividualTrees", true);
+            Call("QueueProps", coord);
+            Check("failed tree publication re-queues a Props rebuild even when representation mode is unchanged",
+                queue.Count == 1 && ((Unity.Mathematics.int2)queue[0]).Equals(coord),
+                "ApplyFailed overrides the hasProps/mode-match early-out");
+            retryTreeChunk.ApplyFailed = false;
+        }
+        finally
+        {
+            queue.Clear();
+            Set(terrain, "propQueueHead", 0);
+            Set(chunk, "hasProps", oldHasProps);
+            Set(chunk, "hasIndividualTrees", oldIndividualMode);
+            if (retryTreeChunk != null)
+                retryTreeChunk.ApplyFailed = oldApplyFailed;
+            if (createdRetryTreeChunk && retryTreeChunk != null)
+                UnityEngine.Object.DestroyImmediate(retryTreeChunk);
+            Set(chunk, "treeChunk", oldTreeChunk);
+            Set(terrain, "runtimeTreeKit", oldKit);
+            terrain.trees = oldTrees;
+            terrain.treeRadius = oldTreeRadius;
+            Set(terrain, "lastCenter", oldCenter);
+            Set(terrain, "hasCollisionAnchor", oldAnchor);
+        }
     }
 
     static void TerrainStreamingTest()
@@ -409,6 +567,9 @@ public static class Program
             terrain.EffectivePreloadRadius == terrain.terrainViewRadiusLimit + terrain.terrainPreloadMargin,
             "visible=" + terrain.EffectiveViewRadius + " preload=" + terrain.EffectivePreloadRadius +
             " margin=" + terrain.terrainPreloadMargin);
+
+        TreeRepresentationHysteresisTest();
+        TreeRepresentationRefreshQueueTest();
 
         int pooledBeforeShutdown = Count(Get(terrain, "terrainBufferPool"));
         Call("OnDisable");

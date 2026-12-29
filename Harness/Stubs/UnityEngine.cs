@@ -160,6 +160,9 @@ namespace UnityEngine
     {
         public Transform transform = new Transform();
         public bool activeSelf = true;
+        public bool activeInHierarchy => activeSelf &&
+            (transform.parent == null || transform.parent.gameObject == null ||
+             transform.parent.gameObject.activeInHierarchy);
         public GameObject() { transform.gameObject = this; }
         public GameObject(string n) : this() { name = n; }
         public void SetActive(bool b) { activeSelf = b; }

@@ -1,12 +1,9 @@
-#ifndef SOLARPUNK_COMMON_INCLUDED
-#define SOLARPUNK_COMMON_INCLUDED
+#ifndef KAVS_TREE_COMMON_INCLUDED
+#define KAVS_TREE_COMMON_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-#if defined(LOD_FADE_CROSSFADE)
-    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
-#endif
-
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 // set by KAVSTreeWind: xyz = direction, w = strength. All zero = built in gentle breeze.
 float4 _SPWind;
 
@@ -34,9 +31,11 @@ float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
               float shadowStrength, float backLight)
 {
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
-    Light probe = GetMainLight();
-    // leaves look up their shadow well toward the sun: a crown shades itself as masses, not card by card
-    float3 shadowPos = positionWS + probe.direction * (leaf ? 1.2 : 0.1);
+    // Read the main-light direction from URP's frame globals. GetMainLight below
+    // performs the single light fetch, including the shadow mask, cookie and fog attenuation.
+    float3 lightDirection = _MainLightPosition.xyz;
+    // Leaves look up their shadow well toward the sun: a crown shades itself as masses, not card by card.
+    float3 shadowPos = positionWS + lightDirection * (leaf ? 0.35 : 0.1);
     Light sun = GetMainLight(TransformWorldToShadowCoord(shadowPos), positionWS, half4(1, 1, 1, 1));
     float shadow = lerp(1.0, sun.shadowAttenuation, leaf ? shadowStrength : 0.85);
 
@@ -81,24 +80,6 @@ half3 SPLit(float3 albedo, float3 n, float3 positionWS, float4 positionCS, float
     data.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(positionCS);
     data.shadowMask = half4(1, 1, 1, 1);
     return UniversalFragmentPBR(data, surface).rgb;
-}
-
-// Foliage: PBR plus the light a thin leaf lets through (wrapped diffuse and a glow against the sun).
-half3 SPLitLeaf(float3 albedo, float3 n, float3 positionWS, float4 positionCS, float ao, float fog,
-                float smoothness, float wrap, float shadowStrength, float backLight)
-{
-    Light probe = GetMainLight();
-    float4 shadowCoord = TransformWorldToShadowCoord(positionWS + probe.direction * 1.2);
-    float3 color = SPLit(albedo, n, positionWS, positionCS, shadowCoord, smoothness, ao, fog);
-
-    Light sun = GetMainLight(shadowCoord, positionWS, half4(1, 1, 1, 1));
-    float shadow = lerp(1.0, sun.shadowAttenuation, shadowStrength) * sun.distanceAttenuation;
-    float ndl = dot(n, sun.direction);
-    float through = saturate((ndl + wrap) / (1.0 + wrap)) - saturate(ndl);
-    float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
-    float back = pow(saturate(-dot(v, sun.direction)), 4.0) * backLight;
-    color += albedo * sun.color * ((through + back) * shadow * ao);
-    return color;
 }
 
 float3 SPToLinear(float3 c)

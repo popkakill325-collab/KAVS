@@ -24,10 +24,10 @@ namespace KAVS.World.Trees
 
             int before = mesh.foliageTriangles.Count;
             Nuts(mesh, tree, palette, sway, detail);
-            if (detail != TreeDetail.Lod1)
+            if (detail <= TreeDetail.Lod1)
                 foreach (var f in tree.fronds) Stalk(mesh, f, head, palette, sway, detail);
 
-            int perLeaflet = detail == TreeDetail.Lod1 ? 1 : 3;
+            int perLeaflet = detail <= TreeDetail.Lod1 ? 3 : 1;
             int total = Mathf.Max(0, triangles - (mesh.foliageTriangles.Count - before) / 3) / perLeaflet;
             int placed = 0;
             for (int i = 0; i < tree.fronds.Count; i++)
@@ -80,7 +80,7 @@ namespace KAVS.World.Trees
                 previous = next;
             }
             float tone = Tone(f) + (f.phase - 0.5f) * 0.2f * s.colorVariation;
-            float overlap = detail == TreeDetail.Hero ? 1.35f : detail == TreeDetail.Lod0 ? 1.5f : 1.75f;
+            float overlap = detail == TreeDetail.Lod0 ? 1.35f : detail == TreeDetail.Lod1 ? 1.5f : 1.75f;
 
             for (int half = 0; half < 2; half++)
             {
@@ -112,7 +112,7 @@ namespace KAVS.World.Trees
                     Vector3 half0 = along * (width * 0.5f);
                     mesh.Add(p - half0, n, inner, Solid, w0);
                     mesh.Add(p + half0, n, inner, Solid, w0);
-                    int rows = detail == TreeDetail.Lod1 ? 0 : 1;
+                    int rows = detail <= TreeDetail.Lod1 ? 1 : 0;
                     for (int r = 1; r <= rows; r++)
                     {
                         const float q = 0.5f;
@@ -139,7 +139,7 @@ namespace KAVS.World.Trees
         /// <summary>Midrib: a thin three sided tube up close, a flat strip further away.</summary>
         private static void Stalk(TreeMeshData mesh, Limb f, Vector3 head, TreePalette pal, float sway, TreeDetail detail)
         {
-            bool tube = detail == TreeDetail.Hero;
+            bool tube = detail == TreeDetail.Lod0;
             int segments = tube ? 8 : 6, ring = tube ? 4 : 2, start = mesh.VertexCount;
             var colour = Paint(Color.Lerp(pal.light, new Color(0.82f, 0.76f, 0.36f), 0.35f), 0.85f);
             for (int i = 0; i <= segments; i++)
@@ -167,8 +167,8 @@ namespace KAVS.World.Trees
         /// <summary>Coconuts and the crown bulb (tone 2 marks the bulb).</summary>
         private static void Nuts(TreeMeshData mesh, TreeShape tree, TreePalette pal, float sway, TreeDetail detail)
         {
-            int lon = detail == TreeDetail.Hero ? 8 : detail == TreeDetail.Lod0 ? 5 : 4;
-            int lat = detail == TreeDetail.Hero ? 5 : detail == TreeDetail.Lod0 ? 3 : 2;
+            int lon = detail == TreeDetail.Lod0 ? 8 : detail == TreeDetail.Lod1 ? 5 : 4;
+            int lat = detail == TreeDetail.Lod0 ? 5 : detail == TreeDetail.Lod1 ? 3 : 2;
             var wind = new Vector4(sway, 0f, 0f, 0.001f);
             foreach (var nut in tree.nuts)
             {

@@ -15,23 +15,47 @@ namespace KAVS.World.Trees.Editor
     public static class TreeKitBuilder
     {
         public const string DefaultFolder = "Assets/Game/World/Trees/Resources/KAVSTreeKit";
-        // LOD group order: LOD0.1 (hero), LOD0, LOD1, impostor
-        public static readonly string[] LevelNames = { "LOD0.1", "LOD0", "LOD1", "LOD2" };
-        // screen relative height at which each level hands over to the next; the last value culls
-        private static readonly float[] Transitions = { 0.55f, 0.27f, 0.12f, 0.012f };
+        public const string ActiveKitPath = DefaultFolder + "/ForestKit/Kit.asset";
+        public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
+        // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
+        // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
+        // r13: rebuild all impostor atlases and LOD4 meshes with a level, upright billboard projection.
+        public const string BuildRevision = "2026-12-29-r13";
+        private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
+        // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
+        public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
+        private const int ImpostorLodIndex = 3;
+        // Keep the accepted tree-height reference size. Runtime converts the island's world
+        // distance bands to screen-relative LOD thresholds for the active camera and instance scale.
+        private const float LodDistanceSizeMultiplier = 0.36f;
+        private static readonly float[] LodDistances =
+        {
+            TreeLODPolicy.FullDetailEnd,
+            TreeLODPolicy.MidDetailEnd,
+            TreeLODPolicy.ReducedDetailEnd,
+            TreeLODPolicy.ImpostorEnd
+        };
 
-        [MenuItem("Tools/KAVS/Trees/Build Tree Kit")]
+        private static float GetBakedTransition(int lod, float treeHeight)
+        {
+            float referenceSize = Mathf.Max(0.01f, treeHeight) * LodDistanceSizeMultiplier;
+            return TreeLODPolicy.ScreenRelativeHeight(
+                referenceSize, LodDistances[lod], TreeLODPolicy.FallbackFieldOfView);
+        }
+
+        // Kept as a code entry point for older internal callers; Tree Studio is the only user-facing build surface.
         public static void BuildForestKit()
         {
-            var kit = Build(ForestLayout.DefaultVariants(), DefaultFolder + "/ForestKit");
+            var variants = ForestLayout.DefaultVariants();
+            var kit = BuildActiveSet(variants, TreeKit.FullSpeciesMask, "legacy-default");
             if (kit != null) Selection.activeObject = kit;
         }
 
-        [MenuItem("Tools/KAVS/Trees/Add Test Forest To Scene")]
         public static void AddDemoForest()
         {
-            var kit = AssetDatabase.LoadAssetAtPath<TreeKit>(DefaultFolder + "/ForestKit/Kit.asset");
-            if (kit == null) kit = Build(ForestLayout.DefaultVariants(), DefaultFolder + "/ForestKit");
+            var kit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
+            if (kit == null)
+                kit = BuildActiveSet(ForestLayout.DefaultVariants(), TreeKit.FullSpeciesMask, "test-forest");
             if (kit == null) return;
             var root = new GameObject("KAVS Test Forest");
             Undo.RegisterCreatedObjectUndo(root, "Add KAVS Test Forest");
@@ -45,7 +69,10 @@ namespace KAVS.World.Trees.Editor
             Selection.activeGameObject = root;
         }
 
-        public static TreeKit Build(IList<TreeSettings> variants, string folder)
+        public static TreeKit Build(IList<TreeSettings> variants, string folder) =>
+            BuildInternal(variants, folder, true);
+
+        private static TreeKit BuildInternal(IList<TreeSettings> variants, string folder, bool upgradePlacedTrees)
         {
             var cardShader = Shader.Find("KAVS/World/Trees/Cards");
             var impostorShader = Shader.Find("KAVS/World/Trees/Impostor");
@@ -66,6 +93,10 @@ namespace KAVS.World.Trees.Editor
                 var card = new Material(cardShader) { name = "TreeCards", enableInstancing = true };
                 card.SetTexture("_BaseMap", texture);
                 card.SetTexture("_BarkMaps", barkMaps);
+                // Tree foliage uses one shared painted-toon lighting path in every LOD.
+                card.SetFloat("_ShadowStrength", 0.72f);
+                card.SetFloat("_Translucency", 0.12f);
+                card.SetFloat("_VolumeShading", 0.98f);
                 card = Save(card, folder + "/TreeCards.mat");
 
                 int cell = ImpostorCellSize(), rows = variants.Count, width = cell * ImpostorBaker.Views, height = cell * rows;
@@ -89,12 +120,12 @@ namespace KAVS.World.Trees.Editor
                     for (int d = 0; d < levels.Length; d++)
                         meshes[i][d] = GpuOnly(Save(TreeMeshUtility.ToMesh(levels[d], id + "_" + LevelNames[d]),
                             folder + "/" + id + "_" + LevelNames[d] + ".asset"));
-                    meshes[i][levels.Length] = Save(TreeMeshUtility.ImpostorMesh(image.frame, i, rows, id + "_LOD2"),
-                        folder + "/" + id + "_LOD2.asset");
+                    meshes[i][levels.Length] = Save(TreeMeshUtility.ImpostorMesh(image.frame, i, rows, id + "_LOD4"),
+                        folder + "/" + id + "_LOD4.asset");
                     bounds[i] = shape.height;
                     var facts = ScriptableObject.CreateInstance<KAVSTreeData>();
                     facts.name = id + "_Data";
-                    facts.Fill(shape);
+                    facts.Fill(shape, levels[0]);
                     data[i] = Save(facts, folder + "/" + id + "_Data.asset");
                 }
 
@@ -118,6 +149,9 @@ namespace KAVS.World.Trees.Editor
                 albedoTexture = GpuOnly(Save(albedoTexture, folder + "/ImpostorAlbedo.asset"));
                 normalTexture = GpuOnly(Save(normalTexture, folder + "/ImpostorNormal.asset"));
                 var impostor = new Material(impostorShader) { name = "Impostor", enableInstancing = true };
+                impostor.SetFloat("_MaxViewDistance", TreeLODPolicy.ImpostorEnd);
+                impostor.SetFloat("_ShadowStrength", 0.72f);
+                impostor.SetFloat("_Translucency", 0.12f);
                 impostor.SetTexture("_AlbedoMap", albedoTexture);
                 impostor.SetTexture("_NormalMap", normalTexture);
                 impostor.SetVector("_AtlasScale", new Vector4(
@@ -129,38 +163,55 @@ namespace KAVS.World.Trees.Editor
                 {
                     var settings = variants[i];
                     var root = new GameObject(settings.species + "_" + settings.seed);
-                    var lods = new LOD[LevelNames.Length];
-                    for (int lod = 0; lod < lods.Length; lod++)
+                    try
                     {
-                        var child = new GameObject(LevelNames[lod]);
-                        child.transform.SetParent(root.transform, false);
-                        child.AddComponent<MeshFilter>().sharedMesh = meshes[i][lod];
-                        var renderer = child.AddComponent<MeshRenderer>();
-                        renderer.sharedMaterial = lod == lods.Length - 1 ? impostor : card;
-                        // PBR takes ambient light and reflections from the scene, like the chopped logs
-                        renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
-                        renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
-                        lods[lod] = new LOD(Transitions[lod], new Renderer[] { renderer });
+                        var lods = new LOD[LevelNames.Length];
+                        for (int lod = 0; lod < lods.Length; lod++)
+                        {
+                            var child = new GameObject(LevelNames[lod]);
+                            child.transform.SetParent(root.transform, false);
+                            child.AddComponent<MeshFilter>().sharedMesh = meshes[i][lod];
+                            var renderer = child.AddComponent<MeshRenderer>();
+                            renderer.sharedMaterial = lod == ImpostorLodIndex ? impostor : card;
+                            renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
+                            renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
+                            // The two-triangle camera-facing impostor should not cast a detached billboard shadow.
+                            renderer.shadowCastingMode = lod == ImpostorLodIndex
+                                ? ShadowCastingMode.Off
+                                : ShadowCastingMode.On;
+                            var lodData = new LOD(GetBakedTransition(lod, bounds[i]), new Renderer[] { renderer });
+                            // Cross-fade uses the same camera-position band in colour, shadow and depth passes.
+                            lodData.fadeTransitionWidth = TreeLODPolicy.CrossFadeWidth;
+                            lods[lod] = lodData;
+                        }
+                        var group = root.AddComponent<LODGroup>();
+                        group.fadeMode = LODFadeMode.CrossFade;
+                        group.animateCrossFading = false;
+                        group.SetLODs(lods);
+                        // switch on tree height, not on crown width
+                        group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
+                        group.size = bounds[i] * LodDistanceSizeMultiplier;
+                        var info = root.AddComponent<KAVSTreeInfo>();
+                        info.data = data[i];
+                        var prefab = PrefabUtility.SaveAsPrefabAsset(root,
+                            folder + "/" + i + "_" + root.name + ".prefab");
+                        if (prefab == null)
+                            throw new InvalidOperationException("Failed to save tree prefab for Active Set slot " + i + ".");
+                        entries[i] = new TreeKit.Entry { prefab = prefab, settings = settings.Clone() };
                     }
-                    var group = root.AddComponent<LODGroup>();
-                    group.fadeMode = LODFadeMode.CrossFade;
-                    group.animateCrossFading = true;
-                    group.SetLODs(lods);
-                    // switch on tree height, not on crown width
-                    group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
-                    group.size = bounds[i];
-                    var info = root.AddComponent<KAVSTreeInfo>();
-                    info.data = data[i];
-                    var prefab = PrefabUtility.SaveAsPrefabAsset(root, folder + "/" + i + "_" + root.name + ".prefab");
-                    UnityEngine.Object.DestroyImmediate(root);
-                    entries[i] = new TreeKit.Entry { prefab = prefab, settings = settings.Clone() };
+                    finally
+                    {
+                        if (root != null)
+                            UnityEngine.Object.DestroyImmediate(root);
+                    }
                 }
                 var kit = ScriptableObject.CreateInstance<TreeKit>();
                 kit.name = "Kit";
                 kit.entries = entries;
                 kit = Save(kit, folder + "/Kit.asset");
                 AssetDatabase.SaveAssets();
-                UpgradePlacedTrees(kit);
+                if (upgradePlacedTrees)
+                    UpgradePlacedTrees(kit);
                 return kit;
             }
             finally
@@ -168,6 +219,438 @@ namespace KAVS.World.Trees.Editor
                 EditorUtility.ClearProgressBar();
             }
         }
+
+
+        /// <summary>
+        /// Builds into an isolated version folder first. The live Resources Kit is updated only after
+        /// all prefabs, meshes, materials and four LOD levels have passed validation.
+        /// </summary>
+        public static TreeKit BuildActiveSet(IList<TreeSettings> variants, int activeSpeciesMask, string fingerprint)
+        {
+            int required = ForestLayout.VariantCount;
+            if ((activeSpeciesMask & TreeKit.FullSpeciesMask) == 0)
+            {
+                Debug.LogError("[KAVS Trees] At least one tree species must remain enabled in the Active Set.");
+                return null;
+            }
+
+            if (variants == null || variants.Count != required)
+            {
+                Debug.LogError("[KAVS Trees] Active Set must contain exactly " + required +
+                               " ordered slots (one per regular species and two for Palm).");
+                return null;
+            }
+
+            for (int i = 0; i < variants.Count; i++)
+            {
+                int expectedSpeciesIndex = ForestLayout.GetSpeciesIndexForVariant(i);
+                if (variants[i] == null || (int)variants[i].species != expectedSpeciesIndex)
+                {
+                    Debug.LogError("[KAVS Trees] Active Set slot " + i +
+                                   " must belong to species " + (TreeSpecies)expectedSpeciesIndex + ".");
+                    return null;
+                }
+
+                if (!ValidateSettings(variants[i], out string validationError))
+                {
+                    Debug.LogError("[KAVS Trees] Active Set slot " + i + " is invalid: " + validationError);
+                    return null;
+                }
+            }
+
+            string buildId = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + "_" +
+                             Guid.NewGuid().ToString("N").Substring(0, 8);
+            string outputFolder = GeneratedRoot + "/Build_" + buildId;
+            string kitDirectory = DefaultFolder + "/ForestKit";
+            TreeKit activeKit = null;
+            TreeKit rollback = null;
+            bool createdActiveKit = false;
+            bool activated = false;
+
+            try
+            {
+                Directory.CreateDirectory(GeneratedRoot);
+                Directory.CreateDirectory(kitDirectory);
+                AssetDatabase.Refresh();
+
+                TreeKit stagedKit = BuildInternal(variants, outputFolder, false);
+                if (stagedKit == null)
+                    throw new InvalidOperationException("The staged Tree Kit builder returned no asset.");
+
+                ValidateBakedKit(stagedKit, variants.Count);
+                stagedKit.SetBuildState(activeSpeciesMask, buildId, outputFolder, fingerprint,
+                    DateTime.UtcNow.ToString("O"));
+                EditorUtility.SetDirty(stagedKit);
+                AssetDatabase.SaveAssets();
+
+                activeKit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
+                if (activeKit == null)
+                {
+                    activeKit = ScriptableObject.CreateInstance<TreeKit>();
+                    activeKit.name = "Kit";
+                    AssetDatabase.CreateAsset(activeKit, ActiveKitPath);
+                    createdActiveKit = true;
+                }
+                else
+                {
+                    rollback = UnityEngine.Object.Instantiate(activeKit);
+                    rollback.hideFlags = HideFlags.HideAndDontSave;
+                }
+
+                // Preserve the stable Kit.asset GUID so Resources.Load and existing references stay valid.
+                EditorUtility.CopySerialized(stagedKit, activeKit);
+                activeKit.name = "Kit";
+                activeKit.SetBuildState(activeSpeciesMask, buildId, outputFolder, fingerprint,
+                    DateTime.UtcNow.ToString("O"));
+                EditorUtility.SetDirty(activeKit);
+                AssetDatabase.SaveAssets();
+                activated = true;
+
+                if (rollback != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(rollback);
+                    rollback = null;
+                }
+
+                // The staged Kit was only a build result container. Runtime now points at the stable Kit.asset.
+                // Its deletion is housekeeping: after activation, a cleanup hiccup must not invalidate the live Kit.
+                try
+                {
+                    if (!AssetDatabase.DeleteAsset(outputFolder + "/Kit.asset"))
+                        Debug.LogWarning("[KAVS Trees] Active Set is live, but the staged Kit wrapper could not be removed.");
+                    AssetDatabase.SaveAssets();
+                }
+                catch (Exception cleanupException)
+                {
+                    Debug.LogWarning("[KAVS Trees] Active Set is live, but staged Kit wrapper cleanup failed: " +
+                                     cleanupException.Message);
+                }
+
+                Debug.Log("[KAVS Trees] Active Set built and validated: " + variants.Count +
+                          " variants, build " + buildId + ". Previous generated assets were left untouched for review.");
+                return activeKit;
+            }
+            catch (Exception exception)
+            {
+                if (!activated && activeKit != null && rollback != null)
+                {
+                    EditorUtility.CopySerialized(rollback, activeKit);
+                    EditorUtility.SetDirty(activeKit);
+                    AssetDatabase.SaveAssets();
+                }
+                else if (!activated && createdActiveKit && AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(ActiveKitPath) != null)
+                {
+                    AssetDatabase.DeleteAsset(ActiveKitPath);
+                }
+
+                if (rollback != null)
+                    UnityEngine.Object.DestroyImmediate(rollback);
+                if (!activated && AssetDatabase.IsValidFolder(outputFolder))
+                    AssetDatabase.DeleteAsset(outputFolder);
+
+                Debug.LogError("[KAVS Trees] Active Set build failed. The previous runtime Kit was preserved.");
+                Debug.LogException(exception);
+                return null;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+                AssetDatabase.Refresh();
+            }
+        }
+
+        private static void ValidateBakedKit(TreeKit kit, int expectedEntries)
+        {
+            if (kit == null || kit.entries == null || kit.entries.Length != expectedEntries)
+                throw new InvalidOperationException("Baked Tree Kit entry count is invalid.");
+
+            for (int i = 0; i < kit.entries.Length; i++)
+            {
+                GameObject prefab = kit.entries[i].prefab;
+                if (prefab == null)
+                    throw new InvalidOperationException("Baked Tree Kit contains a missing prefab at slot " + i + ".");
+
+                LODGroup group = prefab.GetComponent<LODGroup>();
+                LOD[] lods = group != null ? group.GetLODs() : null;
+                if (lods == null || lods.Length != LevelNames.Length)
+                    throw new InvalidOperationException("Tree " + prefab.name + " does not contain all four visual LOD levels.");
+
+                KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
+                if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
+                    throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
+                if (group.animateCrossFading || group.fadeMode != LODFadeMode.CrossFade)
+                    throw new InvalidOperationException("Tree " + prefab.name + " must use position-based LOD cross-fading.");
+                if (Mathf.Abs(group.size - info.data.height * LodDistanceSizeMultiplier) > Mathf.Max(0.01f, info.data.height * LodDistanceSizeMultiplier * 0.001f))
+                    throw new InvalidOperationException("Tree " + prefab.name + " has an invalid calibrated LODGroup.size.");
+
+                for (int lod = 0; lod < lods.Length; lod++)
+                {
+                    if (!Mathf.Approximately(lods[lod].fadeTransitionWidth, TreeLODPolicy.CrossFadeWidth))
+                        throw new InvalidOperationException("Tree " + prefab.name + " has an invalid cross-fade width in LOD" + lod + ".");
+                    float expectedTransition = GetBakedTransition(lod, info.data.height);
+                    if (!Mathf.Approximately(lods[lod].screenRelativeTransitionHeight, expectedTransition))
+                        throw new InvalidOperationException("Tree " + prefab.name + " has an outdated screen-size threshold in LOD" + lod + ".");
+
+                    Renderer[] renderers = lods[lod].renderers;
+                    if (renderers == null || renderers.Length != 1 || renderers[0] == null ||
+                        renderers[0].sharedMaterial == null || renderers[0].sharedMaterial.shader == null)
+                        throw new InvalidOperationException("Tree " + prefab.name + " has an incomplete LOD" + lod + ".");
+
+                    MeshFilter filter = renderers[0].GetComponent<MeshFilter>();
+                    Mesh mesh = filter != null ? filter.sharedMesh : null;
+                    if (mesh == null || mesh.vertexCount == 0 || mesh.subMeshCount <= 0)
+                        throw new InvalidOperationException("Tree " + prefab.name + " has no valid mesh in LOD" + lod + ".");
+
+                    int triangleCount = 0;
+                    for (int subMesh = 0; subMesh < mesh.subMeshCount; subMesh++)
+                        triangleCount += (int)(mesh.GetIndexCount(subMesh) / 3UL);
+
+                    if (lod == ImpostorLodIndex)
+                    {
+                        if (triangleCount != 2 || mesh.vertexCount != 4)
+                            throw new InvalidOperationException("Tree " + prefab.name +
+                                " LOD4 must remain a two-triangle, four-vertex impostor.");
+                    }
+                    else
+                    {
+                        TreeDetail detail = (TreeDetail)lod;
+                        if (triangleCount < GameTreeGenerator.MinTriangles(detail) ||
+                            triangleCount > GameTreeGenerator.MaxTriangles(detail))
+                            throw new InvalidOperationException("Tree " + prefab.name + " LOD" + lod +
+                                " is outside its generated triangle budget (" + triangleCount + ").");
+                    }
+
+                    string expectedShader = lod == ImpostorLodIndex
+                        ? "KAVS/World/Trees/Impostor"
+                        : "KAVS/World/Trees/Cards";
+                    if (!string.Equals(renderers[0].sharedMaterial.shader.name, expectedShader, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Tree " + prefab.name + " uses the wrong shader in LOD" + lod + ".");
+                }
+            }
+        }
+
+        public sealed class CleanupGroup
+        {
+            public string root;
+            public int assetCount;
+        }
+
+        public sealed class CleanupReport
+        {
+            public string blockingMessage;
+            public readonly List<string> safePaths = new List<string>();
+            public readonly List<string> referencedPaths = new List<string>();
+            public readonly List<CleanupGroup> safeGroups = new List<CleanupGroup>();
+            public readonly List<CleanupGroup> protectedGroups = new List<CleanupGroup>();
+            public int CandidateCount => safePaths.Count + referencedPaths.Count;
+        }
+
+        /// <summary>
+        /// Audits only KAVS-generated Tree Kit locations. A generation is offered as one selection
+        /// unit; if any asset in it is referenced from outside, the whole generation is protected.
+        /// </summary>
+        public static CleanupReport AnalyzeCleanup()
+        {
+            var report = new CleanupReport();
+            TreeKit activeKit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
+            string activeRoot = activeKit != null ? NormalizePath(activeKit.GeneratedRoot) : string.Empty;
+            if (activeKit == null || string.IsNullOrEmpty(activeKit.BuildId) ||
+                string.IsNullOrEmpty(activeRoot) || !AssetDatabase.IsValidFolder(activeRoot))
+            {
+                report.blockingMessage =
+                    "Cleanup is locked until Tree Studio has successfully baked and activated a versioned Active Set.";
+                return report;
+            }
+
+            var candidateRoots = new List<string>();
+            if (AssetDatabase.IsValidFolder(LegacyForestKitFolder))
+                candidateRoots.Add(LegacyForestKitFolder);
+            if (Directory.Exists(GeneratedRoot))
+            {
+                foreach (string directory in Directory.GetDirectories(GeneratedRoot))
+                {
+                    string root = NormalizePath(directory);
+                    string prefix = GeneratedRoot + "/Build_";
+                    if (root.StartsWith(prefix, StringComparison.Ordinal) &&
+                        !string.Equals(root, activeRoot, StringComparison.Ordinal) &&
+                        AssetDatabase.IsValidFolder(root))
+                        candidateRoots.Add(root);
+                }
+            }
+
+            var candidatesByRoot = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var allCandidates = new HashSet<string>();
+            foreach (string root in candidateRoots)
+            {
+                string[] guids = AssetDatabase.FindAssets(string.Empty, new[] { root });
+                var rootCandidates = new List<string>();
+                foreach (string guid in guids)
+                {
+                    string path = NormalizePath(AssetDatabase.GUIDToAssetPath(guid));
+                    if (string.IsNullOrEmpty(path) || AssetDatabase.IsValidFolder(path) ||
+                        string.Equals(path, ActiveKitPath, StringComparison.Ordinal))
+                        continue;
+                    if (allCandidates.Add(path))
+                        rootCandidates.Add(path);
+                }
+                if (rootCandidates.Count > 0)
+                    candidatesByRoot[root] = rootCandidates;
+            }
+
+            if (allCandidates.Count == 0)
+                return report;
+
+            var externalAssets = new List<string>();
+            foreach (string path in AssetDatabase.GetAllAssetPaths())
+            {
+                string normalized = NormalizePath(path);
+                if (!string.IsNullOrEmpty(normalized) && !AssetDatabase.IsValidFolder(normalized) &&
+                    !allCandidates.Contains(normalized))
+                    externalAssets.Add(normalized);
+            }
+
+            var externallyReferenced = new HashSet<string>();
+            if (externalAssets.Count > 0)
+            {
+                // Recursive dependencies catch scene -> prefab -> mesh/material/texture references.
+                foreach (string dependency in AssetDatabase.GetDependencies(externalAssets.ToArray(), true))
+                    externallyReferenced.Add(NormalizePath(dependency));
+            }
+
+            foreach (KeyValuePair<string, List<string>> group in candidatesByRoot)
+            {
+                bool protectedByReference = false;
+                foreach (string candidate in group.Value)
+                {
+                    if (externallyReferenced.Contains(candidate))
+                    {
+                        protectedByReference = true;
+                        report.referencedPaths.Add(candidate);
+                    }
+                    else
+                    {
+                        report.safePaths.Add(candidate);
+                    }
+                }
+
+                var summary = new CleanupGroup { root = group.Key, assetCount = group.Value.Count };
+                if (protectedByReference)
+                {
+                    report.protectedGroups.Add(summary);
+                    // Do not offer partial deletion: keep an entire generation intact if anything uses it.
+                    foreach (string candidate in group.Value)
+                    {
+                        report.safePaths.Remove(candidate);
+                        if (!externallyReferenced.Contains(candidate))
+                            report.referencedPaths.Add(candidate);
+                    }
+                }
+                else
+                {
+                    report.safeGroups.Add(summary);
+                }
+            }
+
+            report.safePaths.Sort(StringComparer.Ordinal);
+            report.referencedPaths.Sort(StringComparer.Ordinal);
+            report.safeGroups.Sort((a, c) => string.CompareOrdinal(a.root, c.root));
+            report.protectedGroups.Sort((a, c) => string.CompareOrdinal(a.root, c.root));
+            return report;
+        }
+
+        /// <summary>
+        /// Re-audits immediately before deleting selected generations. Any generation that gained
+        /// an external dependency since review is preserved in full.
+        /// </summary>
+        public static int DeleteSafeGroups(CleanupReport reviewedReport, HashSet<string> selectedRoots)
+        {
+            if (reviewedReport == null || selectedRoots == null || selectedRoots.Count == 0)
+                return 0;
+
+            var reviewedRoots = new HashSet<string>(StringComparer.Ordinal);
+            foreach (CleanupGroup group in reviewedReport.safeGroups)
+                if (group != null && !string.IsNullOrEmpty(group.root))
+                    reviewedRoots.Add(NormalizePath(group.root));
+
+            CleanupReport fresh = AnalyzeCleanup();
+            if (!string.IsNullOrEmpty(fresh.blockingMessage))
+                return 0;
+
+            int deleted = 0;
+            foreach (CleanupGroup group in fresh.safeGroups)
+            {
+                string root = NormalizePath(group.root);
+                if (!reviewedRoots.Contains(root) || !selectedRoots.Contains(root))
+                    continue;
+
+                if (string.Equals(root, LegacyForestKitFolder, StringComparison.Ordinal))
+                {
+                    foreach (string path in fresh.safePaths)
+                        if (IsInside(path, root) && AssetDatabase.DeleteAsset(path))
+                            deleted++;
+                }
+                else if (root.StartsWith(GeneratedRoot + "/Build_", StringComparison.Ordinal) &&
+                         AssetDatabase.IsValidFolder(root))
+                {
+                    // A generated version folder is our own complete output unit.
+                    if (AssetDatabase.DeleteAsset(root))
+                        deleted += group.assetCount;
+                }
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            return deleted;
+        }
+
+        private static bool IsInside(string path, string root) =>
+            !string.IsNullOrEmpty(path) && path.StartsWith(root + "/", StringComparison.Ordinal);
+
+        private static string NormalizePath(string path) => string.IsNullOrEmpty(path)
+            ? string.Empty
+            : path.Replace('\\', '/');
+
+        private static bool ValidateSettings(TreeSettings settings, out string error)
+        {
+            if (settings == null)
+            {
+                error = "settings are missing";
+                return false;
+            }
+
+            if (!Enum.IsDefined(typeof(TreeSpecies), settings.species) ||
+                !Enum.IsDefined(typeof(TreeColorway), settings.colorway))
+            {
+                error = "species or colourway enum is out of range";
+                return false;
+            }
+
+            if (!InRange(settings.height, 0.5f, 1.6f) ||
+                !InRange(settings.crownWidth, 0.6f, 1.5f) ||
+                !InRange(settings.trunkThickness, 0.6f, 1.6f) ||
+                !InRange(settings.foliageDensity, 0.6f, 1.25f) ||
+                !InRange(settings.leafSize, 0.6f, 1.5f) ||
+                !InRange(settings.asymmetry, 0f, 1f) ||
+                !InRange(settings.gnarliness, 0f, 1f) ||
+                !InRange(settings.colorVariation, 0f, 1f) ||
+                !IsFinite(settings.leafTint.r) || !IsFinite(settings.leafTint.g) ||
+                !IsFinite(settings.leafTint.b) || !IsFinite(settings.leafTint.a) ||
+                !IsFinite(settings.barkTint.r) || !IsFinite(settings.barkTint.g) ||
+                !IsFinite(settings.barkTint.b) || !IsFinite(settings.barkTint.a))
+            {
+                error = "one or more dimensions, density or colour values are outside the supported range";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private static bool InRange(float value, float min, float max) =>
+            IsFinite(value) && value >= min && value <= max;
+
+        private static bool IsFinite(float value) =>
+            !float.IsNaN(value) && !float.IsInfinity(value);
 
         private static bool Mobile
         {

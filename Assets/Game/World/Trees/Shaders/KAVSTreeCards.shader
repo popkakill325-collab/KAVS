@@ -15,9 +15,7 @@ Shader "KAVS/World/Trees/Cards"
         [NoScaleOffset] _BarkMaps ("Bark layers (r shade, gb normal, a smoothness)", 2DArray) = "" {}
         _BarkNormal ("Bark normal strength", Range(0, 2)) = 1
         _BarkSmoothness ("Bark smoothness scale", Range(0, 1)) = 1
-        _LeafPBR ("Leaf PBR (0 = painted toon)", Range(0, 1)) = 1
-        _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.22
-        _LeafWrap ("Light through leaves", Range(0, 1)) = 0.5
+        _VolumeShading ("Canopy volume shading", Range(0, 1)) = 0.98
         [HideInInspector] _CutHeight ("Set while chopping: wood below is gone", Float) = -1000
     }
 
@@ -28,13 +26,15 @@ Shader "KAVS/World/Trees/Cards"
 
         HLSLINCLUDE
         #include "KAVSTreeCommon.hlsl"
+        #include "KAVSTreeCanopy.hlsl"
 
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D_ARRAY(_BarkMaps); SAMPLER(sampler_BarkMaps);
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             float _ShadeScale, _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
-            float _BarkNormal, _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap, _CutHeight;
+            float _BarkNormal, _BarkSmoothness, _CutHeight;
+            float _VolumeShading;
         CBUFFER_END
 
         struct Attributes
@@ -44,6 +44,7 @@ Shader "KAVS/World/Trees/Cards"
             float4 color : COLOR;
             float4 uv0 : TEXCOORD0;      // xy texture, zw card corner in metres (zero on bark)
             float4 wind : TEXCOORD1;
+            float4 crownVolume : TEXCOORD2;
             float4 tangentOS : TANGENT;  // bark only: xyz tangent, w = -(1 + bark layer)
             UNITY_VERTEX_INPUT_INSTANCE_ID
         };
@@ -59,6 +60,7 @@ Shader "KAVS/World/Trees/Cards"
             float4 tangentWS : TEXCOORD4;
             nointerpolation float layer : TEXCOORD5;
             float heightOS : TEXCOORD6;
+            float4 crownVolume : TEXCOORD7;
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
@@ -70,12 +72,19 @@ Shader "KAVS/World/Trees/Cards"
             UNITY_SETUP_INSTANCE_ID(input);
             UNITY_TRANSFER_INSTANCE_ID(input, o);
             UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-            float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-            positionWS += SPWindOffset(positionWS, input.wind, _WindAmount);
-
             float2 corner = input.uv0.zw;
             float card = dot(corner, corner) > 1e-8 ? 1.0 : 0.0;
             float leaf = max(card, step(0.0005, input.wind.w));
+            float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
+
+            // Compute canopy shading from the fixed card centre before its billboard corners
+            // are expanded. This keeps the normal field fixed as the camera rotates.
+            float3 normalWS = TransformObjectToWorldNormal(input.normalOS);
+            if (leaf > 0.5 && input.crownVolume.w > 0.001)
+                normalWS = KAVSTreeCanopyNormal(input.positionOS.xyz, input.crownVolume,
+                                                normalWS, _VolumeShading);
+
+            positionWS += SPWindOffset(positionWS, input.wind, _WindAmount);
             if (card > 0.5)
             {
                 // every card shivers a little around its centre
@@ -90,9 +99,11 @@ Shader "KAVS/World/Trees/Cards"
 
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
-            o.normalWS = TransformObjectToWorldNormal(input.normalOS);
+
+            o.normalWS = normalWS;
             // zero on leaves, so not normalised here
             o.tangentWS = float4(TransformObjectToWorldDir(input.tangentOS.xyz, false), -GetOddNegativeScale());
+            o.crownVolume = input.crownVolume;
             o.layer = max(0.0, round(-input.tangentOS.w) - 1.0);
             o.heightOS = input.positionOS.y;
             o.color = input.color;
@@ -111,12 +122,19 @@ Shader "KAVS/World/Trees/Cards"
         // Returns the painted shade, discarding the transparent parts of leaf cards.
         float SampleAndClip(Varyings input)
         {
-            float4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy);
-            bool painted = input.uv.z > 0.5 && input.uv.x >= 0.0;
-            clip(painted ? tex.a - _Cutoff : 1.0);
-            // a felled tree leaves the wood below the cut to its stump
-            clip(input.uv.z > 0.5 ? 1.0 : input.heightOS - _CutHeight);
-            return painted ? tex.r * _ShadeScale : 1.0;
+            LODFadeCrossFade(input.positionCS);
+            bool leaf = input.uv.z > 0.5;
+            bool painted = leaf && input.uv.x >= 0.0;
+            if (painted)
+            {
+                float4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy);
+                clip(tex.a - _Cutoff);
+                return tex.r * _ShadeScale;
+            }
+
+            // Solid palm geometry has no atlas coverage; bark still respects the chop plane.
+            clip(leaf ? 1.0 : input.heightOS - _CutHeight);
+            return 1.0;
         }
 
         float4 SampleBark(Varyings input)
@@ -128,7 +146,14 @@ Shader "KAVS/World/Trees/Cards"
         float3 SurfaceNormal(Varyings input, float4 bark)
         {
             float3 n = normalize(input.normalWS);
-            if (input.uv.z > 0.5) return n;
+            if (input.uv.z > 0.5)
+            {
+                // Canopy normals were evaluated once at the card centre in Build().
+                if (input.crownVolume.w > 0.001)
+                    return n;
+                float3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
+                return dot(n, view) < 0.0 ? -n : n;
+            }
             float3 t = normalize(input.tangentWS.xyz);
             float3 b = cross(n, t) * input.tangentWS.w;
             float2 xy = (bark.gb * 2.0 - 1.0) * _BarkNormal;
@@ -151,8 +176,8 @@ Shader "KAVS/World/Trees/Cards"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -161,22 +186,19 @@ Shader "KAVS/World/Trees/Cards"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float shade = SampleAndClip(input);
-                float4 bark = SampleBark(input);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
-                float3 n = SurfaceNormal(input, bark);
                 float3 color;
                 if (input.uv.z > 0.5)
                 {
+                    // Foliage normals are fully described by the card/canopy data; no bark-array fetch is needed.
+                    float3 n = SurfaceNormal(input, float4(0, 0, 0, 0));
                     float3 albedo = SPToLinear(saturate(input.color.rgb * shade));
-                    float3 painted = SPToon(albedo, n, input.positionWS, input.color.a, true, _ShadowStrength, _Translucency);
-                    float3 lit = SPLitLeaf(albedo, n, input.positionWS, input.positionCS, input.color.a, input.fog,
-                                           _LeafSmoothness, _LeafWrap, _ShadowStrength, _Translucency);
-                    color = lerp(painted, lit, _LeafPBR);
+                    color = SPToon(albedo, n, input.positionWS, input.color.a, true,
+                                   _ShadowStrength, _Translucency);
                 }
                 else
                 {
+                    float4 bark = SampleBark(input);
+                    float3 n = SurfaceNormal(input, bark);
                     float k = bark.r * 2.0;
                     float3 albedo = SPToLinear(saturate(input.color.rgb * k));
                     // grooves are dark in the pattern; input.color.a darkens wood inside the crown
@@ -201,7 +223,7 @@ Shader "KAVS/World/Trees/Cards"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -234,9 +256,6 @@ Shader "KAVS/World/Trees/Cards"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 SampleAndClip(input);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 return 0;
             }
             ENDHLSL
@@ -252,7 +271,7 @@ Shader "KAVS/World/Trees/Cards"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment DepthFrag
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -261,9 +280,6 @@ Shader "KAVS/World/Trees/Cards"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 SampleAndClip(input);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 return input.positionCS.z;
             }
             ENDHLSL
@@ -279,7 +295,7 @@ Shader "KAVS/World/Trees/Cards"
             #pragma vertex Vert
             #pragma fragment NormalFrag
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
@@ -289,9 +305,6 @@ Shader "KAVS/World/Trees/Cards"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 SampleAndClip(input);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 float3 n = SurfaceNormal(input, SampleBark(input));
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 oct = PackNormalOctQuadEncode(n);

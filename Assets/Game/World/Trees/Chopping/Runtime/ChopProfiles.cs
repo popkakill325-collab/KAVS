@@ -24,17 +24,25 @@ namespace KAVS.World.Trees.Chopping
             new Dictionary<(TreeProfile, Color32, Color32, Color32), TreeProfile>();
 
         /// <summary>The species a generated tree states, otherwise whatever its name says.</summary>
-        public static TreeProfile ForTree(GameObject tree, IList<TreeProfile> preferred = null)
+        private static string SpeciesName(GameObject tree)
         {
-            var link = TreeLink.Read(tree);
-            return ForName(link != null ? link.species : tree.name, preferred);
+            if (tree == null) return null;
+
+            // Species lookup only needs the immutable Kit metadata. Do not construct TreeLink here:
+            // TreeLink.Read copies the complete trunk-spine array, which is only needed when a tree is chopped.
+            var info = tree.GetComponent<KAVS.World.Trees.KAVSTreeInfo>();
+            if (info != null && info.contract == KAVS.World.Trees.KAVSTreeInfo.ContractVersion &&
+                info.data != null && !string.IsNullOrEmpty(info.data.species))
+                return info.data.species;
+
+            return tree.name;
         }
 
-        public static bool Recognises(GameObject tree, IList<TreeProfile> preferred = null)
-        {
-            var link = TreeLink.Read(tree);
-            return Recognises(link != null ? link.species : tree.name, preferred);
-        }
+        public static TreeProfile ForTree(GameObject tree, IList<TreeProfile> preferred = null) =>
+            ForName(SpeciesName(tree), preferred);
+
+        public static bool Recognises(GameObject tree, IList<TreeProfile> preferred = null) =>
+            Recognises(SpeciesName(tree), preferred);
 
         /// <summary>
         /// The profile in the colours of one particular tree (autumn, tinted and so on). Trees with the same

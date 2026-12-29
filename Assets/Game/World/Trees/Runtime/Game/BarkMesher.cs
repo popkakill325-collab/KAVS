@@ -14,11 +14,11 @@ namespace KAVS.World.Trees
                 int sides, segments;
                 switch (detail)
                 {
-                    case TreeDetail.Hero:
+                    case TreeDetail.Lod0:
                         sides = limb.level == 0 ? 14 : limb.level == 1 ? 8 : 5;
                         segments = limb.level == 0 ? 18 : limb.level == 1 ? 9 : 6;
                         break;
-                    case TreeDetail.Lod0:
+                    case TreeDetail.Lod1:
                         sides = limb.level == 0 ? 8 : limb.level == 1 ? 5 : 3;
                         segments = limb.level == 0 ? 7 : limb.level == 1 ? 4 : 2;
                         break;
@@ -30,12 +30,11 @@ namespace KAVS.World.Trees
                 }
                 if (tree.settings.species == TreeSpecies.Palm)
                 {
-                    sides = detail == TreeDetail.Hero ? 10 : detail == TreeDetail.Lod0 ? 8 : 5;
-                    segments = detail == TreeDetail.Hero ? PalmRings(limb) * 2 : detail == TreeDetail.Lod0 ? 12 : 4;
+                    sides = detail == TreeDetail.Lod0 ? 10 : detail == TreeDetail.Lod1 ? 8 : 5;
+                    segments = detail == TreeDetail.Lod0 ? PalmRings(limb) * 2 : detail == TreeDetail.Lod1 ? 12 : 4;
                 }
-                // a crowded species keeps only its trunk and main limbs inside the smaller budgets
-                if (detail == TreeDetail.Lod1 && limb.level == 1 && limb.r0 < 0.11f) continue;
-                Tube(mesh, tree, limb, sides, segments, palette, detail == TreeDetail.Hero);
+                if (detail == TreeDetail.Lod2 && limb.level == 1 && limb.r0 < 0.11f) continue;
+                Tube(mesh, tree, limb, sides, segments, palette, detail == TreeDetail.Lod0);
             }
         }
 

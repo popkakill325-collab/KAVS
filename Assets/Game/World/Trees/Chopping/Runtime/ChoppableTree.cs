@@ -23,6 +23,7 @@ namespace KAVS.World.Trees.Chopping
         private Action<ChoppableTree> _onWorldTreeReturned;
         private bool _hasPendingLodOverride;
         private int _pendingLodOverride;
+        private bool _hasRendererOverrides;
         private bool _isFelling;
 
         public bool WasFelled => _worldFelled;
@@ -43,14 +44,8 @@ namespace KAVS.World.Trees.Chopping
             _onWorldTreeReturned = onReturned;
             ResetTargetState();
 
-            // A pooled tree may have been interrupted while falling during a chunk unload.
-            // Restore every per-instance state changed by chopping before it can become visible again.
-            foreach (var collider in GetComponentsInChildren<Collider>(true))
-                collider.enabled = true;
-
-            foreach (var renderer in GetComponentsInChildren<Renderer>(true))
-                renderer.SetPropertyBlock(null);
-
+            // Renderer overrides are cleared only after a felled tree has returned to the
+            // inactive pool. Staging must not mutate renderer state or activate PhysX objects.
             SetLodOverride(-1);
 
             if (_initialized) ResetHealth();
@@ -96,32 +91,60 @@ namespace KAVS.World.Trees.Chopping
 
         private void Start()
         {
-            _link = TreeLink.Read(gameObject);
-            if (profile == null) profile = ChopProfiles.ForTree(gameObject);
-            if (_link != null) profile = ChopProfiles.Variant(profile, _link.bark, _link.foliageA, _link.foliageB);
-            // Streamed trees create detailed trunk colliders only near the player.
-            // Standalone/editor trees enable them on their own; ungenerated trees get a fallback capsule.
+            PrepareForWorld();
+        }
+
+        /// <summary>
+        /// Prepares gameplay metadata and shared chopping materials without touching Renderer state
+        /// or enabling streamed physics objects. KAVSTreeChunk runs this inside its time-budgeted
+        /// staging queue so the first Start after publication is effectively empty.
+        /// </summary>
+        internal void PrepareForWorld()
+        {
+            if (_initialized)
+                return;
+
+            // Profile and foliage colours are available directly from the baked immutable metadata.
+            // Keep the full trunk-spine adapter lazy: almost every forest tree is never chopped.
             var treeInfo = GetComponent<KAVS.World.Trees.KAVSTreeInfo>();
+            var treeData = treeInfo != null && treeInfo.contract == KAVS.World.Trees.KAVSTreeInfo.ContractVersion
+                ? treeInfo.data
+                : null;
+            if (profile == null)
+                profile = ChopProfiles.ForName(treeData != null ? treeData.species : gameObject.name);
+            if (treeData != null)
+                profile = ChopProfiles.Variant(profile, treeData.bark, treeData.foliageA, treeData.foliageB);
+
+            // Streamed trees create detailed trunk colliders only after publication and only
+            // inside colliderRadius. Standalone/editor trees retain their previous collider setup.
             var treeChunk = GetComponentInParent<KAVS.World.Trees.Chopping.KAVSTreeChunk>();
             if (treeInfo != null && treeChunk == null)
                 treeInfo.SetCollidersEnabled(true);
             else if (treeInfo == null && GetComponentInChildren<Collider>() == null)
             {
-                // trunk only, so the player can stand under the crown
                 var capsule = gameObject.AddComponent<CapsuleCollider>();
                 float s = Mathf.Max(0.01f, Scale);
                 capsule.radius = Radius * 1.2f / s;
                 capsule.height = Height * 0.6f / s;
                 capsule.center = new Vector3(0f, capsule.height * 0.5f, 0f);
             }
+
             ChopAssets.TryTag(gameObject, "ChopTree");
-            ChopAssets.Surfaces(profile);   // generate textures now, not at the moment the tree falls
+            ChopAssets.Surfaces(profile);
             _initialized = true;
             ResetHealth();
         }
 
+        private void EnsureTreeLink()
+        {
+            if (_link == null)
+                _link = TreeLink.Read(gameObject);
+        }
+
         protected override void OnHit(HitInfo hit)
         {
+            // The trunk profile is copied once, only when this tree first receives an axe hit.
+            EnsureTreeLink();
             Vector3 point = hit.point;
             Color wood = profile.sapwood;
             ChopFx.Burst(ChopFx.ChipShape(profile), point, 0.08f, profile.hitChips, wood, profile.ring, -hit.direction, 2.6f, 0.16f);
@@ -135,6 +158,8 @@ namespace KAVS.World.Trees.Chopping
 
         protected override void OnDepleted(HitInfo hit)
         {
+            // Keep this safe if OnDepleted is invoked by a future gameplay path that bypasses OnHit.
+            EnsureTreeLink();
             if (_hasWorldIdentity && !_worldFelled)
             {
                 _worldFelled = true;
@@ -296,7 +321,7 @@ namespace KAVS.World.Trees.Chopping
             return rings;
         }
 
-        private static void Block(Renderer[] renderers, MaterialPropertyBlock block, string property, Func<Material, float> value)
+        private void Block(Renderer[] renderers, MaterialPropertyBlock block, string property, Func<Material, float> value)
         {
             foreach (var r in renderers)
             {
@@ -305,14 +330,34 @@ namespace KAVS.World.Trees.Chopping
                 r.GetPropertyBlock(block);
                 block.SetFloat(property, value(material));
                 r.SetPropertyBlock(block);
+                _hasRendererOverrides = true;
             }
+        }
+
+        /// <summary>
+        /// Clears chopping-only renderer overrides after the root is inactive and has left the
+        /// published layout. Ordinary staged trees never touch Renderer state.
+        /// </summary>
+        internal void ResetRendererOverridesAfterPool()
+        {
+            if (!_hasRendererOverrides)
+                return;
+
+            var renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null)
+                    renderers[i].SetPropertyBlock(null);
+            }
+
+            _hasRendererOverrides = false;
         }
 
         /// <summary>Loose twigs are lit the way this tree's crown is lit.</summary>
         private void MatchTwigs(Renderer[] renderers)
         {
             foreach (var r in renderers)
-                if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_LeafPBR"))
+                if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_ShadowStrength"))
                 {
                     ChopAssets.MatchFoliage(profile, r.sharedMaterial);
                     return;

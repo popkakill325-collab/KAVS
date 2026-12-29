@@ -17,15 +17,60 @@ namespace KAVS.World.Trees
     /// </summary>
     public static class ForestLayout
     {
-        public const int SeedsPerSpecies = 2;
+        // Current runtime entry layout: one canonical entry for each regular species,
+        // followed by two independently selectable Palm entries.
+        public const int EntryLayoutVersion = 2;
+        public const int PalmVariantCount = 2;
+        public const int PalmVariantStartIndex = (int)TreeSpecies.Palm;
+        public const int VariantCount = TreeSettings.SpeciesCount + PalmVariantCount - 1;
 
-        /// <summary>Variant index = species * SeedsPerSpecies + n.</summary>
+        // Read-only compatibility constants for the previous serialized species × 2 Kit.
+        public const int LegacySeedsPerSpecies = 2;
+        public const int LegacyVariantCount = TreeSettings.SpeciesCount * LegacySeedsPerSpecies;
+        public const int LegacyPalmStartIndex = (int)TreeSpecies.Palm * LegacySeedsPerSpecies;
+
+        public static int VariantCountForSpecies(TreeSpecies species) =>
+            species == TreeSpecies.Palm ? PalmVariantCount : 1;
+
+        public static int GetVariantIndex(TreeSpecies species, int variantWithinSpecies = 0)
+        {
+            int speciesIndex = (int)species;
+            if (speciesIndex < 0 || speciesIndex >= TreeSettings.SpeciesCount)
+                return -1;
+            return species == TreeSpecies.Palm
+                ? PalmVariantStartIndex + (variantWithinSpecies <= 0 ? 0 : 1)
+                : speciesIndex;
+        }
+
+        public static int GetSpeciesIndexForVariant(int variant)
+        {
+            if (variant < 0 || variant >= VariantCount)
+                return -1;
+            return variant < PalmVariantStartIndex ? variant : (int)TreeSpecies.Palm;
+        }
+
+        public static bool IsVariantIndexValid(int variant) =>
+            variant >= 0 && variant < VariantCount;
+
+        public static int ToLegacyVariantIndex(int variant)
+        {
+            int speciesIndex = GetSpeciesIndexForVariant(variant);
+            if (speciesIndex < 0)
+                return -1;
+            return speciesIndex == (int)TreeSpecies.Palm
+                ? LegacyPalmStartIndex + variant - PalmVariantStartIndex
+                : speciesIndex * LegacySeedsPerSpecies;
+        }
         public static TreeSettings[] DefaultVariants()
         {
-            var list = new List<TreeSettings>();
-            for (int s = 0; s < TreeSettings.SpeciesCount; s++)
-                for (int i = 0; i < SeedsPerSpecies; i++)
-                    list.Add(TreeSettings.Default((TreeSpecies)s, 3 + i * 8));
+            var list = new List<TreeSettings>(VariantCount);
+            for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
+            {
+                TreeSpecies species = (TreeSpecies)speciesIndex;
+                int count = VariantCountForSpecies(species);
+                for (int variant = 0; variant < count; variant++)
+                    list.Add(TreeSettings.Default(species, variant == 0 ? 3 : 11));
+            }
             return list.ToArray();
         }
 
@@ -80,7 +125,8 @@ namespace KAVS.World.Trees
                 if (!free) continue;
                 result.Add(new TreeInstance
                 {
-                    variant = species * SeedsPerSpecies + random.Range(0, SeedsPerSpecies),
+                    variant = GetVariantIndex((TreeSpecies)species,
+                        random.Range(0, VariantCountForSpecies((TreeSpecies)species))),
                     position = new Vector3(x, 0f, z),
                     yaw = random.Value() * 360f,
                     scale = scale

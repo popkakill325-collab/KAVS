@@ -19,7 +19,7 @@ namespace KAVS.World
     /// Все высоты берутся из единого WorldField.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class InfiniteTerrain : MonoBehaviour
+    public sealed class InfiniteTerrain : MonoBehaviour, ITreeKitRuntimeSource
     {
         [Header("Следить за")]
         public Transform target;
@@ -244,12 +244,55 @@ namespace KAVS.World
         Action<string> onTreeFelledSaved;
         TreeKit runtimeTreeKit;
 
+        /// <summary>The exact TreeKit captured by Setup for this running world.</summary>
+        public TreeKit RuntimeTreeKit => runtimeTreeKit;
+        public bool RuntimeTreesEnabled => trees;
+
+        public int RuntimeTreeChunkCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Chunk chunk in active.Values)
+                    if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy &&
+                        chunk.treeChunk != null &&
+                        (chunk.treeChunk.RuntimeTreeCount > 0 || chunk.treeChunk.PendingTreeCount > 0))
+                        count++;
+                return count;
+            }
+        }
+
+        public int RuntimeTreeInstanceCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Chunk chunk in active.Values)
+                    if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy && chunk.treeChunk != null)
+                        count += chunk.treeChunk.RuntimeTreeCount;
+                return count;
+            }
+        }
+
+        public int RuntimePendingTreeCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (Chunk chunk in active.Values)
+                    if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy && chunk.treeChunk != null)
+                        count += chunk.treeChunk.PendingTreeCount;
+                return count;
+            }
+        }
+
         const int UnityTerrainHeightmapResolution = 65;
         const int UnityTerrainAlphamapResolution = 128;
         const int TerrainAlphamapRowsPerBatch = 32;
         const int MaxRefreshOffsetsPerFrame = 64;
         const int MaxTreeSpawnsPerFrame = 24;
-        const float InteractiveTreeRadius = 1.5f;
+        // Chunk residency is separate from visual ownership. Keep a 10 m hysteresis band
+        // around the mesh/impostor handoff so one chunk cannot rebuild repeatedly at the edge.
         const double RefreshWorkBudgetMilliseconds = 0.45;
 
         static int GetTerrainAlphamapResolution() => UnityTerrainAlphamapResolution;
@@ -307,6 +350,7 @@ namespace KAVS.World
         int2 lastCenter;
         int2 collisionAnchorCenter;
         int2 lastCollisionAnchorCenter;
+        Vector3 treeInteractionLocalPosition;
         bool hasCollisionAnchor;
         bool lastHasCollisionAnchor;
         bool requestRebuild = true, first = true;
@@ -488,6 +532,8 @@ namespace KAVS.World
 
             int2 c = WorldToChunk(target.position);
             hasCollisionAnchor = colliders && collisionAnchor != null;
+            Transform treeInteractionTarget = hasCollisionAnchor ? collisionAnchor : target;
+            treeInteractionLocalPosition = transform.InverseTransformPoint(treeInteractionTarget.position);
             if (hasCollisionAnchor)
                 collisionAnchorCenter = WorldToChunk(collisionAnchor.position);
 
@@ -550,7 +596,7 @@ namespace KAVS.World
             paletteParams = palette.ToParams();
             runtimeTreeKit = TreeKit.LoadDefault();
             if (trees && runtimeTreeKit == null)
-                Debug.LogError("[KAVS Trees] Baked Tree Kit is missing. Run Tools > KAVS > Trees > Build Tree Kit in the Editor.", this);
+                Debug.LogError("[KAVS Trees] Baked Tree Kit is missing. Open Tree Studio and build the Active Set.", this);
             chunkSize = Mathf.Max(WorldGrid.DefaultChunkSize,
                 Mathf.Round(chunkSize / WorldGrid.DefaultChunkSize) * WorldGrid.DefaultChunkSize);
             chunkSizeUnits = Mathf.RoundToInt(chunkSize);
@@ -1115,8 +1161,33 @@ namespace KAVS.World
 
         bool IsIndividualTreesWanted(int2 coord)
         {
-            int2 interactionCenter = hasCollisionAnchor ? collisionAnchorCenter : lastCenter;
-            return D2(coord, interactionCenter) <= InteractiveTreeRadius * InteractiveTreeRadius;
+            // A chunk coordinate is its lower-left origin, not its center. Measure from the
+            // interaction anchor to the chunk AABB, then apply hysteresis to the published mode.
+            // A near chunk exits at 190 m; a far chunk re-enters at 180 m. While a new
+            // representation is staged, the old published mode remains the hysteresis owner.
+            bool hasPublishedRepresentation = active.TryGetValue(coord, out Chunk chunk) &&
+                                              chunk != null && chunk.hasProps;
+            bool currentlyIndividual = hasPublishedRepresentation && chunk.hasIndividualTrees;
+            double radiusMeters = currentlyIndividual
+                ? TreeLODPolicy.NearRepresentationExit
+                : TreeLODPolicy.NearRepresentationEnter;
+
+            double minX = (double)coord.x * chunkSize;
+            double minZ = (double)coord.y * chunkSize;
+            double maxX = minX + chunkSize;
+            double maxZ = minZ + chunkSize;
+            double dx = treeInteractionLocalPosition.x < minX
+                ? minX - treeInteractionLocalPosition.x
+                : treeInteractionLocalPosition.x > maxX
+                    ? treeInteractionLocalPosition.x - maxX
+                    : 0.0;
+            double dz = treeInteractionLocalPosition.z < minZ
+                ? minZ - treeInteractionLocalPosition.z
+                : treeInteractionLocalPosition.z > maxZ
+                    ? treeInteractionLocalPosition.z - maxZ
+                    : 0.0;
+            double radiusSquared = radiusMeters * radiusMeters;
+            return dx * dx + dz * dz <= radiusSquared;
         }
 
         void SetChunkVisualsEnabled(Chunk chunk, bool enabled)
@@ -1249,9 +1320,9 @@ namespace KAVS.World
                         {
                             bool wantsIndividualTrees = trees && runtimeTreeKit != null &&
                                                          IsIndividualTreesWanted(coord);
-                            if (trees && chunk.hasProps &&
+                            if (chunk.hasProps &&
                                 chunk.hasIndividualTrees != wantsIndividualTrees && !keepForFelling)
-                                ClearProps(chunk);
+                                QueueProps(coord); // Stage the new tree representation; keep the old one visible.
 
                             bool retainProps = (shouldBeVisible && distanceSquared <= drop2) ||
                                                (keepForCollision && wantsIndividualTrees) ||
@@ -1354,9 +1425,9 @@ namespace KAVS.World
                                                  IsIndividualTreesWanted(entry.Key);
                     if (trees || rocks)
                     {
-                        if (trees && chunk.hasProps &&
+                        if (chunk.hasProps &&
                             chunk.hasIndividualTrees != wantsIndividualTrees && !keepForFelling)
-                            ClearProps(chunk);
+                            QueueProps(entry.Key); // Stage the new tree representation; keep the old one visible.
 
                         bool retainProps = (shouldBeVisible && distanceSquared <= drop2) ||
                                            (keepForCollision && wantsIndividualTrees) ||
@@ -2006,7 +2077,19 @@ namespace KAVS.World
                    propQueueHead < propQueue.Count)
             {
                 int2 c = propQueue[propQueueHead];
-                if (!active.TryGetValue(c, out var ch) || ch.hasProps || propPendingSet.Contains(c))
+                if (!active.TryGetValue(c, out var ch) ||
+                    ch.go == null || !ch.go.activeSelf ||
+                    propPendingSet.Contains(c))
+                {
+                    propQueueHead++;
+                    continue;
+                }
+
+                bool wantsIndividualTrees = trees && runtimeTreeKit != null && IsIndividualTreesWanted(c);
+                bool treeApplyRetry = ch.treeChunk != null && ch.treeChunk.ApplyFailed;
+                bool representationRefresh = ch.hasProps &&
+                                             (ch.hasIndividualTrees != wantsIndividualTrees || treeApplyRetry);
+                if (ch.hasProps && !representationRefresh && !treeApplyRetry)
                 {
                     propQueueHead++;
                     continue;
@@ -2086,7 +2169,6 @@ namespace KAVS.World
                 rockDensity = rockDensity,
                 makeTrees = trees,
                 makeRocks = rocks,
-                makeChoppableTrees = individualTrees,
                 noiseP = noiseParams,
                 pal = paletteParams,
                 trees = buf.trees,
@@ -2146,12 +2228,17 @@ namespace KAVS.World
                 QueueProps(j.coord);
                 return;
             }
+            bool treeApplyRetry = ch.treeChunk != null && ch.treeChunk.ApplyFailed;
+            bool representationRefresh = ch.hasProps &&
+                                         (ch.hasIndividualTrees != j.individualTrees || treeApplyRetry);
             try
             {
                 float3 info = j.buffers.info[0];
                 int count = (int)info.x;
                 int treeCount = Mathf.Clamp(j.buffers.treeInfo[0], 0, j.buffers.trees.Length);
-                if (count > 0)
+                // A tree-mode refresh does not change bushes or rocks. Keep the existing
+                // published Props mesh instead of clearing/re-uploading it during the swap.
+                if (!representationRefresh && count > 0)
                 {
                     EnsurePropObject(ch);
                     var m = ch.propMesh;
@@ -2180,17 +2267,36 @@ namespace KAVS.World
                     m.bounds = b;
                     ch.propGO.SetActive(true);
                 }
-                else if (ch.propGO != null) ch.propGO.SetActive(false);
+                else if (!representationRefresh && ch.propGO != null) ch.propGO.SetActive(false);
 
-                if (j.individualTrees && trees && runtimeTreeKit != null &&
-                    (treeCount > 0 || ch.treeChunk != null))
-                {
+                bool wantsTreeChunk = trees && runtimeTreeKit != null &&
+                                      (treeCount > 0 || ch.treeChunk != null);
+                if (wantsTreeChunk)
                     EnsureTreeChunk(ch);
-                    ch.treeChunk.BeginApply(runtimeTreeKit, IsTreeFelled, MarkTreeFelled);
+
+                // Commit the parent Terrain chunk's published props/representation state before
+                // EndApply: an empty tree list can complete synchronously inside EndApply.
+                ch.hasProps = true;
+                ch.hasIndividualTrees = j.individualTrees;
+                SetChunkVisualsEnabled(ch, IsChunkVisuallyWanted(ch));
+
+                if (wantsTreeChunk)
+                {
+                    // Every visible tree now comes from the same baked Tree Kit.
+                    // Near chunks use interactive prefab instances; farther chunks batch their
+                    // baked impostors into one renderer and keep the old merged prop mesh tree-free.
+                    ch.treeChunk.SetTerrainSurface(ch.terrainData, terrainMinHeight, chunkSize);
+                    ch.treeChunk.BeginApply(runtimeTreeKit, IsTreeFelled, MarkTreeFelled,
+                                             j.individualTrees);
                     for (int i = 0; i < treeCount; i++)
                         ch.treeChunk.Enqueue(j.buffers.trees[i]);
+
+                    // Record the desired collision policy before EndApply. If the tree list is
+                    // empty, EndApply commits and activates synchronously; it must see the
+                    // parent chunk and collision state as already published.
+                    ch.treeChunk.SetCollisionEnabled(j.individualTrees &&
+                                                      IsCollisionWanted(ch, lastCenter));
                     ch.treeChunk.EndApply();
-                    ch.treeChunk.SetCollisionEnabled(IsCollisionWanted(ch, lastCenter));
                     QueueTreeSpawnApply(ch.treeChunk);
                 }
                 else if (ch.treeChunk != null)
@@ -2198,17 +2304,27 @@ namespace KAVS.World
                     ch.treeChunk.Clear();
                 }
 
-                ch.hasProps = true;
-                ch.hasIndividualTrees = j.individualTrees;
-                SetChunkVisualsEnabled(ch, IsChunkVisuallyWanted(ch));
+                if (ch.treeChunk != null && ch.treeChunk.ApplyFailed)
+                {
+                    nextPropsApplyRetryTime = Time.unscaledTime + 1f;
+                    QueueProps(j.coord);
+                }
             }
             catch (Exception exception)
             {
-                // A failed upload must not leave a half-written mesh visible or mark this chunk complete.
-                ch.hasProps = false;
-                if (ch.propMesh != null) ch.propMesh.Clear(false);
-                if (ch.propGO != null) ch.propGO.SetActive(false);
-                if (ch.treeChunk != null) ch.treeChunk.Clear();
+                // A representation-only refresh must not destroy the last published layout.
+                // KAVSTreeChunk keeps its previous representation alive until CompleteApply.
+                if (!representationRefresh)
+                {
+                    ch.hasProps = false;
+                    if (ch.propMesh != null) ch.propMesh.Clear(false);
+                    if (ch.propGO != null) ch.propGO.SetActive(false);
+                    if (ch.treeChunk != null) ch.treeChunk.Clear();
+                }
+                else
+                {
+                    QueueTreeSpawnApply(ch.treeChunk);
+                }
 
                 nextPropsApplyRetryTime = Time.unscaledTime + 1f;
                 Debug.LogError($"[KAVS] Failed to apply Props mesh for chunk {j.coord.x},{j.coord.y}; retrying.", this);
@@ -2247,9 +2363,15 @@ namespace KAVS.World
             if (!(trees || rocks) ||
                 !active.TryGetValue(coord, out var chunk) ||
                 chunk.go == null || !chunk.go.activeSelf ||
-                chunk.hasProps ||
                 propPendingSet.Contains(coord) ||
                 (!withinVisualPropsRadius && !withinInteractiveAnchor))
+                return;
+
+            bool wantsIndividualTrees = trees && runtimeTreeKit != null && IsIndividualTreesWanted(coord);
+            bool treeApplyRetry = chunk.treeChunk != null && chunk.treeChunk.ApplyFailed;
+            bool representationRefresh = chunk.hasProps &&
+                                         (chunk.hasIndividualTrees != wantsIndividualTrees || treeApplyRetry);
+            if (chunk.hasProps && !representationRefresh && !treeApplyRetry)
                 return;
 
             // Avoid accumulating duplicate queue entries when a recycled chunk is retried.
@@ -2316,7 +2438,27 @@ namespace KAVS.World
                 if (chunk.HasPending)
                     treeSpawnQueue.Enqueue(chunk);
                 else
+                {
                     treeSpawnQueued.Remove(chunk);
+                    if (chunk.ApplyFailed)
+                        RetryFailedTreeApply(chunk);
+                }
+            }
+        }
+
+        void RetryFailedTreeApply(KAVSTreeChunk treeChunk)
+        {
+            if (treeChunk == null)
+                return;
+
+            foreach (var pair in active)
+            {
+                if (pair.Value.treeChunk != treeChunk)
+                    continue;
+
+                nextPropsApplyRetryTime = Time.unscaledTime + 1f;
+                QueueProps(pair.Key);
+                return;
             }
         }
 

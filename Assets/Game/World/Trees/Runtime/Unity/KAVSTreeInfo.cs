@@ -19,6 +19,9 @@ namespace KAVS.World.Trees
 
         // Distant trees need no PhysX objects. The chunk manager creates these only inside colliderRadius.
         private bool _collidersRequested;
+        private bool _collidersCached;
+        private bool _collidersBuilt;
+        private readonly CapsuleCollider[] _trunkCapsules = new CapsuleCollider[Pieces];
 
         private void OnEnable()
         {
@@ -28,6 +31,9 @@ namespace KAVS.World.Trees
 
         public void SetCollidersEnabled(bool enabled)
         {
+            if (_collidersRequested == enabled && (!enabled || _collidersBuilt))
+                return;
+
             _collidersRequested = enabled;
             if (enabled)
             {
@@ -35,44 +41,67 @@ namespace KAVS.World.Trees
                 return;
             }
 
-            foreach (var capsule in GetComponentsInChildren<CapsuleCollider>(true))
-                if (capsule.name == ColliderName)
+            // Do not walk the prefab hierarchy just to disable colliders that were never built.
+            if (!_collidersCached)
+                return;
+
+            for (int i = 0; i < _trunkCapsules.Length; i++)
+            {
+                CapsuleCollider capsule = _trunkCapsules[i];
+                if (capsule != null && capsule.enabled)
                     capsule.enabled = false;
+            }
         }
 
         /// <summary>Capsules that follow the curve of the trunk (palms and sakura lean far off centre).</summary>
         public void SyncColliders()
         {
-            if (data == null || data.spine == null || data.spine.Length < 2) return;
-            int found = 0;
-            var capsules = new CapsuleCollider[Pieces];
-            foreach (var c in GetComponentsInChildren<CapsuleCollider>(true))
-                if (c.name == ColliderName && found < Pieces) capsules[found++] = c;
+            if (data == null || data.spine == null || data.spine.Length < 2)
+                return;
 
-            // the first run of the spine is the trunk itself; a limb may follow it
+            if (!_collidersCached)
+            {
+                int found = 0;
+                foreach (var collider in GetComponentsInChildren<CapsuleCollider>(true))
+                {
+                    if (collider.name == ColliderName && found < Pieces)
+                        _trunkCapsules[found++] = collider;
+                }
+                _collidersCached = true;
+            }
+
+            // The first run of the spine is the trunk itself; a limb may follow it.
             var spine = data.spine;
             int last = 1;
-            while (last < spine.Length - 1 && spine[last + 1].v >= spine[last].v) last++;
+            while (last < spine.Length - 1 && spine[last + 1].v >= spine[last].v)
+                last++;
+
             for (int i = 0; i < Pieces; i++)
             {
                 var low = spine[last * i / Pieces];
                 var high = spine[last * (i + 1) / Pieces];
                 Vector3 a = low.center, b = high.center;
                 if (i == 0) a.y = Mathf.Max(0f, a.y);
-                var capsule = capsules[i];
+
+                CapsuleCollider capsule = _trunkCapsules[i];
                 if (capsule == null)
                 {
                     var child = new GameObject(ColliderName);
                     child.transform.SetParent(transform, false);
                     capsule = child.AddComponent<CapsuleCollider>();
+                    _trunkCapsules[i] = capsule;
                 }
+
                 float radius = (low.radius + high.radius) * 0.575f;
                 capsule.transform.localPosition = (a + b) * 0.5f;
                 capsule.transform.localRotation = Quaternion.FromToRotation(Vector3.up, (b - a).normalized);
                 capsule.radius = radius;
                 capsule.height = Vector3.Distance(a, b) + radius * 2f;
-                capsule.enabled = true;
+                if (!capsule.enabled)
+                    capsule.enabled = true;
             }
+
+            _collidersBuilt = true;
         }
 
         /// <summary>
@@ -93,6 +122,9 @@ namespace KAVS.World.Trees
                 if (info == null) info = tree.AddComponent<KAVSTreeInfo>();
                 info.contract = ContractVersion;
                 info.data = source.data;
+                // The kit contract may have changed the trunk spine. Force one refresh of the
+                // cached capsule geometry even when this adopted object was already collidable.
+                info.SetCollidersEnabled(false);
                 info.SetCollidersEnabled(true);
                 foreach (var r in tree.GetComponentsInChildren<MeshRenderer>(true))
                 {

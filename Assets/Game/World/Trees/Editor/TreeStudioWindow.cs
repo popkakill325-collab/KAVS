@@ -1,17 +1,38 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text;
 using UnityEditor;
 using UnityEngine;
 
 namespace KAVS.World.Trees.Editor
 {
-    /// <summary>Preview, compare and save trees: Tools > KAVS > Trees > Tree Studio.</summary>
+    /// <summary>
+    /// The single editor surface for designing, cataloguing, selecting, baking and inspecting runtime trees.
+    /// </summary>
     public class TreeStudioWindow : EditorWindow
     {
-        private enum View { Hero, Lod0, Lod1, Impostor }
+        private enum View { Lod0, Lod1, Lod2, Impostor }
         private enum Compare { Single, FourSeeds, AllSpecies, AllLods }
+        private enum Workspace { Preview, Library, ActiveSet, Runtime }
 
-        private sealed class Item
+        [Serializable]
+        private sealed class LibraryEntry
+        {
+            public string id;
+            public TreeSettings settings;
+        }
+
+        [Serializable]
+        private sealed class LibraryFile
+        {
+            public int version = 3;
+            public List<LibraryEntry> entries = new List<LibraryEntry>();
+            public List<string> activeIds = new List<string>();
+            public int activeSpeciesMask = TreeKit.FullSpeciesMask;
+        }
+
+        private sealed class PreviewItem
         {
             public Mesh mesh;
             public Material material;
@@ -19,166 +40,1409 @@ namespace KAVS.World.Trees.Editor
             public float height, width;
         }
 
-        [SerializeField] private TreeSettings settings = TreeSettings.Default(TreeSpecies.Oak, 3);
-        [SerializeField] private View view = View.Hero;
-        [SerializeField] private Compare compare = Compare.Single;
 
-        private PreviewRenderUtility _preview;
-        private readonly List<Item> _items = new List<Item>();
-        private readonly List<UnityEngine.Object> _temporary = new List<UnityEngine.Object>();
-        private Material _cards;
-        private Vector2 _orbit = new Vector2(25f, 10f);
-        private float _zoom = 1f;
-        private bool _dirty = true;
+        private const string LanguagePreferenceKey = "KAVS.TreeStudio.Language";
+        private enum UiLanguage { Russian = 0, English = 1 }
+        private static UiLanguage CurrentLanguage =>
+            (UiLanguage)Mathf.Clamp(EditorPrefs.GetInt(LanguagePreferenceKey, (int)UiLanguage.Russian), 0, 1);
+        private static bool IsRussian => CurrentLanguage == UiLanguage.Russian;
+
+        private static readonly Dictionary<string, string> RussianTranslations =
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "Tree Studio", "Студия деревьев" },
+                { "KAVS  /  TREE STUDIO", "KAVS  /  СТУДИЯ ДЕРЕВЬЕВ" },
+                { "Preview", "Просмотр" },
+                { "Library", "Библиотека" },
+                { "Active Set", "Активный набор" },
+                { "Runtime & Cleanup", "Состояние и очистка" },
+                { "PLAY MODE · LIVE RUNTIME", "РЕЖИМ ИГРЫ · ЗАГРУЖЕННЫЙ НАБОР" },
+                { "EDIT MODE · NEXT PLAY MODE", "РЕЖИМ РЕДАКТОРА · СЛЕДУЮЩИЙ ЗАПУСК" },
+                { "One pipeline for tree variants, the active world set, baking, runtime verification and safe cleanup.", "Единый процесс: варианты деревьев, активный набор мира, сборка, проверка загруженных данных и безопасная очистка." },
+                { "INTEGRATION GUIDE", "РУКОВОДСТВО ПО НАСТРОЙКЕ" },
+                { "Build", "Сборка" },
+                { "Runtime", "В игре" },
+                { "Cleanup", "Очистка" },
+                { "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.", "Собирайте варианты деревьев в общей библиотеке проекта. Эскиз можно сохранить здесь без создания игровых ассетов." },
+                { "Choose one canonical variant per regular species and two Palm variants; enable or exclude complete species from world placement.", "Назначьте по одному основному варианту обычным породам и два варианта пальмы; ненужные породы можно отключить в генерации мира." },
+                { "Bake the selected set into a new isolated generation. Validation runs before the stable runtime Kit reference is switched.", "Соберите выбранный набор в отдельную новую папку. Проверка завершится до переключения стабильной ссылки игрового набора." },
+                { "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.", "В режиме игры отображается именно тот TreeKit, который каждый InfiniteTerrain получил при Setup. В редакторе показан набор для следующего запуска." },
+                { "Audit old generated tree assets. Only files with no external asset dependencies can be deleted.", "Проверьте старые сгенерированные ассеты деревьев. Удалять можно только файлы, на которые нет внешних ссылок." },
+                { "Open library", "Открыть библиотеку" },
+                { "Configure Active Set", "Настроить активный набор" },
+                { "Build Active Set", "Собрать активный набор" },
+                { "Inspect live runtime", "Проверить загруженный набор" },
+                { "Open runtime monitor", "Открыть монитор игры" },
+                { "Analyze old assets", "Проверить старые ассеты" },
+                { "Next step  →", "Следующий шаг  →" },
+                { "Tree designer", "Конструктор деревьев" },
+                { "Changes here are non-destructive preview settings. Save a design to the Library before assigning it to the runtime Active Set.", "Изменения здесь влияют только на предпросмотр. Сначала сохраните вариант в библиотеку, затем назначьте его активному игровому набору." },
+                { "Species", "Вид дерева" },
+                { "Oak", "Дуб" },
+                { "Birch", "Берёза" },
+                { "Pine", "Сосна" },
+                { "Spruce", "Ель" },
+                { "Acacia", "Акация" },
+                { "Sakura", "Сакура" },
+                { "Palm", "Пальма" },
+                { "All species", "Все виды" },
+                { "Seed", "Сид" },
+                { "Seed ", "Сид " },
+                { "seed", "сид" },
+                { "Random seed", "Случайный сид" },
+                { "Height", "Высота" },
+                { "Crown width", "Ширина кроны" },
+                { "Trunk", "Ствол" },
+                { "Density", "Плотность листвы" },
+                { "Leaf size", "Размер листьев" },
+                { "Asymmetry", "Асимметрия" },
+                { "Gnarliness", "Извилистость ствола" },
+                { "Colour variation", "Вариативность окраски" },
+                { "Colorway", "Цветовая схема" },
+                { "Leaf tint", "Оттенок листвы" },
+                { "Bark tint", "Оттенок коры" },
+                { "Compare", "Сравнение" },
+                { "Representation", "Представление" },
+                { "Lod0", "LOD 0" },
+                { "Lod1", "LOD 1" },
+                { "Lod2", "LOD 2" },
+                { "Impostor", "Импостор" },
+                { "Single", "Один вариант" },
+                { "FourSeeds", "Четыре сида" },
+                { "AllSpecies", "Все виды" },
+                { "AllLods", "Все уровни LOD" },
+
+                { "Autumn", "Осенняя" },
+                { "Red", "Красная" },
+                { "White", "Белая" },
+                { "Lilac", "Сиреневая" },
+                { "Teal", "Бирюзовая" },
+                { "ACTIVE", "АКТИВЕН" },
+                { "Save design as new Library variant", "Сохранить дизайн как новый вариант библиотеки" },
+                { "Update selected Library variant", "Обновить выбранный вариант библиотеки" },
+                { "The preview species differs from the selected entry. Save it as a new variant or select a Library entry of the same species to update.", "Вид дерева в предпросмотре отличается от выбранной записи. Сохраните его как новый вариант или выберите запись того же вида для обновления." },
+                { "Under canopy", "Под кроной" },
+                { "Reset view", "Сбросить вид" },
+                { "Camera elevation", "Угол камеры" },
+                { "Variant Library", "Библиотека вариантов" },
+                { "Search", "Поиск" },
+                { "Assignment", "Назначение" },
+                { "All variants", "Все варианты" },
+                { "In Active Set", "В активном наборе" },
+                { "Library only", "Только в библиотеке" },
+                { "＋  Save current preview design to Library", "＋  Сохранить текущий дизайн в библиотеку" },
+                { "No variants match this search. Change the filter or save the current preview design.", "По этому запросу вариантов нет. Измените фильтр или сохраните текущий дизайн." },
+                { "Selected variant", "Выбранный вариант" },
+                { "Library ID", "ID записи" },
+                { "Remove from Library", "Удалить из библиотеки" },
+                { "This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Этот вариант назначен в активном наборе. Сначала замените его в слоте, затем удаляйте из библиотеки." },
+                { "Runtime Active Set", "Активный игровой набор" },
+                { "The world generator uses eight stable slots: one for each regular species and two for Palm. Change the selected source variant without duplicating ordinary species.", "Генератор мира использует восемь фиксированных слотов: по одному для обычных пород и два для пальмы. Обычные породы не дублируются." },
+                { "Enabled in world", "Появляется в мире" },
+                { "This species has no library entries.", "Для этого вида пока нет вариантов в библиотеке." },
+                { "Create default variant", "Создать стандартные варианты" },
+                { "Slot ", "Слот " },
+                { "PREVIEW", "ПРЕДПРОСМОТР" },
+                { "Using ", "Используется: " },
+                { "Excluded from world placement", "Исключён из генерации мира" },
+                { "Build validation", "Проверка перед сборкой" },
+                { "BAKE & APPLY ACTIVE SET", "СОБРАТЬ И ПРИМЕНИТЬ АКТИВНЫЙ НАБОР" },
+                { "Runtime Tree Kit", "Игровой набор деревьев" },
+                { "NEXT PLAY MODE · stable Resources reference", "СЛЕДУЮЩИЙ ЗАПУСК · стабильная ссылка Resources" },
+                { "No active Kit.asset exists yet. Configure the Active Set and bake it from Tree Studio.", "Активный Kit.asset ещё не создан. Настройте активный набор и соберите его в Студии деревьев." },
+                { "The current Library / Active Set differs from this Kit. Build Active Set before relying on it in the next Play Mode.", "Текущая библиотека или активный набор отличаются от этого Kit. Перед следующим запуском пересоберите активный набор." },
+                { "This Kit matches the current Active Set and is the version that the next InfiniteTerrain.Setup() will load.", "Этот Kit соответствует текущему активному набору и будет загружен при следующем InfiniteTerrain.Setup()." },
+                { "ACTUALLY LOADED BY INFINITETERRAIN", "ФАКТИЧЕСКИ ЗАГРУЖЕНО INFINITETERRAIN" },
+                { "Trees enabled", "Деревья включены" },
+                { "Yes", "Да" },
+                { "No", "Нет" },
+                { "This world has not captured a TreeKit yet, or the runtime resource is missing.", "Этот мир ещё не получил TreeKit либо игровой ресурс отсутствует." },
+                { "Active tree chunks", "Активных чанков с деревьями" },
+                { "Spawned / batched trees", "Создано / объединено деревьев" },
+                { "Pending tree spawns", "Ожидает появления деревьев" },
+                { "The running world and/or next-run Kit is behind the current Active Set. Build the Active Set, then stop and start Play Mode to load it.", "Запущенный мир или Kit для следующего запуска отстаёт от активного набора. Пересоберите набор, затем перезапустите Play Mode." },
+                { "Live runtime and next Play Mode point to the same build generation.", "Текущая игровая сессия и следующий запуск используют одну сборку." },
+                { "Play Mode is active, but no loaded InfiniteTerrain component was found. Runtime load cannot be confirmed yet.", "Play Mode активен, но загруженный компонент InfiniteTerrain не найден. Подтвердить загрузку набора пока нельзя." },
+                { "Edit Mode shows what the next Play Mode will load. The live runtime section becomes authoritative only after InfiniteTerrain.Setup() has run in Play Mode.", "Режим редактора показывает, что загрузится при следующем запуске. Фактически загруженный набор подтверждается только после выполнения InfiniteTerrain.Setup() в Play Mode." },
+                { "Legacy asset cleanup", "Очистка старых ассетов" },
+                { "The audit is restricted to the old KAVS ForestKit folder and obsolete versioned KAVS Tree Kit builds. Other project folders and external reference packages are not scanned for deletion.", "Проверка ограничена старой папкой KAVS ForestKit и устаревшими версиями сборок KAVS Tree Kit. Остальные папки проекта и внешние пакеты не рассматриваются для удаления." },
+                { "Analyze obsolete generated assets", "Проверить устаревшие сгенерированные ассеты" },
+                { "Obsolete generations", "Устаревшие сборки" },
+                { "Safe generations", "Безопасные сборки" },
+                { "Protected generations", "Защищённые сборки" },
+                { "Select all safe", "Выбрать все безопасные" },
+                { "Clear selection", "Снять выделение" },
+                { "Review exact files to delete · ", "Проверить список файлов для удаления · " },
+                { "assets", "ассетов" },
+                { "Delete selected generations (", "Удалить выбранные сборки (" },
+                { "Remove obsolete KAVS tree generations?", "Удалить устаревшие сборки деревьев KAVS?" },
+                { "The selected generations will be audited again immediately before deletion. A generation is preserved in full if any of its assets has an external reference. The active Kit and protected generations are not deleted.", "Перед удалением выбранные сборки будут проверены повторно. Если хотя бы на один ассет сборки есть внешняя ссылка, вся сборка будет сохранена. Активный Kit и защищённые сборки не удаляются." },
+                { "Delete selected", "Удалить выбранное" },
+                { "Cancel", "Отмена" },
+                { "Removed ", "Удалено " },
+                { "assets from selected obsolete generations.", "ассетов из выбранных устаревших сборок." },
+                { "Finish and keep remaining generations", "Завершить проверку и сохранить остальные сборки" },
+                { "Cleanup review completed. Unselected safe generations were intentionally kept.", "Проверка очистки завершена. Невыбранные безопасные сборки оставлены без изменений." },
+                { "Protected generations · kept intact", "Защищённые сборки · сохранены целиком" },
+                { "external references", "внешние ссылки" },
+                { "Kit asset", "Ассет набора" },
+                { "Build ID", "ID сборки" },
+                { "Legacy / not yet versioned", "Старый формат / версия не назначена" },
+                { "Generated from", "Папка генерации" },
+                { "Legacy folder", "Старая папка" },
+                { "Source fingerprint", "Отпечаток исходных данных" },
+                { "Not recorded", "Не записан" },
+                { "Built UTC", "Время сборки (UTC)" },
+                { "Unknown", "Неизвестно" },
+                { "Variants", "Варианты" },
+                { "Missing", "Отсутствует" },
+                { "Enabled species", "Включённых видов" },
+                { "This Kit uses the legacy 14-entry layout. Build Active Set to create the current 8-entry runtime Kit.", "Этот Kit использует старую схему из 14 записей. Соберите Active Set, чтобы создать актуальный игровой Kit из 8 записей." },
+                { "Loaded entries · prefab / LOD / mesh / material references", "Загруженные записи · ссылки на префабы / LOD / меши / материалы" },
+                { "Unknown species", "Неизвестный вид" },
+                { "ENABLED", "ВКЛЮЧЁН" },
+                { "EXCLUDED", "ИСКЛЮЧЁН" },
+                { "Prefab reference is missing.", "Ссылка на префаб отсутствует." },
+                { "Prefab", "Префаб" },
+                { "Asset path", "Путь к ассету" },
+                { "LODGroup", "Группа LOD" },
+                { "levels", "уровней" },
+                { "vertices", "вершин" },
+                { "MISSING MESH", "МЕШ НЕ НАЙДЕН" },
+                { "no shader", "шейдер отсутствует" },
+                { "MISSING MATERIAL", "МАТЕРИАЛ НЕ НАЙДЕН" },
+                { "No obsolete generated assets were found in the managed KAVS locations.", "В управляемых папках KAVS устаревшие сгенерированные ассеты не найдены." },
+                { "Dependency audit complete. Referenced assets are protected.", "Проверка зависимостей завершена. Ассеты с внешними ссылками защищены." },
+                { "Stop Play Mode before baking or changing the active runtime Kit.", "Перед сборкой или изменением активного игрового Kit остановите Play Mode." },
+                { "Build failed. The previous active runtime Kit was preserved; inspect the Unity Console.", "Сборка не удалась. Предыдущий активный игровой Kit сохранён; подробности — в Unity Console." },
+                { "Active Set built and validated. It will be loaded by the next InfiniteTerrain.Setup().", "Активный набор собран и проверен. Он будет загружен при следующем InfiniteTerrain.Setup()." },
+                { "Library data is not loaded.", "Данные библиотеки не загружены." },
+                { "No tree species are enabled. Enable at least one species before building the runtime set.", "Не включён ни один вид деревьев. Перед сборкой игрового набора включите хотя бы один вид." },
+                { " must reference a Library variant of ", " должен ссылаться на вариант вида " },
+                { "Valid: 8 ordered variants, one per regular species and two for Palm. Disabled species remain in the Kit layout but are skipped by both near and far runtime render paths.", "Проверка пройдена: 8 упорядоченных вариантов — по одному для обычных пород и два для пальмы. Отключённые виды пропускаются при ближней и дальней отрисовке." },
+                { "Update ", "Обновить " },
+                { "This variant is assigned to the Active Set. The saved design changes immediately in the Library, but the game will continue using the baked Kit until you build again.", "Этот вариант назначен в активном наборе. В библиотеке дизайн изменится сразу, но игра продолжит использовать собранный Kit, пока вы не выполните новую сборку." },
+                { "This updates the saved Library variant in place. Existing baked runtime assets are unchanged until you build the Active Set.", "Сохранённый вариант библиотеки будет обновлён на месте. Уже собранные игровые ассеты не изменятся, пока вы не пересоберёте активный набор." },
+                { "Update Library variant", "Обновить вариант библиотеки" },
+                { "A Library entry can only be updated with a preview of the same species.", "Запись библиотеки можно обновить только предпросмотром того же вида дерева." },
+                { "Library variant updated. Rebuild the Active Set to publish this change to the next Play Mode.", "Вариант библиотеки обновлён. Пересоберите активный набор, чтобы применить изменение при следующем запуске." },
+                { "Library variant updated in place.", "Вариант библиотеки обновлён на месте." },
+                { "This exact design already exists in the Library.", "Такой дизайн уже есть в библиотеке." },
+                { "Saved ", "Сохранено: " },
+                { " to the project Library.", " — в библиотеку проекта." },
+                { "Could not add the preview design to the Library.", "Не удалось добавить дизайн предпросмотра в библиотеку." },
+                { "Library save failed. Check file permissions and the Unity Console.", "Не удалось сохранить библиотеку. Проверьте права доступа к файлу и Unity Console." },
+                { "Could not read the variant library. Rebuilding defaults.", "Не удалось прочитать библиотеку вариантов. Создаются стандартные записи." },
+                { "Cleanup is locked until Tree Studio has successfully baked and activated a versioned Active Set.", "Очистка заблокирована, пока Студия деревьев не собрала и не активировала версионированный набор." }
+            };
+
+        private static string Tr(string value)
+        {
+            if (!IsRussian || string.IsNullOrEmpty(value)) return value;
+            if (RussianTranslations.TryGetValue(value, out string translated)) return translated;
+            if (value.StartsWith("Slot ", StringComparison.Ordinal)) return "Слот " + value.Substring(5);
+            if (value.StartsWith("Seed ", StringComparison.Ordinal)) return "Сид " + value.Substring(5);
+            if (value.StartsWith("Using ", StringComparison.Ordinal)) return "Используется: " + value.Substring(6);
+            if (value.StartsWith("Active Set must contain exactly ", StringComparison.Ordinal))
+                return "В активном наборе должно быть ровно " + value.Substring(32).Replace(" ordered species slots.", " упорядоченных слотов видов.");
+            if (value.StartsWith("Update ", StringComparison.Ordinal)) return "Обновить " + value.Substring(7);
+            if (value.EndsWith(" assets (external references)", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 29) + " ассетов (внешние ссылки)";
+            if (value.EndsWith(" assets", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 7) + " ассетов";
+            if (value.EndsWith(" vertices", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 9) + " вершин";
+            if (value.Contains("no shader")) return value.Replace("no shader", "шейдер отсутствует");
+            if (value.EndsWith("  ·  ACTIVE", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 11) + "  ·  АКТИВЕН";
+            const string reviewPrefix = "Review exact files to delete · ";
+            if (value.StartsWith(reviewPrefix, StringComparison.Ordinal))
+                return "Проверить список файлов для удаления · " + value.Substring(reviewPrefix.Length);
+            const string deletePrefix = "Delete selected generations (";
+            if (value.StartsWith(deletePrefix, StringComparison.Ordinal))
+                return "Удалить выбранные сборки (" + value.Substring(deletePrefix.Length);
+            if (value.StartsWith("Removed ", StringComparison.Ordinal)) return "Удалено " + value.Substring(8);
+            if (value.StartsWith("Saved ", StringComparison.Ordinal) && value.EndsWith(" to the project Library.", StringComparison.Ordinal))
+                return "Сохранено: " + value.Substring(6, value.Length - 6 - 24) + " — в библиотеку проекта.";
+            if (value.EndsWith(" levels", StringComparison.Ordinal))
+                return value.Substring(0, value.Length - 7) + " уровней";
+            return value;
+        }
+
+        private static string[] TrAll(params string[] values)
+        {
+            var result = new string[values.Length];
+            for (int i = 0; i < values.Length; i++) result[i] = Tr(values[i]);
+            return result;
+        }
+
+        private static string SpeciesLabel(TreeSpecies species) => Tr(species.ToString());
+
+        private static T EnumPopup<T>(string label, T selected) where T : struct
+        {
+            if (!typeof(T).IsEnum) return selected;
+            Array values = Enum.GetValues(typeof(T));
+            string[] rawNames = Enum.GetNames(typeof(T));
+            string[] names = TrAll(rawNames);
+            if (typeof(T) == typeof(TreeColorway))
+                for (int i = 0; i < rawNames.Length; i++)
+                    if (rawNames[i] == "Species") names[i] = "Видовая";
+            int current = Array.IndexOf(values, selected);
+            int next = EditorGUILayout.Popup(Tr(label), Mathf.Max(0, current), names);
+            return (T)values.GetValue(Mathf.Clamp(next, 0, values.Length - 1));
+        }
+
+        private static void LabelField(string value) => EditorGUILayout.LabelField(Tr(value));
+        private static void LabelField(string value, GUIStyle style, params GUILayoutOption[] options) =>
+            EditorGUILayout.LabelField(Tr(value), style, options);
+        private static void LabelField(string label, string value, GUIStyle style = null, params GUILayoutOption[] options)
+        {
+            if (style == null) EditorGUILayout.LabelField(Tr(label), Tr(value), options);
+            else EditorGUILayout.LabelField(Tr(label), Tr(value), style, options);
+        }
+        private static void HelpBox(string message, MessageType type) => EditorGUILayout.HelpBox(Tr(message), type);
+        private static bool Button(string text, params GUILayoutOption[] options) => GUILayout.Button(Tr(text), options);
+        private static bool Button(string text, GUIStyle style, params GUILayoutOption[] options) =>
+            GUILayout.Button(Tr(text), style, options);
+        private static string TextField(string label, string value) => EditorGUILayout.TextField(Tr(label), value);
+        private static int Popup(string label, int selected, string[] options) =>
+            EditorGUILayout.Popup(Tr(label), selected, TrAll(options));
+        private static bool ToggleLeft(string label, bool value, params GUILayoutOption[] options) =>
+            EditorGUILayout.ToggleLeft(Tr(label), value, options);
+        private static float Slider(string label, float value, float min, float max) =>
+            EditorGUILayout.Slider(Tr(label), value, min, max);
+        private static int IntField(string label, int value) => EditorGUILayout.IntField(Tr(label), value);
+        private static Color ColorField(string label, Color value) => EditorGUILayout.ColorField(Tr(label), value);
+        private static UnityEngine.Object ObjectField(string label, UnityEngine.Object value, Type objectType, bool allowSceneObjects) =>
+            EditorGUILayout.ObjectField(Tr(label), value, objectType, allowSceneObjects);
+        private static bool Foldout(bool value, string label, bool toggleOnLabelClick) =>
+            EditorGUILayout.Foldout(value, Tr(label), toggleOnLabelClick);
+        private static bool DisplayDialog(string title, string message, string ok, string cancel) =>
+            EditorUtility.DisplayDialog(Tr(title), Tr(message), Tr(ok), Tr(cancel));
+
+        private void ShowLanguageMenu()
+        {
+            var menu = new GenericMenu();
+            menu.AddItem(new GUIContent("Русский"), IsRussian, () => SetLanguage(UiLanguage.Russian));
+            menu.AddItem(new GUIContent("English"), !IsRussian, () => SetLanguage(UiLanguage.English));
+            menu.ShowAsContext();
+        }
+
+        private void SetLanguage(UiLanguage language)
+        {
+            EditorPrefs.SetInt(LanguagePreferenceKey, (int)language);
+            titleContent = new GUIContent(Tr("Tree Studio"));
+            Repaint();
+        }
+
+        private const string LibraryPath = "ProjectSettings/KAVSTreeStudioLibrary.json";
+        private static string LibraryFullPath
+        {
+            get
+            {
+                DirectoryInfo projectRoot = Directory.GetParent(Application.dataPath);
+                string root = projectRoot != null ? projectRoot.FullName : Environment.CurrentDirectory;
+                return Path.Combine(root, LibraryPath);
+            }
+        }
+
+        private static readonly string[] SpeciesFilterNames =
+        {
+            "All species", "Oak", "Birch", "Pine", "Spruce", "Acacia", "Sakura", "Palm"
+        };
+        private static readonly string[] AssignmentFilterNames =
+        {
+            "All variants", "In Active Set", "Library only"
+        };
+
+        [SerializeField] private TreeSettings settings = TreeSettings.Default(TreeSpecies.Oak, 3);
+        [SerializeField] private View view = View.Lod0;
+        [SerializeField] private Compare compare = Compare.Single;
+        [SerializeField] private Workspace workspace = Workspace.Preview;
+        [SerializeField] private int workflowStep;
+        [SerializeField] private string selectedLibraryId;
+        [SerializeField] private string librarySearch = string.Empty;
+        [SerializeField] private int librarySpeciesFilter;
+        [SerializeField] private int libraryStateFilter;
+        [SerializeField] private int selectedActiveSlot = -1;
+        [SerializeField] private Vector2 panelScroll;
+        [SerializeField] private Vector2 libraryScroll;
+
+        private PreviewRenderUtility preview;
+        private readonly List<PreviewItem> items = new List<PreviewItem>();
+        private readonly List<UnityEngine.Object> temporary = new List<UnityEngine.Object>();
+        private Material cards;
+        private Vector2 orbit = new Vector2(25f, 10f);
+        private float zoom = 1f;
+        private bool dirty = true;
+        private bool showKitEntries = true;
+        private LibraryFile library;
+        private TreeKitBuilder.CleanupReport cleanupReport;
+        private bool libraryLoadBlocked;
+        private string libraryLoadError = string.Empty;
+        private readonly HashSet<string> cleanupSelection = new HashSet<string>(StringComparer.Ordinal);
+        private Vector2 cleanupScroll;
+        private Vector2 cleanupPathScroll;
+        private bool showCleanupContents;
+        private bool cleanupCompleted;
+        private bool currentRuntimeKitMatches;
+        private double nextRuntimeRefresh;
+        private double nextRuntimeStatusRefresh;
+        private string statusMessage = string.Empty;
 
         [MenuItem("Tools/KAVS/Trees/Tree Studio")]
-        private static void Open() => GetWindow<TreeStudioWindow>("Tree Studio").minSize = new Vector2(720f, 480f);
+        private static void Open()
+        {
+            TreeStudioWindow window = GetWindow<TreeStudioWindow>(Tr("Tree Studio"));
+            window.titleContent = new GUIContent(Tr("Tree Studio"));
+            window.minSize = new Vector2(900f, 560f);
+        }
 
         private void OnEnable()
         {
-            _preview = new PreviewRenderUtility();
-            _preview.camera.fieldOfView = 25f;
-            _preview.camera.nearClipPlane = 0.3f;
-            _preview.camera.farClipPlane = 500f;
-            _dirty = true;
+            titleContent = new GUIContent(Tr("Tree Studio"));
+            preview = new PreviewRenderUtility();
+            preview.camera.fieldOfView = 25f;
+            preview.camera.nearClipPlane = 0.3f;
+            preview.camera.farClipPlane = 500f;
+            LoadLibrary();
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            EditorApplication.update += OnEditorUpdate;
+            dirty = true;
         }
 
         private void OnDisable()
         {
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.update -= OnEditorUpdate;
             Release();
-            if (_cards != null)
+            if (cards != null)
             {
-                DestroyImmediate(_cards.GetTexture("_BaseMap"));
-                DestroyImmediate(_cards.GetTexture("_BarkMaps"));
-                DestroyImmediate(_cards);
+                Texture baseMap = cards.GetTexture("_BaseMap");
+                Texture barkMaps = cards.GetTexture("_BarkMaps");
+                if (baseMap != null) DestroyImmediate(baseMap);
+                if (barkMaps != null) DestroyImmediate(barkMaps);
+                DestroyImmediate(cards);
             }
-            _preview?.Cleanup();
-            _preview = null;
+            preview?.Cleanup();
+            preview = null;
+        }
+
+        private void OnPlayModeStateChanged(PlayModeStateChange state)
+        {
+            currentRuntimeKitMatches = false;
+            nextRuntimeStatusRefresh = 0d;
+            Repaint();
+        }
+
+        private void OnEditorUpdate()
+        {
+            if (!EditorApplication.isPlaying)
+                return;
+
+            double now = EditorApplication.timeSinceStartup;
+            if (now >= nextRuntimeStatusRefresh)
+            {
+                nextRuntimeStatusRefresh = now + 0.5d;
+                currentRuntimeKitMatches = HasCurrentRuntimeKit();
+                if (workflowStep == 3)
+                    Repaint();
+            }
+
+            if (workspace != Workspace.Runtime || now < nextRuntimeRefresh)
+                return;
+
+            nextRuntimeRefresh = now + 0.25d;
+            Repaint();
         }
 
         private void Release()
         {
-            foreach (var o in _temporary)
-                if (o != null) DestroyImmediate(o);
-            _temporary.Clear();
-            _items.Clear();
+            foreach (UnityEngine.Object asset in temporary)
+                if (asset != null) DestroyImmediate(asset);
+            temporary.Clear();
+            items.Clear();
         }
 
         private void OnGUI()
         {
+            if (library == null && !libraryLoadBlocked)
+                LoadLibrary();
+
+            DrawHeader();
+            if (libraryLoadBlocked)
+            {
+                EditorGUILayout.HelpBox(libraryLoadError, MessageType.Error);
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(IsRussian ? "Показать исходный файл" : "Reveal original file"))
+                        EditorUtility.RevealInFinder(LibraryFullPath);
+                    if (GUILayout.Button(IsRussian ? "Повторить чтение" : "Retry loading"))
+                    {
+                        library = null;
+                        libraryLoadBlocked = false;
+                        libraryLoadError = string.Empty;
+                        LoadLibrary();
+                    }
+                }
+                return;
+            }
+            DrawWorkflowGuide();
+            workspace = (Workspace)GUILayout.Toolbar((int)workspace,
+                TrAll("Preview", "Library", "Active Set", "Runtime & Cleanup"));
+
+            EditorGUILayout.Space(3f);
             using (new EditorGUILayout.HorizontalScope())
             {
-                using (new EditorGUILayout.VerticalScope(GUILayout.Width(280f))) Controls();
-                Rect rect = GUILayoutUtility.GetRect(100f, 10000f, 100f, 10000f);
-                if (_dirty && Event.current.type == EventType.Layout) Regenerate();
-                Draw(rect);
-            }
-        }
-
-        private void Controls()
-        {
-            EditorGUI.BeginChangeCheck();
-            var species = (TreeSpecies)EditorGUILayout.EnumPopup("Species", settings.species);
-            if (species != settings.species) settings = TreeSettings.Default(species, settings.seed);
-            settings.seed = EditorGUILayout.IntField("Seed", settings.seed);
-            if (GUILayout.Button("Random seed")) { settings.seed = UnityEngine.Random.Range(1, 100000); GUI.changed = true; }
-            settings.height = EditorGUILayout.Slider("Height", settings.height, 0.5f, 1.6f);
-            settings.crownWidth = EditorGUILayout.Slider("Crown width", settings.crownWidth, 0.6f, 1.5f);
-            settings.trunkThickness = EditorGUILayout.Slider("Trunk", settings.trunkThickness, 0.6f, 1.6f);
-            settings.foliageDensity = EditorGUILayout.Slider("Density", settings.foliageDensity, 0.6f, 1.25f);
-            settings.leafSize = EditorGUILayout.Slider("Leaf size", settings.leafSize, 0.6f, 1.5f);
-            settings.asymmetry = EditorGUILayout.Slider("Asymmetry", settings.asymmetry, 0f, 1f);
-            settings.gnarliness = EditorGUILayout.Slider("Gnarliness", settings.gnarliness, 0f, 1f);
-            settings.colorVariation = EditorGUILayout.Slider("Colour variation", settings.colorVariation, 0f, 1f);
-            settings.colorway = (TreeColorway)EditorGUILayout.EnumPopup("Colorway", settings.colorway);
-            settings.leafTint = EditorGUILayout.ColorField("Leaf tint", settings.leafTint);
-            settings.barkTint = EditorGUILayout.ColorField("Bark tint", settings.barkTint);
-            EditorGUILayout.Space();
-            compare = (Compare)EditorGUILayout.EnumPopup("Compare", compare);
-            using (new EditorGUI.DisabledScope(compare == Compare.AllLods))
-                view = (View)EditorGUILayout.EnumPopup("Representation", view);
-            if (EditorGUI.EndChangeCheck()) _dirty = true;
-
-            EditorGUILayout.Space();
-            foreach (var item in _items)
-                EditorGUILayout.LabelField(item.label, item.mesh.triangles.Length / 3 + " tris");
-            EditorGUILayout.Space();
-            // baking opens a progress bar, so it runs after this GUI pass has finished
-            if (GUILayout.Button("Save this tree as prefab"))
-            {
-                var copy = settings.Clone();
-                EditorApplication.delayCall += () => EditorGUIUtility.PingObject(TreeKitBuilder.Build(new[] { copy },
-                    TreeKitBuilder.DefaultFolder + "/" + copy.species + "_" + copy.seed));
-            }
-            if (GUILayout.Button("Build KAVS tree kit (14 variants)"))
-                EditorApplication.delayCall += TreeKitBuilder.BuildForestKit;
-            EditorGUILayout.HelpBox("Drag to orbit, scroll to zoom. Saved trees always use cards + impostor.", MessageType.None);
-        }
-
-        private void Regenerate()
-        {
-            _dirty = false;
-            Release();
-            switch (compare)
-            {
-                case Compare.Single:
-                    Add(settings, view, view.ToString());
-                    break;
-                case Compare.AllLods:
-                    Add(settings, View.Hero, "LOD0.1");
-                    Add(settings, View.Lod0, "LOD0");
-                    Add(settings, View.Lod1, "LOD1");
-                    Add(settings, View.Impostor, "LOD2");
-                    break;
-                case Compare.FourSeeds:
-                    for (int i = 0; i < 4; i++)
+                using (new EditorGUILayout.VerticalScope(GUILayout.Width(350f)))
+                {
+                    panelScroll = EditorGUILayout.BeginScrollView(panelScroll);
+                    switch (workspace)
                     {
-                        var s = settings.Clone();
-                        s.seed += i;
-                        Add(s, view, "Seed " + s.seed);
+                        case Workspace.Library: DrawLibraryPanel(); break;
+                        case Workspace.ActiveSet: DrawActiveSetPanel(); break;
+                        case Workspace.Runtime: DrawRuntimePanel(); break;
+                        default: DrawPreviewControls(); break;
                     }
-                    break;
-                default:
-                    for (int i = 0; i < TreeSettings.SpeciesCount; i++)
-                        Add(TreeSettings.Default((TreeSpecies)i, settings.seed), view, ((TreeSpecies)i).ToString());
+                    EditorGUILayout.EndScrollView();
+                }
+
+                Rect rect = GUILayoutUtility.GetRect(100f, 10000f, 100f, 10000f);
+                if (dirty && Event.current.type == EventType.Layout)
+                    Regenerate();
+                DrawPreview(rect);
+            }
+        }
+
+        private void DrawHeader()
+        {
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                LabelField("KAVS  /  TREE STUDIO", EditorStyles.boldLabel);
+                GUILayout.FlexibleSpace();
+                if (Button(IsRussian ? "Язык: Русский  ▾" : "Language: English  ▾",
+                        EditorStyles.toolbarDropDown, GUILayout.Width(142f)))
+                    ShowLanguageMenu();
+                LabelField(Application.isPlaying ? "PLAY MODE · LIVE RUNTIME" : "EDIT MODE · NEXT PLAY MODE",
+                    EditorStyles.miniBoldLabel, GUILayout.Width(220f));
+            }
+            LabelField(
+                "One pipeline for tree variants, the active world set, baking, runtime verification and safe cleanup.",
+                EditorStyles.wordWrappedMiniLabel);
+        }
+
+        private void DrawWorkflowGuide()
+        {
+            string[] names = { "Library", "Active Set", "Build", "Runtime", "Cleanup" };
+            string[] descriptions =
+            {
+                "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.",
+                "Choose one canonical variant per regular species and two Palm variants; enable or exclude complete species from world placement.",
+                "Bake the selected set into a new isolated generation. Validation runs before the stable runtime Kit reference is switched.",
+                "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.",
+                "Audit old generated tree assets. Only files with no external asset dependencies can be deleted."
+            };
+
+            workflowStep = Mathf.Clamp(workflowStep, 0, names.Length - 1);
+            bool complete = IsWorkflowStepComplete(workflowStep);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    LabelField("INTEGRATION GUIDE", EditorStyles.boldLabel, GUILayout.Width(130f));
+                    for (int i = 0; i < names.Length; i++)
+                    {
+                        string marker = IsWorkflowStepComplete(i) ? "✓ " : (i + 1) + " ";
+                        using (new EditorGUI.DisabledScope(false))
+                        {
+                            if (Button(marker + names[i],
+                                    i == workflowStep ? EditorStyles.toolbarButton : EditorStyles.miniButton))
+                                workflowStep = i;
+                        }
+                    }
+                }
+
+                Rect progress = GUILayoutUtility.GetRect(1f, 5f, GUILayout.ExpandWidth(true));
+                EditorGUI.ProgressBar(progress, (workflowStep + (complete ? 1f : 0f)) / names.Length, string.Empty);
+                LabelField((workflowStep + 1) + " / " + names.Length + " · " + names[workflowStep],
+                    EditorStyles.boldLabel);
+                LabelField(descriptions[workflowStep], EditorStyles.wordWrappedLabel);
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.FlexibleSpace();
+                    if (Button(GetWorkflowActionLabel(workflowStep), GUILayout.Width(190f)))
+                        RunWorkflowAction(workflowStep);
+                    using (new EditorGUI.DisabledScope(!complete || workflowStep >= names.Length - 1))
+                    {
+                        if (Button("Next step  →", GUILayout.Width(110f)))
+                            workflowStep++;
+                    }
+                }
+            }
+        }
+
+        private bool IsWorkflowStepComplete(int step)
+        {
+            switch (step)
+            {
+                case 0: return library != null && library.entries != null && library.entries.Count > 0;
+                case 1: return TryGetActiveVariants(out _, out _);
+                case 2:
+                    TreeKit next = LoadNextRunKit();
+                    return next != null && !string.IsNullOrEmpty(next.SourceFingerprint) &&
+                           next.SourceFingerprint == CalculateActiveFingerprint();
+                case 3: return Application.isPlaying && currentRuntimeKitMatches;
+                case 4: return cleanupCompleted;
+                default: return false;
+            }
+        }
+
+        private string GetWorkflowActionLabel(int step)
+        {
+            switch (step)
+            {
+                case 0: return "Open library";
+                case 1: return "Configure Active Set";
+                case 2: return "Build Active Set";
+                case 3: return Application.isPlaying ? "Inspect live runtime" : "Open runtime monitor";
+                default: return "Analyze old assets";
+            }
+        }
+
+        private void RunWorkflowAction(int step)
+        {
+            switch (step)
+            {
+                case 0: workspace = Workspace.Library; break;
+                case 1: workspace = Workspace.ActiveSet; break;
+                case 2: BakeActiveSet(); workspace = Workspace.Runtime; break;
+                case 3: workspace = Workspace.Runtime; break;
+                case 4:
+                    workspace = Workspace.Runtime;
+                    AnalyzeCleanup();
                     break;
             }
             Repaint();
         }
 
-        private T Temp<T>(T o) where T : UnityEngine.Object
+        private void DrawPreviewControls()
         {
-            o.hideFlags = HideFlags.HideAndDontSave;
-            _temporary.Add(o);
-            return o;
+            LabelField("Tree designer", EditorStyles.boldLabel);
+            HelpBox(
+                "Changes here are non-destructive preview settings. Save a design to the Library before assigning it to the runtime Active Set.",
+                MessageType.Info);
+
+            EditorGUI.BeginChangeCheck();
+            TreeSpecies species = (TreeSpecies)EnumPopup("Species", settings.species);
+            if (species != settings.species)
+                settings = TreeSettings.Default(species, settings.seed);
+
+            settings.seed = IntField("Seed", settings.seed);
+            if (Button("Random seed"))
+            {
+                settings.seed = UnityEngine.Random.Range(1, 100000);
+                GUI.changed = true;
+            }
+
+            settings.height = Slider("Height", settings.height, 0.5f, 1.6f);
+            settings.crownWidth = Slider("Crown width", settings.crownWidth, 0.6f, 1.5f);
+            settings.trunkThickness = Slider("Trunk", settings.trunkThickness, 0.6f, 1.6f);
+            settings.foliageDensity = Slider("Density", settings.foliageDensity, 0.6f, 1.25f);
+            settings.leafSize = Slider("Leaf size", settings.leafSize, 0.6f, 1.5f);
+            settings.asymmetry = Slider("Asymmetry", settings.asymmetry, 0f, 1f);
+            settings.gnarliness = Slider("Gnarliness", settings.gnarliness, 0f, 1f);
+            settings.colorVariation = Slider("Colour variation", settings.colorVariation, 0f, 1f);
+            settings.colorway = (TreeColorway)EnumPopup("Colorway", settings.colorway);
+            settings.leafTint = ColorField("Leaf tint", settings.leafTint);
+            settings.barkTint = ColorField("Bark tint", settings.barkTint);
+            EditorGUILayout.Space(5f);
+            compare = (Compare)EnumPopup("Compare", compare);
+            using (new EditorGUI.DisabledScope(compare == Compare.AllLods))
+                view = (View)EnumPopup("Representation", view);
+            if (EditorGUI.EndChangeCheck())
+            {
+                dirty = true;
+                selectedActiveSlot = -1;
+            }
+
+            foreach (PreviewItem item in items)
+                LabelField(item.label, item.mesh.triangles.Length / 3 + " tris");
+
+            EditorGUILayout.Space(5f);
+            using (new EditorGUI.DisabledScope(Application.isPlaying))
+            {
+                if (Button("Save design as new Library variant", GUILayout.Height(28f)))
+                    AddCurrentDesignToLibrary();
+
+                LibraryEntry selectedForUpdate = FindLibraryEntry(selectedLibraryId);
+                bool canUpdate = selectedForUpdate != null &&
+                                 selectedForUpdate.settings != null &&
+                                 selectedForUpdate.settings.species == settings.species;
+                using (new EditorGUI.DisabledScope(!canUpdate))
+                {
+                    if (Button("Update selected Library variant", GUILayout.Height(26f)))
+                        UpdateSelectedLibraryVariant();
+                }
+
+                if (selectedForUpdate != null && selectedForUpdate.settings != null &&
+                    selectedForUpdate.settings.species != settings.species)
+                    HelpBox("The preview species differs from the selected entry. Save it as a new variant or select a Library entry of the same species to update.", MessageType.Info);
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (Button("Under canopy"))
+                {
+                    orbit.y = -72f;
+                    Repaint();
+                }
+                if (Button("Reset view"))
+                {
+                    orbit = new Vector2(25f, 10f);
+                    zoom = 1f;
+                    Repaint();
+                }
+            }
+
+            EditorGUI.BeginChangeCheck();
+            float elevation = Slider("Camera elevation", orbit.y, -85f, 60f);
+            if (EditorGUI.EndChangeCheck())
+            {
+                orbit.y = elevation;
+                Repaint();
+            }
+
+            if (!string.IsNullOrEmpty(statusMessage))
+                HelpBox(statusMessage, MessageType.None);
+        }
+
+        private void DrawLibraryPanel()
+        {
+            LabelField("Variant Library", EditorStyles.boldLabel);
+            LabelField(IsRussian ? "Сохранено вариантов: " + library.entries.Count : library.entries.Count + " saved variants", EditorStyles.miniLabel);
+            librarySearch = TextField("Search", librarySearch);
+            librarySpeciesFilter = Mathf.Clamp(
+                Popup("Species", librarySpeciesFilter, SpeciesFilterNames),
+                0, SpeciesFilterNames.Length - 1);
+            libraryStateFilter = Mathf.Clamp(
+                Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
+                0, AssignmentFilterNames.Length - 1);
+
+            using (new EditorGUI.DisabledScope(Application.isPlaying))
+            {
+                if (Button("＋  Save current preview design to Library", GUILayout.Height(28f)))
+                    AddCurrentDesignToLibrary();
+            }
+
+            EditorGUILayout.Space(4f);
+            libraryScroll = EditorGUILayout.BeginScrollView(libraryScroll, GUILayout.MinHeight(180f));
+            int visible = 0;
+            foreach (LibraryEntry entry in library.entries)
+            {
+                if (entry == null || entry.settings == null || !MatchesLibraryFilter(entry))
+                    continue;
+
+                visible++;
+                string label = FormatEntry(entry);
+                bool selected = string.Equals(selectedLibraryId, entry.id, StringComparison.Ordinal);
+                if (GUILayout.Toggle(selected, label, "Button", GUILayout.Height(26f)) && !selected)
+                {
+                    selectedLibraryId = entry.id;
+                    selectedActiveSlot = -1;
+                    settings = entry.settings.Clone();
+                    compare = Compare.Single;
+                    view = View.Lod0;
+                    dirty = true;
+                }
+            }
+
+            if (visible == 0)
+                HelpBox("No variants match this search. Change the filter or save the current preview design.", MessageType.Info);
+            EditorGUILayout.EndScrollView();
+
+            LibraryEntry selectedEntry = FindLibraryEntry(selectedLibraryId);
+            if (selectedEntry != null)
+            {
+                EditorGUILayout.Space(4f);
+                LabelField("Selected variant", EditorStyles.boldLabel);
+                LabelField(SpeciesLabel(selectedEntry.settings.species) + "  ·  " + Tr("seed") + " " + selectedEntry.settings.seed);
+                LabelField("Library ID", selectedEntry.id, EditorStyles.miniLabel);
+                using (new EditorGUI.DisabledScope(Application.isPlaying || IsActiveLibraryEntry(selectedEntry.id)))
+                {
+                    if (Button("Remove from Library"))
+                    {
+                        library.entries.Remove(selectedEntry);
+                        selectedLibraryId = null;
+                        SaveLibrary();
+                    }
+                }
+                if (IsActiveLibraryEntry(selectedEntry.id))
+                    HelpBox("This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", MessageType.None);
+            }
+
+            if (!string.IsNullOrEmpty(statusMessage))
+                HelpBox(statusMessage, MessageType.None);
+        }
+
+        private bool MatchesLibraryFilter(LibraryEntry entry)
+        {
+            if (librarySpeciesFilter > 0 && (int)entry.settings.species != librarySpeciesFilter - 1)
+                return false;
+
+            bool active = IsActiveLibraryEntry(entry.id);
+            if (libraryStateFilter == 1 && !active)
+                return false;
+            if (libraryStateFilter == 2 && active)
+                return false;
+
+            if (string.IsNullOrWhiteSpace(librarySearch))
+                return true;
+
+            string query = librarySearch.Trim();
+            return (entry.settings.species.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   SpeciesLabel(entry.settings.species).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                   entry.settings.seed.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   (entry.id ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void DrawActiveSetPanel()
+        {
+            LabelField("Runtime Active Set", EditorStyles.boldLabel);
+            HelpBox(
+                "The world generator uses eight stable slots: one for each regular species and two for Palm. Change the selected source variant without duplicating ordinary species.",
+                MessageType.Info);
+
+            using (new EditorGUI.DisabledScope(Application.isPlaying))
+            {
+                bool changed = false;
+                for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
+                {
+                    TreeSpecies species = (TreeSpecies)speciesIndex;
+                    List<LibraryEntry> variants = GetLibraryVariants(species);
+
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                    {
+                        using (new EditorGUILayout.HorizontalScope())
+                        {
+                            LabelField(SpeciesLabel(species), EditorStyles.boldLabel);
+                            bool enabled = (library.activeSpeciesMask & (1 << speciesIndex)) != 0;
+                            bool nextEnabled = ToggleLeft("Enabled in world", enabled, GUILayout.Width(125f));
+                            if (nextEnabled != enabled)
+                            {
+                                if (nextEnabled) library.activeSpeciesMask |= 1 << speciesIndex;
+                                else library.activeSpeciesMask &= ~(1 << speciesIndex);
+                                changed = true;
+                            }
+                        }
+
+                        int slotsForSpecies = ForestLayout.VariantCountForSpecies(species);
+                        if (variants.Count == 0)
+                        {
+                            HelpBox("This species has no library entries.", MessageType.Warning);
+                            if (Button("Create default variant"))
+                            {
+                                for (int slot = 0; slot < slotsForSpecies; slot++)
+                                {
+                                    int seed = slot == 0 ? 3 : 11;
+                                    LibraryEntry added = AddLibraryEntry(TreeSettings.Default(species, seed));
+                                    int activeIndex = ForestLayout.GetVariantIndex(species, slot);
+                                    if (added != null && activeIndex >= 0 && activeIndex < library.activeIds.Count)
+                                        library.activeIds[activeIndex] = added.id;
+                                }
+                                variants = GetLibraryVariants(species);
+                                changed = true;
+                            }
+                        }
+                        else
+                        {
+                            for (int slot = 0; slot < slotsForSpecies; slot++)
+                            {
+                                int activeIndex = ForestLayout.GetVariantIndex(species, slot);
+                                string activeId = library.activeIds[activeIndex];
+                                int selected = FindVariantIndex(variants, activeId);
+                                string[] labels = new string[variants.Count];
+                                for (int i = 0; i < variants.Count; i++)
+                                    labels[i] = Tr("Seed ") + variants[i].settings.seed + "  ·  " + variants[i].id;
+
+                                using (new EditorGUILayout.HorizontalScope())
+                                {
+                                    string slotLabel = selectedActiveSlot == activeIndex
+                                        ? Tr("Slot ") + (slot + 1) + "  ·  " + Tr("PREVIEW")
+                                        : Tr("Slot ") + (slot + 1);
+                                    int next = Popup(slotLabel, Mathf.Max(0, selected), labels);
+                                    if (next != selected && next >= 0 && next < variants.Count)
+                                    {
+                                        library.activeIds[activeIndex] = variants[next].id;
+                                        selected = next;
+                                        selectedLibraryId = variants[next].id;
+                                        selectedActiveSlot = activeIndex;
+                                        settings = variants[next].settings.Clone();
+                                        compare = Compare.Single;
+                                        view = View.Lod0;
+                                        dirty = true;
+                                        changed = true;
+                                    }
+
+                                    using (new EditorGUI.DisabledScope(selected < 0 || selected >= variants.Count))
+                                    {
+                                        if (Button("Preview", GUILayout.Width(68f)))
+                                        {
+                                            LibraryEntry chosen = variants[selected];
+                                            selectedLibraryId = chosen.id;
+                                            selectedActiveSlot = activeIndex;
+                                            settings = chosen.settings.Clone();
+                                            compare = Compare.Single;
+                                            view = View.Lod0;
+                                            dirty = true;
+                                        }
+                                    }
+                                }
+
+                                if (selected >= 0 && selected < variants.Count)
+                                    LabelField(Tr("Using ") + variants[selected].id, EditorStyles.miniLabel);
+                            }
+                        }
+                        if ((library.activeSpeciesMask & (1 << speciesIndex)) == 0)
+                            LabelField("Excluded from world placement", EditorStyles.miniLabel);
+                    }
+                }
+
+                if (changed)
+                    SaveLibrary();
+            }
+
+            EditorGUILayout.Space(5f);
+            LabelField("Build validation", EditorStyles.boldLabel);
+            bool valid = TryGetActiveVariants(out _, out string validation);
+            HelpBox(validation, valid ? MessageType.Info : MessageType.Error);
+            using (new EditorGUI.DisabledScope(!valid || Application.isPlaying))
+            {
+                if (Button("BAKE & APPLY ACTIVE SET", GUILayout.Height(34f)))
+                    BakeActiveSet();
+            }
+
+            if (!string.IsNullOrEmpty(statusMessage))
+                HelpBox(statusMessage, MessageType.None);
+        }
+
+        private void DrawRuntimePanel()
+        {
+            LabelField("Runtime Tree Kit", EditorStyles.boldLabel);
+            TreeKit nextKit = LoadNextRunKit();
+            string currentFingerprint = CalculateActiveFingerprint();
+            bool nextKitMatchesActiveSet = nextKit != null &&
+                !string.IsNullOrEmpty(currentFingerprint) &&
+                string.Equals(nextKit.SourceFingerprint, currentFingerprint, StringComparison.Ordinal);
+
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                LabelField("NEXT PLAY MODE · stable Resources reference", EditorStyles.boldLabel);
+                if (nextKit == null)
+                {
+                    HelpBox("No active Kit.asset exists yet. Configure the Active Set and bake it from Tree Studio.", MessageType.Warning);
+                }
+                else
+                {
+                    DrawKitSummary(nextKit);
+                    bool pendingChanges = !nextKitMatchesActiveSet;
+                    if (pendingChanges)
+                        HelpBox("The current Library / Active Set differs from this Kit. Build Active Set before relying on it in the next Play Mode.", MessageType.Warning);
+                    else
+                        HelpBox("This Kit matches the current Active Set and is the version that the next InfiniteTerrain.Setup() will load.", MessageType.Info);
+                }
+            }
+
+            EditorGUILayout.Space(5f);
+            if (EditorApplication.isPlaying)
+            {
+                LabelField("ACTUALLY LOADED BY INFINITETERRAIN", EditorStyles.boldLabel);
+                MonoBehaviour[] runtimeComponents = Resources.FindObjectsOfTypeAll<MonoBehaviour>();
+                int found = 0;
+                foreach (MonoBehaviour component in runtimeComponents)
+                {
+                    ITreeKitRuntimeSource world = component as ITreeKitRuntimeSource;
+                    if (world == null || component == null ||
+                        !component.gameObject.scene.IsValid() || !component.gameObject.scene.isLoaded)
+                        continue;
+
+                    found++;
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                    {
+                        LabelField(component.name, EditorStyles.boldLabel);
+                        LabelField("Trees enabled", world.RuntimeTreesEnabled ? "Yes" : "No");
+                        TreeKit loadedKit = world.RuntimeTreeKit;
+                        if (loadedKit == null)
+                        {
+                            HelpBox("This world has not captured a TreeKit yet, or the runtime resource is missing.", MessageType.Warning);
+                            continue;
+                        }
+
+                        LabelField("Active tree chunks", world.RuntimeTreeChunkCount.ToString());
+                        LabelField("Spawned / batched trees", world.RuntimeTreeInstanceCount.ToString());
+                        LabelField("Pending tree spawns", world.RuntimePendingTreeCount.ToString());
+                        DrawKitSummary(loadedKit);
+                        bool stale = !nextKitMatchesActiveSet || nextKit == null ||
+                                     !string.Equals(loadedKit.BuildId, nextKit.BuildId, StringComparison.Ordinal) ||
+                                     !string.Equals(loadedKit.SourceFingerprint, nextKit.SourceFingerprint, StringComparison.Ordinal);
+                        if (stale)
+                            HelpBox("The running world and/or next-run Kit is behind the current Active Set. Build the Active Set, then stop and start Play Mode to load it.", MessageType.Warning);
+                        else
+                            HelpBox("Live runtime and next Play Mode point to the same build generation.", MessageType.Info);
+                    }
+                }
+
+                if (found == 0)
+                    HelpBox("Play Mode is active, but no loaded InfiniteTerrain component was found. Runtime load cannot be confirmed yet.", MessageType.Warning);
+            }
+            else
+            {
+                HelpBox(
+                    "Edit Mode shows what the next Play Mode will load. The live runtime section becomes authoritative only after InfiniteTerrain.Setup() has run in Play Mode.",
+                    MessageType.Info);
+            }
+
+            EditorGUILayout.Space(7f);
+            LabelField("Legacy asset cleanup", EditorStyles.boldLabel);
+            HelpBox(
+                "The audit is restricted to the old KAVS ForestKit folder and obsolete versioned KAVS Tree Kit builds. Other project folders and external reference packages are not scanned for deletion.",
+                MessageType.None);
+
+            using (new EditorGUI.DisabledScope(Application.isPlaying))
+            {
+                if (Button("Analyze obsolete generated assets"))
+                    AnalyzeCleanup();
+
+                if (cleanupReport != null && !string.IsNullOrEmpty(cleanupReport.blockingMessage))
+                {
+                    HelpBox(cleanupReport.blockingMessage, MessageType.Warning);
+                }
+                else if (cleanupReport != null)
+                {
+                    LabelField("Obsolete generations", cleanupReport.CandidateCount.ToString() + " assets");
+                    LabelField("Safe generations", cleanupReport.safeGroups.Count.ToString());
+                    LabelField("Protected generations", cleanupReport.protectedGroups.Count.ToString());
+
+                    if (cleanupReport.safeGroups.Count > 0)
+                    {
+                        using (new EditorGUILayout.HorizontalScope())
+                        {
+                            if (Button("Select all safe"))
+                                foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
+                                    cleanupSelection.Add(group.root);
+                            if (Button("Clear selection"))
+                                cleanupSelection.Clear();
+                        }
+
+                        cleanupScroll = EditorGUILayout.BeginScrollView(cleanupScroll, GUILayout.MinHeight(130f), GUILayout.MaxHeight(260f));
+                        foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
+                        {
+                            bool selected = cleanupSelection.Contains(group.root);
+                            bool next = ToggleLeft(group.root + "  ·  " + group.assetCount + " assets", selected);
+                            if (next) cleanupSelection.Add(group.root);
+                            else cleanupSelection.Remove(group.root);
+                        }
+                        EditorGUILayout.EndScrollView();
+
+                        int selectedCount = 0;
+                        int selectedAssetCount = 0;
+                        foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
+                        {
+                            if (!cleanupSelection.Contains(group.root))
+                                continue;
+                            selectedCount++;
+                            selectedAssetCount += group.assetCount;
+                        }
+
+                        showCleanupContents = Foldout(showCleanupContents,
+                            "Review exact files to delete · " + selectedAssetCount + " assets", true);
+                        if (showCleanupContents && selectedCount > 0)
+                        {
+                            cleanupPathScroll = EditorGUILayout.BeginScrollView(cleanupPathScroll,
+                                GUILayout.MinHeight(100f), GUILayout.MaxHeight(190f));
+                            foreach (string assetPath in cleanupReport.safePaths)
+                            {
+                                foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.safeGroups)
+                                {
+                                    if (cleanupSelection.Contains(group.root) &&
+                                        assetPath.StartsWith(group.root + "/", StringComparison.Ordinal))
+                                    {
+                                        LabelField(assetPath, EditorStyles.miniLabel);
+                                        break;
+                                    }
+                                }
+                            }
+                            EditorGUILayout.EndScrollView();
+                        }
+
+                        using (new EditorGUI.DisabledScope(selectedCount == 0))
+                        {
+                            if (Button(Tr("Delete selected generations (") + selectedCount + ")", GUILayout.Height(28f)))
+                            {
+                                bool confirm = DisplayDialog(
+                                    "Remove obsolete KAVS tree generations?",
+                                    "The selected generations will be audited again immediately before deletion. A generation is preserved in full if any of its assets has an external reference. The active Kit and protected generations are not deleted.",
+                                    "Delete selected", "Cancel");
+                                if (confirm)
+                                {
+                                    int deleted = TreeKitBuilder.DeleteSafeGroups(cleanupReport, cleanupSelection);
+                                    cleanupSelection.Clear();
+                                    statusMessage = Tr("Removed ") + deleted + " " + Tr("assets from selected obsolete generations.");
+                                    AnalyzeCleanup();
+                                }
+                            }
+                        }
+
+                        if (!cleanupCompleted && Button("Finish and keep remaining generations"))
+                        {
+                            cleanupCompleted = true;
+                            statusMessage = "Cleanup review completed. Unselected safe generations were intentionally kept.";
+                        }
+                    }
+
+                    if (cleanupReport.protectedGroups.Count > 0)
+                    {
+                        LabelField("Protected generations · kept intact", EditorStyles.miniBoldLabel);
+                        foreach (TreeKitBuilder.CleanupGroup group in cleanupReport.protectedGroups)
+                            LabelField(group.root + "  ·  " + group.assetCount + " assets (external references)", EditorStyles.miniLabel);
+                    }
+                    if (cleanupReport.safeGroups.Count == 0)
+                        cleanupCompleted = true;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(statusMessage))
+                HelpBox(statusMessage, MessageType.None);
+        }
+
+        private void DrawKitSummary(TreeKit kit)
+        {
+            ObjectField("Kit asset", kit, typeof(TreeKit), false);
+            LabelField("Build ID", string.IsNullOrEmpty(kit.BuildId) ? "Legacy / not yet versioned" : kit.BuildId);
+            LabelField("Generated from", string.IsNullOrEmpty(kit.GeneratedRoot) ? "Legacy folder" : kit.GeneratedRoot);
+            LabelField("Source fingerprint", string.IsNullOrEmpty(kit.SourceFingerprint) ? "Not recorded" : kit.SourceFingerprint);
+            LabelField("Built UTC", string.IsNullOrEmpty(kit.BuiltUtc) ? "Unknown" : kit.BuiltUtc);
+            LabelField("Variants", kit.entries != null ? kit.entries.Length.ToString() : "Missing");
+            int mask = kit.ActiveSpeciesMask;
+            int enabled = 0;
+            for (int i = 0; i < TreeSettings.SpeciesCount; i++)
+                if ((mask & (1 << i)) != 0) enabled++;
+            LabelField("Enabled species", enabled + " / " + TreeSettings.SpeciesCount);
+            if (!kit.HasCurrentEntryLayout)
+                HelpBox("This Kit uses the legacy 14-entry layout. Build Active Set to create the current 8-entry runtime Kit.", MessageType.Error);
+
+            showKitEntries = Foldout(showKitEntries, "Loaded entries · prefab / LOD / mesh / material references", true);
+            if (!showKitEntries || kit.entries == null)
+                return;
+
+            for (int i = 0; i < kit.entries.Length; i++)
+            {
+                TreeKit.Entry entry = kit.entries[i];
+                TreeSettings variant = entry.settings;
+                string species = variant != null ? SpeciesLabel(variant.species) : Tr("Unknown species");
+                string seed = variant != null ? variant.seed.ToString() : "?";
+                int speciesIndex = variant != null ? (int)variant.species : -1;
+                bool active = speciesIndex >= 0 && speciesIndex < TreeSettings.SpeciesCount &&
+                              (mask & (1 << speciesIndex)) != 0;
+
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                {
+                    LabelField(Tr("Slot ") + i + "  ·  " + species + "  ·  " + Tr("seed") + " " + seed +
+                                               (active ? "  ·  " + Tr("ENABLED") : "  ·  " + Tr("EXCLUDED")), EditorStyles.boldLabel);
+
+                    if (entry.prefab == null)
+                    {
+                        HelpBox("Prefab reference is missing.", MessageType.Error);
+                        continue;
+                    }
+
+                    ObjectField("Prefab", entry.prefab, typeof(GameObject), false);
+                    LabelField("Asset path", AssetDatabase.GetAssetPath(entry.prefab), EditorStyles.miniLabel);
+                    LODGroup group = entry.prefab.GetComponent<LODGroup>();
+                    LOD[] lods = group != null ? group.GetLODs() : null;
+                    LabelField("LODGroup", lods != null ? lods.Length + " " + Tr("levels") : "Missing");
+                    if (lods == null)
+                        continue;
+
+                    for (int lodIndex = 0; lodIndex < lods.Length; lodIndex++)
+                    {
+                        Renderer[] renderers = lods[lodIndex].renderers;
+                        Renderer renderer = renderers != null && renderers.Length > 0 ? renderers[0] : null;
+                        MeshFilter filter = renderer != null ? renderer.GetComponent<MeshFilter>() : null;
+                        Mesh mesh = filter != null ? filter.sharedMesh : null;
+                        Material material = renderer != null ? renderer.sharedMaterial : null;
+                        string lodName = lodIndex < TreeKitBuilder.LevelNames.Length
+                            ? TreeKitBuilder.LevelNames[lodIndex]
+                            : "LOD" + lodIndex;
+                        string meshInfo = mesh != null ? mesh.name + " · " + mesh.vertexCount + " " + Tr("vertices") : Tr("MISSING MESH");
+                        string materialInfo = material != null
+                            ? material.name + " · " + (material.shader != null ? material.shader.name : Tr("no shader"))
+                            : Tr("MISSING MATERIAL");
+                        LabelField(lodName, meshInfo + "  |  " + materialInfo, EditorStyles.miniLabel);
+                    }
+                }
+            }
+        }
+
+        private void AnalyzeCleanup()
+        {
+            cleanupReport = TreeKitBuilder.AnalyzeCleanup();
+            cleanupSelection.Clear();
+            cleanupCompleted = string.IsNullOrEmpty(cleanupReport.blockingMessage) &&
+                               cleanupReport.safeGroups.Count == 0;
+            statusMessage = !string.IsNullOrEmpty(cleanupReport.blockingMessage)
+                ? cleanupReport.blockingMessage
+                : cleanupReport.CandidateCount == 0
+                ? "No obsolete generated assets were found in the managed KAVS locations."
+                : "Dependency audit complete. Referenced assets are protected.";
+        }
+
+        private void BakeActiveSet()
+        {
+            if (Application.isPlaying)
+            {
+                statusMessage = "Stop Play Mode before baking or changing the active runtime Kit.";
+                return;
+            }
+
+            if (!TryGetActiveVariants(out List<TreeSettings> variants, out string validation))
+            {
+                statusMessage = validation;
+                return;
+            }
+
+            string fingerprint = CalculateActiveFingerprint();
+            TreeKit built = TreeKitBuilder.BuildActiveSet(variants, library.activeSpeciesMask, fingerprint);
+            if (built == null)
+            {
+                statusMessage = "Build failed. The previous active runtime Kit was preserved; inspect the Unity Console.";
+                return;
+            }
+
+            statusMessage = "Active Set built and validated. It will be loaded by the next InfiniteTerrain.Setup().";
+            cleanupReport = null;
+            cleanupCompleted = false;
+            EditorGUIUtility.PingObject(built);
+            Repaint();
+        }
+
+        private bool TryGetActiveVariants(out List<TreeSettings> variants, out string message)
+        {
+            variants = new List<TreeSettings>(ForestLayout.VariantCount);
+            if (library == null || library.activeIds == null)
+            {
+                message = "Library data is not loaded.";
+                return false;
+            }
+
+            int required = ForestLayout.VariantCount;
+            if (library.activeIds.Count != required)
+            {
+                message = "Active Set must contain exactly " + required + " ordered species slots.";
+                return false;
+            }
+            if ((library.activeSpeciesMask & TreeKit.FullSpeciesMask) == 0)
+            {
+                message = "No tree species are enabled. Enable at least one species before building the runtime set.";
+                return false;
+            }
+
+            for (int i = 0; i < required; i++)
+            {
+                LibraryEntry entry = FindLibraryEntry(library.activeIds[i]);
+                int expectedSpeciesIndex = ForestLayout.GetSpeciesIndexForVariant(i);
+                TreeSpecies expected = (TreeSpecies)expectedSpeciesIndex;
+                if (entry == null || entry.settings == null || expectedSpeciesIndex < 0 ||
+                    (int)entry.settings.species != expectedSpeciesIndex)
+                {
+                    message = Tr("Slot ") + (i + 1) + Tr(" must reference a Library variant of ") + SpeciesLabel(expected) + ".";
+                    return false;
+                }
+                variants.Add(entry.settings.Clone());
+            }
+
+            message = "Valid: 8 ordered variants, one per regular species and two for Palm. Disabled species remain in the Kit layout but are skipped by both near and far runtime render paths.";
+            return true;
+        }
+
+        private string CalculateActiveFingerprint()
+        {
+            if (!TryGetActiveVariants(out List<TreeSettings> variants, out _))
+                return string.Empty;
+
+            var builder = new StringBuilder(2048);
+            builder.Append(TreeKitBuilder.BuildRevision).Append('|');
+            builder.Append(library.activeSpeciesMask).Append('|');
+            foreach (TreeSettings variant in variants)
+                builder.Append(JsonUtility.ToJson(variant)).Append('|');
+            return Hash128.Compute(builder.ToString()).ToString();
+        }
+
+        private bool HasCurrentRuntimeKit()
+        {
+            TreeKit next = LoadNextRunKit();
+            if (next == null ||
+                string.IsNullOrEmpty(next.SourceFingerprint) ||
+                !string.Equals(next.SourceFingerprint, CalculateActiveFingerprint(), StringComparison.Ordinal))
+                return false;
+
+            MonoBehaviour[] runtimeComponents = Resources.FindObjectsOfTypeAll<MonoBehaviour>();
+            bool foundWorld = false;
+            foreach (MonoBehaviour component in runtimeComponents)
+            {
+                ITreeKitRuntimeSource world = component as ITreeKitRuntimeSource;
+                if (world == null || component == null ||
+                    !component.gameObject.scene.IsValid() || !component.gameObject.scene.isLoaded)
+                    continue;
+
+                foundWorld = true;
+                TreeKit loaded = world.RuntimeTreeKit;
+                if (loaded == null ||
+                    !string.Equals(loaded.BuildId, next.BuildId, StringComparison.Ordinal) ||
+                    !string.Equals(loaded.SourceFingerprint, next.SourceFingerprint, StringComparison.Ordinal))
+                    return false;
+            }
+            return foundWorld;
+        }
+
+        private TreeKit LoadNextRunKit()
+        {
+            return AssetDatabase.LoadAssetAtPath<TreeKit>(TreeKitBuilder.ActiveKitPath);
+        }
+
+        private void DrawPreview(Rect rect)
+        {
+            Event e = Event.current;
+            if (rect.Contains(e.mousePosition))
+            {
+                if (e.type == EventType.MouseDrag)
+                {
+                    orbit.x += e.delta.x * 0.5f;
+                    orbit.y = Mathf.Clamp(orbit.y + e.delta.y * 0.3f, -85f, 60f);
+                    e.Use();
+                    Repaint();
+                }
+                else if (e.type == EventType.ScrollWheel)
+                {
+                    zoom = Mathf.Clamp(zoom * (1f + e.delta.y * 0.03f), 0.3f, 3f);
+                    e.Use();
+                    Repaint();
+                }
+            }
+
+            if (e.type != EventType.Repaint || preview == null || items.Count == 0 || rect.width < 10f)
+                return;
+
+            float total = 0f, tallest = 0f;
+            foreach (PreviewItem item in items)
+            {
+                total += item.width + 1f;
+                tallest = Mathf.Max(tallest, item.height);
+            }
+
+            preview.BeginPreview(rect, GUIStyle.none);
+            Camera camera = preview.camera;
+            float tan = Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
+            float distance = Mathf.Max(tallest * 0.6f / tan, total * 0.55f / (tan * rect.width / rect.height)) * zoom;
+            Quaternion rotation = Quaternion.Euler(orbit.y, 0f, 0f);
+            Vector3 target = new Vector3(0f, tallest * 0.5f, 0f);
+            camera.transform.position = target - rotation * Vector3.forward * distance;
+            camera.transform.rotation = rotation;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.6f, 0.74f, 0.82f);
+            preview.lights[0].intensity = 1.5f;
+            preview.lights[0].color = new Color(1f, 0.93f, 0.78f);
+            preview.lights[0].transform.rotation = Quaternion.Euler(45f, 40f, 0f);
+            preview.lights[1].intensity = 0f;
+
+            float x = -total * 0.5f;
+            foreach (PreviewItem item in items)
+            {
+                x += (item.width + 1f) * 0.5f;
+                Matrix4x4 matrix = Matrix4x4.TRS(new Vector3(x, 0f, 0f),
+                    Quaternion.Euler(0f, orbit.x, 0f), Vector3.one);
+                preview.DrawMesh(item.mesh, matrix, item.material, 0);
+                x += (item.width + 1f) * 0.5f;
+            }
+            preview.Render(true);
+            GUI.DrawTexture(rect, preview.EndPreview(), ScaleMode.StretchToFill, false);
+        }
+
+        private void Regenerate()
+        {
+            dirty = false;
+            Release();
+            switch (compare)
+            {
+                case Compare.Single:
+                    AddPreview(settings, view, Tr(view.ToString()));
+                    break;
+                case Compare.AllLods:
+                    AddPreview(settings, View.Lod0, "LOD0 · 5,600 tris");
+                    AddPreview(settings, View.Lod1, "LOD1 · 2,500 tris");
+                    AddPreview(settings, View.Lod2, "LOD2 · 700 tris");
+                    AddPreview(settings, View.Impostor, "LOD4 · Impostor");
+                    break;
+                case Compare.FourSeeds:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        TreeSettings candidate = settings.Clone();
+                        candidate.seed += i;
+                        AddPreview(candidate, view, "Seed " + candidate.seed);
+                    }
+                    break;
+                default:
+                    for (int i = 0; i < TreeSettings.SpeciesCount; i++)
+                        AddPreview(TreeSettings.Default((TreeSpecies)i, settings.seed), view, SpeciesLabel((TreeSpecies)i));
+                    break;
+            }
+            Repaint();
+        }
+
+        private T Temp<T>(T asset) where T : UnityEngine.Object
+        {
+            asset.hideFlags = HideFlags.HideAndDontSave;
+            temporary.Add(asset);
+            return asset;
         }
 
         private Material CardMaterial()
         {
-            if (_cards != null) return _cards;
-            var texture = TreeMeshUtility.AtlasTexture();
+            if (cards != null)
+                return cards;
+
+            Texture2D texture = TreeMeshUtility.AtlasTexture();
             texture.hideFlags = HideFlags.HideAndDontSave;
-            _cards = new Material(Shader.Find("KAVS/World/Trees/Cards")) { hideFlags = HideFlags.HideAndDontSave };
-            _cards.SetTexture("_BaseMap", texture);
-            var bark = TreeMeshUtility.BarkArray();
+            cards = new Material(Shader.Find("KAVS/World/Trees/Cards")) { hideFlags = HideFlags.HideAndDontSave };
+            cards.SetTexture("_BaseMap", texture);
+            Texture2DArray bark = TreeMeshUtility.BarkArray();
             bark.hideFlags = HideFlags.HideAndDontSave;
-            _cards.SetTexture("_BarkMaps", bark);
-            _cards.SetFloat("_WindAmount", 0f);
-            return _cards;
+            cards.SetTexture("_BarkMaps", bark);
+            cards.SetFloat("_LeafPBR", 0.18f);
+            cards.SetFloat("_LeafSmoothness", 0.10f);
+            cards.SetFloat("_LeafWrap", 0.24f);
+            cards.SetFloat("_ShadowStrength", 0.72f);
+            cards.SetFloat("_Translucency", 0.12f);
+            cards.SetFloat("_VolumeShading", 0.98f);
+            cards.SetFloat("_WindAmount", 0f);
+            return cards;
         }
 
-        private void Add(TreeSettings s, View mode, string label)
+        private void AddPreview(TreeSettings candidate, View mode, string label)
         {
-            var shape = ShapeBuilder.Build(s);
-            var item = new Item { label = label };
+            TreeShape shape = ShapeBuilder.Build(candidate);
+            var item = new PreviewItem { label = label };
             if (mode == View.Impostor)
             {
-                var image = ImpostorBaker.Bake(GameTreeGenerator.Build(shape, TreeDetail.Hero), TreeMeshUtility.AtlasMips());
-                var albedo = Temp(TreeMeshUtility.ToTexture(AlphaMips.Build(image.albedo, image.width, image.height, 8, 1),
+                var image = ImpostorBaker.Bake(
+                    GameTreeGenerator.Build(shape, TreeDetail.Lod0), TreeMeshUtility.AtlasMips());
+                Texture2D albedo = Temp(TreeMeshUtility.ToTexture(
+                    AlphaMips.Build(image.albedo, image.width, image.height, 8, 1),
                     image.width, image.height, false, "albedo"));
-                var normal = Temp(TreeMeshUtility.ToTexture(AlphaMips.Build(image.normalAo, image.width, image.height, 8, 1, 0),
+                Texture2D normal = Temp(TreeMeshUtility.ToTexture(
+                    AlphaMips.Build(image.normalAo, image.width, image.height, 8, 1, 0),
                     image.width, image.height, true, "normal"));
-                var material = Temp(new Material(Shader.Find("KAVS/World/Trees/Impostor")));
+                Material material = Temp(new Material(Shader.Find("KAVS/World/Trees/Impostor")));
                 material.SetTexture("_AlbedoMap", albedo);
                 material.SetTexture("_NormalMap", normal);
                 material.SetFloat("_WindAmount", 0f);
@@ -187,69 +1451,491 @@ namespace KAVS.World.Trees.Editor
             }
             else
             {
-                item.mesh = Temp(TreeMeshUtility.ToMesh(GameTreeGenerator.Build(shape, (TreeDetail)mode), "cards"));
+                item.mesh = Temp(TreeMeshUtility.ToMesh(
+                    GameTreeGenerator.Build(shape, (TreeDetail)mode), "cards"));
                 item.material = CardMaterial();
             }
-            var b = item.mesh.bounds;
-            item.height = b.max.y;
-            item.width = Mathf.Max(b.size.x, b.size.z);
-            _items.Add(item);
+
+            Bounds bounds = item.mesh.bounds;
+            item.height = bounds.max.y;
+            item.width = Mathf.Max(bounds.size.x, bounds.size.z);
+            items.Add(item);
         }
 
-        private void Draw(Rect rect)
+        private void LoadLibrary()
         {
-            var e = Event.current;
-            if (rect.Contains(e.mousePosition))
+            library = null;
+            libraryLoadBlocked = false;
+            libraryLoadError = string.Empty;
+
+            bool hasExistingFile = File.Exists(LibraryFullPath);
+            if (hasExistingFile)
             {
-                if (e.type == EventType.MouseDrag)
+                try
                 {
-                    _orbit.x += e.delta.x * 0.5f;
-                    _orbit.y = Mathf.Clamp(_orbit.y + e.delta.y * 0.3f, -5f, 60f);
-                    e.Use();
-                    Repaint();
+                    string json = File.ReadAllText(LibraryFullPath);
+                    if (string.IsNullOrWhiteSpace(json))
+                    {
+                        BlockLibraryLoad("The Tree Studio Library file is empty. The original file was left untouched.");
+                        return;
+                    }
+
+                    library = JsonUtility.FromJson<LibraryFile>(json);
                 }
-                else if (e.type == EventType.ScrollWheel)
+                catch (Exception exception)
                 {
-                    _zoom = Mathf.Clamp(_zoom * (1f + e.delta.y * 0.03f), 0.3f, 3f);
-                    e.Use();
-                    Repaint();
+                    BlockLibraryLoad("Could not read the Tree Studio Library. The original file was left untouched.\n" +
+                                     exception.Message);
+                    return;
+                }
+
+                if (library == null)
+                {
+                    BlockLibraryLoad("The Tree Studio Library could not be deserialized. The original file was left untouched.");
+                    return;
+                }
+
+                if (library.version < 1)
+                {
+                    BlockLibraryLoad("The Tree Studio Library has no supported version marker. The original file was left untouched.");
+                    return;
+                }
+
+                if (library.version > 3)
+                {
+                    BlockLibraryLoad("This Tree Studio Library was written by a newer version (v" +
+                                     library.version + "). Update KAVS before editing it. The original file was left untouched.");
+                    return;
+                }
+
+                if (!ValidateLibraryPayload(library, out string payloadError))
+                {
+                    BlockLibraryLoad(payloadError + " The original file was left untouched.");
+                    return;
                 }
             }
-            if (e.type != EventType.Repaint || _preview == null || _items.Count == 0 || rect.width < 10f) return;
-
-            float total = 0f, tallest = 0f;
-            foreach (var item in _items)
+            else
             {
-                total += item.width + 1f;
-                tallest = Mathf.Max(tallest, item.height);
+                library = new LibraryFile();
             }
 
-            _preview.BeginPreview(rect, GUIStyle.none);
-            var camera = _preview.camera;
-            float tan = Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
-            float distance = Mathf.Max(tallest * 0.6f / tan, total * 0.55f / (tan * rect.width / rect.height)) * _zoom;
-            var rotation = Quaternion.Euler(_orbit.y, 0f, 0f);
-            var target = new Vector3(0f, tallest * 0.5f, 0f);
-            camera.transform.position = target - rotation * Vector3.forward * distance;
-            camera.transform.rotation = rotation;
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(0.6f, 0.74f, 0.82f);
-            _preview.lights[0].intensity = 1.5f;
-            _preview.lights[0].color = new Color(1f, 0.93f, 0.78f);
-            _preview.lights[0].transform.rotation = Quaternion.Euler(45f, 40f, 0f);
-            _preview.lights[1].intensity = 0f;
+            if (library.entries == null) library.entries = new List<LibraryEntry>();
+            if (library.activeIds == null) library.activeIds = new List<string>();
 
-            float x = -total * 0.5f;
-            foreach (var item in _items)
+            bool compactLegacyLibrary = library.version < 3 ||
+                                        library.activeIds.Count == ForestLayout.LegacyVariantCount;
+            if (hasExistingFile && compactLegacyLibrary)
             {
-                x += (item.width + 1f) * 0.5f;
-                // the trees spin in place while the camera only tilts, so the row stays readable
-                var matrix = Matrix4x4.TRS(new Vector3(x, 0f, 0f), Quaternion.Euler(0f, _orbit.x, 0f), Vector3.one);
-                _preview.DrawMesh(item.mesh, matrix, item.material, 0);
-                x += (item.width + 1f) * 0.5f;
+                // Version migration can intentionally discard unassigned legacy variants.
+                // Keep the exact pre-migration file so this conversion is reversible.
+                string backupPath = LibraryFullPath + ".pre-v3.bak";
+                if (!File.Exists(backupPath))
+                {
+                    try
+                    {
+                        File.Copy(LibraryFullPath, backupPath, false);
+                    }
+                    catch (Exception exception)
+                    {
+                        BlockLibraryLoad("Could not create the pre-migration Library backup. " +
+                                         "The original file was left untouched.\n" + exception.Message);
+                        return;
+                    }
+                }
             }
-            _preview.Render(true);
-            GUI.DrawTexture(rect, _preview.EndPreview(), ScaleMode.StretchToFill, false);
+
+            if (library.activeIds.Count == ForestLayout.LegacyVariantCount)
+            {
+                // Keep one selected variant for each regular species and both Palm slots.
+                List<string> legacyIds = library.activeIds;
+                var compactIds = new List<string>(ForestLayout.VariantCount);
+                for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
+                {
+                    TreeSpecies species = (TreeSpecies)speciesIndex;
+                    int slotCount = ForestLayout.VariantCountForSpecies(species);
+                    for (int slot = 0; slot < slotCount; slot++)
+                    {
+                        int legacyIndex = speciesIndex * ForestLayout.LegacySeedsPerSpecies + slot;
+                        compactIds.Add(legacyIndex < legacyIds.Count ? legacyIds[legacyIndex] : string.Empty);
+                    }
+                }
+                library.activeIds = compactIds;
+                library.version = 2;
+            }
+
+            if (library.entries.Count == 0)
+            {
+                TreeKit existingKit = TreeKit.LoadDefault();
+                if (existingKit != null && existingKit.entries != null)
+                {
+                    library.activeSpeciesMask = existingKit.ActiveSpeciesMask;
+                    foreach (TreeKit.Entry entry in existingKit.entries)
+                        if (entry.settings != null)
+                            AddLibraryEntry(entry.settings.Clone());
+                }
+            }
+
+            for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
+            {
+                TreeSpecies species = (TreeSpecies)speciesIndex;
+                List<LibraryEntry> variants = GetLibraryVariants(species);
+                int slotCount = ForestLayout.VariantCountForSpecies(species);
+                while (variants.Count < slotCount)
+                {
+                    int seed = variants.Count == 0 ? 3 : 11;
+                    AddLibraryEntry(TreeSettings.Default(species, seed));
+                    variants = GetLibraryVariants(species);
+                }
+
+                for (int slot = 0; slot < slotCount; slot++)
+                {
+                    int index = ForestLayout.GetVariantIndex(species, slot);
+                    if (library.activeIds.Count <= index)
+                        library.activeIds.Add(variants[slot].id);
+                    else
+                    {
+                        LibraryEntry assigned = FindLibraryEntry(library.activeIds[index]);
+                        if (assigned == null || assigned.settings == null || assigned.settings.species != species)
+                            library.activeIds[index] = variants[slot].id;
+                    }
+                }
+            }
+
+            if (library.activeIds.Count > ForestLayout.VariantCount)
+                library.activeIds.RemoveRange(ForestLayout.VariantCount,
+                    library.activeIds.Count - ForestLayout.VariantCount);
+
+            if (compactLegacyLibrary)
+            {
+                // The compact design library keeps only the currently assigned canonical entries:
+                // one for each regular species and both Palm choices. Old generated Kit assets are untouched.
+                var canonicalEntries = new List<LibraryEntry>(ForestLayout.VariantCount);
+                var retainedIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string activeId in library.activeIds)
+                {
+                    LibraryEntry entry = FindLibraryEntry(activeId);
+                    if (entry != null && retainedIds.Add(entry.id))
+                        canonicalEntries.Add(entry);
+                }
+                library.entries = canonicalEntries;
+            }
+
+            library.version = 3;
+            library.activeSpeciesMask &= TreeKit.FullSpeciesMask;
+            SaveLibrary();
+            if (FindLibraryEntry(selectedLibraryId) == null && library.entries.Count > 0)
+                selectedLibraryId = library.entries[0].id;
+
+            LibraryEntry selected = FindLibraryEntry(selectedLibraryId);
+            if (selected != null && selected.settings != null)
+                settings = selected.settings.Clone();
+        }
+
+        private static bool ValidateLibraryPayload(LibraryFile data, out string error)
+        {
+            bool legacyLibrary = data.version < 3;
+            if (!legacyLibrary && (data.entries == null || data.activeIds == null))
+            {
+                error = "The version 3 Tree Studio Library is missing its entries or Active Set data.";
+                return false;
+            }
+
+            int entryCount = data.entries != null ? data.entries.Count : 0;
+            int activeCount = data.activeIds != null ? data.activeIds.Count : 0;
+            if (entryCount == 0)
+            {
+                // Older formats intentionally supported importing the existing baked Kit
+                // when the editable Library had not yet been populated.
+                bool legacyEmptySlotCount = activeCount == ForestLayout.LegacyVariantCount;
+                bool currentSlots = activeCount == ForestLayout.VariantCount;
+                if (!legacyLibrary || (activeCount != 0 && !legacyEmptySlotCount && !currentSlots))
+                {
+                    error = "The Tree Studio Library contains no variant entries for its declared format.";
+                    return false;
+                }
+
+                error = string.Empty;
+                return true;
+            }
+
+            var activeIds = data.activeIds ?? new List<string>();
+            var speciesById = new Dictionary<string, TreeSpecies>(StringComparer.Ordinal);
+            foreach (LibraryEntry entry in data.entries)
+            {
+                if (entry == null || entry.settings == null || string.IsNullOrWhiteSpace(entry.id))
+                {
+                    error = "The Tree Studio Library contains an entry with a missing ID or settings.";
+                    return false;
+                }
+
+                if (!Enum.IsDefined(typeof(TreeSpecies), entry.settings.species))
+                {
+                    error = "The Tree Studio Library contains an entry with an unknown tree species.";
+                    return false;
+                }
+
+                if (!ValidateLibrarySettings(entry.settings, out string settingsError))
+                {
+                    error = "Tree variant '" + entry.id + "' has invalid settings: " + settingsError;
+                    return false;
+                }
+
+                if (speciesById.ContainsKey(entry.id))
+                {
+                    error = "The Tree Studio Library contains duplicate variant ID '" + entry.id + "'.";
+                    return false;
+                }
+
+                speciesById.Add(entry.id, entry.settings.species);
+            }
+
+            bool legacySlots = activeIds.Count == ForestLayout.LegacyVariantCount;
+            if (activeIds.Count == 0 && legacyLibrary)
+            {
+                error = string.Empty;
+                return true;
+            }
+            if (!legacySlots && activeIds.Count != ForestLayout.VariantCount)
+            {
+                error = "The Tree Studio Library Active Set must contain either " +
+                        ForestLayout.VariantCount + " current slots or " +
+                        ForestLayout.LegacyVariantCount + " legacy slots.";
+                return false;
+            }
+
+            for (int i = 0; i < activeIds.Count; i++)
+            {
+                string id = activeIds[i];
+                if (string.IsNullOrWhiteSpace(id) || !speciesById.TryGetValue(id, out TreeSpecies assignedSpecies))
+                {
+                    error = "The Tree Studio Library Active Set references a missing variant in slot " + (i + 1) + ".";
+                    return false;
+                }
+
+                int expectedSpeciesIndex = legacySlots
+                    ? i / ForestLayout.LegacySeedsPerSpecies
+                    : ForestLayout.GetSpeciesIndexForVariant(i);
+                if (expectedSpeciesIndex < 0 || (int)assignedSpecies != expectedSpeciesIndex)
+                {
+                    error = "The Tree Studio Library Active Set assigns the wrong species to slot " + (i + 1) + ".";
+                    return false;
+                }
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private static bool ValidateLibrarySettings(TreeSettings settings, out string error)
+        {
+            if (settings == null ||
+                !Enum.IsDefined(typeof(TreeSpecies), settings.species) ||
+                !Enum.IsDefined(typeof(TreeColorway), settings.colorway))
+            {
+                error = "species or colourway enum is out of range";
+                return false;
+            }
+
+            if (!InLibraryRange(settings.height, 0.5f, 1.6f) ||
+                !InLibraryRange(settings.crownWidth, 0.6f, 1.5f) ||
+                !InLibraryRange(settings.trunkThickness, 0.6f, 1.6f) ||
+                !InLibraryRange(settings.foliageDensity, 0.6f, 1.25f) ||
+                !InLibraryRange(settings.leafSize, 0.6f, 1.5f) ||
+                !InLibraryRange(settings.asymmetry, 0f, 1f) ||
+                !InLibraryRange(settings.gnarliness, 0f, 1f) ||
+                !InLibraryRange(settings.colorVariation, 0f, 1f) ||
+                !IsFiniteColor(settings.leafTint) ||
+                !IsFiniteColor(settings.barkTint))
+            {
+                error = "one or more dimensions, density or colour values are outside the supported range";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private static bool InLibraryRange(float value, float min, float max) =>
+            !float.IsNaN(value) && !float.IsInfinity(value) && value >= min && value <= max;
+
+        private static bool IsFiniteColor(Color color) =>
+            !float.IsNaN(color.r) && !float.IsInfinity(color.r) &&
+            !float.IsNaN(color.g) && !float.IsInfinity(color.g) &&
+            !float.IsNaN(color.b) && !float.IsInfinity(color.b) &&
+            !float.IsNaN(color.a) && !float.IsInfinity(color.a);
+
+        private void BlockLibraryLoad(string reason)
+        {
+            library = null;
+            libraryLoadBlocked = true;
+            libraryLoadError = IsRussian
+                ? "Библиотека деревьев не загружена. Исходный файл не изменён.\n" + reason
+                : reason;
+            Debug.LogError("[KAVS Tree Studio] " + reason);
+        }
+
+        private void SaveLibrary()
+        {
+            if (library == null || libraryLoadBlocked || Application.isPlaying)
+                return;
+
+            library.version = 3;
+            string temporaryPath = LibraryFullPath + ".tmp";
+            try
+            {
+                string directory = Path.GetDirectoryName(LibraryFullPath);
+                if (!string.IsNullOrEmpty(directory))
+                    Directory.CreateDirectory(directory);
+
+                // Finish the full payload before replacing the live file. The temporary file
+                // stays on the same volume so the final replace is atomic on supported filesystems.
+                File.WriteAllText(temporaryPath, JsonUtility.ToJson(library, true) + Environment.NewLine);
+                if (File.Exists(LibraryFullPath))
+                    File.Replace(temporaryPath, LibraryFullPath, null);
+                else
+                    File.Move(temporaryPath, LibraryFullPath);
+            }
+            catch (Exception exception)
+            {
+                try
+                {
+                    if (File.Exists(temporaryPath))
+                        File.Delete(temporaryPath);
+                }
+                catch (Exception cleanupException)
+                {
+                    Debug.LogWarning("[KAVS Tree Studio] Could not remove temporary Library file: " + cleanupException.Message);
+                }
+
+                Debug.LogError("[KAVS Tree Studio] Failed to save " + LibraryPath + ".\n" + exception);
+                statusMessage = "Library save failed. The previous Library file was kept when possible. Check file permissions and the Unity Console.";
+            }
+        }
+
+        private LibraryEntry AddLibraryEntry(TreeSettings candidate)
+        {
+            if (candidate == null)
+                return null;
+
+            int limit = ForestLayout.VariantCountForSpecies(candidate.species);
+            if (GetLibraryVariants(candidate.species).Count >= limit)
+                return null;
+
+            string stem = candidate.species.ToString().ToLowerInvariant() + "_" + candidate.seed;
+            string id = stem;
+            int suffix = 2;
+            while (FindLibraryEntry(id) != null)
+                id = stem + "_" + suffix++;
+
+            var entry = new LibraryEntry { id = id, settings = candidate.Clone() };
+            library.entries.Add(entry);
+            return entry;
+        }
+
+        private void UpdateSelectedLibraryVariant()
+        {
+            if (Application.isPlaying)
+                return;
+
+            LibraryEntry selected = FindLibraryEntry(selectedLibraryId);
+            if (selected == null || selected.settings == null)
+                return;
+
+            if (selected.settings.species != settings.species)
+            {
+                statusMessage = "A Library entry can only be updated with a preview of the same species.";
+                return;
+            }
+
+            bool active = IsActiveLibraryEntry(selected.id);
+            string warning = active
+                ? "This variant is assigned to the Active Set. The saved design changes immediately in the Library, but the game will continue using the baked Kit until you build again."
+                : "This updates the saved Library variant in place. Existing baked runtime assets are unchanged until you build the Active Set.";
+            if (!DisplayDialog("Update " + FormatEntry(selected) + "?", warning,
+                    "Update Library variant", "Cancel"))
+                return;
+
+            selected.settings = settings.Clone();
+            selectedActiveSlot = -1;
+            SaveLibrary();
+            dirty = true;
+            statusMessage = active
+                ? "Library variant updated. Rebuild the Active Set to publish this change to the next Play Mode."
+                : "Library variant updated in place.";
+        }
+
+        private void AddCurrentDesignToLibrary()
+        {
+            if (Application.isPlaying)
+                return;
+
+            foreach (LibraryEntry existing in library.entries)
+            {
+                if (existing == null || existing.settings == null)
+                    continue;
+                if (JsonUtility.ToJson(existing.settings) == JsonUtility.ToJson(settings))
+                {
+                    selectedLibraryId = existing.id;
+                    statusMessage = "This exact design already exists in the Library.";
+                    return;
+                }
+            }
+
+            if (GetLibraryVariants(settings.species).Count >= ForestLayout.VariantCountForSpecies(settings.species))
+            {
+                statusMessage = "The canonical Library slot is already occupied. Update the existing variant instead of adding another.";
+                return;
+            }
+
+            LibraryEntry added = AddLibraryEntry(settings);
+            selectedLibraryId = added != null ? added.id : null;
+            selectedActiveSlot = -1;
+            SaveLibrary();
+            statusMessage = added != null
+                ? "Saved " + FormatEntry(added) + " to the project Library."
+                : "Could not add the preview design to the Library.";
+        }
+
+        private LibraryEntry FindLibraryEntry(string id)
+        {
+            if (library == null || string.IsNullOrEmpty(id))
+                return null;
+            foreach (LibraryEntry entry in library.entries)
+                if (entry != null && string.Equals(entry.id, id, StringComparison.Ordinal))
+                    return entry;
+            return null;
+        }
+
+        private List<LibraryEntry> GetLibraryVariants(TreeSpecies species)
+        {
+            var result = new List<LibraryEntry>();
+            if (library == null || library.entries == null)
+                return result;
+            foreach (LibraryEntry entry in library.entries)
+                if (entry != null && entry.settings != null && entry.settings.species == species)
+                    result.Add(entry);
+            return result;
+        }
+
+        private static int FindVariantIndex(List<LibraryEntry> variants, string id)
+        {
+            for (int i = 0; i < variants.Count; i++)
+                if (string.Equals(variants[i].id, id, StringComparison.Ordinal))
+                    return i;
+            return -1;
+        }
+
+        private bool IsActiveLibraryEntry(string id)
+        {
+            if (library == null || library.activeIds == null)
+                return false;
+            return library.activeIds.Contains(id);
+        }
+
+        private string FormatEntry(LibraryEntry entry)
+        {
+            return SpeciesLabel(entry.settings.species) + "  ·  " + Tr("seed") + " " + entry.settings.seed + "  ·  " + entry.id +
+                   (IsActiveLibraryEntry(entry.id) ? "  ·  ACTIVE" : string.Empty);
         }
     }
 }

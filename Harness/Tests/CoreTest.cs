@@ -18,6 +18,7 @@ public static class Program
         var noise = new TerrainNoise().ToParams(1337);
         TerrainNoiseSanitizationTest();
         TerrainPaletteSanitizationTest();
+        TreeVariantLayoutTest();
         GridBoundaryTest();
         TerrainHeightmapTest(noise);
         TerrainPaletteTest(noise);
@@ -25,6 +26,34 @@ public static class Program
         TreeRenderModeTest(noise);
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
         Environment.Exit(fails);
+    }
+
+    static void TreeVariantLayoutTest()
+    {
+        bool valid = ForestLayout.VariantCount == 8 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Oak) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Birch) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Pine) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Spruce) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Acacia) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Sakura) == 1 &&
+                     ForestLayout.VariantCountForSpecies(TreeSpecies.Palm) == 2;
+
+        for (int species = 0; species < (int)TreeSpecies.Palm; species++)
+            valid &= ForestLayout.GetVariantIndex((TreeSpecies)species) == species &&
+                     ForestLayout.GetSpeciesIndexForVariant(species) == species;
+
+        valid &= ForestLayout.GetVariantIndex(TreeSpecies.Palm, 0) == 6 &&
+                 ForestLayout.GetVariantIndex(TreeSpecies.Palm, 1) == 7 &&
+                 ForestLayout.GetSpeciesIndexForVariant(6) == (int)TreeSpecies.Palm &&
+                 ForestLayout.GetSpeciesIndexForVariant(7) == (int)TreeSpecies.Palm &&
+                 ForestLayout.GetSpeciesIndexForVariant(8) == -1;
+
+        Check("Tree Kit uses six canonical species slots plus two Palm variants",
+            valid,
+            "slots=" + ForestLayout.VariantCount + " Palm=" +
+            ForestLayout.GetVariantIndex(TreeSpecies.Palm, 0) + "/" +
+            ForestLayout.GetVariantIndex(TreeSpecies.Palm, 1));
     }
 
     static void TreeRenderModeTest(NoiseParams np)
@@ -54,7 +83,6 @@ public static class Program
             rockDensity = 0f,
             makeTrees = true,
             makeRocks = false,
-            makeChoppableTrees = true,
             noiseP = np,
             pal = new TerrainPalette().ToParams(),
             trees = trees,
@@ -70,12 +98,12 @@ public static class Program
         };
 
         bool foundTreeChunk = false;
-        int nearTreeCount = 0;
-        int farVertexCount = 0;
-        int noTreeVertexCount = 0;
-        int farTreeCount = 0;
-        int farVertexCountAfterFelling = 0;
-        int nearTreeCountAfterFelling = 0;
+        int treePlacementCount = 0;
+        int repeatedTreePlacementCount = 0;
+        int felledTreePlacementCount = 0;
+        int noTreePlacementCount = -1;
+        int propVertexCount = 0;
+        int repeatedPropVertexCount = 0;
 
         for (int z = -8; z <= 8 && !foundTreeChunk; z++)
         {
@@ -83,45 +111,53 @@ public static class Program
             {
                 job.coord = new int2(x, z);
                 job.makeTrees = true;
-                job.makeChoppableTrees = true;
+                job.felledCount = 0;
                 job.Execute();
-                nearTreeCount = treeInfo[0];
-                if (nearTreeCount <= 0)
+                treePlacementCount = treeInfo[0];
+                propVertexCount = (int)info[0].x;
+                if (treePlacementCount <= 0)
                     continue;
 
-                job.makeChoppableTrees = false;
+                // Near prefab vs far impostor is a KAVSTreeChunk rendering decision.
+                // BuildPropsJob always emits the same TreeSpawnData contract.
                 job.Execute();
-                farVertexCount = (int)info[0].x;
-                farTreeCount = treeInfo[0];
+                repeatedTreePlacementCount = treeInfo[0];
+                repeatedPropVertexCount = (int)info[0].x;
 
                 felledIds[0] = trees[0].id;
                 job.felledCount = 1;
                 job.Execute();
-                farVertexCountAfterFelling = (int)info[0].x;
-
-                job.makeChoppableTrees = true;
-                job.Execute();
-                nearTreeCountAfterFelling = treeInfo[0];
+                felledTreePlacementCount = treeInfo[0];
 
                 job.makeTrees = false;
+                job.felledCount = 0;
                 job.Execute();
-                noTreeVertexCount = (int)info[0].x;
+                noTreePlacementCount = treeInfo[0];
                 foundTreeChunk = true;
             }
         }
 
-        Check("near forest chunks emit interactive tree placements",
-            foundTreeChunk && nearTreeCount > 0,
-            "tree placements=" + nearTreeCount);
-        Check("far forest chunks emit merged tree geometry instead of GameObject placements",
-            foundTreeChunk && farTreeCount == 0 && farVertexCount > noTreeVertexCount,
-            "far vertices=" + farVertexCount + " without trees=" + noTreeVertexCount +
-            " prefab placements=" + farTreeCount);
-        Check("felled tree IDs are excluded from both near placements and far merged meshes",
-            foundTreeChunk && farVertexCountAfterFelling < farVertexCount &&
-            nearTreeCountAfterFelling < nearTreeCount,
-            "far vertices before/after=" + farVertexCount + "/" + farVertexCountAfterFelling +
-            " near placements before/after=" + nearTreeCount + "/" + nearTreeCountAfterFelling);
+        bool variantsInRange = foundTreeChunk;
+        for (int i = 0; i < treePlacementCount; i++)
+            variantsInRange &= ForestLayout.IsVariantIndexValid(trees[i].variant);
+        Check("terrain tree records use only valid compact Tree Kit slots",
+            variantsInRange,
+            "placements=" + treePlacementCount + " slotCount=" + ForestLayout.VariantCount);
+
+        Check("forest chunks emit Tree Kit spawn records",
+            foundTreeChunk && treePlacementCount > 0,
+            "tree placements=" + treePlacementCount);
+        Check("Tree Kit spawn generation is deterministic across rebuilds",
+            foundTreeChunk && repeatedTreePlacementCount == treePlacementCount &&
+            repeatedPropVertexCount == propVertexCount,
+            "tree placements=" + treePlacementCount + "/" + repeatedTreePlacementCount +
+            " prop vertices=" + propVertexCount + "/" + repeatedPropVertexCount);
+        Check("felled tree IDs are excluded from Tree Kit spawn records",
+            foundTreeChunk && felledTreePlacementCount < treePlacementCount,
+            "placements before/after felling=" + treePlacementCount + "/" + felledTreePlacementCount);
+        Check("disabling tree generation emits no Tree Kit spawn records",
+            foundTreeChunk && noTreePlacementCount == 0,
+            "placements with makeTrees=false=" + noTreePlacementCount);
 
         vertices.Dispose();
         normals.Dispose();

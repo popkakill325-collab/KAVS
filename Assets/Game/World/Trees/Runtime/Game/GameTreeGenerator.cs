@@ -3,21 +3,22 @@ using UnityEngine;
 
 namespace KAVS.World.Trees
 {
-    /// <summary>Mesh detail levels, nearest first. The impostor follows Lod1.</summary>
-    public enum TreeDetail { Hero, Lod0, Lod1 }
+    /// <summary>Generated mesh detail levels, nearest first. The baked impostor is LOD4.</summary>
+    public enum TreeDetail { Lod0, Lod1, Lod2 }
 
     /// <summary>
-    /// Builds one detail level inside a fixed triangle budget: the wood is built first and the crown
-    /// (solid cores and leaf cards) takes what is left.
+    /// Builds one detail level inside a fixed triangle budget: the wood is built first and the
+    /// remaining foliage budget is filled with large overlapping cards distributed through the crown.
     /// </summary>
     public static class GameTreeGenerator
     {
         public const int DetailCount = 3;
 
-        // indexed by TreeDetail
-        private static readonly int[] Target = { 5900, 1950, 490 };
-        private static readonly int[] Minimum = { 5000, 1200, 300 };
-        private static readonly int[] Maximum = { 6000, 2000, 500 };
+        // Whole-tree triangle targets, including bark and foliage. The ±5% range
+        // accommodates species-specific branch topology while keeping each LOD bounded.
+        private static readonly int[] Target = { 5600, 2500, 700 };
+        private static readonly int[] Minimum = { 5320, 2375, 665 };
+        private static readonly int[] Maximum = { 5880, 2625, 735 };
 
         public static int MinTriangles(TreeDetail d) => Minimum[(int)d];
         public static int MaxTriangles(TreeDetail d) => Maximum[(int)d];

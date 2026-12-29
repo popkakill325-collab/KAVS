@@ -34,7 +34,14 @@ namespace KAVS.World.Trees
             }
             foreach (var tree in ForestLayout.Generate(count, seed))
             {
-                var prefab = kit.entries[tree.variant % kit.entries.Length].prefab;
+                int variant = tree.variant % ForestLayout.VariantCount;
+                if (!kit.IsVariantActive(variant) || !kit.TryGetEntry(variant, out TreeKit.Entry entry))
+                    continue;
+
+                var prefab = entry.prefab;
+                if (prefab == null)
+                    continue;
+
                 var instance = Instantiate(prefab, transform);
                 instance.transform.localPosition = tree.position;
                 instance.transform.localRotation = Quaternion.Euler(0f, tree.yaw, 0f);

@@ -67,6 +67,7 @@ namespace KAVS.World.Trees.Chopping
             if (nearest < 0)
                 return false;
 
+            // The first physical hit blocks the swing even when it is not choppable.
             RaycastHit hit = _hits[nearest];
             var target = hit.collider.GetComponentInParent<IChoppable>();
             if (target == null || !target.Chop(new HitInfo(hit.point, ray.direction, damage)))
