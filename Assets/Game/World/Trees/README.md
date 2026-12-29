@@ -87,3 +87,14 @@
 - После принятия preview открыть Active Set, нажать **BAKE & APPLY ACTIVE SET**, затем перезапустить Play Mode/мир, чтобы `InfiniteTerrain` загрузил новый `Kit.asset`.
 - После пересборки runtime Kit проверить игровые префабы, тени, ветер, LOD cross-fade и профайлер.
 - Пока эти Editor/visual checks не выполнены, нельзя считать внешний вид, отсутствие шейдерных артефактов и итоговую производительность подтверждёнными.
+
+
+## Far impostor cache lifecycle (2026-12-29)
+
+The Active Set keeps the stable `ForestKit/Kit.asset` GUID and updates the existing `TreeKit` ScriptableObject with `EditorUtility.CopySerialized`. A successful bake changes `TreeKit.BuildId`, but it does **not** change the runtime object's identity. A cache keyed only by the `TreeKit` reference can therefore retain LOD4 meshes and the impostor material/atlases from an earlier generated folder.
+
+`KAVSTreeChunk` now records the `BuildId` used to populate its far-asset cache. When the same `TreeKit` object is re-baked, the next layout apply invalidates that cache and resolves the LOD4 assets from the new generation before building the replacement far batch.
+
+This matters for vertical alignment: the r13 baker changed impostor capture to a level, upright view (`ImpostorBaker.Elevation = 0`). A chunk that retains an earlier tilted-bake LOD4 mesh/atlas can show a vertically distorted or apparently raised silhouette next to the 700-triangle LOD2 mesh. Both representations receive the same terrain-sampled tree pivot, so an old cached LOD4 asset is a separate failure mode from terrain placement. Increasing renderer bounds cannot correct it because bounds affect culling, not vertex position.
+
+**Validation status:** source-level lifecycle and cache-key paths were checked against `TreeKitBuilder.BuildActiveSet`, `TreeKit.BuildId`, and `KAVSTreeChunk`. Unity compilation, asset import, Play Mode, and the screenshot A/B have not been run in this environment. After pulling this branch, enter Play Mode with the active Kit loaded (or refresh the affected tree chunks) and verify that the far impostor base meets the terrain and no longer floats above LOD2. Do not treat this static fix as visual validation.
