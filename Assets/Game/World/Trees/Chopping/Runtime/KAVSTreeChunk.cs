@@ -313,7 +313,6 @@ namespace KAVS.World.Trees.Chopping
                 slot.choppable.ConfigureWorldIdentity(spawn.id, _markFelled, ReturnAfterFelling);
                 ApplyDistanceLodPolicy(slot.root);
             }
-            ApplyRenderingState(slot);
         }
 
         private void ApplyDistanceLodPolicy(GameObject root)
