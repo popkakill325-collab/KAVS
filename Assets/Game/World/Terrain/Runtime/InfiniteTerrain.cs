@@ -2260,6 +2260,11 @@ namespace KAVS.World
                 ch.hasProps = true;
                 SetChunkVisualsEnabled(ch, IsChunkVisuallyWanted(ch));
                 ch.hasIndividualTrees = j.individualTrees;
+                if (ch.treeChunk != null && ch.treeChunk.ApplyFailed)
+                {
+                    nextPropsApplyRetryTime = Time.unscaledTime + 1f;
+                    QueueProps(j.coord);
+                }
             }
             catch (Exception exception)
             {
@@ -2319,8 +2324,10 @@ namespace KAVS.World
                 return;
 
             bool wantsIndividualTrees = trees && runtimeTreeKit != null && IsIndividualTreesWanted(coord);
-            bool representationRefresh = chunk.hasProps && chunk.hasIndividualTrees != wantsIndividualTrees;
-            if (chunk.hasProps && !representationRefresh)
+            bool treeApplyRetry = chunk.treeChunk != null && chunk.treeChunk.ApplyFailed;
+            bool representationRefresh = chunk.hasProps &&
+                                         (chunk.hasIndividualTrees != wantsIndividualTrees || treeApplyRetry);
+            if (chunk.hasProps && !representationRefresh && !treeApplyRetry)
                 return;
 
             // Avoid accumulating duplicate queue entries when a recycled chunk is retried.
@@ -2387,7 +2394,27 @@ namespace KAVS.World
                 if (chunk.HasPending)
                     treeSpawnQueue.Enqueue(chunk);
                 else
+                {
                     treeSpawnQueued.Remove(chunk);
+                    if (chunk.ApplyFailed)
+                        RetryFailedTreeApply(chunk);
+                }
+            }
+        }
+
+        void RetryFailedTreeApply(KAVSTreeChunk treeChunk)
+        {
+            if (treeChunk == null)
+                return;
+
+            foreach (var pair in active)
+            {
+                if (pair.Value.treeChunk != treeChunk)
+                    continue;
+
+                nextPropsApplyRetryTime = Time.unscaledTime + 1f;
+                QueueProps(pair.Key);
+                return;
             }
         }
 
