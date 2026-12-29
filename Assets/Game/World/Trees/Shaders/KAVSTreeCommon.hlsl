@@ -1,8 +1,9 @@
-#ifndef SOLARPUNK_COMMON_INCLUDED
-#define SOLARPUNK_COMMON_INCLUDED
+#ifndef KAVS_TREE_COMMON_INCLUDED
+#define KAVS_TREE_COMMON_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/LODCrossFade.hlsl"
 // set by KAVSTreeWind: xyz = direction, w = strength. All zero = built in gentle breeze.
 float4 _SPWind;
 
