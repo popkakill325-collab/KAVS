@@ -393,13 +393,24 @@ namespace KAVS.World.Trees.Chopping
                 LOD[] lods = group != null ? group.GetLODs() : null;
                 if (lods == null || lods.Length == 0) continue;
 
-                Renderer[] renderers = lods[lods.Length - 1].renderers;
-                if (renderers == null || renderers.Length == 0) continue;
-                Renderer renderer = renderers[0];
-                if (renderer == null || renderer.sharedMaterial == null ||
-                    renderer.sharedMaterial.shader == null ||
-                    renderer.sharedMaterial.shader.name != "KAVS/World/Trees/Impostor")
-                    continue;
+                Renderer renderer = null;
+                for (int lodIndex = lods.Length - 1; lodIndex >= 0 && renderer == null; lodIndex--)
+                {
+                    Renderer[] candidates = lods[lodIndex].renderers;
+                    if (candidates == null) continue;
+                    for (int rendererIndex = 0; rendererIndex < candidates.Length; rendererIndex++)
+                    {
+                        Renderer candidate = candidates[rendererIndex];
+                        if (candidate != null && candidate.sharedMaterial != null &&
+                            candidate.sharedMaterial.shader != null &&
+                            candidate.sharedMaterial.shader.name == "KAVS/World/Trees/Impostor")
+                        {
+                            renderer = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (renderer == null) continue;
 
                 var filter = renderer.GetComponent<MeshFilter>();
                 if (filter == null || filter.sharedMesh == null) continue;

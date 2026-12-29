@@ -19,15 +19,17 @@ namespace KAVS.World.Trees.Editor
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
-        public const string BuildRevision = "2026-12-29-r5";
+        public const string BuildRevision = "2026-12-29-r6";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
-        // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
-        public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
+        // LOD group order: three generated mesh levels, the LOD4 impostor, then an empty Cull level.
+        public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4", "LOD_Cull" };
+        private const int ImpostorLodIndex = 3;
+        private const int CullLodIndex = 4;
         // LODGroup.size must represent the actual tree height. Scaling it down makes every
         // screen-relative transition happen too early (the previous 0.36 multiplier made
         // trees switch to impostors at roughly 36% of their intended distance).
-        // LOD0, LOD1, LOD2, then the impostor/cull threshold.
-        private static readonly float[] Transitions = { 0.40f, 0.22f, 0.065f, 0.04f };
+        // LOD0, LOD1, LOD2, impostor entry at 4%, and final culling at 1.2%.
+        private static readonly float[] Transitions = { 0.40f, 0.22f, 0.065f, 0.04f, 0.012f };
 
         // Kept as a code entry point for older internal callers; Tree Studio is the only user-facing build surface.
         public static void BuildForestKit()
@@ -154,22 +156,27 @@ namespace KAVS.World.Trees.Editor
                         var lods = new LOD[LevelNames.Length];
                         for (int lod = 0; lod < lods.Length; lod++)
                         {
+                            if (lod == CullLodIndex)
+                            {
+                                // An empty final level makes culling independent from when the
+                                // impostor first becomes active.
+                                lods[lod] = new LOD(Transitions[lod], Array.Empty<Renderer>());
+                                continue;
+                            }
+
                             var child = new GameObject(LevelNames[lod]);
                             child.transform.SetParent(root.transform, false);
                             child.AddComponent<MeshFilter>().sharedMesh = meshes[i][lod];
                             var renderer = child.AddComponent<MeshRenderer>();
-                            renderer.sharedMaterial = lod == lods.Length - 1 ? impostor : card;
-                            // PBR takes ambient light and reflections from the scene, like the chopped logs
+                            renderer.sharedMaterial = lod == ImpostorLodIndex ? impostor : card;
                             renderer.lightProbeUsage = LightProbeUsage.BlendProbes;
                             renderer.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
-                            // The last LOD is a two-triangle camera-facing impostor. It should
-                            // not cast a detached billboard-shaped shadow at long range.
-                            renderer.shadowCastingMode = lod == lods.Length - 1
+                            // The two-triangle camera-facing impostor should not cast a detached billboard shadow.
+                            renderer.shadowCastingMode = lod == ImpostorLodIndex
                                 ? ShadowCastingMode.Off
                                 : ShadowCastingMode.On;
                             var lodData = new LOD(Transitions[lod], new Renderer[] { renderer });
-                            // Trees must switch cleanly: dithered LOD cross-fades looked like
-                            // translucent/fading foliage and obscured the silhouette at distance.
+                            // Hard transitions: no dither or transparency fade at LOD boundaries.
                             lodData.fadeTransitionWidth = 0f;
                             lods[lod] = lodData;
                         }
@@ -362,7 +369,7 @@ namespace KAVS.World.Trees.Editor
                 LODGroup group = prefab.GetComponent<LODGroup>();
                 LOD[] lods = group != null ? group.GetLODs() : null;
                 if (lods == null || lods.Length != LevelNames.Length)
-                    throw new InvalidOperationException("Tree " + prefab.name + " does not contain all four LOD levels.");
+                    throw new InvalidOperationException("Tree " + prefab.name + " does not contain the four visual LODs and the final cull level.");
 
                 KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
                 if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
@@ -378,7 +385,15 @@ namespace KAVS.World.Trees.Editor
                         throw new InvalidOperationException("Tree " + prefab.name + " must not use a fade transition width in LOD" + lod + ".");
                     if (!Mathf.Approximately(lods[lod].screenRelativeTransitionHeight, Transitions[lod]))
                         throw new InvalidOperationException("Tree " + prefab.name + " has an outdated screen-size threshold in LOD" + lod + ".");
+
                     Renderer[] renderers = lods[lod].renderers;
+                    if (lod == CullLodIndex)
+                    {
+                        if (renderers != null && renderers.Length != 0)
+                            throw new InvalidOperationException("Tree " + prefab.name + " must keep the Cull level empty.");
+                        continue;
+                    }
+
                     if (renderers == null || renderers.Length != 1 || renderers[0] == null ||
                         renderers[0].sharedMaterial == null || renderers[0].sharedMaterial.shader == null)
                         throw new InvalidOperationException("Tree " + prefab.name + " has an incomplete LOD" + lod + ".");
@@ -387,7 +402,7 @@ namespace KAVS.World.Trees.Editor
                     if (filter == null || filter.sharedMesh == null || filter.sharedMesh.vertexCount == 0)
                         throw new InvalidOperationException("Tree " + prefab.name + " has no valid mesh in LOD" + lod + ".");
 
-                    string expectedShader = lod == lods.Length - 1
+                    string expectedShader = lod == ImpostorLodIndex
                         ? "KAVS/World/Trees/Impostor"
                         : "KAVS/World/Trees/Cards";
                     if (!string.Equals(renderers[0].sharedMaterial.shader.name, expectedShader, StringComparison.Ordinal))
