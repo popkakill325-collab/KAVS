@@ -42,18 +42,6 @@ This means the next work should not be a blind GRD compatibility rewrite. The cu
 - https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
 - https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer-exclusion-reasons-reference
 
-### E. Distant trees initialise the chopping system even though they cannot be chopped
-
-Every near-representation tree slot receives a `ChoppableTree` component in `KAVSTreeChunk.CreateSlot`. Its `Start()` resolves a chopping profile, applies the baked colours, tags the tree and requests `ChopAssets.Surfaces(profile)`. This occurs across the same 185.6 m individual-tree representation radius, even though the player can only interact with a small area around their position.
-
-The chopping component, hit response, tree-health state, per-tree reset, chopping surfaces and trunk physics belong to the interaction representation, not to the entire visible forest. A distant tree only needs its immutable `TreeSpawnData` and a render instance. This is another direct reason to shrink the live GameObject population rather than only changing how its meshes are batched.
-
-### F. Chunk publication concentrates renderer changes into one frame
-
-New tree slots are staged with their renderers hidden. When a chunk finishes, `KAVSTreeChunk.CompleteApply` loops the slot list and publishes the used roots by setting `published` and applying renderer visibility to every child renderer. Each tree prefab contains four LOD renderers. Thus a chunk can finish a multi-frame spawn queue and then make a large set of renderer states visible in one commit frame.
-
-The per-frame queue limit of 24 records bounds object creation, but it does not smooth the final publication of the whole chunk. Together with the LODGroup reconfiguration and collider state changes, this gives a concrete source-level mechanism for a transient spike. It is a high-confidence architectural risk; exact GRD timing and whether it is the measured 2,000-call peak remain unmeasured.
-
 The tree shader's `DisableBatching=True` tag only disables Dynamic Batching; it is not a reason to disable explicit GPU instancing or GPU Resident Drawer.
 
 ## 3. Current architecture, verified in source
@@ -92,6 +80,13 @@ The checked PC render path has:
 Tree Cards and Tree Impostor shaders have Forward, ShadowCaster, DepthOnly and DepthNormals passes. The Tree Cards shader performs card-facing, wind, canopy-normal and alpha-clip work in the vertex/fragment pipeline. LOD0–LOD2 cast shadows; LOD4 does not.
 
 Consequently, 4.5M triangles / 6M vertices should not automatically be interpreted as a single colour-pass geometry budget. Depth-normal and shadow passes can process foliage again. This is a plausible contributor to the stationary GPU cost, but it does not by itself explain the short draw-call burst.
+
+### Additional steady GPU candidate: duplicated foliage lighting work
+
+In the leaf branch of both Tree Cards and Tree Impostor Forward shaders, the fragment path evaluates `SPToon(...)` and `SPLitLeaf(...)` and then blends them with `lerp(painted, lit, _LeafPBR)`. The Tree Kit builder sets `_LeafPBR = 0.18`. The two lighting functions each resolve main-light/shadow information; the PBR side also enters `UniversalFragmentPBR`. Because both expressions are inputs to `lerp`, the source expresses both paths for the foliage fragment rather than an explicit one-path branch.
+
+This is a credible GPU cost when millions of foliage triangles are processed, especially alongside DepthNormals and shadow passes. It is not the source of the transient 2,000 draw-call event. Later, after the object-lifecycle work, the leaf lighting can be refactored to share light/shadow inputs or a cheaper equivalent while preserving the same painted look. That is a visual-sensitive shader task and must not be mixed into the streaming architecture change.
+
 
 ## 4. Confirmed avoidable work in the near-tree lifecycle
 
@@ -132,6 +127,21 @@ For each new spawn, `FindById` and `FindReusable` each walk the slot list. A chu
 
 When a far chunk is published, `BuildFarBatch` allocates `_farCombine.ToArray()`, calls `Mesh.CombineMeshes`, uploads per-tree pivot data and swaps the mesh. This can create a build/upload burst when several far chunks complete. Keep it as a separate profiling candidate, not the primary explanation until the source timings are known.
 
+### E. Distant trees initialise the chopping system even though they cannot be chopped
+
+Every near-representation tree slot receives a `ChoppableTree` component in `KAVSTreeChunk.CreateSlot`. Its `Start()` resolves a chopping profile, applies the baked colours, tags the tree and requests `ChopAssets.Surfaces(profile)`. This occurs across the same 185.6 m individual-tree representation radius, even though the player can only interact with a small area around their position.
+
+The chopping component, hit response, tree-health state, per-tree reset, chopping surfaces and trunk physics belong to the interaction representation, not to the entire visible forest. A distant tree only needs its immutable `TreeSpawnData` and a render instance. This is another direct reason to shrink the live GameObject population rather than only changing how its meshes are batched.
+
+The 20 m enter / 24 m exit proposal is also inside the current 35 m LOD0 band. This means the representation handoff can use the same LOD0 mesh on both sides; no intermediate LOD has to be loaded at the interaction boundary. The exact fade width remains a visual design parameter, and the same tree ID must never be published by both representations at full opacity.
+
+### F. Chunk publication concentrates renderer changes into one frame
+
+New tree slots are staged with their renderers hidden. When a chunk finishes, `KAVSTreeChunk.CompleteApply` loops the slot list and publishes the used roots by setting `published` and applying renderer visibility to every child renderer. Each tree prefab contains four LOD renderers. Thus a chunk can finish a multi-frame spawn queue and then make a large set of renderer states visible in one commit frame.
+
+The per-frame queue limit of 24 records bounds object creation, but it does not smooth the final publication of the whole chunk. Together with the LODGroup reconfiguration and collider state changes, this gives a concrete source-level mechanism for a transient spike. It is a high-confidence architectural risk; exact GRD timing and whether it is the measured 2,000-call peak remain unmeasured.
+
+
 ## 5. Grass explains part of Standard Instanced, not the whole hitch
 
 Grass is rendered through explicit `Graphics.RenderMeshPrimitives` calls, not as ordinary MeshRenderer GameObjects. A 64 m Terrain chunk is split into 4 × 4 = 16 m grass tiles. Each visible tile can submit a blade draw and a flower draw.
@@ -144,13 +154,16 @@ This makes the reported ~130 Standard Instanced draws plausible as a substantial
 
 | Priority | Finding | Confidence from source | Why it matters |
 |---|---|---|---|
-| 1 | Too many individual GameObjects / LODGroups over a 185.6 m interaction radius | High | Sustained CPU work and expensive chunk publication |
-| 2 | Colliders enabled during identity reset, then disabled for staged / non-collision slots | High | Avoidable PhysX state changes on streaming |
-| 3 | Repeated LODGroup.GetLODs / SetLODs and per-spawn arrays | High | CPU and GC pressure during each tree spawn |
-| 4 | GRD renderer registration / batch rebuild when streamed renderers are created | Strong hypothesis | Fits transient draw-call burst; needs capture to identify as the measured bottleneck |
-| 5 | Far-impostor CombineMeshes and Props mesh uploads | Medium | Can generate transient native/GPU upload spikes |
-| 6 | SSAO DepthNormals and 4-cascade foliage shadows | Plausible GPU cost | May explain baseline GPU workload, not necessarily streaming spike |
-| 7 | Slot-list scans | Medium / secondary | Scaling cost during large per-chunk population changes |
+| 1 | Individual GameObjects / LODGroups retained out to 185.6 m | High | Large object population and repeated lifecycle work |
+| 2 | Chunk commit publishes many previously hidden child renderers together | High | Concentrates renderer state changes in the frame that completes a chunk |
+| 3 | Colliders enabled during identity reset, then disabled for staged / non-collision slots | High | Avoidable PhysX state changes and hierarchy scans |
+| 4 | LODGroup.GetLODs / SetLODs plus arrays rebuilt per tree | High | CPU and GC pressure during each spawn |
+| 5 | ChoppableTree and chopping surfaces initialised for every individual-representation tree | High | Gameplay-only work is performed for trees the player cannot interact with |
+| 6 | GRD updates while streamed GameObjects / renderers are created or changed | Strong hypothesis | Fits the transient spike; exact cost must be measured to prove the 2,000-call peak |
+| 7 | Foliage shader evaluates separate painted and PBR lighting paths | Plausible GPU cost | May contribute to the stable 105–120 FPS baseline, not the streaming spike |
+| 8 | Far-impostor CombineMeshes and Props mesh uploads | Medium | Can generate transient native/GPU upload spikes |
+| 9 | SSAO DepthNormals and 4-cascade foliage shadows | Plausible GPU cost | Reprocess foliage in additional passes |
+| 10 | Slot-list scans | Medium / secondary | Scaling cost during large per-chunk population changes |
 
 The most likely shape is two different problems: (1) a high steady GPU cost from dense foliage and repeated render passes, and (2) a short CPU/renderer/physics publication cost during chunk transitions. Optimising only triangles will not fix the second problem.
 
@@ -220,7 +233,7 @@ The existing far-impostor combined mesh remains the long-range fallback in the f
 6. Remove unused camera-distance calculation from `ApplyDistanceLodPolicy`. Do not remove scale-aware LOD compensation from the still-individual near objects.
 7. Replace slot-list scans with stable-ID lookup and reusable slots by variant only if the resulting dictionary/free-list design remains simpler than the renderer architecture.
 
-### Phase 1 — introduce instanced medium-distance trees/
+### Phase 1 — introduce instanced medium-distance trees
 1. Keep a canonical per-chunk list of `TreeSpawnData` and stable IDs; never make the prefab GameObject the only record of a tree.
 2. Build a small runtime cache from the active Tree Kit: for each of the eight variants, cache LOD0/1/2/4 meshes, their local-to-root transforms and the correct shared material.
 3. Introduce a single tree-instance rendering owner. It builds batches by variant and LOD from all chunks in the visible/retained tree radius.
@@ -255,11 +268,10 @@ No FPS improvement, exact draw-call target or successful integration is claimed 
 Per request, this was a source-only architecture audit. No Unity build, Play Mode, Rendering Profiler, Frame Debugger, Physics Profiler, memory capture or visual A/B was run. The user's reported draw calls / triangles / FPS were used as the design baseline.
 
 Official Unity references:
-- GPU Resident Drawer and compatibility analysis: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
-- GPU Resident Drawer analysis / exclusions: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer-analyze
+- GPU Resident Drawer requirements and update behaviour: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
+- GPU Resident Drawer analysis / exclusion reasons: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer-analyze
 - Rendering Profiler: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/profile-rendering/profiler-rendering
 - Graphics.RenderMeshInstanced API, aggregate bounds, instance data and per-call limit: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/Graphics.RenderMeshInstanced.html
-- GPU Resident Drawer update behaviour and compatibility requirements: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
-- GPU Resident Drawer exclusion reasons: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer-exclusion-reasons-reference
+- MaterialPropertyBlock.SetFloatArray: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/MaterialPropertyBlock.SetFloatArray.html
 - ShaderLab DisableBatching tag: https://docs.unity3d.com/6000.7/Documentation/Manual/SL-SubShaderTags.html
 - BatchRendererGroup: https://docs.unity3d.com/6000.7/Documentation/Manual/batch-renderer-group.html
