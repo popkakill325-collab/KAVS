@@ -119,25 +119,25 @@ Shader "KAVS/World/Trees/Impostor"
             LODFadeCrossFade(input.positionCS);
             float2 uvA = input.uv.xy * _AtlasScale.xy;
             float2 uvB = input.uv.zw * _AtlasScale.xy;
-            float4 a = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvA);
-
             // The view blend is non-zero only in a narrow angular window between atlas views.
-            // Outside that window the selected view is exact, so skip the unused second texture fetch.
+            // Outside that window one view is exact, so perform only the single required texture fetch.
             if (input.blend <= 0.0)
             {
+                float4 a = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvA);
                 clip(a.a - _Cutoff);
                 dominant = uvA;
                 return a.rgb;
             }
-
-            float4 b = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvB);
             if (input.blend >= 1.0)
             {
+                float4 b = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvB);
                 clip(b.a - _Cutoff);
                 dominant = uvB;
                 return b.rgb;
             }
 
+            float4 a = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvA);
+            float4 b = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvB);
             float wa = a.a * (1.0 - input.blend), wb = b.a * input.blend;
             clip(wa + wb - _Cutoff);
             dominant = wa >= wb ? uvA : uvB;
