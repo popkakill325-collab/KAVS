@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: d71d209d4e5e6584c80e755c4c390623
+ShaderImporter:
+  externalObjects: {}
+  defaultTextures:
+  - _Picture: {fileID: 2800000, guid: e7ff618aa27c0c7428b457b800a14a20, type: 3}
+  nonModifiableTextures: []
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 453944
+  packageName: Free Interactive Water - URP
+  packageVersion: 1.0.2026.12.27
+  assetPath: Assets/Vefects/Free Interactive Water VFX URP/Demo/Resources/Shaders/SH_Vefects_Water_Extra_Board_01.shader
+  uploadId: 1104898
