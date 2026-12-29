@@ -185,6 +185,7 @@ public static class Program
         bool oldAnchor = (bool)Get(terrain, "hasCollisionAnchor");
         bool oldHasProps = (bool)Get(chunk, "hasProps");
         bool oldIndividualMode = (bool)Get(chunk, "hasIndividualTrees");
+        var oldTreeChunk = Get(chunk, "treeChunk") as KAVS.World.Trees.Chopping.KAVSTreeChunk;
         var queue = (IList)Get(terrain, "propQueue");
 
         try
@@ -214,6 +215,19 @@ public static class Program
             Call("QueueProps", coord);
             Check("unchanged tree representation does not queue a redundant Props rebuild",
                 queue.Count == 0, "matching published mode is not re-queued");
+
+            var retryTreeChunk = oldTreeChunk;
+            if (retryTreeChunk == null)
+                retryTreeChunk = chunkObject.AddComponent<KAVS.World.Trees.Chopping.KAVSTreeChunk>();
+            retryTreeChunk.ApplyFailed = true;
+            Set(chunk, "treeChunk", retryTreeChunk);
+            Set(chunk, "hasProps", true);
+            Set(chunk, "hasIndividualTrees", true);
+            Call("QueueProps", coord);
+            Check("failed tree publication re-queues a Props rebuild even when representation mode is unchanged",
+                queue.Count == 1 && ((Unity.Mathematics.int2)queue[0]).Equals(coord),
+                "ApplyFailed overrides the hasProps/mode-match early-out");
+            retryTreeChunk.ApplyFailed = false;
         }
         finally
         {
@@ -221,6 +235,7 @@ public static class Program
             Set(terrain, "propQueueHead", 0);
             Set(chunk, "hasProps", oldHasProps);
             Set(chunk, "hasIndividualTrees", oldIndividualMode);
+            Set(chunk, "treeChunk", oldTreeChunk);
             Set(terrain, "runtimeTreeKit", oldKit);
             terrain.trees = oldTrees;
             terrain.treeRadius = oldTreeRadius;
