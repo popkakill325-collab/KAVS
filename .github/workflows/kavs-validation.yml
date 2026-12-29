@@ -12,6 +12,7 @@ on:
       - audit/tree-studio-library-runtime-2026-12-29
       - audit/full-project-current-2026-12
       - work/tree-impostor-r13-followup-2026-12-29
+      - work/fix-far-impostor-pivot-2026-12-29
     paths:
       - '.github/workflows/kavs-validation.yml'
       - 'Assets/**'
