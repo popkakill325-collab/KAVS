@@ -48,7 +48,7 @@ The 12% position-based CrossFade width is unchanged. I also checked the active P
 - Runtime `KAVSTreeChunk.ApplyDistanceLodPolicy`.
 - Editor `TreeKitBuilder` when baking fallback LOD thresholds.
 
-`TreeKitBuilder.BuildRevision` was advanced from `2026-12-29-r9` to `2026-12-29-r10`, so Tree Studio marks the existing baked Active Set as stale. Rebuild and apply the Active Set in Tree Studio, then restart Play Mode, to refresh the baked fallback thresholds and validate the new revision. Runtime currently applies the shared thresholds when it initializes each spawned tree, but the baked asset must still be refreshed before treating the Active Set as clean.
+The later r13 source revision and active Tree Kit generation were created in the user's `220` commit. The follow-up runtime optimizations do not modify baked mesh topology or material contracts and do not require another Tree Studio bake.
 
 ### Why these ranges
 
@@ -56,7 +56,7 @@ The full-detail radius drops from 50 m to 35 m. In a uniform forest, that reduce
 
 LOD1 ends at 80 m instead of 100 m, and LOD2 ends at 140 m instead of 180 m. The existing eight-view impostor then carries the far tree silhouette. The transition ranges remain separated, monotonic and cross-faded.
 
-The end of the impostor range remains 250 m because this is the current baked material cutoff. The scene's visual props radius is four 64 m chunks (nominally 256 m); the small margin between 250 and 256 m is retained rather than changing the far shader/material contract in this patch. The separate switch from individual tree prefabs to a combined far-impostor mesh remains at the existing 2.9-chunk threshold (185.6 m); it was not moved in this change.
+The end of the impostor range remains 250 m because this is the current baked material cutoff. The scene's visual props radius is four 64 m chunks (nominally 256 m); the small margin between 250 and 256 m is retained. The separate switch from individual tree prefabs to a combined far-impostor mesh is chunk-level and now uses AABB-distance hysteresis: far chunks enter individual mode at 180 m, and published individual chunks remain near until 190 m.
 
 ## Expected geometry effect — corrected model, not benchmark
 
@@ -74,30 +74,27 @@ This is still not a measured vertex reduction. The chunk selection uses distance
 
 ## Root cause found after the first tuning pass: global LOD Bias
 
-The PC quality asset stores `lodBias = 2` in `ProjectSettings/QualitySettings.asset`. Unity 6.7 documents that values above 1 delay transitions to lower-quality LODs; at a bias of 2, the LOD transition happens at half the normal screen-height threshold, which means the higher-detail representation persists to roughly twice the intended camera distance.
+The PC quality asset stores `lodBias = 2` in `ProjectSettings/QualitySettings.asset`. Unity documents that a larger LOD bias delays transitions to lower-quality LODs. The active GameWorld camera uses FOV 60°.
 
-This explains why the authored bands did not behave like the world-metre values in the table:
-- Original `50 / 100 / 180 m` bands could behave approximately like `100 / 200 / 360 m`.
-- First tuning `35 / 80 / 140 m` could behave approximately like `70 / 160 / 280 m`.
-- But individual tree prefabs are replaced by the combined far-impostor representation at about **185.6 m** (2.9 × 64 m). So the original policy could leave many individual trees at LOD0/LOD1 until the representation handoff, and could fail to reach the intended lower mesh LODs.
+The previous implementation rebuilt every per-tree LODGroup at runtime to compensate for instance scale and active camera settings. The follow-up optimisation now preserves the baked thresholds and changes only the instance's local `LODGroup.size` using its original prefab size, inverse lossy scale, runtime/reference FOV ratio and reference/runtime bias ratio. Unity documents `LODGroup.size` as local-space size, and `Transform.lossyScale` as global scale.
 
-Unity reference: https://docs.unity.com/en-us/engine/6000.7/manual/unity-editor/editor-settings-reference/comp-manager-group/class-quality-settings
+The active eight-prefab Tree Kit was checked from serialized mesh assets. Its baked screen-relative thresholds resolve to 35 / 80 / 140 / 250 m under FOV60 / lodBias2. A separate numerical test of the runtime size-compensation formula covered 108 combinations of instance scale, FOV and LOD bias; the maximum calculated transition-distance error was below 1e-10 m. These are asset and formula checks, not Unity Play Mode observations.
 
-### Correction committed
+The chunk-level switch between individual trees and combined far impostors now uses AABB distance with 180 m enter / 190 m exit hysteresis. This removes one hard toggle, but it does not yet convert the whole forest into per-tree distance bands.
 
-`TreeLODPolicy.ScreenRelativeHeight` now compensates for the active global `QualitySettings.lodBias` by calculating the threshold at `authoredDistance / lodBias`. Unity then applies its global bias, leaving the intended authored world-distance transition intact. The orthographic helper applies the equivalent compensation to its screen-height threshold.
+Unity references:
+- [QualitySettings.lodBias](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/qualitysettings/lodbias)
+- [LODGroup](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/lodgroup)
+- [Transform.lossyScale](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/transform/lossyscale)
 
-This compensation is deliberately local to KAVS tree thresholds:
-- The project-wide PC `lodBias = 2` is unchanged.
-- Unrelated LODGroups in the rest of the world retain their existing quality behavior.
-- Both runtime per-tree thresholds and Tree Studio baked fallback thresholds use the same helper.
-- Tree Kit BuildRevision has advanced to `2026-12-29-r11` so Tree Studio invalidates the previous baked fingerprint.
+### Current LOD calibration
 
-Commit:
-- `28a97afa3cb24f7e30e5dd40f9b3f665cb386b4a` — `fix(trees): compensate global LOD bias in distance policy`.
-- `2551e27a2bc5e8a9e8dfe7b547285014d28354a9` — `chore(trees): invalidate kit after LOD bias correction`.
+- `TreeLODPolicy.BakedLodBias = 2` is the explicit reference used when TreeKitBuilder bakes fallback thresholds.
+- The PC project's global bias remains 2; no unrelated LODGroup is changed.
+- Per-tree runtime setup no longer allocates/copies LOD arrays or calls `GetLODs()` / `SetLODs()`. It captures the prefab local size once per Slot, then changes one scalar `LODGroup.size` to preserve the same projected-size thresholds for instance scale, FOV and current bias.
+- The active Tree Kit is the r13 generation produced by user commit `220`; this follow-up did not alter its LOD mesh geometry or baked thresholds.
 
-The nominal tree bands `35 / 80 / 140 / 250 m` now represent actual camera-distance targets under the current PC bias of 2, instead of being silently delayed. This is a source-level correction, not yet a Unity runtime measurement.
+The target bands remain 35 / 80 / 140 / 250 m. This is a source/asset/formula verification only, not a Unity runtime measurement.
 
 ## Why geometry and density were not reduced
 
@@ -226,3 +223,36 @@ The r12 follow-up:
 Tree Kit r12 must be baked and applied through Tree Studio so the current material properties are regenerated. The source change alone does not update the active Resources Kit.
 
 No Unity compilation, shader import, Play Mode, visual A/B, Rendering Profiler or Frame Debugger capture was run for this follow-up. No runtime FPS gain is claimed. See `Documentation/World/TREE_GRD_STAGING_AND_SINGLE_PATH_LIGHTING_2026-12-29.md` for the detailed implementation record.
+
+
+## Follow-up — tree runtime performance pass (2026-12-29)
+
+Branch: `work/tree-impostor-r13-followup-2026-12-29`, forked from the user-updated r13 Tree Kit commit `220`.
+
+### Confirmed active mesh budgets
+
+All eight prefabs in the active Resources Kit were inspected from serialized Unity Mesh assets. LOD0 contains 5,599–5,600 triangles, LOD1 2,498–2,500, LOD2 700 and LOD4 exactly 2 triangles / 4 vertices. LOD0 vertex counts range from 7,218 to 10,477 across those variants. These asset counts establish the mesh budgets; they do not establish the number of submitted vertices in a camera frame, because cross-fade, shadows, depth passes, visibility and overdraw contribute separately.
+
+### Runtime CPU/allocation changes
+
+- Stable tree ID lookup uses a dictionary rather than scanning every Slot for each spawn.
+- The far impostor batch reuses its `CombineInstance[]` scratch storage rather than allocating `ToArray()` each commit.
+- Parallel far combine records, IDs and per-vertex pivot values are validated before publication. Trees that are already felled or actively falling are filtered before the far mesh becomes visible, so a falling prefab cannot overlap its own far proxy.
+- The prefab/far representation handoff uses chunk-AABB distance with 180 m enter / 190 m exit hysteresis.
+- Per-tree LOD setup no longer allocates/copies LOD arrays or calls `GetLODs` / `SetLODs`. It adjusts only local `LODGroup.size` from the saved prefab size and current scale/FOV/bias.
+- Tree Kit baking reuses the LOD0 mesh already in memory for crown metadata rather than generating the same LOD0 a second time.
+- The bake validator checks triangle counts for LOD0–LOD2 and exact two-triangle LOD4 topology before publishing the Active Kit.
+
+### Shader work without geometry reduction
+
+- Cards shader samples the Leaf Atlas only for painted foliage and BarkMaps only for bark.
+- Impostor shader reads the selected atlas view alone outside its existing 16% angular blend window, and reads both only inside it. The original cross-blend interval and alpha coverage are preserved.
+- Existing wind, alpha coverage, lighting, cross-fade width, mesh geometry, crown coverage and tree placement are unchanged.
+
+### Validation
+
+Source checks passed for the dictionary index, far-buffer alignment, falling-tree exclusion, scratch-array reuse, no per-tree LOD array APIs, shader sampling branches, LOD0 metadata reuse and baked triangle validation. A Terrain integration Harness test covers the 180 / 190 m handoff hysteresis. GitHub Actions Player build/Harness validation is pending at this document update. No Unity Play Mode, Frame Debugger, Rendering Profiler, GPU timing or visual A/B was run.
+
+### Remaining largest cost
+
+The current near representation still materialises each tree as an individual GameObject with its own LODGroup and `ChoppableTree` component until the chunk's far handoff. This large working set is likely the next major CPU/memory target. A medium-distance instanced renderer with gameplay objects restricted to a small interaction bubble is the next architectural step, but it requires a new atomic representation handoff and shadow-safe renderer path. Moving the current boundary inward without that replacement would create holes or duplicates. No 100x FPS improvement is claimed; only a same-seed Unity capture can quantify the gain.
