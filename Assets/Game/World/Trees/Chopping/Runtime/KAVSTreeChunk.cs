@@ -20,7 +20,9 @@ namespace KAVS.World.Trees.Chopping
             public GameObject root;
             public ChoppableTree choppable;
             public Renderer[] renderers;
+            public TreeKit kit;
             public bool used;
+            public bool published;
         }
 
         private readonly List<Slot> _slots = new List<Slot>(96);
@@ -51,11 +53,16 @@ namespace KAVS.World.Trees.Chopping
         // _farCombine, which is staging data and is cleared before a replacement is ready.
         private int _publishedFarTreeCount;
         private Mesh _farMesh;
+        private Mesh _farStagingMesh;
         private bool _warnedMissingFarImpostor;
+        private bool _applyFailed;
+        private string _applyFailureReason;
+        private string _lastApplyFailure;
         private Bounds _farBounds;
         private bool _hasFarBounds;
 
         public bool HasPending => _pendingReady && _pendingCursor < _pending.Count;
+        public bool ApplyFailed => _applyFailed;
         public int PendingTreeCount => HasPending ? _pending.Count - _pendingCursor : 0;
 
         /// <summary>Current trees represented by this chunk: live prefab instances or far impostors.</summary>
@@ -101,25 +108,31 @@ namespace KAVS.World.Trees.Chopping
         {
             if (_kit != kit)
                 ClearFarAssetCache();
+
             _kit = kit;
             _isFelled = isFelled;
             _markFelled = markFelled;
             _interactiveMode = interactive;
+            _applyFailed = false;
+            _applyFailureReason = null;
             _pending.Clear();
             _pendingCursor = 0;
             _pendingReady = false;
             _farCombine.Clear();
             _farTreeData.Clear();
             _hasFarBounds = false;
-            // Do not hide the currently published far batch here. It remains the valid
-            // representation until CompleteApply publishes the replacement atomically.
 
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                // A felled ID is omitted from the new spawn list, but its fall coroutine
-                // still owns the live object until the split and shrink have completed.
-                slot.used = slot.choppable != null && slot.choppable.IsFelling;
+                bool isFelling = slot.choppable != null && slot.choppable.IsFelling;
+
+                // A new layout supersedes any unfinished staging roots from an older apply.
+                // Keep committed roots and active felling objects alive until the new layout commits.
+                if (!slot.published && !isFelling && slot.root != null && slot.root.activeSelf)
+                    slot.root.SetActive(false);
+
+                slot.used = isFelling;
             }
         }
 
@@ -144,27 +157,37 @@ namespace KAVS.World.Trees.Chopping
                 return false;
             }
 
-            TreeSpawnData spawn = _pending[_pendingCursor++];
-            if (_interactiveMode)
-                ApplySpawn(spawn);
-            else
-                ApplyFarImpostor(spawn);
+            try
+            {
+                TreeSpawnData spawn = _pending[_pendingCursor++];
+                if (_interactiveMode)
+                    ApplySpawn(spawn);
+                else
+                    ApplyFarImpostor(spawn);
 
-            if (!HasPending)
-                CompleteApply();
+                if (_applyFailed)
+                {
+                    AbortApply(_applyFailureReason);
+                    return false;
+                }
 
-            return true;
+                if (!HasPending)
+                    CompleteApply();
+
+                return true;
+            }
+            catch (Exception exception)
+            {
+                AbortApply("Tree chunk apply threw while processing a spawn.", exception);
+                return false;
+            }
         }
 
         private void ApplySpawn(TreeSpawnData spawn)
         {
             if (_kit == null || !_kit.TryResolveEntryIndex(spawn.variant, out _))
             {
-                if (!_warnedInvalidVariant)
-                {
-                    _warnedInvalidVariant = true;
-                    Debug.LogError("[KAVS Trees] Tree Kit is missing or does not contain the requested species variant.", this);
-                }
+                MarkApplyFailure("Tree Kit is missing or does not contain requested variant " + spawn.variant + ".");
                 return;
             }
 
@@ -174,15 +197,9 @@ namespace KAVS.World.Trees.Chopping
             if (_isFelled != null && _isFelled(spawn.id))
                 return;
 
-            Slot slot = FindById(spawn.id);
-            // The same deterministic cell can select a different species after a ruleset update.
-            // Never keep rendering an obsolete prefab for a stable world ID.
-            if (slot != null && slot.variant != spawn.variant)
-            {
-                if (slot.root != null)
-                    slot.root.SetActive(false);
+            Slot slot = FindById(spawn.id, spawn.variant);
+            if (slot != null && slot.published && !MatchesTransform(slot, spawn))
                 slot = null;
-            }
 
             if (slot == null)
             {
@@ -190,15 +207,22 @@ namespace KAVS.World.Trees.Chopping
                 if (slot == null)
                     slot = CreateSlot(spawn.variant);
                 if (slot == null)
+                {
+                    MarkApplyFailure("Could not create the prefab for tree variant " + spawn.variant + ".");
                     return;
+                }
 
                 slot.id = spawn.id;
                 slot.variant = spawn.variant;
+                slot.kit = _kit;
             }
 
             slot.used = true;
             if (slot.root == null || slot.choppable == null)
+            {
+                MarkApplyFailure("A pooled tree slot is missing its root or ChoppableTree component.");
                 return;
+            }
 
             Transform treeTransform = slot.root.transform;
             treeTransform.localPosition = new Vector3(spawn.x, spawn.y, spawn.z);
@@ -219,11 +243,25 @@ namespace KAVS.World.Trees.Chopping
             ApplyRenderingState(slot);
         }
 
+        private static bool MatchesTransform(Slot slot, TreeSpawnData spawn)
+        {
+            if (slot == null || slot.root == null)
+                return false;
+
+            Transform t = slot.root.transform;
+            Vector3 position = new Vector3(spawn.x, spawn.y, spawn.z);
+            Quaternion rotation = Quaternion.Euler(0f, spawn.yawDegrees, 0f);
+            Vector3 scale = Vector3.one * Mathf.Max(0.01f, spawn.scale);
+            return (t.localPosition - position).sqrMagnitude <= 1e-6f &&
+                   Quaternion.Angle(t.localRotation, rotation) <= 0.05f &&
+                   (t.localScale - scale).sqrMagnitude <= 1e-6f;
+        }
+
         private void ApplyFarImpostor(TreeSpawnData spawn)
         {
             if (_kit == null || !_kit.TryResolveEntryIndex(spawn.variant, out _))
             {
-                ApplySpawn(spawn); // Reuse the normal validation and one-time diagnostic.
+                MarkApplyFailure("Tree Kit is missing or does not contain far variant " + spawn.variant + ".");
                 return;
             }
 
@@ -349,43 +387,62 @@ namespace KAVS.World.Trees.Chopping
             _farMaterial = null;
         }
 
-        private void BuildFarBatch()
+        private bool BuildFarBatch()
         {
-            if (_farCombine.Count == 0 || _farMaterial == null)
+            // An empty far layout is valid (all records may have been felled or excluded).
+            if (_farCombine.Count == 0)
             {
-                if (_farMesh != null) _farMesh.Clear(false);
-                if (_farMeshRenderer != null) _farMeshRenderer.enabled = false;
+                if (_farMeshRenderer != null)
+                    _farMeshRenderer.enabled = false;
                 _publishedFarTreeCount = 0;
-                return;
+                return true;
+            }
+
+            if (_farMaterial == null)
+            {
+                _applyFailureReason = "Far tree records were produced without a compatible shared impostor material.";
+                return false;
             }
 
             EnsureFarBatchObjects();
-            _farMesh.Clear(false);
-            _farMesh.CombineMeshes(_farCombine.ToArray(), true, true, false);
-            if (_farMesh.vertexCount != _farTreeData.Count)
+            Mesh staging = _farStagingMesh;
+            try
             {
-                Debug.LogError("[KAVS Trees] Far impostor pivot data does not match the combined mesh vertex count; batch publication was cancelled.", this);
-                _farMesh.Clear(false);
-                _farMeshRenderer.enabled = false;
-                _publishedFarTreeCount = 0;
-                return;
-            }
+                staging.Clear(false);
+                staging.CombineMeshes(_farCombine.ToArray(), true, true, false);
+                if (staging.vertexCount != _farTreeData.Count)
+                {
+                    _applyFailureReason = "Far impostor pivot data does not match the combined mesh vertex count.";
+                    staging.Clear(false);
+                    return false;
+                }
 
-            _farMesh.SetUVs(2, _farTreeData); // TEXCOORD2 / UV3: per-tree pivot and yaw.
-            // Vertex shader rebuilds every quad around its individual pivot, so CPU mesh bounds
-            // must enclose all tree positions rather than the overlapping source quads at origin.
-            // _farBounds was accumulated per tree, including the maximum supported wind offset;
-            // RecalculateBounds would scan the unexpanded source quads and then be overwritten.
-            if (_hasFarBounds)
-                _farMesh.bounds = _farBounds;
-            _farMeshFilter.sharedMesh = _farMesh;
-            _farMeshRenderer.sharedMaterial = _farMaterial;
-            // The combined billboard is a camera-facing silhouette, not a useful distant
-            // shadow caster. Avoid detached far shadows and an unnecessary ShadowCaster pass.
-            _farMeshRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
-            _farMeshRenderer.enabled = _farMesh.vertexCount > 0;
-            _publishedFarTreeCount = _farMeshRenderer.enabled ? _farCombine.Count : 0;
+                staging.SetUVs(2, _farTreeData); // TEXCOORD2 / UV3: per-tree pivot and yaw.
+                // Vertex shader rebuilds every quad around its individual pivot, so CPU mesh bounds
+                // must enclose all tree positions rather than the overlapping source quads at origin.
+                // _farBounds includes the maximum supported wind offset.
+                if (_hasFarBounds)
+                    staging.bounds = _farBounds;
+
+                // Prepare renderer state before changing the published mesh reference.
+                _farMeshRenderer.sharedMaterial = _farMaterial;
+                _farMeshRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
+                _farMeshFilter.sharedMesh = staging;
+                _farMeshRenderer.enabled = staging.vertexCount > 0;
+
+                Mesh previousPublished = _farMesh;
+                _farMesh = staging;
+                _farStagingMesh = previousPublished;
+                _publishedFarTreeCount = _farMeshRenderer.enabled ? _farCombine.Count : 0;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                _applyFailureReason = "Far impostor batch build failed: " + exception.Message;
+                staging.Clear(false);
+                return false;
+            }
         }
 
         private void EnsureFarBatchObjects()
@@ -399,17 +456,31 @@ namespace KAVS.World.Trees.Chopping
             }
             if (_farMesh == null)
             {
-                _farMesh = new Mesh { name = "KAVS Far Tree Impostors" };
+                _farMesh = new Mesh { name = "KAVS Far Tree Impostors A" };
                 _farMesh.MarkDynamic();
+            }
+            if (_farStagingMesh == null)
+            {
+                _farStagingMesh = new Mesh { name = "KAVS Far Tree Impostors B" };
+                _farStagingMesh.MarkDynamic();
             }
         }
 
-        private Slot FindById(ulong id)
+        private Slot FindById(ulong id, int variant)
         {
+            Slot staging = null;
             for (int i = 0; i < _slots.Count; i++)
-                if (_slots[i].id == id && _slots[i].root != null)
-                    return _slots[i];
-            return null;
+            {
+                Slot slot = _slots[i];
+                if (slot.id != id || slot.variant != variant || slot.kit != _kit || slot.root == null)
+                    continue;
+
+                if (slot.published)
+                    return slot;
+                if (slot.used)
+                    staging = slot;
+            }
+            return staging;
         }
 
         private Slot FindReusable(int variant)
@@ -417,8 +488,8 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                if (!slot.used && slot.variant == variant &&
-                    slot.root != null && !slot.root.activeSelf)
+                if (!slot.published && !slot.used && slot.kit == _kit &&
+                    slot.variant == variant && slot.root != null && !slot.root.activeSelf)
                     return slot;
             }
             return null;
@@ -449,6 +520,7 @@ namespace KAVS.World.Trees.Chopping
                 id = 0,
                 variant = variant,
                 root = root,
+                kit = _kit,
                 choppable = choppable,
                 renderers = root.GetComponentsInChildren<Renderer>(true),
                 used = false,
@@ -525,15 +597,23 @@ namespace KAVS.World.Trees.Chopping
 
         private void CompleteApply()
         {
+            if (_applyFailed)
+            {
+                AbortApply(_applyFailureReason);
+                return;
+            }
+
+            if (!_interactiveMode && !BuildFarBatch())
+            {
+                AbortApply(_applyFailureReason ?? "Far impostor batch could not be published.");
+                return;
+            }
+
             if (_interactiveMode)
             {
                 if (_farMeshRenderer != null)
                     _farMeshRenderer.enabled = false;
                 _publishedFarTreeCount = 0;
-            }
-            else
-            {
-                BuildFarBatch();
             }
 
             _pendingReady = false;
@@ -543,8 +623,62 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                if (!slot.used && slot.root != null && slot.root.activeSelf)
+                if (slot.used && slot.root != null)
+                {
+                    slot.published = true;
+                    continue;
+                }
+
+                slot.published = false;
+                if (slot.root != null && slot.root.activeSelf)
                     slot.root.SetActive(false);
+            }
+
+            _lastApplyFailure = null;
+        }
+
+        private void MarkApplyFailure(string reason)
+        {
+            _applyFailed = true;
+            _applyFailureReason = reason;
+        }
+
+        private void AbortApply(string reason, Exception exception = null)
+        {
+            _applyFailed = true;
+            _applyFailureReason = reason;
+            _pendingReady = false;
+            _pending.Clear();
+            _pendingCursor = 0;
+            _farCombine.Clear();
+            _farTreeData.Clear();
+            _hasFarBounds = false;
+
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                Slot slot = _slots[i];
+                bool isFelling = slot.choppable != null && slot.choppable.IsFelling;
+                if (slot.published || isFelling)
+                {
+                    // Preserve the last committed representation and any independent fall coroutine.
+                    slot.used = true;
+                    if (isFelling)
+                        slot.published = true;
+                    continue;
+                }
+
+                slot.used = false;
+                if (slot.root != null && slot.root.activeSelf)
+                    slot.root.SetActive(false);
+            }
+
+            string message = string.IsNullOrEmpty(reason) ? "Tree chunk apply failed." : reason;
+            if (!string.Equals(_lastApplyFailure, message, StringComparison.Ordinal))
+            {
+                _lastApplyFailure = message;
+                Debug.LogError("[KAVS Trees] " + message + " The previous published tree layout was retained; the chunk will retry.", this);
+                if (exception != null)
+                    Debug.LogException(exception, this);
             }
         }
 
@@ -559,6 +693,7 @@ namespace KAVS.World.Trees.Chopping
                 if (slot.root != null)
                     slot.root.SetActive(false);
                 slot.used = false;
+                slot.published = false;
                 return;
             }
         }
@@ -574,6 +709,12 @@ namespace KAVS.World.Trees.Chopping
                 else DestroyImmediate(_farMesh);
                 _farMesh = null;
             }
+            if (_farStagingMesh != null)
+            {
+                if (Application.isPlaying) Destroy(_farStagingMesh);
+                else DestroyImmediate(_farStagingMesh);
+                _farStagingMesh = null;
+            }
         }
 
         public void Clear()
@@ -581,12 +722,15 @@ namespace KAVS.World.Trees.Chopping
             _pending.Clear();
             _pendingCursor = 0;
             _pendingReady = false;
+            _applyFailed = false;
+            _applyFailureReason = null;
             _collisionsEnabled = false;
             _farCombine.Clear();
             _farTreeData.Clear();
             _hasFarBounds = false;
             _publishedFarTreeCount = 0;
             if (_farMesh != null) _farMesh.Clear(false);
+            if (_farStagingMesh != null) _farStagingMesh.Clear(false);
             if (_farMeshRenderer != null) _farMeshRenderer.enabled = false;
 
             for (int i = 0; i < _slots.Count; i++)
@@ -597,10 +741,12 @@ namespace KAVS.World.Trees.Chopping
                     // ClearProps may run while the tree is falling. Keep the root alive so
                     // its coroutine can create the independent log and stump objects.
                     slot.used = true;
+                    slot.published = true;
                     continue;
                 }
 
                 slot.used = false;
+                slot.published = false;
                 if (slot.root == null)
                     continue;
 
