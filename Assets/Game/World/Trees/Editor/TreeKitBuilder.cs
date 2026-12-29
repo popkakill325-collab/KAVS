@@ -19,15 +19,15 @@ namespace KAVS.World.Trees.Editor
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
-        public const string BuildRevision = "2026-12-29-r4";
+        public const string BuildRevision = "2026-12-29-r5";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
         public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
-        // LODGroup uses a virtual size for screen-height calculations. The rendered meshes retain
-        // their real dimensions; 0.36 keeps the first LOD0 handoff close to the existing ~5 m anchor.
-        private const float LodDistanceSizeMultiplier = 0.36f;
-        // Screen-relative handoffs: LOD0, LOD1, LOD2, then the impostor and cull.
-        private static readonly float[] Transitions = { 0.55f, 0.22f, 0.065f, 0.012f };
+        // LODGroup.size must represent the actual tree height. Scaling it down makes every
+        // screen-relative transition happen too early (the previous 0.36 multiplier made
+        // trees switch to impostors at roughly 36% of their intended distance).
+        // LOD0, LOD1, LOD2, then the impostor/cull threshold.
+        private static readonly float[] Transitions = { 0.40f, 0.22f, 0.065f, 0.04f };
 
         // Kept as a code entry point for older internal callers; Tree Studio is the only user-facing build surface.
         public static void BuildForestKit()
@@ -168,18 +168,18 @@ namespace KAVS.World.Trees.Editor
                                 ? ShadowCastingMode.Off
                                 : ShadowCastingMode.On;
                             var lodData = new LOD(Transitions[lod], new Renderer[] { renderer });
-                            // GPU Resident Drawer excludes animated LOD cross-fades. Keep the
-                            // dither cross-fade, but anchor its transition zone to screen size.
-                            lodData.fadeTransitionWidth = 0.25f;
+                            // Trees must switch cleanly: dithered LOD cross-fades looked like
+                            // translucent/fading foliage and obscured the silhouette at distance.
+                            lodData.fadeTransitionWidth = 0f;
                             lods[lod] = lodData;
                         }
                         var group = root.AddComponent<LODGroup>();
-                        group.fadeMode = LODFadeMode.CrossFade;
+                        group.fadeMode = LODFadeMode.None;
                         group.animateCrossFading = false;
                         group.SetLODs(lods);
                         // switch on tree height, not on crown width
                         group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
-                        group.size = bounds[i] * LodDistanceSizeMultiplier;
+                        group.size = bounds[i];
                         var info = root.AddComponent<KAVSTreeInfo>();
                         info.data = data[i];
                         var prefab = PrefabUtility.SaveAsPrefabAsset(root,
@@ -363,9 +363,15 @@ namespace KAVS.World.Trees.Editor
                 LOD[] lods = group != null ? group.GetLODs() : null;
                 if (lods == null || lods.Length != LevelNames.Length)
                     throw new InvalidOperationException("Tree " + prefab.name + " does not contain all four LOD levels.");
-                if (group.animateCrossFading || group.fadeMode != LODFadeMode.CrossFade)
-                    throw new InvalidOperationException("Tree " + prefab.name + " uses an LOD cross-fade mode that excludes it from GPU Resident Drawer.");
+                if (group.animateCrossFading || group.fadeMode != LODFadeMode.None)
+                    throw new InvalidOperationException("Tree " + prefab.name + " must use hard LOD transitions without cross-fading.");
+                if (Mathf.Abs(group.size - info.data.height) > Mathf.Max(0.01f, info.data.height * 0.001f))
+                    throw new InvalidOperationException("Tree " + prefab.name + " must use its actual world height for LODGroup.size.");
                 
+                KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
+                if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
+                    throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
+
                 for (int lod = 0; lod < lods.Length; lod++)
                 {
                     if (lods[lod].fadeTransitionWidth <= 0f || lods[lod].fadeTransitionWidth > 1f)
@@ -386,9 +392,7 @@ namespace KAVS.World.Trees.Editor
                         throw new InvalidOperationException("Tree " + prefab.name + " uses the wrong shader in LOD" + lod + ".");
                 }
 
-                KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
-                if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
-                    throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
+
             }
         }
 
