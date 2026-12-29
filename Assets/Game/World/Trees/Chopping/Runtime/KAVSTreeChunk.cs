@@ -32,6 +32,9 @@ namespace KAVS.World.Trees.Chopping
         private bool _pendingReady;
         private bool _warnedInvalidVariant;
         private bool _collisionsEnabled;
+        private bool _applyInProgress;
+        private bool _hasDeferredCollisionState;
+        private bool _deferredCollisionsEnabled;
         private bool _renderingEnabled = true;
         private TreeKit _kit;
         private Func<ulong, bool> _isFelled;
@@ -169,6 +172,8 @@ namespace KAVS.World.Trees.Chopping
             _interactiveMode = interactive;
             _applyFailed = false;
             _applyFailureReason = null;
+            _applyInProgress = true;
+            _hasDeferredCollisionState = false;
             _pending.Clear();
             _pendingCursor = 0;
             _pendingReady = false;
@@ -789,6 +794,20 @@ namespace KAVS.World.Trees.Chopping
 
         public void SetCollisionEnabled(bool enabled)
         {
+            // Keep the last committed PhysX representation intact while its replacement is
+            // being staged. Apply the latest requested policy only after commit or abort.
+            if (_applyInProgress)
+            {
+                _deferredCollisionsEnabled = enabled;
+                _hasDeferredCollisionState = true;
+                return;
+            }
+
+            ApplyCollisionPolicy(enabled);
+        }
+
+        private void ApplyCollisionPolicy(bool enabled)
+        {
             if (_collisionsEnabled == enabled)
                 return;
 
@@ -796,12 +815,22 @@ namespace KAVS.World.Trees.Chopping
             for (int i = 0; i < _slots.Count; i++)
             {
                 Slot slot = _slots[i];
-                // A collision-radius change must not wake or mutate staged GameObjects.
                 if (!slot.published || slot.root == null || !slot.root.activeInHierarchy)
                     continue;
 
                 ApplyCollisionState(slot);
             }
+        }
+
+        private void FinishCollisionTransaction()
+        {
+            _applyInProgress = false;
+            if (!_hasDeferredCollisionState)
+                return;
+
+            bool enabled = _deferredCollisionsEnabled;
+            _hasDeferredCollisionState = false;
+            ApplyCollisionPolicy(enabled);
         }
 
         private void ApplyCollisionState(Slot slot)
@@ -885,6 +914,11 @@ namespace KAVS.World.Trees.Chopping
                 }
             }
 
+            // The new collision request is also committed only after the staging transaction.
+            // ApplyCollisionPolicy ignores inactive staging roots; phase 2 applies the final state
+            // once each published root is active.
+            FinishCollisionTransaction();
+
             // Phase 2: the complete chunk layout is now published. Only now switch the
             // far MeshRenderer or activate staged tree roots and register their Renderers with GRD.
             if (_interactiveMode)
@@ -961,6 +995,10 @@ namespace KAVS.World.Trees.Chopping
                 }
             }
 
+            // The failed staging layout is discarded; apply the latest collision request to
+            // the previous committed representation, which remains published and visible.
+            FinishCollisionTransaction();
+
             string message = string.IsNullOrEmpty(reason) ? "Tree chunk apply failed." : reason;
             if (!string.Equals(_lastApplyFailure, message, StringComparison.Ordinal))
             {
@@ -1024,6 +1062,8 @@ namespace KAVS.World.Trees.Chopping
             _applyFailed = false;
             _applyFailureReason = null;
             _collisionsEnabled = false;
+            _applyInProgress = false;
+            _hasDeferredCollisionState = false;
             _farCombine.Clear();
             _farTreeData.Clear();
             _hasFarBounds = false;
