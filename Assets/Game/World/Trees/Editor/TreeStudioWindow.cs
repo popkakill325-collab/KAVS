@@ -1674,6 +1674,12 @@ namespace KAVS.World.Trees.Editor
                     return false;
                 }
 
+                if (!ValidateLibrarySettings(entry.settings, out string settingsError))
+                {
+                    error = "Tree variant '" + entry.id + "' has invalid settings: " + settingsError;
+                    return false;
+                }
+
                 if (speciesById.ContainsKey(entry.id))
                 {
                     error = "The Tree Studio Library contains duplicate variant ID '" + entry.id + "'.";
@@ -1719,6 +1725,44 @@ namespace KAVS.World.Trees.Editor
             error = string.Empty;
             return true;
         }
+
+        private static bool ValidateLibrarySettings(TreeSettings settings, out string error)
+        {
+            if (settings == null ||
+                !Enum.IsDefined(typeof(TreeSpecies), settings.species) ||
+                !Enum.IsDefined(typeof(TreeColorway), settings.colorway))
+            {
+                error = "species or colourway enum is out of range";
+                return false;
+            }
+
+            if (!InLibraryRange(settings.height, 0.5f, 1.6f) ||
+                !InLibraryRange(settings.crownWidth, 0.6f, 1.5f) ||
+                !InLibraryRange(settings.trunkThickness, 0.6f, 1.6f) ||
+                !InLibraryRange(settings.foliageDensity, 0.6f, 1.25f) ||
+                !InLibraryRange(settings.leafSize, 0.6f, 1.5f) ||
+                !InLibraryRange(settings.asymmetry, 0f, 1f) ||
+                !InLibraryRange(settings.gnarliness, 0f, 1f) ||
+                !InLibraryRange(settings.colorVariation, 0f, 1f) ||
+                !IsFiniteColor(settings.leafTint) ||
+                !IsFiniteColor(settings.barkTint))
+            {
+                error = "one or more dimensions, density or colour values are outside the supported range";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
+        private static bool InLibraryRange(float value, float min, float max) =>
+            !float.IsNaN(value) && !float.IsInfinity(value) && value >= min && value <= max;
+
+        private static bool IsFiniteColor(Color color) =>
+            !float.IsNaN(color.r) && !float.IsInfinity(color.r) &&
+            !float.IsNaN(color.g) && !float.IsInfinity(color.g) &&
+            !float.IsNaN(color.b) && !float.IsInfinity(color.b) &&
+            !float.IsNaN(color.a) && !float.IsInfinity(color.a);
 
         private void BlockLibraryLoad(string reason)
         {
