@@ -1,0 +1,137 @@
+# KAVS Tree Vertex Budget — Dense Forest Optimization
+**Date:** 2026-12-29  
+**Code baseline:** `97c2c763ec16760e3a1f925292c1f075966ba53b`  
+**Implementation branch:** `work/tree-lods-2026-12-29`  
+**Status:** LOD distance tuning committed; Unity visual/performance validation pending.
+
+## Objective
+
+Reduce vertex load in dense forests without reducing tree placement density, crown size, leaf-card coverage, or the authored appearance of the close-range trees.
+
+The reported scene value of approximately 17 million vertices has not yet been attributed to a specific renderer. The tree system is a significant candidate, but grass, understorey, rocks, Terrain, water and shadow passes also contribute. No source-only estimate can prove which subsystem produced the runtime Stats value.
+
+## Source audit: current tree geometry
+
+The generated Tree Kit contains four visual levels:
+
+| Level | Oak sample mesh vertices | Generator target |
+|---|---:|---:|
+| LOD0 | 9,691 | 5,600 triangles |
+| LOD1 | 4,688 | 2,500 triangles |
+| LOD2 | 1,340 | 700 triangles |
+| LOD4 impostor | 4 | 2 triangles |
+
+Other generated LOD0 species inspected in the Active Set range from approximately **7,218 to 10,477 vertices per tree**. These values come from the committed generated mesh assets, not from a runtime profiler capture.
+
+The generator builds bark first and fills the remaining triangle budget with foliage cards. The foliage builder deliberately uses two layers: an outer canopy shell for silhouette and an interior volume layer so the crown remains full when viewed from below or inside. The generated mesh budgets are therefore not arbitrary unused detail.
+
+The project already has a good multi-stage representation:
+- Three mesh LODs for near and mid-range trees.
+- An eight-view impostor atlas, with 256 px cells for desktop builds.
+- A per-Terrain-chunk combined far-impostor mesh for trees outside the individual-prefab radius.
+- Shared tree materials and deterministic palette/placement variation.
+
+The safe first lever is therefore the distance at which expensive representations stop contributing, not cutting foliage cards out of the hero mesh.
+
+## Change applied
+
+### Tree LOD distances
+
+| Transition/end | Previous | New |
+|---|---:|---:|
+| LOD0 end | 50 m | **35 m** |
+| LOD1 end | 100 m | **80 m** |
+| LOD2 end | 180 m | **140 m** |
+| Impostor end | 250 m | **250 m** |
+
+The 12% position-based CrossFade width is unchanged. The change is applied in `TreeLODPolicy`, which is consumed by both:
+- Runtime `KAVSTreeChunk.ApplyDistanceLodPolicy`.
+- Editor `TreeKitBuilder` when baking fallback LOD thresholds.
+
+`TreeKitBuilder.BuildRevision` was advanced from `2026-12-29-r9` to `2026-12-29-r10`, so Tree Studio marks the existing baked Active Set as stale. Rebuild and apply the Active Set in Tree Studio, then restart Play Mode, to refresh the baked fallback thresholds and validate the new revision. Runtime currently applies the shared thresholds when it initializes each spawned tree, but the baked asset must still be refreshed before treating the Active Set as clean.
+
+### Why these ranges
+
+The full-detail radius drops from 50 m to 35 m. In a uniform forest, that reduces the area using LOD0 by approximately 51%.
+
+LOD1 ends at 80 m instead of 100 m, and LOD2 ends at 140 m instead of 180 m. The existing eight-view impostor then carries the far tree silhouette. The transition ranges remain separated, monotonic and cross-faded.
+
+The end of the impostor range remains 250 m because this is the current baked material cutoff. The scene's visual props radius is four 64 m chunks (nominally 256 m); the small margin between 250 and 256 m is retained rather than changing the far shader/material contract in this patch.
+
+## Expected geometry effect — model, not benchmark
+
+For a uniform-density illustration, use the representative per-tree vertex counts 9,500 / 4,700 / 1,350 / 4 for LOD0 / LOD1 / LOD2 / impostor. Weight each LOD by the area of its circular distance band:
+
+- Previous bands: 0–50, 50–100, 100–180, 180–250 m.
+- New bands: 0–35, 35–80, 80–140, 140–250 m.
+
+The illustrative weighted tree-vertex load falls by approximately **40%**. This is not a measured runtime result and is not a promise that a 17M scene total becomes 10M. Real placement is terrain-mask dependent, chunks switch representation as units, large foliage may be occluded, and CrossFade temporarily draws both adjacent levels in transition zones.
+
+The actual percentage must be measured in the Unity Frame Debugger/Profiler in the same forest view before and after the change.
+
+## Why geometry and density were not reduced
+
+- LOD0/1/2 meshes are built around a deliberate two-layer canopy. Reducing the card count globally risks making the crown sparse when seen from below.
+- The tree placement probability and spacing are not the cause of excessive per-tree mesh cost. Reducing them would create visible holes and would simply thin the forest.
+- The 8-view impostor already replaces a 9–10k-vertex tree with a four-vertex quad. It is the intended far representation; the useful optimization is reaching it at a distance where its projected image is sufficient.
+- CrossFade is retained. Unity documents that both adjacent LODs render during a cross-fade, so transition zones can temporarily increase vertex work; removing the fade outright would reintroduce visible popping. The current width is kept unchanged until a visual A/B test proves a narrower value safe.
+
+## Grass and understorey: do not cut density blindly
+
+The grass implementation was inspected alongside the tree path:
+
+- GPU-instanced clumps are generated in Burst jobs and stored in per-tile GraphicsBuffers.
+- Current graphics preset 2 uses a 55 m radius and density multiplier 1.0; the component's nominal candidate rate is 14 clumps/m² before terrain-mask rejection.
+- The near grass mesh is built from 6 blades with 4 segments (42 triangles in the current mesh); the far mesh uses 3 blades with 2 segments (9 triangles).
+- The additional three blades fade between 16 and 22 m. A tile uses the near mesh until its nearest point is outside 23 m, so clumps in the fade band do not suddenly lose their extra blades.
+- Grass does not cast shadows. The far representation already reduces geometry substantially.
+
+This path may still contribute millions of submitted vertices in a large view, but reducing its density or moving the mesh handoff inward without a visual test could thin the ground cover or create a ring. No grass density, mesh, radius, flower count or shader value was changed in this tree optimization commit.
+
+Bushes and rocks are emitted into a combined chunk props mesh rather than one GameObject per object. Their vertex contribution must be profiled separately before changing their density or merge strategy.
+
+## What established vegetation systems do
+
+The KAVS design is aligned with several established production techniques:
+
+1. **SpeedTree LOD** keeps the detailed 3D tree nearby, reduces branch geometry progressively, then transitions to billboards. Its foliage LOD can shrink some leaf cards while the remaining cards grow, preserving crown coverage instead of uniformly thinning every leaf. KAVS already has three mesh LODs and an eight-view impostor; this patch moves the handoff ranges earlier while leaving the authored canopy assets intact.
+   - Unity SpeedTree LOD: https://docs.unity.com/en-us/speedtree-runtime-sdk/10/level-of-detail
+   - SpeedTree GPU performance: https://docs.unity.com/en-us/speedtree-runtime-sdk/10/gpu-performance
+
+2. **Nanite Assemblies / Nanite Foliage** move from detailed instances to simplified clusters and then voxel-like aggregate representations at distance. Unity URP does not provide Nanite's renderer, so the practical KAVS translation is chunk/sector HLOD and grouped impostors for the 256–1,024 m background, not an attempt to copy Nanite internals.
+   - https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-assemblies
+   - https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-foliage
+
+3. **Unity GPU instancing** is used to submit repeated copies of shared meshes/materials without treating every copy as a unique draw. KAVS grass already uses `Graphics.RenderMeshPrimitives`; its distant small props should continue toward chunk-level batching rather than adding distant GameObjects.
+   - https://unity.com/blog/rendering-at-scale-efficient-strategies-for-massive-object-counts
+
+4. **Unity LOD CrossFade** blends adjacent representations, but both render during the transition. CrossFade therefore preserves visual continuity at a temporary geometry cost; it should be kept purposeful and profiled rather than disabled merely to lower the vertex counter.
+   - https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/lod/lod-group/lod-transitions-lod-group
+
+## Required visual and performance validation
+
+Use the same seed, graphics preset, camera/FOV and camera path for before/after captures.
+
+### Visual pass
+- Dense broadleaf forest from ground height, including views up into the crowns.
+- Spruce and pine silhouettes, especially against bright sky.
+- Palm and sakura crowns at oblique angles.
+- Forest edge against open grassland and beach.
+- Slow camera rotation while stationary, then forward movement through Terrain chunk boundaries.
+- Look for holes, sudden crown thinning, billboard angle jumps, density rings and visible LOD flashes.
+
+### Performance pass
+Record in Unity Profiler and Frame Debugger:
+- Total vertices and triangles, separated by tree, grass, props and Terrain draws.
+- Number of trees by species and visible LOD, where possible.
+- Number of grass instances and near/far tile submissions.
+- Shadow-caster geometry separately from camera colour geometry.
+- CPU main-thread/render-thread time and GPU time.
+
+Capture at approximately 25, 35, 50, 80, 100, 140, 180, 200 and 250 m in a dense forest, then repeat in open terrain. Compare steady-state and cross-fade frames.
+
+## Validation limits
+
+No Unity Editor, Play Mode, Frame Debugger or GPU Profiler was available during this source-level change. GitHub source and generated asset YAML were inspected. The new LOD distances are committed, but the image quality and actual vertex reduction are **not yet runtime-verified**.
+
+Do not claim the 17M total is fixed until a Frame Debugger capture shows which renderers contribute it and a like-for-like before/after capture confirms the change.
