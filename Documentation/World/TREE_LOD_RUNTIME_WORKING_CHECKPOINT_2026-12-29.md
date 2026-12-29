@@ -42,16 +42,16 @@ Transitions must be visually continuous. Unity's standard LOD cross-fade is a sc
 
 ## Confirmed source observations
 
-### 1. Prefab LOD setup is currently hard-switched
+### 1. Prefab LOD setup is screen-relative and cross-faded
 
-In `Assets/Game/World/Trees/Editor/TreeKitBuilder.cs`:
+In `Assets/Game/World/Trees/Editor/TreeKitBuilder.cs` and `TreeSpawnData.cs`:
 
 - Generated levels are `LOD0`, `LOD1`, `LOD2`, and `LOD4` (the last is the impostor).
-- The current thresholds are `0.45`, `0.22`, `0.04`, and `0.012`.
-- `LODGroup.fadeMode` is `LODFadeMode.None`; `animateCrossFading` is false; each transition width is zero.
+- Transition thresholds are derived from `TreeLODPolicy` distances (35 / 80 / 140 / 250 m), tree height, the calibrated `LODGroup.size`, camera FOV and `QualitySettings.lodBias`. They are not fixed serialized screen-height constants shared by every species.
+- Generated groups use `LODFadeMode.CrossFade` with `TreeLODPolicy.CrossFadeWidth` (0.12), and runtime `ApplyDistanceLodPolicy` recalculates thresholds for the active camera and instance scale.
 - `LODGroup.size` is based on tree height multiplied by `0.36`, with the reference point at half the tree height.
 
-Therefore, the prefab LOD chain is currently screen-relative and hard-switched. It is not implementing the requested fixed world-distance bands or cross-fades.
+The prefab LOD chain is screen-relative; the chunk-level switch between prefab trees and combined far impostors is a separate decision. This distinction matters when diagnosing a LOD4 billboard seen among ordinary trees.
 
 ### 2. Individual trees and combined impostors are selected per Terrain chunk
 
@@ -172,9 +172,38 @@ This is a concrete contributor to the user's biome-composition complaint: the se
 
 There are two different impostor mechanisms in the current runtime:
 
-1. **Per-tree prefab LOD4:** every generated prefab includes the baked impostor as its fourth `LODGroup` level. Its current screen-relative threshold is `0.04`. This can display impostors inside the interactive-tree radius, well before the combined far-forest handoff.
-2. **Combined far chunk impostor:** once a whole Terrain chunk is outside the 185.6 m individual-tree AABB radius, its tree records are rendered by one combined impostor mesh owned by that chunk.
+1. **Per-tree prefab LOD4:** every generated prefab includes the baked impostor as its fourth `LODGroup` level. It is selected by that prefab's screen-relative LOD chain and is bounded by the impostor material's `_MaxViewDistance`.
+2. **Combined far chunk impostor:** once a whole Terrain chunk is outside the 185.6 m individual-tree AABB radius, its tree records are rendered by one combined impostor mesh owned by that chunk. It reuses the LOD4 mesh, atlas and shader from the active Tree Kit.
 
-This distinction is important. Seeing impostor cards among ordinary trees does not necessarily mean the combined far batch is being overlaid on top of near trees; it may be the prefab's own LOD4. The requested 180–250 m impostor band requires controlling both paths with one distance policy, not merely moving the chunk handoff.
+Seeing a billboard within the individual-tree radius can therefore be the prefab's own LOD4; it does not, by itself, prove that the combined far batch overlaps the near representation. Both paths share the same baked projection contract, so a defect in the baker affects both.
 
 The current scene's `treeRadius: 4` is a chunk-grid inclusion radius, while `InteractiveTreeRadius: 2.9` is a nearest-AABB distance test. They are separate policies and should be unified under the new distance controller after the tree spawn/streaming lifecycle is fully mapped.
+
+
+## Confirmed floating-impostor root cause and source fix (r13)
+
+### Root cause
+
+The two impostor paths share the same baked LOD4 mesh and atlas:
+
+- `TreeKitBuilder` bakes `ImpostorBaker.Bake(LOD0)` and creates the per-tree `LOD4` quad from the returned `ImpostorFrame`.
+- `KAVSTreeChunk.BuildFarAssetCache` takes that same LOD4 mesh from the prefab, and the combined far batch writes its per-tree pivot into TEXCOORD2.
+- `KAVSTreeImpostor.shader` constructs an upright billboard: its right vector has Y = 0 and its vertical vertex coordinate is `input.positionOS.y`. Runtime reconstruction rotates only around world Y; it does not pitch the billboard.
+
+Before this fix, `ImpostorBaker.Elevation` was 10 degrees. The baker projected vertices with `dot(position, viewUp) + uv.w`, where the pitched view-up vector contains a horizontal component. Horizontal depth was therefore folded into the atlas's vertical coordinate. The runtime then mapped that image onto a strictly upright billboard with one shared base pivot. The image baseline consequently shifted between azimuth views relative to the tree root, which makes the impostor silhouette appear to hover or bob as the camera direction changes. This is a projection-space mismatch, not a Terrain sample or tree-spawn Y offset.
+
+A checked-in r12 Oak sample supports the diagnosis: its tree data height is 9.5655 m, while its LOD4 mesh local AABB is centred at Y = 5.500134 m with Y extent 6.0087485 m (approximately -0.5086 to 11.5089 m, a 12.0175 m vertical envelope). The pitched projection expands the vertical frame beyond the source tree's vertical extent. This asset measurement is static evidence from the committed r12 bake, not a Play Mode measurement.
+
+### Fix
+
+- `ImpostorBaker.Elevation` is now 0 degrees. All eight atlas views are level around the tree's vertical axis, matching the runtime yaw-only billboard basis. Each azimuth therefore shares the same world-up projection and root-relative vertical frame.
+- `TreeKitBuilder.BuildRevision` is now `2026-12-29-r13`. This invalidates the r12 Active Set fingerprint so Tree Studio cannot treat the old tilted atlas/LOD4 meshes as current.
+- No LOD0–LOD2 geometry, crown generation, tree density, species selection, near/far distance thresholds, Terrain placement, GRD or collision code was changed for this fix.
+
+### Required asset rebuild
+
+The existing checked-in Active Kit and generated r12 assets are not rewritten by a source-code commit. In Unity, run **Tools → KAVS → Trees → Tree Studio → BAKE & APPLY ACTIVE SET** with the existing eight selected variants. This must regenerate the shared impostor atlas, all eight LOD4 meshes, prefabs and the Active Kit using r13. Restart Play Mode/world setup so the runtime captures the updated Kit. Do not copy or retain the old r12 impostor meshes as the active representation.
+
+### Validation boundary
+
+Source inspection confirms that both prefab LOD4 and the combined far batch consume the same baked LOD4 data, and the shader's runtime billboard is upright/yaw-only. The r13 source revision and bake-angle change are committed. Unity asset regeneration, shader/material import, Play Mode, the eight-direction grounding comparison, Frame Debugger and Profiler have **not** been run here. The runtime visual fix is therefore pending the r13 bake and in-Editor acceptance; no claim is made that the floating is already visually eliminated in the current r12 assets.
