@@ -1,0 +1,122 @@
+# Tree LOD Runtime — Working Checkpoint (2026-12-29)
+
+## Purpose
+
+This branch isolates the next Tree Runtime investigation. The current task is not to redesign tree meshes or reduce foliage quality. It is to make the runtime choose the correct representation for each tree, at the correct world-space distance, with stable ownership and no visible duplicate or floating impostors.
+
+The user-reported symptoms to reproduce and investigate are:
+
+- Far impostors appear to overlap ordinary tree instances or appear in places where they are not visually needed.
+- Some impostors appear to float above the terrain.
+- Trees change representation abruptly while the camera turns or the player moves.
+- The visible forest appears to contain species that do not belong to the local biome.
+- The reported scene has roughly 450–500 Draw Calls, compared with an earlier observation around 300. These are user-observed figures, not a profiler capture from this repository session; attribution to trees is not yet established.
+
+Do not change tree crown geometry, atlas appearance, materials, or species models as a first response to these runtime symptoms.
+
+## Branch and source checkpoint
+
+- Repository: `popkakill325-collab/KAVS`
+- Working branch: `work/tree-lods-2026-12-29`
+- Branch base: `audit/tree-studio-library-runtime-2026-12-29`
+- Exact base commit: `b125d70f6877f4f64c696bcec98ed16db1073117`
+- The source branch was compared against that exact SHA and reported identical before the new branch was created.
+- At checkpoint creation, `main` was at `a9e672b480334fd177dcbfd9823d19295e66ee16`. The tree audit branch was one commit behind main and 119 commits ahead in the GitHub compare result. This new branch intentionally preserves the tree-audit HEAD; no merge, rebase, or main update was performed.
+- `main` and the source audit branch remain untouched.
+
+## User target: world-space distance policy
+
+The desired visual bands are:
+
+| Player-to-tree distance | Intended representation |
+| --- | --- |
+| 0–50 m | Highest-quality full tree |
+| 50–100 m | Mid LOD, approximately 2,000 triangles |
+| 100–180 m | Far mesh LOD, approximately 700 triangles |
+| 180–250 m | Impostor, with atmospheric fog integration |
+| Beyond 250 m | Culled / hidden by the world-distance limit |
+
+These are target distances, not yet implemented or runtime-validated settings. The final controller must use a single authoritative distance policy and avoid competing independent thresholds in `LODGroup`, terrain streaming, and impostor batching.
+
+Transitions must be visually continuous. Unity's standard LOD cross-fade is a screen-space representation blend; it does not morph one mesh's vertices into another mesh. Any actual geometry morph would require a compatible topology/vertex correspondence or a separate deliberate technique. Do not describe a dissolve as geometric movement.
+
+## Confirmed source observations
+
+### 1. Prefab LOD setup is currently hard-switched
+
+In `Assets/Game/World/Trees/Editor/TreeKitBuilder.cs`:
+
+- Generated levels are `LOD0`, `LOD1`, `LOD2`, and `LOD4` (the last is the impostor).
+- The current thresholds are `0.45`, `0.22`, `0.04`, and `0.012`.
+- `LODGroup.fadeMode` is `LODFadeMode.None`; `animateCrossFading` is false; each transition width is zero.
+- `LODGroup.size` is based on tree height multiplied by `0.36`, with the reference point at half the tree height.
+
+Therefore, the prefab LOD chain is currently screen-relative and hard-switched. It is not implementing the requested fixed world-distance bands or cross-fades.
+
+### 2. Individual trees and combined impostors are selected per Terrain chunk
+
+In `Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs`:
+
+- `InteractiveTreeRadius` is `2.9` chunks; with the current 64 m chunk size this is 185.6 m.
+- `IsIndividualTreesWanted` measures the nearest distance to a Terrain chunk's XZ AABB, not the chunk origin.
+- A chunk is queued for a new props representation when `hasIndividualTrees` no longer matches the desired individual/far mode.
+- The props build path selects `individualTrees` for the whole chunk.
+
+This means the near/far ownership boundary is currently chunk-granular, not an independently evaluated radial band for every tree. A 64 m chunk can therefore change its representation as a group. This is a confirmed architectural limitation relative to the requested per-tree concentric distance policy; it is not, by itself, proof of the reported floating or duplicate visuals.
+
+The public source default for `treeRadius` is 6 chunks. Scene overrides and the effective runtime value must be inspected separately before treating that default as the active game setting.
+
+### 3. Far impostors are combined into one mesh per chunk
+
+In `Assets/Game/World/Trees/Chopping/Runtime/KAVSTreeChunk.cs`:
+
+- Far tree quads are combined into a chunk-level mesh.
+- Per-tree pivot XYZ and yaw are written to UV channel 2 / TEXCOORD2 for shader-side billboard reconstruction.
+- CPU bounds are accumulated per tree from the source impostor mesh bounds, scale, and wind padding; the combined mesh receives the accumulated bounds.
+- The far renderer disables shadow casting.
+- A staged mesh is built before swapping the published mesh reference, with restoration of renderer state if the build throws.
+
+The existence of a bounds calculation does not prove that the bounds match the final shader deformation, terrain coordinates, camera-facing width, or every supported tree scale. Those contracts still require direct verification.
+
+### 4. Species selection needs a separate biome audit
+
+`ForestLayout.Generate` is a deterministic grove-based layout helper with hand-authored species regions and a 10% random species substitution. It is not sufficient evidence of how the streamed game world chooses species.
+
+The streamed terrain path uses `BuildPropsJob`; its actual species/biome selection and active-kit filtering must be traced before changing it. Do not assume the demo forest helper controls the streamed world, and do not remove species globally to hide a biome-selection bug.
+
+### 5. Draw-call attribution is not established
+
+The user's reported 450–500 Draw Calls are recorded as a symptom, not as a verified tree-only count. The far representation is combined per Terrain chunk, while the near representation contains individual prefab renderers. The actual contribution depends on visible chunks, active LODs, material/shader passes, shadows, SRP batching, and instancing.
+
+Before changing batching or reducing the number of tree species, capture Frame Debugger / Profiler evidence and identify which renderers and passes contribute to the count.
+
+## Investigation order
+
+1. Trace the streamed tree spawn data from `BuildPropsJob` through the tree chunk publication path. Establish whether positions are chunk-local or world-space at every handoff.
+2. Trace the near/far ownership transition and prove that one tree ID cannot be published simultaneously as both a live prefab and a far impostor.
+3. Verify terrain grounding: sampled Terrain height, chunk transform, spawn Y, prefab pivot, impostor mesh pivot, and shader reconstruction must use one coordinate convention.
+4. Verify impostor CPU bounds against the actual vertex shader's camera-facing and wind displacement. Check frustum and occlusion culling behavior.
+5. Audit the streamed species-selection path against the biome data. Keep the existing canonical species models; only change selection rules when the actual mismatch is proven.
+6. Measure Draw Calls with Frame Debugger and Profiler before changing renderer architecture.
+7. Design one shared world-distance policy for the requested 0–50 / 50–100 / 100–180 / 180–250 / >250 m bands. Define chunk streaming as residency, not as the visual LOD decision.
+8. Add hysteresis and an overlap window for representation handoff so small player/camera movement cannot toggle the same tree repeatedly.
+9. Add shader-compatible cross-fade only after all relevant passes and the URP LOD Cross Fade setting have been audited. Also evaluate eight-view atlas angular popping separately; LOD cross-fade does not solve view-selection popping.
+
+## Change and validation rules
+
+- Preserve current tree geometry, dense crowns, textures, and visual identity unless a demonstrated defect requires a narrowly scoped asset fix.
+- Do not use triangle count reduction as a substitute for solving ownership, distance, biome, or bounds bugs.
+- Do not globally enable cross-fade without checking every relevant tree shader pass and URP renderer configuration.
+- Do not use `QualitySettings.lodBias` as a replacement for a fixed-distance policy.
+- Keep source changes small and commit each coherent fix with a corresponding documentation update.
+- Report source inspection, static tests, CI, Unity compilation, Play Mode, Frame Debugger, and Profiler as separate validation levels. Never claim Unity runtime validation unless it was actually performed.
+- Do not merge this branch or alter other branches without explicit instruction.
+
+## Validation status at checkpoint
+
+- Branch creation and base identity: confirmed through GitHub branch/compare operations.
+- Source inspection: partial; the files and code regions listed above were fetched and reviewed.
+- Runtime reproduction: not performed in this repository session.
+- Unity compilation / Play Mode: not performed.
+- Frame Debugger / Profiler capture: not available.
+- No runtime source, scene, prefab, mesh, material, or shader changes are included in this checkpoint commit.
