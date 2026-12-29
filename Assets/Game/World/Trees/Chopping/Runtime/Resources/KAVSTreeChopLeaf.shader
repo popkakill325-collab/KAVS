@@ -5,10 +5,6 @@ Shader "KAVS/World/Trees/Chopping/Leaf"
     Properties
     {
         _Tint ("Tint", Color) = (1, 1, 1, 1)
-        // copied from the material of the tree's crown when it is felled; 0 = flat toon
-        _LeafPBR ("Leaf PBR", Range(0, 1)) = 0
-        _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.22
-        _LeafWrap ("Light through leaves", Range(0, 1)) = 0.5
         _ShadowStrength ("Shadow strength", Range(0, 1)) = 0.5
         _Translucency ("Back light", Range(0, 1)) = 0.3
     }
@@ -19,12 +15,11 @@ Shader "KAVS/World/Trees/Chopping/Leaf"
         Cull Off
 
         HLSLINCLUDE
-        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+        #include "../../../Shaders/KAVSTreeCommon.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _Tint;
-            float _LeafPBR, _LeafSmoothness, _LeafWrap, _ShadowStrength, _Translucency;
+            float _ShadowStrength, _Translucency;
         CBUFFER_END
 
         struct Attributes
@@ -79,41 +74,6 @@ Shader "KAVS/World/Trees/Chopping/Leaf"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
 
-            // the same lighting as the standing crown: URP PBR plus light through the leaf
-            half3 Lit(Varyings input, float3 albedo, float3 n)
-            {
-                // blades carry a mean shade of 0.91 that the crown does not have; 1.33 brings their albedo to the crown's
-                albedo = saturate(albedo * 1.33);
-                // crown normals are rounded and lean upward; flat blades follow them part of the way
-                n = normalize(n + float3(0, 0.8, 0));
-                Light probe = GetMainLight();
-                float4 shadowCoord = TransformWorldToShadowCoord(input.positionWS + probe.direction * 0.3);
-
-                SurfaceData surface = (SurfaceData)0;
-                surface.albedo = albedo;
-                surface.smoothness = _LeafSmoothness;
-                surface.occlusion = 1;
-                surface.normalTS = float3(0, 0, 1);
-                surface.alpha = 1;
-                InputData data = (InputData)0;
-                data.positionWS = input.positionWS;
-                data.positionCS = input.positionCS;
-                data.normalWS = n;
-                data.viewDirectionWS = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                data.shadowCoord = shadowCoord;
-                data.bakedGI = SampleSH(n);
-                data.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
-                data.shadowMask = half4(1, 1, 1, 1);
-                half3 color = UniversalFragmentPBR(data, surface).rgb;
-
-                Light sun = GetMainLight(shadowCoord, input.positionWS, half4(1, 1, 1, 1));
-                float shadow = lerp(1.0, sun.shadowAttenuation, _ShadowStrength) * sun.distanceAttenuation;
-                float ndl = dot(n, sun.direction);
-                float through = saturate((ndl + _LeafWrap) / (1.0 + _LeafWrap)) - saturate(ndl);
-                float back = pow(saturate(-dot(data.viewDirectionWS, sun.direction)), 4.0) * _Translucency;
-                return color + albedo * sun.color * ((through + back) * shadow);
-            }
-
             half4 Frag(Varyings input, FRONT_FACE_TYPE face : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(input);
@@ -125,12 +85,8 @@ Shader "KAVS/World/Trees/Chopping/Leaf"
                     float3 albedo = SRGBToLinear(srgb) * _Tint.rgb;
                 #endif
                 float3 n = normalize(input.normalWS) * IS_FRONT_VFACE(face, 1.0, -1.0);
-                Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS + n * 0.05), input.positionWS, half4(1, 1, 1, 1));
-                float3 tint = sun.color / max(1.0, max(sun.color.r, max(sun.color.g, sun.color.b)));
-                float lit = smoothstep(-0.15, 0.35, dot(n, sun.direction)) * lerp(1.0, sun.shadowAttenuation, 0.85);
-                float3 color = albedo * lerp(float3(0.6, 0.68, 0.84), float3(1.08, 1.08, 1.08), lit) * tint * sun.distanceAttenuation;
-                color += albedo * max(SampleSH(n), 0.0) * 0.12;
-                if (_LeafPBR > 0.001) color = lerp(color, Lit(input, albedo, n), _LeafPBR);
+                float3 color = SPToon(albedo, n, input.positionWS, 1.0, true,
+                                      _ShadowStrength, _Translucency);
                 return half4(MixFog(color, InitializeInputDataFog(float4(input.positionWS, 1), input.fog)), 1);
             }
             ENDHLSL
