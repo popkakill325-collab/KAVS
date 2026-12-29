@@ -57,6 +57,7 @@ Changes:
 - An unchanged, already-published tree is reused without re-running `ConfigureWorldIdentity`; its current chopping health is not reset just because the chunk refreshes.
 - A replacement prefab is committed only after the full apply succeeds. Old published roots remain available while the new layout is staged.
 - Missing variants/prefabs and far-batch validation/build errors now fail the apply explicitly.
+- `CreateSlot` hides renderers and disables colliders immediately after instantiation, before component setup; if setup throws before the slot is registered, the partial root is deactivated and destroyed instead of leaking outside the chunk's slot registry.
 - Far impostors use two dynamic meshes. The replacement is built and validated in the staging mesh; renderer references and state are restored on a failed publication.
 - Old-Kit pool slots are removed only after a successful replacement commit.
 - `RuntimeTreeCount` counts published slots and the currently published far mesh, not hidden staging roots.
