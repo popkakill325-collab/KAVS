@@ -4,6 +4,8 @@
 **Audit scope:** source review of tree generation, per-tree lifecycle, LOD, collisions, foliage rendering, URP and GPU Resident Drawer.  
 **Runtime tests:** not performed, per request. No Unity compilation, Play Mode, Profiler or Frame Debugger is claimed.
 
+> **Revision note:** Sections 1–10 preserve the original pre-fix audit and the evidence that led to the implementation. Their findings describe the code as it existed before the staging and shader commits. Section 11 records the current implementation state.
+
 ## 1. User-observed performance baseline
 
 The following values were supplied by the project owner. They are observations, not independently captured measurements:
@@ -36,7 +38,7 @@ The source audit does not show a reason to "turn on instancing harder": PC URP a
 - The Tree Cards and Impostor shaders include DOTS instancing variants.
 - The LODGroup is configured for CrossFade but `animateCrossFading = false` (static distance cross-fade).
 - There are no `OnWillRenderObject`, `OnBecameVisible` or `OnBecameInvisible` callbacks on the standing-tree components.
-- `ConfigureWorldIdentity` clears renderer property blocks with `SetPropertyBlock(null)`; the standing tree does not retain per-renderer overrides. During felling, temporary MaterialPropertyBlocks are applied and that tree can leave GRD until the fall completes.
+- Before the follow-up, `ConfigureWorldIdentity` cleared renderer property blocks. This was moved out of the staging path: current code clears chopping overrides only in `ResetRendererOverridesAfterPool`, after the root is inactive and returned to the pool.
 
 This means the next work should not be a blind GRD compatibility rewrite. The current population is likely eligible, but the exact percentage and per-frame batch-update cost have not been captured. Unity states that GRD updates when GameObjects are created or changed; its Rendering Profiler exposes coverage, exclusion causes and pipeline timings. See the official requirements and exclusion list:
 - https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
@@ -60,7 +62,7 @@ At a player position near a chunk centre, the 185.6 m AABB rule can include abou
 
 ### Per-tree creation path
 
-For every new near tree, `KAVSTreeChunk.CreateSlot` calls `Instantiate(prefab)`, collects descendant Renderers and Colliders, then adds a `ChoppableTree` component. On apply, the code configures the transform and world identity, updates the individual `LODGroup`, applies collision state and later publishes the staged Renderer set.
+In the original implementation, each near tree was instantiated under the active chunk, then renderer visibility and collider state were repeatedly changed while it was being prepared. Current code instantiates under an inactive `Staged Trees` parent, caches Renderers, prepares gameplay metadata and LOD while inactive, then moves committed roots to the chunk. Renderer visibility and GameObject activation happen only after the new layout has been marked published.
 
 The streaming queue is limited to 24 tree records per frame. This limits the number of records processed, but does not remove the repeated GameObject, component, LOD and physics work.
 
@@ -79,22 +81,24 @@ The checked PC render path has:
 
 Tree Cards and Tree Impostor shaders have Forward, ShadowCaster, DepthOnly and DepthNormals passes. The Tree Cards shader performs card-facing, wind, canopy-normal and alpha-clip work in the vertex/fragment pipeline. LOD0–LOD2 cast shadows; LOD4 does not.
 
-Consequently, 4.5M triangles / 6M vertices should not automatically be interpreted as a single colour-pass geometry budget. Depth-normal and shadow passes can process foliage again. This is a plausible contributor to the stationary GPU cost, but it does not by itself explain the short draw-call burst.
+Consequently, 4.5M triangles / 6M vertices should not automatically be interpreted as a single colour-pass geometry budget. Depth-normal and shadow passes can process foliage again. This remains a plausible contributor to the stationary GPU cost, but it does not by itself explain the short draw-call burst.
 
 ### Additional steady GPU candidate: duplicated foliage lighting work
 
-In the leaf branch of both Tree Cards and Tree Impostor Forward shaders, the fragment path evaluates `SPToon(...)` and `SPLitLeaf(...)` and then blends them with `lerp(painted, lit, _LeafPBR)`. The Tree Kit builder sets `_LeafPBR = 0.18`. The two lighting functions each resolve main-light/shadow information; the PBR side also enters `UniversalFragmentPBR`. Because both expressions are inputs to `lerp`, the source expresses both paths for the foliage fragment rather than an explicit one-path branch.
+Before the shader follow-up, Tree Cards and Tree Impostor each evaluated a painted toon path and a separate PBR leaf path, then blended them with `lerp(painted, lit, _LeafPBR)`. This performed two complete leaf-lighting models for the same foliage fragment.
 
-This is a credible GPU cost when millions of foliage triangles are processed, especially alongside DepthNormals and shadow passes. It is not the source of the transient 2,000 draw-call event. Later, after the object-lifecycle work, the leaf lighting can be refactored to share light/shadow inputs or a cheaper equivalent while preserving the same painted look. That is a visual-sensitive shader task and must not be mixed into the streaming architecture change.
+The current Cards, Impostor and chopped-leaf shaders use one shared `SPToon` path for foliage; `SPLitLeaf`, its duplicate PBR/through-light path and the `_LeafPBR` blend controls have been removed. Bark remains on the existing `SPLit` PBR path. In `SPToon`, the main-light direction now comes directly from URP's frame global `_MainLightPosition`, so the function makes one shadow-aware `GetMainLight` call rather than first fetching an unshadowed Light and fetching it again with shadows. The shadow-mask/cookie/fog overload remains in use.
+
+This removes the duplicate foliage lighting model at source level. The exact GPU frame-time improvement remains unmeasured, and the change to all-toon foliage is visually significant enough to require an Active Tree Kit r12 rebake and visual comparison.
 
 
 ## 4. Confirmed avoidable work in the near-tree lifecycle
 
 ### A. Colliders are enabled, then immediately disabled during staging
 
-`ChoppableTree.ConfigureWorldIdentity` currently enables every child Collider via `GetComponentsInChildren`. Immediately afterwards, `KAVSTreeChunk.ApplyCollisionState` calculates whether the slot is actually published and whether its chunk is inside the collision radius. Staged slots are not yet published, so their colliders are then disabled again.
+Before the staging fix, `ChoppableTree.ConfigureWorldIdentity` enabled every child Collider via `GetComponentsInChildren`, then `ApplyCollisionState` rejected unpublished or out-of-radius slots and disabled them again.
 
-For a pooled tree that already owns four trunk capsules, this is a real enable-then-disable cycle. PhysX must process unnecessary collider state changes while the tree layout is being staged. On non-collision chunks the capsules are not required at all, yet the method still walks the hierarchy and enables them before the collision policy rejects them.
+Current code removes collider work from `ConfigureWorldIdentity` entirely. `ApplyCollisionState` rejects unpublished/inactive roots, and `KAVSTreeInfo` caches its four trunk capsule references and only creates/enables them after publication. `SetCollidersEnabled(false)` returns without a hierarchy scan when no capsules were built.
 
 The collision policy is also chunk-based:
 - `colliderRadius = 2` means about 13 chunk coordinates can request terrain/tree collision around the centre.
@@ -103,11 +107,9 @@ The collision policy is also chunk-based:
 
 ### B. Component arrays and renderer resets are repeated on pooled trees
 
-`KAVSTreeChunk.CreateSlot` caches Renderer[] on the Slot, but does not retain its Collider[] result. On every reused slot, `ConfigureWorldIdentity` performs fresh descendant searches for Colliders and Renderers, then clears renderer property blocks even for a tree that was never chopped.
+The original code retained Renderer[] but did not cache trunk colliders, and it reset child Renderer property blocks in the identity-reset path. The current `Slot` retains its Renderer array; `KAVSTreeInfo` retains its four trunk capsule references in a fixed array. Chopping-only property blocks are only searched and cleared when a tree actually used overrides and has returned to the inactive pool.
 
-`KAVSTreeInfo.SetCollidersEnabled(false)` also searches all descendant CapsuleColliders every time it is called. The false path has no early return for an already-disabled request. `SyncColliders` creates a fresh four-element CapsuleCollider array and searches the hierarchy when enabling.
-
-These are avoidable per-tree managed allocations / component traversal during streamed publication.
+The remaining first-use hierarchy search is limited to building the cache for a tree that actually receives trunk colliders. Ordinary staging and repeated disabled-state updates do not traverse the hierarchy.
 
 ### C. LODGroup is rebuilt separately for every tree
 
@@ -129,17 +131,19 @@ When a far chunk is published, `BuildFarBatch` allocates `_farCombine.ToArray()`
 
 ### E. Distant trees initialise the chopping system even though they cannot be chopped
 
-Every near-representation tree slot receives a `ChoppableTree` component in `KAVSTreeChunk.CreateSlot`. Its `Start()` resolves a chopping profile, applies the baked colours, tags the tree and requests `ChopAssets.Surfaces(profile)`. This occurs across the same 185.6 m individual-tree representation radius, even though the player can only interact with a small area around their position.
+Every near-representation tree slot still receives a `ChoppableTree` component. Its profile, baked colour variant and shared chopping surfaces now prepare through `PrepareForWorld` in the time-budgeted staging queue, before activation. The trunk spine adapter is still lazy and is only created on the first hit.
 
-The chopping component, hit response, tree-health state, per-tree reset, chopping surfaces and trunk physics belong to the interaction representation, not to the entire visible forest. A distant tree only needs its immutable `TreeSpawnData` and a render instance. This is another direct reason to shrink the live GameObject population rather than only changing how its meshes are batched.
+This moves gameplay setup away from the commit/activation frame, but does not yet remove `ChoppableTree` from the 185.6 m individual-tree population. Moving the chopping component into a smaller interaction bubble remains a separate architecture change; it is not part of this staging fix.
 
 The 20 m enter / 24 m exit proposal is also inside the current 35 m LOD0 band. This means the representation handoff can use the same LOD0 mesh on both sides; no intermediate LOD has to be loaded at the interaction boundary. The exact fade width remains a visual design parameter, and the same tree ID must never be published by both representations at full opacity.
 
 ### F. Chunk publication concentrates renderer changes into one frame
 
-New tree slots are staged with their renderers hidden. When a chunk finishes, `KAVSTreeChunk.CompleteApply` loops the slot list and publishes the used roots by setting `published` and applying renderer visibility to every child renderer. Each tree prefab contains four LOD renderers. Thus a chunk can finish a multi-frame spawn queue and then make a large set of renderer states visible in one commit frame.
+The original code used per-Renderer `forceRenderingOff` as a staging mask after instantiating trees under the active chunk, so GRD could observe Renderer creation/state changes before the chunk was committed.
 
-The per-frame queue limit of 24 records bounds object creation, but it does not smooth the final publication of the whole chunk. Together with the LODGroup reconfiguration and collider state changes, this gives a concrete source-level mechanism for a transient spike. It is a high-confidence architectural risk; exact GRD timing and whether it is the measured 2,000-call peak remain unmeasured.
+Current code keeps each staged root under an inactive parent and does not change Renderer or Collider state in `ApplySpawn`. `CompleteApply` first marks the completed slot layout as published and moves used roots out of the staging hierarchy; only in its second phase does it set published renderer state and activate the roots. This makes the ordering explicit and prevents GRD/PhysX registration churn during tree-by-tree staging.
+
+The final activation is still atomic per Terrain chunk, not spread across multiple later frames. This preserves an atomic visual handoff and avoids gradually revealing a partially prepared forest. If the single post-commit activation still produces a measurable spike, a double-buffered published-root swap or post-commit activation scheduler should be considered as a separate follow-up; simply activating trees progressively could create visible holes or duplicates.
 
 
 ## 5. Grass explains part of Standard Instanced, not the whole hitch
@@ -165,7 +169,7 @@ This makes the reported ~130 Standard Instanced draws plausible as a substantial
 | 9 | SSAO DepthNormals and 4-cascade foliage shadows | Plausible GPU cost | Reprocess foliage in additional passes |
 | 10 | Slot-list scans | Medium / secondary | Scaling cost during large per-chunk population changes |
 
-The most likely shape is two different problems: (1) a high steady GPU cost from dense foliage and repeated render passes, and (2) a short CPU/renderer/physics publication cost during chunk transitions. Optimising only triangles will not fix the second problem.
+The most likely shape remains two different problems: (1) a high steady GPU cost from dense foliage and render passes, and (2) a short CPU/renderer/physics publication cost during chunk transitions. The duplicate foliage shading and staging-time renderer churn have now been removed at source level, but their effect on the observed FPS and hitch still requires a runtime capture.
 
 One important refinement: the standing tree renderers appear to be GRD-compatible already. Therefore explicit instancing is not proposed because GRD is "broken" or because it must produce fewer settled draw calls. The purpose is to remove the large medium-distance population of GameObjects, LODGroups, ChoppableTree components and unused physics objects. The tree geometry can stay visually identical. A custom instance renderer may move some submissions from the GRD counter to Standard Instanced while reducing lifecycle work; judge the total frame cost and total submissions, not one counter in isolation.
 
@@ -275,3 +279,68 @@ Official Unity references:
 - MaterialPropertyBlock.SetFloatArray: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/MaterialPropertyBlock.SetFloatArray.html
 - ShaderLab DisableBatching tag: https://docs.unity3d.com/6000.7/Documentation/Manual/SL-SubShaderTags.html
 - BatchRendererGroup: https://docs.unity3d.com/6000.7/Documentation/Manual/batch-renderer-group.html
+
+
+## 11. Post-audit implementation status — 2026-12-29
+
+### Staging / publication / GRD lifecycle
+
+Implemented:
+- `KAVSTreeChunk` creates an inactive `Staged Trees` child.
+- New prefab instances are instantiated under that inactive parent and then set inactive.
+- `CreateSlot` no longer sets `Renderer.forceRenderingOff` or toggles child Colliders.
+- `ApplySpawn` prepares transform, identity, tree profile/chopping surfaces and LOD metadata without activating the root or mutating Renderer/Collider state.
+- `ChoppableTree.ConfigureWorldIdentity` no longer walks child Colliders or Renderers and no longer clears property blocks.
+- `CompleteApply` has an explicit two-phase order: mark the completed slot layout as published and move used roots out of staging first; only after that set renderer visibility, activate roots and apply the committed collision policy.
+- Renderer/collision state updates ignore unpublished slots.
+- Chopping-only property blocks are cleared after a felled tree is inactive and has returned to the pool.
+
+The post-commit activation is still atomic per Terrain chunk. This is intentional for the first implementation: gradually activating trees over several frames can reveal partial forest layouts. It does mean the last publication frame can still have a bounded burst of renderer registration for a new chunk. If that remains measurable, the next safe improvement is a double-buffered published-root swap or a post-commit activation scheduler with visual handoff, not reintroducing renderer updates during staging.
+
+### Collider cache
+
+Implemented:
+- `KAVSTreeInfo` caches up to four trunk capsules in a fixed array.
+- Repeated disable calls no longer traverse the hierarchy when no capsules have been built.
+- Repeated enable calls reuse and update cached capsules.
+- `Adopt` explicitly disables/re-enables once when replacing the tree data contract, ensuring an already-cached trunk is rebuilt against the adopted spine.
+
+### One-path foliage lighting
+
+Implemented:
+- Tree Cards leaves: `SPToon` only.
+- Tree Impostor leaves: `SPToon` only.
+- Chopped branch / leaf material: same shared `SPToon` helper.
+- Removed `SPLitLeaf`, `_LeafPBR`, `_LeafSmoothness`, `_LeafWrap` and the `lerp(painted, lit, ...)` foliage branch.
+- Bark remains on the original PBR `SPLit` path.
+- `SPToon` now reads `_MainLightPosition.xyz` for the light-direction offset and makes one shadow-aware `GetMainLight` call per foliage fragment.
+- Cards and Impostor receive consistent `_ShadowStrength = 0.72` and `_Translucency = 0.12` from the builder.
+- `TreeKitBuilder.BuildRevision` is now `2026-12-29-r12`.
+
+### Relevant commits
+
+- `a14cb95d` — inactive staging root and ordered publish/activation.
+- `6eee93c` — no residual renderer mutation from ApplySpawn.
+- `f15fbde` — renderer override reset moved to inactive pool return.
+- `7824804` — cached trunk collider references.
+- `6cf8573` / `8c8c958` — chopping profile/material setup moved into the budgeted staging path.
+- `6e838e0`, `8362932`, `c73d86d`, `45a88a8` — remove dual leaf lighting from Cards, Impostor and chopped leaf shader.
+- `8f447d4` — align Cards/Impostor toon controls and bump Tree Kit revision to r12.
+- `20520b4`, `507a9da` — keep chopping material matching on remaining toon controls.
+- `6a960a3` — use one main-light fetch in the shared toon lighting function.
+- `447b592` — refresh cached capsules when adopting a Tree Kit.
+
+### Required editor action and validation status
+
+The Active Tree Kit must be rebuilt and applied through Tree Studio so the r12 Cards/Impostor material settings and shader property layout are regenerated. Do not expect the active Resources Kit to update itself merely because the source revision changed.
+
+Static source checks completed:
+- New tree creation / ApplySpawn contains no Renderer visibility or Collider activation operations.
+- ConfigureWorldIdentity contains no descendant Renderer/Collider traversal or property-block clearing.
+- CompleteApply publishes the slot layout before activation.
+- No `SPLitLeaf`, `_LeafPBR` or painted/PBR leaf blend remains in the three foliage shader paths.
+- The shared toon function contains one shadow-aware `GetMainLight` call.
+
+Not performed:
+- Unity compilation, shader import/variant compilation, Play Mode, visual comparison, Rendering Profiler, Frame Debugger or PhysX profiling.
+- No FPS or hitch improvement is claimed until these are measured.
