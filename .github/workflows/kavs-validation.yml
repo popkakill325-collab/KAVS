@@ -65,7 +65,7 @@ jobs:
 
       - name: Build KAVS Linux x86_64 Player with Unity
         id: unity
-        uses: game-ci/unity-builder@v4
+        uses: game-ci/unity-builder@v6
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
