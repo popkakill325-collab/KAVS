@@ -123,12 +123,18 @@ Shader "KAVS/World/Trees/Cards"
         float SampleAndClip(Varyings input)
         {
             LODFadeCrossFade(input.positionCS);
-            float4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy);
-            bool painted = input.uv.z > 0.5 && input.uv.x >= 0.0;
-            clip(painted ? tex.a - _Cutoff : 1.0);
-            // a felled tree leaves the wood below the cut to its stump
-            clip(input.uv.z > 0.5 ? 1.0 : input.heightOS - _CutHeight);
-            return painted ? tex.r * _ShadeScale : 1.0;
+            bool leaf = input.uv.z > 0.5;
+            bool painted = leaf && input.uv.x >= 0.0;
+            if (painted)
+            {
+                float4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy);
+                clip(tex.a - _Cutoff);
+                return tex.r * _ShadeScale;
+            }
+
+            // Solid palm geometry has no atlas coverage; bark still respects the chop plane.
+            clip(leaf ? 1.0 : input.heightOS - _CutHeight);
+            return 1.0;
         }
 
         float4 SampleBark(Varyings input)
@@ -180,17 +186,19 @@ Shader "KAVS/World/Trees/Cards"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float shade = SampleAndClip(input);
-                float4 bark = SampleBark(input);
-                float3 n = SurfaceNormal(input, bark);
                 float3 color;
                 if (input.uv.z > 0.5)
                 {
+                    // Foliage normals are fully described by the card/canopy data; no bark-array fetch is needed.
+                    float3 n = SurfaceNormal(input, float4(0, 0, 0, 0));
                     float3 albedo = SPToLinear(saturate(input.color.rgb * shade));
                     color = SPToon(albedo, n, input.positionWS, input.color.a, true,
                                    _ShadowStrength, _Translucency);
                 }
                 else
                 {
+                    float4 bark = SampleBark(input);
+                    float3 n = SurfaceNormal(input, bark);
                     float k = bark.r * 2.0;
                     float3 albedo = SPToLinear(saturate(input.color.rgb * k));
                     // grooves are dark in the pattern; input.color.a darkens wood inside the crown
