@@ -406,12 +406,12 @@ LODGroup:
   m_GameObject: {fileID: 8872796223596799967}
   serializedVersion: 3
   m_LocalReferencePoint: {x: 0, y: 5.3414264, z: 0}
-  m_Size: 10.682853
+  m_Size: 3.8458271
   m_FadeMode: 0
   m_AnimateCrossFading: 0
   m_LastLODIsBillboard: 0
   m_LODs:
-  - screenRelativeHeight: 0.4
+  - screenRelativeHeight: 0.45
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 9071782937894053034}
