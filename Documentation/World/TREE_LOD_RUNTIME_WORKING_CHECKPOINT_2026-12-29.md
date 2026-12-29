@@ -57,7 +57,7 @@ The prefab LOD chain is screen-relative; the chunk-level switch between prefab t
 
 In `Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs`:
 
-- At the original checkpoint, `IsIndividualTreesWanted` used a fixed `2.9)-chunk (185.6 m) threshold.
+- At the original checkpoint, `IsIndividualTreesWanted` used a fixed 2.9-chunk (185.6 m) threshold; this value is historical and has been superseded.
 - It measures the nearest distance to a Terrain chunk's XZ AABB, not the chunk origin.
 - The whole Terrain chunk selects either individual prefab trees or one combined far-impostor mesh.
 - This remains a chunk-granular handoff, not an independently evaluated radial band for every tree.
@@ -173,11 +173,11 @@ This is a concrete contributor to the user's biome-composition complaint: the se
 There are two different impostor mechanisms in the current runtime:
 
 1. **Per-tree prefab LOD4:** every generated prefab includes the baked impostor as its fourth `LODGroup` level. It is selected by that prefab's screen-relative LOD chain and is bounded by the impostor material's `_MaxViewDistance`.
-2. **Combined far chunk impostor:** once a whole Terrain chunk is outside the 185.6 m individual-tree AABB radius, its tree records are rendered by one combined impostor mesh owned by that chunk. It reuses the LOD4 mesh, atlas and shader from the active Tree Kit.
+2. **Combined far chunk impostor:** a Terrain chunk changes from individual prefab trees to the combined impostor through the AABB hysteresis handoff: a far chunk re-enters individual mode at 180 m, and a published individual chunk exits it at 190 m. The combined mesh reuses the LOD4 mesh, atlas and shader from the active Tree Kit.
 
 Seeing a billboard within the individual-tree radius can therefore be the prefab's own LOD4; it does not, by itself, prove that the combined far batch overlaps the near representation. Both paths share the same baked projection contract, so a defect in the baker affects both.
 
-The current scene's `treeRadius: 4` is a chunk-grid inclusion radius, while `InteractiveTreeRadius: 2.9` is a nearest-AABB distance test. They are separate policies and should be unified under the new distance controller after the tree spawn/streaming lifecycle is fully mapped.
+The current scene's `treeRadius: 4` is a chunk-grid props-residency radius. The current near/far visual handoff is a separate 180 / 190 m nearest-AABB hysteresis test. Residency, collision/interaction and visual representation therefore remain separate policies; only the near/far mode now has hysteresis.
 
 
 ## Confirmed floating-impostor root cause and source fix (r13)
