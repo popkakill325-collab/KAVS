@@ -415,6 +415,11 @@ namespace KAVS.World.Trees.Chopping
 
             EnsureFarBatchObjects();
             Mesh staging = _farStagingMesh;
+            Mesh previousFilterMesh = _farMeshFilter.sharedMesh;
+            Material previousMaterial = _farMeshRenderer.sharedMaterial;
+            ShadowCastingMode previousShadowMode = _farMeshRenderer.shadowCastingMode;
+            bool previousForceRenderingOff = _farMeshRenderer.forceRenderingOff;
+            bool previousRendererEnabled = _farMeshRenderer.enabled;
             try
             {
                 staging.Clear(false);
@@ -449,7 +454,20 @@ namespace KAVS.World.Trees.Chopping
             catch (Exception exception)
             {
                 _applyFailureReason = "Far impostor batch build failed: " + exception.Message;
-                staging.Clear(false);
+
+                // Restore every published renderer reference/state before releasing staging data.
+                // This also covers failures after the filter was switched but before the mesh swap completed.
+                _farMeshFilter.sharedMesh = previousFilterMesh;
+                _farMeshRenderer.sharedMaterial = previousMaterial;
+                _farMeshRenderer.shadowCastingMode = previousShadowMode;
+                _farMeshRenderer.forceRenderingOff = previousForceRenderingOff;
+                _farMeshRenderer.enabled = previousRendererEnabled;
+
+                try { staging.Clear(false); }
+                catch (Exception clearException)
+                {
+                    Debug.LogException(clearException, this);
+                }
                 return false;
             }
         }
