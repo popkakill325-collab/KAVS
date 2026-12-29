@@ -344,7 +344,7 @@ namespace KAVS.World.Trees.Chopping
         private void MatchTwigs(Renderer[] renderers)
         {
             foreach (var r in renderers)
-                if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_LeafPBR"))
+                if (r.sharedMaterial != null && r.sharedMaterial.HasProperty("_ShadowStrength"))
                 {
                     ChopAssets.MatchFoliage(profile, r.sharedMaterial);
                     return;
