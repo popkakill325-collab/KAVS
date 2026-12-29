@@ -47,29 +47,31 @@ namespace KAVS.World.Trees.Chopping
                 Physics.DefaultRaycastLayers,
                 QueryTriggerInteraction.Ignore);
 
-            int nearest = -1;
+            IChoppable nearestTarget = null;
+            RaycastHit nearestHit = default;
             float nearestDistance = float.MaxValue;
             Transform playerRoot = transform.root;
 
             for (int i = 0; i < count; i++)
             {
-                Collider collider = _hits[i].collider;
+                RaycastHit candidate = _hits[i];
+                Collider collider = candidate.collider;
                 if (collider == null || collider.transform.root == playerRoot)
                     continue;
 
-                if (_hits[i].distance < nearestDistance)
-                {
-                    nearestDistance = _hits[i].distance;
-                    nearest = i;
-                }
+                // Physics can report non-interactive props before the tree behind them.
+                // Select the nearest valid chopping target, not merely the nearest collider.
+                IChoppable candidateTarget = collider.GetComponentInParent<IChoppable>();
+                if (candidateTarget == null || candidate.distance >= nearestDistance)
+                    continue;
+
+                nearestDistance = candidate.distance;
+                nearestHit = candidate;
+                nearestTarget = candidateTarget;
             }
 
-            if (nearest < 0)
-                return false;
-
-            RaycastHit hit = _hits[nearest];
-            var target = hit.collider.GetComponentInParent<IChoppable>();
-            if (target == null || !target.Chop(new HitInfo(hit.point, ray.direction, damage)))
+            if (nearestTarget == null ||
+                !nearestTarget.Chop(new HitInfo(nearestHit.point, ray.direction, damage)))
                 return false;
 
             _ready = Time.time + Mathf.Max(0.05f, cooldown);
