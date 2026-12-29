@@ -83,13 +83,13 @@ The normal world representation ends. Atmospheric perspective, fog and sky carry
 
 This section records the scene/code values observed in the baseline. They are not a declaration that all categories currently render to the same radius.
 
-- `Assets/Game/Scenes/GameWorld.unity` stores `chunkSize = 64` and `viewRadius = 22`. That corresponds to a Terrain streaming radius of approximately **1,408 m** (22 × 64 m), subject to the circular chunk selection.
+- `Assets/Game/Scenes/GameWorld.unity` stores `chunkSize = 64` and `viewRadius = 22`, but does not serialize `terrainViewRadiusLimit`. The component source initializes that limit to `10`; `EffectiveViewRadius` clamps `viewRadius` to that limit. Under the scene's current serialized state, the effective Terrain streaming radius is therefore approximately **640 m** (10 × 64 m), subject to the circular chunk selection.
 - The same scene stores `treeRadius = 4`. Props generation is therefore limited to approximately **256 m** (4 × 64 m) around the active center, subject to chunk-boundary behavior.
-- `InfiniteTerrain` derives the fog range from `EffectiveViewRadius × chunkSize`; the current code places linear fog end at 95% of that distance and raises the camera far clip to at least 110% when needed.
+- `InfiniteTerrain` derives the fog range from `EffectiveViewRadius × chunkSize`; with the effective radius above, linear fog end is approximately **608 m** (95% of 640 m). The code raises the camera far clip to at least approximately **704 m** (110% of 640 m) when needed.
 - The tree path has its own LOD thresholds and a separate switch between individual prefab trees and the combined far-impostor renderer. The individual/far representation handoff is not the same thing as Terrain streaming.
 - The tree impostor shader has a maximum-view-distance clip, configured by the Tree Kit builder. Extending the global world envelope therefore requires coordinated changes to the representation and its material limit, not just changing one tree radius.
 
-**Important discrepancy:** the Terrain scene is configured for roughly 1.4 km of streaming, while generated props/vegetation are configured around 256 m. This explains why distant terrain can exist without corresponding distant vegetation or clutter. The reported 512 m limit must be traced to the specific camera, category or renderer before changing global settings; it is not the Terrain radius serialized in this scene.
+**Important discrepancy:** the scene stores `viewRadius = 22`, but the code-level `terrainViewRadiusLimit = 10` clamps the effective Terrain radius to about 640 m. Generated props/vegetation are configured around 256 m. This explains why distant terrain can exist without corresponding distant vegetation or clutter. The reported 512 m limit still needs to be traced to the specific camera, category or renderer before changing global settings; it is not the effective Terrain radius calculated from the current source defaults.
 
 ## Implementation plan
 
