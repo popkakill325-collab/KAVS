@@ -291,11 +291,8 @@ namespace KAVS.World
         const int TerrainAlphamapRowsPerBatch = 32;
         const int MaxRefreshOffsetsPerFrame = 64;
         const int MaxTreeSpawnsPerFrame = 24;
-        // Keep individual LODGroup trees active through their natural LOD4 transition.
-        // At 2.5 chunks (160 m), most species are already at or entering the 4% impostor band.
-        // Near prefab LODGroups stay active to almost 3 chunks (185.6 m).
-        // Far combined impostors are used only once the whole Terrain tile is outside this radius.
-        const float InteractiveTreeRadius = 2.9f;
+        // Chunk residency is separate from visual ownership. Keep a 10 m hysteresis band
+        // around the mesh/impostor handoff so one chunk cannot rebuild repeatedly at the edge.
         const double RefreshWorkBudgetMilliseconds = 0.45;
 
         static int GetTerrainAlphamapResolution() => UnityTerrainAlphamapResolution;
@@ -1164,9 +1161,17 @@ namespace KAVS.World
 
         bool IsIndividualTreesWanted(int2 coord)
         {
-            // A chunk coordinate is its lower-left origin, not its center. Measuring only
-            // integer chunk distance let far impostors appear much closer when the player
-            // stood near the far edge of the current chunk. Use distance to the chunk AABB.
+            // A chunk coordinate is its lower-left origin, not its center. Measure from the
+            // interaction anchor to the chunk AABB, then apply hysteresis to the published mode.
+            // A near chunk exits at 190 m; a far chunk re-enters at 180 m. While a new
+            // representation is staged, the old published mode remains the hysteresis owner.
+            bool hasPublishedRepresentation = active.TryGetValue(coord, out Chunk chunk) &&
+                                              chunk != null && chunk.hasProps;
+            bool currentlyIndividual = hasPublishedRepresentation && chunk.hasIndividualTrees;
+            double radiusMeters = currentlyIndividual
+                ? TreeLODPolicy.NearRepresentationExit
+                : TreeLODPolicy.NearRepresentationEnter;
+
             double minX = (double)coord.x * chunkSize;
             double minZ = (double)coord.y * chunkSize;
             double maxX = minX + chunkSize;
@@ -1181,8 +1186,8 @@ namespace KAVS.World
                 : treeInteractionLocalPosition.z > maxZ
                     ? treeInteractionLocalPosition.z - maxZ
                     : 0.0;
-            double radius = InteractiveTreeRadius * chunkSize;
-            return dx * dx + dz * dz <= radius * radius;
+            double radiusSquared = radiusMeters * radiusMeters;
+            return dx * dx + dz * dz <= radiusSquared;
         }
 
         void SetChunkVisualsEnabled(Chunk chunk, bool enabled)
