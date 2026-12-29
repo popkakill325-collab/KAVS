@@ -40,23 +40,22 @@ namespace KAVS.World.Trees
         // A position-based cross-fade avoids time-based animation and keeps camera movement deterministic.
         public const float CrossFadeWidth = 0.12f;
         public const float FallbackFieldOfView = 60f;
+        // The checked-in PC QualitySettings calibrates Tree Kit transitions at lodBias = 2.
+        // Runtime preserves that baked threshold and scales LODGroup.size instead of rebuilding
+        // four LOD arrays on every streamed tree.
+        public const float BakedLodBias = 2f;
 
         public static float ScreenRelativeHeight(float worldSize, float distance, float fieldOfView)
         {
             float halfFov = Mathf.Clamp(fieldOfView, 1f, 179f) * Mathf.Deg2Rad * 0.5f;
-            // Unity applies QualitySettings.lodBias to every LODGroup threshold.
-            // Compensate here so the authored world-metre bands remain the actual
-            // camera distances even when the PC quality profile uses lodBias > 1.
-            float lodBias = Mathf.Max(0.1f, QualitySettings.lodBias);
-            float thresholdDistance = Mathf.Max(0.01f, distance / lodBias);
+            float thresholdDistance = Mathf.Max(0.01f, distance / BakedLodBias);
             float denominator = 2f * Mathf.Tan(halfFov) * thresholdDistance;
             return Mathf.Clamp(worldSize / denominator, 0.0001f, 0.99f);
         }
 
         public static float ScreenRelativeHeightOrthographic(float worldSize, float orthographicSize)
         {
-            float lodBias = Mathf.Max(0.1f, QualitySettings.lodBias);
-            return Mathf.Clamp(worldSize * lodBias /
+            return Mathf.Clamp(worldSize * BakedLodBias /
                 (2f * Mathf.Max(0.01f, orthographicSize)), 0.0001f, 0.99f);
         }
     }
