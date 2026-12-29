@@ -2264,21 +2264,34 @@ namespace KAVS.World
                 }
                 else if (!representationRefresh && ch.propGO != null) ch.propGO.SetActive(false);
 
-                if (trees && runtimeTreeKit != null &&
-                    (treeCount > 0 || ch.treeChunk != null))
+                bool wantsTreeChunk = trees && runtimeTreeKit != null &&
+                                      (treeCount > 0 || ch.treeChunk != null);
+                if (wantsTreeChunk)
+                    EnsureTreeChunk(ch);
+
+                // Commit the parent Terrain chunk's published props/representation state before
+                // EndApply: an empty tree list can complete synchronously inside EndApply.
+                ch.hasProps = true;
+                ch.hasIndividualTrees = j.individualTrees;
+                SetChunkVisualsEnabled(ch, IsChunkVisuallyWanted(ch));
+
+                if (wantsTreeChunk)
                 {
                     // Every visible tree now comes from the same baked Tree Kit.
                     // Near chunks use interactive prefab instances; farther chunks batch their
                     // baked impostors into one renderer and keep the old merged prop mesh tree-free.
-                    EnsureTreeChunk(ch);
                     ch.treeChunk.SetTerrainSurface(ch.terrainData, terrainMinHeight, chunkSize);
                     ch.treeChunk.BeginApply(runtimeTreeKit, IsTreeFelled, MarkTreeFelled,
                                              j.individualTrees);
                     for (int i = 0; i < treeCount; i++)
                         ch.treeChunk.Enqueue(j.buffers.trees[i]);
-                    ch.treeChunk.EndApply();
+
+                    // Record the desired collision policy before EndApply. If the tree list is
+                    // empty, EndApply commits and activates synchronously; it must see the
+                    // parent chunk and collision state as already published.
                     ch.treeChunk.SetCollisionEnabled(j.individualTrees &&
                                                       IsCollisionWanted(ch, lastCenter));
+                    ch.treeChunk.EndApply();
                     QueueTreeSpawnApply(ch.treeChunk);
                 }
                 else if (ch.treeChunk != null)
@@ -2286,9 +2299,6 @@ namespace KAVS.World
                     ch.treeChunk.Clear();
                 }
 
-                ch.hasProps = true;
-                SetChunkVisualsEnabled(ch, IsChunkVisuallyWanted(ch));
-                ch.hasIndividualTrees = j.individualTrees;
                 if (ch.treeChunk != null && ch.treeChunk.ApplyFailed)
                 {
                     nextPropsApplyRetryTime = Time.unscaledTime + 1f;
