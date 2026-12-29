@@ -293,6 +293,7 @@ Implemented:
 - `ChoppableTree.ConfigureWorldIdentity` no longer walks child Colliders or Renderers and no longer clears property blocks.
 - `CompleteApply` has an explicit two-phase order: mark the completed slot layout as published and move used roots out of staging first; only after that set renderer visibility, activate roots and apply the committed collision policy.
 - Far-impostor mesh combination now writes only to an inactive staging Mesh. `PublishFarBatch` swaps that Mesh into the active `MeshFilter`, changes the far `MeshRenderer` and activates a newly created far-batch object only after the slot layout commit.
+- `InfiniteTerrain.FinishProps` now commits the parent chunk's `hasProps`, representation mode and visual state before `EndApply`; this covers the synchronous empty-tree-list completion path.
 - Renderer/collision state updates ignore unpublished slots.
 - Chopping-only property blocks are cleared after a felled tree is inactive and has returned to the pool.
 
@@ -331,6 +332,7 @@ Implemented:
 - `6a960a3` — use one main-light fetch in the shared toon lighting function.
 - `447b592` — refresh cached capsules when adopting a Tree Kit.
 - `a70f87e` — build the far impostor Mesh without mutating its published MeshRenderer; publish only after chunk commit.
+- `a1c45d3` — publish parent Terrain chunk flags before synchronous tree chunk completion.
 - `9e0c522` — document near/far renderer staging, post-commit publication and single-path foliage lighting.
 
 ### Required editor action and validation status
@@ -341,6 +343,7 @@ Static source checks completed:
 - New tree creation / ApplySpawn contains no Renderer visibility or Collider activation operations.
 - ConfigureWorldIdentity contains no descendant Renderer/Collider traversal or property-block clearing.
 - CompleteApply publishes the slot layout before activation.
+- InfiniteTerrain commits parent chunk flags/visibility before EndApply can synchronously publish an empty tree layout.
 - BuildFarBatch only writes its staging Mesh; PublishFarBatch runs after the layout commit and updates the MeshFilter/Renderer then.
 - No `SPLitLeaf`, `_LeafPBR` or painted/PBR leaf blend remains in the three foliage shader paths.
 - The shared toon function contains one shadow-aware `GetMainLight` call.
