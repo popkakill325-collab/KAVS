@@ -24,9 +24,12 @@ namespace KAVS.World.Trees.Chopping
             public float baseLodGroupSize;
             public bool used;
             public bool published;
+            public bool pooledForReuse;
         }
 
         private readonly List<Slot> _slots = new List<Slot>(96);
+        private readonly Stack<Slot>[] _reusableSlotsByVariant =
+            new Stack<Slot>[ForestLayout.VariantCount];
         private readonly Dictionary<ulong, Slot> _slotsById = new Dictionary<ulong, Slot>(128);
         private readonly HashSet<ulong> _fellingTreeIds = new HashSet<ulong>();
         private readonly List<TreeSpawnData> _pending = new List<TreeSpawnData>(96);
@@ -203,6 +206,8 @@ namespace KAVS.World.Trees.Chopping
                     slot.root.SetActive(false);
 
                 slot.used = isFelling;
+                if (!slot.published && !isFelling)
+                    PushReusable(slot);
             }
         }
 
@@ -773,14 +778,43 @@ namespace KAVS.World.Trees.Chopping
 
         private Slot FindReusable(int variant)
         {
-            for (int i = 0; i < _slots.Count; i++)
+            if (variant < 0 || variant >= _reusableSlotsByVariant.Length)
+                return null;
+
+            Stack<Slot> available = _reusableSlotsByVariant[variant];
+            while (available != null && available.Count > 0)
             {
-                Slot slot = _slots[i];
-                if (!slot.published && !slot.used && slot.kit == _kit &&
-                    slot.variant == variant && slot.root != null && !slot.root.activeSelf)
-                    return slot;
+                Slot slot = available.Pop();
+                if (slot == null)
+                    continue;
+
+                slot.pooledForReuse = false;
+                if (slot.published || slot.used || slot.kit != _kit ||
+                    slot.variant != variant || slot.root == null || slot.root.activeSelf)
+                    continue;
+
+                return slot;
             }
             return null;
+        }
+
+        private void PushReusable(Slot slot)
+        {
+            if (slot == null || slot.pooledForReuse || slot.published || slot.used ||
+                slot.root == null || slot.root.activeSelf || slot.kit != _kit ||
+                slot.choppable == null || slot.choppable.IsFelling ||
+                slot.variant < 0 || slot.variant >= _reusableSlotsByVariant.Length)
+                return;
+
+            Stack<Slot> available = _reusableSlotsByVariant[slot.variant];
+            if (available == null)
+            {
+                available = new Stack<Slot>(8);
+                _reusableSlotsByVariant[slot.variant] = available;
+            }
+
+            slot.pooledForReuse = true;
+            available.Push(slot);
         }
 
         private Slot CreateSlot(int variant)
@@ -1010,6 +1044,10 @@ namespace KAVS.World.Trees.Chopping
                     }
                     _slots.RemoveAt(i);
                 }
+                else
+                {
+                    PushReusable(slot);
+                }
             }
 
             // The new collision request is also committed only after the staging transaction.
@@ -1093,6 +1131,7 @@ namespace KAVS.World.Trees.Chopping
                     if (slot.root.transform.parent != stagingRoot)
                         slot.root.transform.SetParent(stagingRoot, false);
                 }
+                PushReusable(slot);
             }
 
             // The failed staging layout is discarded; apply the latest collision request to
@@ -1131,6 +1170,7 @@ namespace KAVS.World.Trees.Chopping
                 }
                 slot.used = false;
                 slot.published = false;
+                PushReusable(slot);
                 return;
             }
         }
@@ -1207,6 +1247,7 @@ namespace KAVS.World.Trees.Chopping
                 Transform stagingRoot = EnsureStagingRoot();
                 if (slot.root.transform.parent != stagingRoot)
                     slot.root.transform.SetParent(stagingRoot, false);
+                PushReusable(slot);
             }
         }
     }
