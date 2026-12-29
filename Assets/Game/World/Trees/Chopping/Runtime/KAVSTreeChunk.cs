@@ -70,8 +70,8 @@ namespace KAVS.World.Trees.Chopping
         {
             get
             {
-                // During a representation swap both the old and new representations can be
-                // visible briefly. Count published renderers, not the staging queue or target mode.
+                // Staged roots stay hidden until commit. Count only the last committed
+                // prefab representation and the currently published far mesh.
                 int count = 0;
                 for (int i = 0; i < _slots.Count; i++)
                 {
@@ -655,8 +655,12 @@ namespace KAVS.World.Trees.Chopping
             for (int i = _slots.Count - 1; i >= 0; i--)
             {
                 Slot slot = _slots[i];
-                if (slot.used && slot.root != null)
+                bool isFelling = slot.choppable != null && slot.choppable.IsFelling;
+                if ((slot.used || isFelling) && slot.root != null)
                 {
+                    // A player can start felling an old published tree after BeginApply
+                    // but before this commit. Do not let the representation swap cancel its fall.
+                    slot.used = true;
                     slot.published = true;
                     ApplyCollisionState(slot);
                     ApplyRenderingState(slot);
