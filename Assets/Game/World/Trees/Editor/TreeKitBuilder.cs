@@ -19,16 +19,28 @@ namespace KAVS.World.Trees.Editor
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
-        public const string BuildRevision = "2026-12-29-r8";
+        public const string BuildRevision = "2026-12-29-r9";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
         public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
         private const int ImpostorLodIndex = 3;
-        // LODGroup.size is a calibrated screen-size reference, not a geometry scale.
-        // 0.36 keeps the first mesh handoff near the established 5-6 m gameplay anchor.
-        // The impostor starts at 4% and remains active until Unity culls the group at 1.2%.
+        // Keep the accepted tree-height reference size. Runtime converts the island's world
+        // distance bands to screen-relative LOD thresholds for the active camera and instance scale.
         private const float LodDistanceSizeMultiplier = 0.36f;
-        private static readonly float[] Transitions = { 0.45f, 0.22f, 0.04f, 0.012f };
+        private static readonly float[] LodDistances =
+        {
+            TreeLODPolicy.FullDetailEnd,
+            TreeLODPolicy.MidDetailEnd,
+            TreeLODPolicy.ReducedDetailEnd,
+            TreeLODPolicy.ImpostorEnd
+        };
+
+        private static float GetBakedTransition(int lod, float treeHeight)
+        {
+            float referenceSize = Mathf.Max(0.01f, treeHeight) * LodDistanceSizeMultiplier;
+            return TreeLODPolicy.ScreenRelativeHeight(
+                referenceSize, LodDistances[lod], TreeLODPolicy.FallbackFieldOfView);
+        }
 
         // Kept as a code entry point for older internal callers; Tree Studio is the only user-facing build surface.
         public static void BuildForestKit()
@@ -139,6 +151,7 @@ namespace KAVS.World.Trees.Editor
                 albedoTexture = GpuOnly(Save(albedoTexture, folder + "/ImpostorAlbedo.asset"));
                 normalTexture = GpuOnly(Save(normalTexture, folder + "/ImpostorNormal.asset"));
                 var impostor = new Material(impostorShader) { name = "Impostor", enableInstancing = true };
+                impostor.SetFloat("_MaxViewDistance", TreeLODPolicy.ImpostorEnd);
                 impostor.SetTexture("_AlbedoMap", albedoTexture);
                 impostor.SetTexture("_NormalMap", normalTexture);
                 impostor.SetVector("_AtlasScale", new Vector4(
@@ -166,13 +179,13 @@ namespace KAVS.World.Trees.Editor
                             renderer.shadowCastingMode = lod == ImpostorLodIndex
                                 ? ShadowCastingMode.Off
                                 : ShadowCastingMode.On;
-                            var lodData = new LOD(Transitions[lod], new Renderer[] { renderer });
-                            // Hard transitions: no dither or transparency fade at LOD boundaries.
-                            lodData.fadeTransitionWidth = 0f;
+                            var lodData = new LOD(GetBakedTransition(lod, bounds[i]), new Renderer[] { renderer });
+                            // Cross-fade uses the same camera-position band in colour, shadow and depth passes.
+                            lodData.fadeTransitionWidth = TreeLODPolicy.CrossFadeWidth;
                             lods[lod] = lodData;
                         }
                         var group = root.AddComponent<LODGroup>();
-                        group.fadeMode = LODFadeMode.None;
+                        group.fadeMode = LODFadeMode.CrossFade;
                         group.animateCrossFading = false;
                         group.SetLODs(lods);
                         // switch on tree height, not on crown width
@@ -365,16 +378,17 @@ namespace KAVS.World.Trees.Editor
                 KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
                 if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
                     throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
-                if (group.animateCrossFading || group.fadeMode != LODFadeMode.None)
-                    throw new InvalidOperationException("Tree " + prefab.name + " must use hard LOD transitions without cross-fading.");
+                if (group.animateCrossFading || group.fadeMode != LODFadeMode.CrossFade)
+                    throw new InvalidOperationException("Tree " + prefab.name + " must use position-based LOD cross-fading.");
                 if (Mathf.Abs(group.size - info.data.height * LodDistanceSizeMultiplier) > Mathf.Max(0.01f, info.data.height * LodDistanceSizeMultiplier * 0.001f))
                     throw new InvalidOperationException("Tree " + prefab.name + " has an invalid calibrated LODGroup.size.");
 
                 for (int lod = 0; lod < lods.Length; lod++)
                 {
-                    if (Mathf.Abs(lods[lod].fadeTransitionWidth) > 0.0001f)
-                        throw new InvalidOperationException("Tree " + prefab.name + " must not use a fade transition width in LOD" + lod + ".");
-                    if (!Mathf.Approximately(lods[lod].screenRelativeTransitionHeight, Transitions[lod]))
+                    if (!Mathf.Approximately(lods[lod].fadeTransitionWidth, TreeLODPolicy.CrossFadeWidth))
+                        throw new InvalidOperationException("Tree " + prefab.name + " has an invalid cross-fade width in LOD" + lod + ".");
+                    float expectedTransition = GetBakedTransition(lod, info.data.height);
+                    if (!Mathf.Approximately(lods[lod].screenRelativeTransitionHeight, expectedTransition))
                         throw new InvalidOperationException("Tree " + prefab.name + " has an outdated screen-size threshold in LOD" + lod + ".");
 
                     Renderer[] renderers = lods[lod].renderers;
