@@ -1646,9 +1646,9 @@ namespace KAVS.World.Trees.Editor
             {
                 // Older formats intentionally supported importing the existing baked Kit
                 // when the editable Library had not yet been populated.
-                bool legacySlots = activeCount == ForestLayout.LegacyVariantCount;
+                bool legacyEmptySlotCount = activeCount == ForestLayout.LegacyVariantCount;
                 bool currentSlots = activeCount == ForestLayout.VariantCount;
-                if (!legacyLibrary || (activeCount != 0 && !legacySlots && !currentSlots))
+                if (!legacyLibrary || (activeCount != 0 && !legacyEmptySlotCount && !currentSlots))
                 {
                     error = "The Tree Studio Library contains no variant entries for its declared format.";
                     return false;
