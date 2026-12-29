@@ -39,7 +39,7 @@ This is where visual identity and gameplay detail matter most.
 - Keep collision and interaction only where gameplay needs them; visual residency and collision residency are separate concerns.
 - Use shadows selectively by object importance and distance; do not make every asset cast shadows by default.
 
-For trees, the proposed starting point to test inside this band is approximately **35 / 85 / 150 / 256 m** for LOD0, LOD1, LOD2 and the end of the individual far-impostor range. These are candidate thresholds, not approved final values. Tree scale, FOV, silhouette and screen-space coverage must be considered before applying them.
+For trees, the first tuning pass is now **35 / 80 / 140 / 250 m** for LOD0, LOD1, LOD2 and the end of the impostor range. The 12% CrossFade width, mesh budgets, placement density and crown geometry are unchanged. This is a source-level tuning awaiting Unity visual/Profiler validation; see [TREE_VERTEX_BUDGET_OPTIMIZATION_2026-12-29.md](TREE_VERTEX_BUDGET_OPTIMIZATION_2026-12-29.md).
 
 ### Extended background: 256–512 m
 
