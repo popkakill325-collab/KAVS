@@ -1508,10 +1508,9 @@ namespace KAVS.World.Trees.Editor
                     return;
                 }
 
-                if (library.version == 3 && (library.entries == null || library.activeIds == null))
+                if (!ValidateLibraryPayload(library, out string payloadError))
                 {
-                    BlockLibraryLoad("The version 3 Tree Studio Library is missing its entries or Active Set data. " +
-                                     "The original file was left untouched.");
+                    BlockLibraryLoad(payloadError + " The original file was left untouched.");
                     return;
                 }
             }
@@ -1630,6 +1629,76 @@ namespace KAVS.World.Trees.Editor
             LibraryEntry selected = FindLibraryEntry(selectedLibraryId);
             if (selected != null && selected.settings != null)
                 settings = selected.settings.Clone();
+        }
+
+        private static bool ValidateLibraryPayload(LibraryFile data, out string error)
+        {
+            if (data.entries == null || data.activeIds == null)
+            {
+                error = "The Tree Studio Library is missing its entries or Active Set data.";
+                return false;
+            }
+
+            if (data.entries.Count == 0)
+            {
+                error = "The Tree Studio Library contains no variant entries.";
+                return false;
+            }
+
+            var speciesById = new Dictionary<string, TreeSpecies>(StringComparer.Ordinal);
+            foreach (LibraryEntry entry in data.entries)
+            {
+                if (entry == null || entry.settings == null || string.IsNullOrWhiteSpace(entry.id))
+                {
+                    error = "The Tree Studio Library contains an entry with a missing ID or settings.";
+                    return false;
+                }
+
+                if (!Enum.IsDefined(typeof(TreeSpecies), entry.settings.species))
+                {
+                    error = "The Tree Studio Library contains an entry with an unknown tree species.";
+                    return false;
+                }
+
+                if (speciesById.ContainsKey(entry.id))
+                {
+                    error = "The Tree Studio Library contains duplicate variant ID '" + entry.id + "'.";
+                    return false;
+                }
+
+                speciesById.Add(entry.id, entry.settings.species);
+            }
+
+            bool legacySlots = data.activeIds.Count == ForestLayout.LegacyVariantCount;
+            if (!legacySlots && data.activeIds.Count != ForestLayout.VariantCount)
+            {
+                error = "The Tree Studio Library Active Set must contain either " +
+                        ForestLayout.VariantCount + " current slots or " +
+                        ForestLayout.LegacyVariantCount + " legacy slots.";
+                return false;
+            }
+
+            for (int i = 0; i < data.activeIds.Count; i++)
+            {
+                string id = data.activeIds[i];
+                if (string.IsNullOrWhiteSpace(id) || !speciesById.TryGetValue(id, out TreeSpecies assignedSpecies))
+                {
+                    error = "The Tree Studio Library Active Set references a missing variant in slot " + (i + 1) + ".";
+                    return false;
+                }
+
+                int expectedSpeciesIndex = legacySlots
+                    ? i / ForestLayout.LegacySeedsPerSpecies
+                    : ForestLayout.GetSpeciesIndexForVariant(i);
+                if (expectedSpeciesIndex < 0 || (int)assignedSpecies != expectedSpeciesIndex)
+                {
+                    error = "The Tree Studio Library Active Set assigns the wrong species to slot " + (i + 1) + ".";
+                    return false;
+                }
+            }
+
+            error = string.Empty;
+            return true;
         }
 
         private void BlockLibraryLoad(string reason)
