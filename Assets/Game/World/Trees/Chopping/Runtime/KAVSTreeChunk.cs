@@ -26,6 +26,8 @@ namespace KAVS.World.Trees.Chopping
         }
 
         private readonly List<Slot> _slots = new List<Slot>(96);
+        private readonly Dictionary<ulong, Slot> _slotsById = new Dictionary<ulong, Slot>(128);
+        private readonly HashSet<ulong> _fellingTreeIds = new HashSet<ulong>();
         private readonly List<TreeSpawnData> _pending = new List<TreeSpawnData>(96);
         private Transform _stagingRoot;
         private int _pendingCursor;
@@ -55,7 +57,16 @@ namespace KAVS.World.Trees.Chopping
         private Matrix4x4[] _farMeshToRoot;
         private Material _farMaterial;
         private readonly List<CombineInstance> _farCombine = new List<CombineInstance>(128);
+        private readonly List<ulong> _farTreeIds = new List<ulong>(128);
         private readonly List<Vector4> _farTreeData = new List<Vector4>(512);
+        private CombineInstance[] _farCombineScratch;
+        private static readonly float[] LodDistances =
+        {
+            TreeLODPolicy.FullDetailEnd,
+            TreeLODPolicy.MidDetailEnd,
+            TreeLODPolicy.ReducedDetailEnd,
+            TreeLODPolicy.ImpostorEnd
+        };
         private GameObject _farBatchObject;
         private MeshFilter _farMeshFilter;
         private MeshRenderer _farMeshRenderer;
@@ -178,7 +189,9 @@ namespace KAVS.World.Trees.Chopping
             _pendingCursor = 0;
             _pendingReady = false;
             _farCombine.Clear();
+            _farTreeIds.Clear();
             _farTreeData.Clear();
+            _fellingTreeIds.Clear();
             _hasFarBounds = false;
             _preparedFarTreeCount = 0;
             _preparedFarBatchReady = false;
@@ -187,6 +200,8 @@ namespace KAVS.World.Trees.Chopping
             {
                 Slot slot = _slots[i];
                 bool isFelling = slot.choppable != null && slot.choppable.IsFelling;
+                if (isFelling)
+                    _fellingTreeIds.Add(slot.id);
 
                 // A new layout supersedes any unfinished staging roots from an older apply.
                 // Keep committed roots and active felling objects alive until the new layout commits.
@@ -291,9 +306,7 @@ namespace KAVS.World.Trees.Chopping
                     return;
                 }
 
-                slot.id = spawn.id;
-                slot.variant = spawn.variant;
-                slot.kit = _kit;
+                AssignSlotIdentity(slot, spawn);
             }
 
             bool alreadyPublished = slot.published;
@@ -373,25 +386,15 @@ namespace KAVS.World.Trees.Chopping
             float maxScale = Mathf.Max(Mathf.Abs(scale.x),
                 Mathf.Max(Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
             float worldSize = Mathf.Max(0.01f, group.size * maxScale);
-            Vector3 referencePosition = root.transform.TransformPoint(group.localReferencePoint);
             bool orthographic = _lodCamera.orthographic;
-            float distance = Vector3.Distance(_lodCamera.transform.position, referencePosition);
             float fov = _lodCamera.fieldOfView;
-            float orthographicSize = _lodCamera.orthographicSize;
-
-            float[] distances =
-            {
-                TreeLODPolicy.FullDetailEnd,
-                TreeLODPolicy.MidDetailEnd,
-                TreeLODPolicy.ReducedDetailEnd,
-                TreeLODPolicy.ImpostorEnd
-            };
 
             for (int i = 0; i < lods.Length; i++)
             {
-                lods[i].screenRelativeTransitionHeight = orthographic
-                    ? TreeLODPolicy.ScreenRelativeHeightOrthographic(worldSize, orthographicSize)
-                    : TreeLODPolicy.ScreenRelativeHeight(worldSize, distances[i], fov);
+                // Orthographic previews have no perspective distance mapping. Keep the four
+                // levels ordered using the same fallback-FOV metre bands as the baked prefab.
+                lods[i].screenRelativeTransitionHeight = TreeLODPolicy.ScreenRelativeHeight(
+                    worldSize, LodDistances[i], orthographic ? TreeLODPolicy.FallbackFieldOfView : fov);
                 lods[i].fadeTransitionWidth = TreeLODPolicy.CrossFadeWidth;
             }
 
@@ -425,7 +428,7 @@ namespace KAVS.World.Trees.Chopping
             if (!_kit.IsVariantActive(spawn.variant))
                 return;
 
-            if (_isFelled != null && _isFelled(spawn.id))
+            if ((_isFelled != null && _isFelled(spawn.id)) || _fellingTreeIds.Contains(spawn.id))
                 return;
 
             if (!TryGetFarImpostor(spawn.variant, out Mesh mesh, out Matrix4x4 meshToRoot))
@@ -451,6 +454,7 @@ namespace KAVS.World.Trees.Chopping
                 mesh = mesh,
                 transform = Matrix4x4.Scale(Vector3.one * scale) * meshToRoot
             });
+            _farTreeIds.Add(spawn.id);
 
             Vector3 origin = new Vector3(spawn.x, spawn.y, spawn.z);
             // SPWindOffset can move the impostor by up to ~1.06 world metres when both
@@ -555,12 +559,73 @@ namespace KAVS.World.Trees.Chopping
             _farMaterial = null;
         }
 
+        private void RefreshFellingTreeIds()
+        {
+            _fellingTreeIds.Clear();
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                Slot slot = _slots[i];
+                if (slot.choppable != null && slot.choppable.IsFelling)
+                    _fellingTreeIds.Add(slot.id);
+            }
+        }
+
+        // _farCombine, _farTreeIds and _farTreeData are parallel staging buffers.
+        // Remove a tree as one unit so a live falling prefab can never overlap its far proxy.
+        private void FilterUnavailableFarTrees()
+        {
+            int readData = 0;
+            int writeData = 0;
+            int writeCombine = 0;
+
+            for (int readCombine = 0; readCombine < _farCombine.Count; readCombine++)
+            {
+                CombineInstance combine = _farCombine[readCombine];
+                int vertexCount = combine.mesh != null ? combine.mesh.vertexCount : 0;
+                ulong treeId = _farTreeIds[readCombine];
+                bool unavailable = _fellingTreeIds.Contains(treeId) ||
+                                   (_isFelled != null && _isFelled(treeId));
+
+                if (!unavailable)
+                {
+                    _farCombine[writeCombine] = combine;
+                    _farTreeIds[writeCombine] = treeId;
+                    writeCombine++;
+
+                    for (int vertex = 0; vertex < vertexCount; vertex++)
+                        _farTreeData[writeData + vertex] = _farTreeData[readData + vertex];
+                    writeData += vertexCount;
+                }
+
+                readData += vertexCount;
+            }
+
+            if (readData != _farTreeData.Count || writeData > _farTreeData.Count)
+            {
+                MarkApplyFailure("Far impostor tree IDs and per-vertex pivot data lost alignment.");
+                return;
+            }
+
+            if (writeCombine < _farCombine.Count)
+                _farCombine.RemoveRange(writeCombine, _farCombine.Count - writeCombine);
+            if (writeCombine < _farTreeIds.Count)
+                _farTreeIds.RemoveRange(writeCombine, _farTreeIds.Count - writeCombine);
+            if (writeData < _farTreeData.Count)
+                _farTreeData.RemoveRange(writeData, _farTreeData.Count - writeData);
+        }
+
         private bool BuildFarBatch()
         {
             // Build only the inactive staging Mesh here. The published MeshRenderer must
             // keep rendering the previous committed far layout until CompleteApply commits.
             _preparedFarBatchReady = false;
             _preparedFarTreeCount = 0;
+
+            if (_farCombine.Count != _farTreeIds.Count)
+            {
+                _applyFailureReason = "Far impostor combine records do not match their stable tree IDs.";
+                return false;
+            }
 
             if (_farCombine.Count == 0)
             {
@@ -579,7 +644,10 @@ namespace KAVS.World.Trees.Chopping
             try
             {
                 staging.Clear(false);
-                staging.CombineMeshes(_farCombine.ToArray(), true, true, false);
+                if (_farCombineScratch == null || _farCombineScratch.Length != _farCombine.Count)
+                    _farCombineScratch = new CombineInstance[_farCombine.Count];
+                _farCombine.CopyTo(_farCombineScratch, 0);
+                staging.CombineMeshes(_farCombineScratch, true, true, false);
                 if (staging.vertexCount != _farTreeData.Count)
                 {
                     _applyFailureReason = "Far impostor pivot data does not match the combined mesh vertex count.";
@@ -672,19 +740,24 @@ namespace KAVS.World.Trees.Chopping
 
         private Slot FindById(ulong id, int variant)
         {
-            Slot staging = null;
-            for (int i = 0; i < _slots.Count; i++)
-            {
-                Slot slot = _slots[i];
-                if (slot.id != id || slot.variant != variant || slot.kit != _kit || slot.root == null)
-                    continue;
+            if (!_slotsById.TryGetValue(id, out Slot slot) ||
+                slot == null || slot.variant != variant || slot.kit != _kit ||
+                slot.root == null || (!slot.published && !slot.used))
+                return null;
 
-                if (slot.published)
-                    return slot;
-                if (slot.used)
-                    staging = slot;
-            }
-            return staging;
+            return slot;
+        }
+
+        private void AssignSlotIdentity(Slot slot, TreeSpawnData spawn)
+        {
+            if (_slotsById.TryGetValue(slot.id, out Slot previous) &&
+                ReferenceEquals(previous, slot))
+                _slotsById.Remove(slot.id);
+
+            slot.id = spawn.id;
+            slot.variant = spawn.variant;
+            slot.kit = _kit;
+            _slotsById[spawn.id] = slot;
         }
 
         private Slot FindReusable(int variant)
@@ -859,10 +932,17 @@ namespace KAVS.World.Trees.Chopping
                 return;
             }
 
-            if (!_interactiveMode && !BuildFarBatch())
+            if (!_interactiveMode)
             {
-                AbortApply(_applyFailureReason ?? "Far impostor batch could not be published.");
-                return;
+                // A tree can begin falling after its spawn was appended to the far batch.
+                // Recheck immediately before the atomic publish, not only while pumping records.
+                RefreshFellingTreeIds();
+                FilterUnavailableFarTrees();
+                if (_applyFailed || !BuildFarBatch())
+                {
+                    AbortApply(_applyFailureReason ?? "Far impostor batch could not be published.");
+                    return;
+                }
             }
 
             _pendingReady = false;
@@ -905,6 +985,10 @@ namespace KAVS.World.Trees.Chopping
                 // A successfully replaced Kit must not leave an unreachable pool of old prefabs.
                 if (slot.kit != _kit)
                 {
+                    if (_slotsById.TryGetValue(slot.id, out Slot indexedSlot) &&
+                        ReferenceEquals(indexedSlot, slot))
+                        _slotsById.Remove(slot.id);
+
                     if (slot.root != null)
                     {
                         if (Application.isPlaying) Destroy(slot.root);
@@ -966,7 +1050,9 @@ namespace KAVS.World.Trees.Chopping
             _pending.Clear();
             _pendingCursor = 0;
             _farCombine.Clear();
+            _farTreeIds.Clear();
             _farTreeData.Clear();
+            _fellingTreeIds.Clear();
             _hasFarBounds = false;
             _preparedFarTreeCount = 0;
             _preparedFarBatchReady = false;
