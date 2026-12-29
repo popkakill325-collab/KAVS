@@ -23,6 +23,7 @@ namespace KAVS.World.Trees.Chopping
         private Action<ChoppableTree> _onWorldTreeReturned;
         private bool _hasPendingLodOverride;
         private int _pendingLodOverride;
+        private bool _hasRendererOverrides;
         private bool _isFelling;
 
         public bool WasFelled => _worldFelled;
@@ -43,14 +44,8 @@ namespace KAVS.World.Trees.Chopping
             _onWorldTreeReturned = onReturned;
             ResetTargetState();
 
-            // A pooled tree may have been interrupted while falling during a chunk unload.
-            // Restore every per-instance state changed by chopping before it can become visible again.
-            foreach (var collider in GetComponentsInChildren<Collider>(true))
-                collider.enabled = true;
-
-            foreach (var renderer in GetComponentsInChildren<Renderer>(true))
-                renderer.SetPropertyBlock(null);
-
+            // Renderer overrides are cleared only after a felled tree has returned to the
+            // inactive pool. Staging must not mutate renderer state or activate PhysX objects.
             SetLodOverride(-1);
 
             if (_initialized) ResetHealth();
@@ -313,7 +308,7 @@ namespace KAVS.World.Trees.Chopping
             return rings;
         }
 
-        private static void Block(Renderer[] renderers, MaterialPropertyBlock block, string property, Func<Material, float> value)
+        private void Block(Renderer[] renderers, MaterialPropertyBlock block, string property, Func<Material, float> value)
         {
             foreach (var r in renderers)
             {
@@ -322,7 +317,27 @@ namespace KAVS.World.Trees.Chopping
                 r.GetPropertyBlock(block);
                 block.SetFloat(property, value(material));
                 r.SetPropertyBlock(block);
+                _hasRendererOverrides = true;
             }
+        }
+
+        /// <summary>
+        /// Clears chopping-only renderer overrides after the root is inactive and has left the
+        /// published layout. Ordinary staged trees never touch Renderer state.
+        /// </summary>
+        internal void ResetRendererOverridesAfterPool()
+        {
+            if (!_hasRendererOverrides)
+                return;
+
+            var renderers = GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null)
+                    renderers[i].SetPropertyBlock(null);
+            }
+
+            _hasRendererOverrides = false;
         }
 
         /// <summary>Loose twigs are lit the way this tree's crown is lit.</summary>
