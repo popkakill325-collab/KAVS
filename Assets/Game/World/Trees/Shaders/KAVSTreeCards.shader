@@ -125,6 +125,7 @@ Shader "KAVS/World/Trees/Cards"
         // Returns the painted shade, discarding the transparent parts of leaf cards.
         float SampleAndClip(Varyings input)
         {
+            LODFadeCrossFade(input.positionCS);
             float4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy);
             bool painted = input.uv.z > 0.5 && input.uv.x >= 0.0;
             clip(painted ? tex.a - _Cutoff : 1.0);
@@ -173,6 +174,7 @@ Shader "KAVS/World/Trees/Cards"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -218,6 +220,7 @@ Shader "KAVS/World/Trees/Cards"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -265,6 +268,7 @@ Shader "KAVS/World/Trees/Cards"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment DepthFrag
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -288,6 +292,7 @@ Shader "KAVS/World/Trees/Cards"
             #pragma vertex Vert
             #pragma fragment NormalFrag
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
