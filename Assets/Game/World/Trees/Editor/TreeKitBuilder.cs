@@ -19,7 +19,7 @@ namespace KAVS.World.Trees.Editor
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
-        public const string BuildRevision = "2026-12-29-r11";
+        public const string BuildRevision = "2026-12-29-r12";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
         public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
@@ -92,10 +92,7 @@ namespace KAVS.World.Trees.Editor
                 var card = new Material(cardShader) { name = "TreeCards", enableInstancing = true };
                 card.SetTexture("_BaseMap", texture);
                 card.SetTexture("_BarkMaps", barkMaps);
-                // Keep foliage painted and shaded: no high PBR contribution or excessive backlight.
-                card.SetFloat("_LeafPBR", 0.18f);
-                card.SetFloat("_LeafSmoothness", 0.10f);
-                card.SetFloat("_LeafWrap", 0.24f);
+                // Tree foliage uses one shared painted-toon lighting path in every LOD.
                 card.SetFloat("_ShadowStrength", 0.72f);
                 card.SetFloat("_Translucency", 0.12f);
                 card.SetFloat("_VolumeShading", 0.98f);
@@ -152,6 +149,8 @@ namespace KAVS.World.Trees.Editor
                 normalTexture = GpuOnly(Save(normalTexture, folder + "/ImpostorNormal.asset"));
                 var impostor = new Material(impostorShader) { name = "Impostor", enableInstancing = true };
                 impostor.SetFloat("_MaxViewDistance", TreeLODPolicy.ImpostorEnd);
+                impostor.SetFloat("_ShadowStrength", 0.72f);
+                impostor.SetFloat("_Translucency", 0.12f);
                 impostor.SetTexture("_AlbedoMap", albedoTexture);
                 impostor.SetTexture("_NormalMap", normalTexture);
                 impostor.SetVector("_AtlasScale", new Vector4(
