@@ -92,6 +92,8 @@ Only after all slot ownership has been committed:
 
 `SetRenderingEnabled` and `SetCollisionEnabled` ignore unpublished roots. `ApplyCollisionState` also returns for a null, unpublished or inactive slot.
 
+During an active tree-layout transaction, `SetCollisionEnabled` stores only the latest requested collision policy. It does not walk or toggle the still-published PhysX representation while the replacement is being staged. `CompleteApply` resolves that request after phase 1 and before the newly published roots are activated; `AbortApply` resolves it against the previous committed layout after staged roots have been discarded. Thus both GRD Renderer updates and tree-collider policy changes are kept out of the per-tree staging loop.
+
 A chunk can be disabled/re-enabled by terrain streaming. `KAVSTreeChunk.OnEnable` reapplies the current render/collision state only to already-published roots and restores the far renderer's current `forceRenderingOff` setting.
 
 ### Parent Terrain-chunk publication order
@@ -104,6 +106,8 @@ The caller in `InfiniteTerrain.FinishProps` also commits the parent chunk state 
 - only then call `EndApply` and queue any remaining per-tree work.
 
 This matters because `EndApply` can call `CompleteApply` synchronously when the new tree list is empty. The parent Terrain chunk is now already logically published before that synchronous activation path can run.
+
+The collision-policy request is recorded before `EndApply`, but `KAVSTreeChunk.SetCollisionEnabled` defers applying it while a replacement layout is in progress. The previous published PhysX state stays intact during staging; the last requested policy is applied after commit or abort.
 
 ## 4. Far-impostor publication is also staged
 
