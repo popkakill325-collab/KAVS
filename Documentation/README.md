@@ -13,6 +13,7 @@
 
 - [Point Grass Renderer](ThirdParty/POINT_GRASS_RENDERER.md) — расположение vendor-пакета, структура, ownership и статус проверки Unity 6.
 - [Free Interactive Water - URP](ThirdParty/FREE_INTERACTIVE_WATER_URP.md) — отдельное размещение, URP Render Graph requirements и статус проверки.
+- [Wind VFX - URP](ThirdParty/WIND_VFX_URP.md) — отдельный Vefects FX-пакет, Demo и SFX; не связан с Free Interactive Water и не заменяет KAVS wind/foliage runtime.
 
 ## Технические спецификации
 

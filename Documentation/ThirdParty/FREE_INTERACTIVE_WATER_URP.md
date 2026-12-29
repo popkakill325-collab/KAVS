@@ -8,6 +8,8 @@
 
 Поставщик: Vefects. Asset Store Product ID: `453944`. Package version: `1.0.2026.12.27` (27 Dec 2026).
 
+Отдельный продукт того же поставщика — Wind VFX - URP (Product ID `398182`) — хранится отдельно в `Assets/ThirdParty/Vefects/WindVFX/`. Его материалы и эффекты не входят в этот пакет.
+
 Содержимое vendor-папки:
 
 - `VFX/` — runtime-код воды, prefab, материалы, меши, шейдеры и текстуры.

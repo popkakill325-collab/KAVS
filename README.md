@@ -41,6 +41,7 @@ Build settings enable MainMenu first and GameWorld second. The menu stores selec
 - `Assets/HardArtcore/ShoreLine/` — integrated third-party water package. Preserve vendor code and its license/documentation.
 - `Assets/ThirdParty/PointGrassRenderer/` — isolated Point Grass Renderer vendor package; not wired into KAVS Grass runtime. See `Documentation/ThirdParty/POINT_GRASS_RENDERER.md`.
 - `Assets/ThirdParty/Vefects/FreeInteractiveWater/` — isolated Free Interactive Water - URP vendor package; not wired into KAVS Water runtime. See `Documentation/ThirdParty/FREE_INTERACTIVE_WATER_URP.md`.
+- `Assets/ThirdParty/Vefects/WindVFX/` — isolated Wind VFX - URP vendor package (particles, flow/debris effects, Demo and SFX); it is not the KAVS global wind/foliage system. See `Documentation/ThirdParty/WIND_VFX_URP.md`.
 - `Assets/KinematicCharacterController/` — KCC Core and the KAVS-customized ExampleCharacterController used by the runtime player.
 - `Assets/Game/Input/` — KAVSKCCFirstPersonInput and the project Input System action asset.
 - `Assets/Game/World/KavsGameWorldBootstrap.cs` — restores the selected spawn, waits for Terrain collision, then creates the local player.

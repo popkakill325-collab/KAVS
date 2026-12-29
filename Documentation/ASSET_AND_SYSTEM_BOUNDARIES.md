@@ -42,6 +42,12 @@ KCC — единственный владелец движения персон�
 
 `Assets/ThirdParty/Vefects/FreeInteractiveWater/` — изолированный vendor-пакет Vefects (Product ID 453944). Его VFX runtime, Demo и _ Extra сохранены отдельно от текущей системы. Он не подключён к KAVS bootstrap, KCC, `Assets/Game/World/Water/` или ShoreLine. Требует Unity 6000.0.23f1+, URP 17, включённый Render Graph, выключенный Compatibility Mode, Depth Texture и Opaque Texture; см. `Documentation/ThirdParty/FREE_INTERACTIVE_WATER_URP.md`. Не использовать как замену активной воды без отдельного интеграционного и performance review.
 
+### Wind VFX - URP
+
+`Assets/ThirdParty/Vefects/WindVFX/` — отдельный vendor-пакет Vefects (Product ID 398182; импортная метаинформация указывает packageVersion `1.0`). Внутри сохранены Demo, материалы, меши, particle prefabs, shaders, textures, шесть SFX WAV и дополнительные PDF. В импорте есть demo helper `Demo_TurningAround.cs`; это не контроллер глобального ветра и не готовая интеграция sway для KAVS Grass/Trees.
+
+Wind VFX и Free Interactive Water имеют разные Product ID (`398182` и `453944`) и должны оставаться в отдельных папках, даже несмотря на общего поставщика. Пакет Wind VFX не подключён к KAVS runtime, не меняет `Assets/Game/World/Grass/`, `Assets/Game/World/Trees/`, `Assets/Game/World/Water/`, ShoreLine или Package Manager. См. `Documentation/ThirdParty/WIND_VFX_URP.md`.
+
 ## Art, материалы и инструменты
 
 - `Assets/Game/Art/Terrain/Island/` — исходные Terrain Albedo.

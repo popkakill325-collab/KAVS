@@ -29,7 +29,8 @@ KAVS/
 │   ├── ThirdParty/                     # изолированные сторонние Unity assets
 │   │   ├── PointGrassRenderer/          # Point Grass Renderer; см. ThirdParty/POINT_GRASS_RENDERER.md
 │   │   └── Vefects/
-│   │       └── FreeInteractiveWater/    # Free Interactive Water - URP; см. ThirdParty/FREE_INTERACTIVE_WATER_URP.md
+│   │       ├── FreeInteractiveWater/    # Free Interactive Water - URP; см. ThirdParty/FREE_INTERACTIVE_WATER_URP.md
+│   │       └── WindVFX/                 # Wind VFX - URP; см. ThirdParty/WIND_VFX_URP.md
 │   └── Settings/                       # URP assets, renderer data и volume profiles
 ├── Design/Stitch/                      # UI references, HTML mockups, design system
 ├── Documentation/
