@@ -12,9 +12,6 @@ Shader "KAVS/World/Trees/Impostor"
         _ShadowStrength ("Leaf shadow strength", Range(0, 1)) = 0.5
         _Translucency ("Back light", Range(0, 1)) = 0.3
         _BarkSmoothness ("Bark smoothness", Range(0, 1)) = 0.15
-        _LeafPBR ("Leaf PBR (0 = painted toon)", Range(0, 1)) = 1
-        _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.22
-        _LeafWrap ("Light through leaves", Range(0, 1)) = 0.5
         _MaxViewDistance ("Maximum tree view distance", Float) = 250
     }
 
@@ -30,7 +27,7 @@ Shader "KAVS/World/Trees/Impostor"
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
         CBUFFER_START(UnityPerMaterial)
             float _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
-            float _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap;
+            float _BarkSmoothness;
             float _MaxViewDistance;
             float4 _AtlasScale;
         CBUFFER_END
@@ -185,10 +182,8 @@ Shader "KAVS/World/Trees/Impostor"
                 float3 color;
                 if (data.b > 0.5)
                 {
-                    float3 painted = SPToon(albedo, n, input.positionWS, data.a, true, _ShadowStrength, _Translucency);
-                    float3 lit = SPLitLeaf(albedo, n, input.positionWS, input.positionCS, data.a, input.fog,
-                                           _LeafSmoothness, _LeafWrap, _ShadowStrength, _Translucency);
-                    color = lerp(painted, lit, _LeafPBR);
+                    color = SPToon(albedo, n, input.positionWS, data.a, true,
+                                   _ShadowStrength, _Translucency);
                 }
                 else
                     color = SPLit(albedo, n, input.positionWS, input.positionCS,
