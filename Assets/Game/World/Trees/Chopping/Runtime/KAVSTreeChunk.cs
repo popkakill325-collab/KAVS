@@ -574,6 +574,29 @@ namespace KAVS.World.Trees.Chopping
         // Remove a tree as one unit so a live falling prefab can never overlap its far proxy.
         private void FilterUnavailableFarTrees()
         {
+            if (_farCombine.Count != _farTreeIds.Count)
+            {
+                MarkApplyFailure("Far impostor combine records do not match their stable tree IDs.");
+                return;
+            }
+
+            int expectedVertexCount = 0;
+            for (int i = 0; i < _farCombine.Count; i++)
+            {
+                Mesh mesh = _farCombine[i].mesh;
+                if (mesh == null)
+                {
+                    MarkApplyFailure("A far impostor combine record has no source mesh.");
+                    return;
+                }
+                expectedVertexCount += mesh.vertexCount;
+            }
+            if (expectedVertexCount != _farTreeData.Count)
+            {
+                MarkApplyFailure("Far impostor pivot data does not match the source mesh vertex count.");
+                return;
+            }
+
             int readData = 0;
             int writeData = 0;
             int writeCombine = 0;
@@ -1151,7 +1174,9 @@ namespace KAVS.World.Trees.Chopping
             _applyInProgress = false;
             _hasDeferredCollisionState = false;
             _farCombine.Clear();
+            _farTreeIds.Clear();
             _farTreeData.Clear();
+            _fellingTreeIds.Clear();
             _hasFarBounds = false;
             _preparedFarTreeCount = 0;
             _preparedFarBatchReady = false;
