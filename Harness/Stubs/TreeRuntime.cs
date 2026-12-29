@@ -67,7 +67,7 @@ namespace KAVS.World.Trees.Chopping
     public sealed class KAVSTreeChunk : MonoBehaviour
     {
         // Mirrors the production diagnostic used by InfiniteTerrain to retry failed publishes.
-        public bool ApplyFailed => false;
+        public bool ApplyFailed { get; set; }
         public bool HasPending => false;
         public bool HasFellingTrees => false;
         public int RuntimeTreeCount => 0;
