@@ -28,6 +28,32 @@ Therefore:
 - Four to six single-instance batches is not the first optimisation target.
 - Do not merge different species into one mesh to force this counter down. The tree silhouettes must remain distinct.
 
+### GPU Resident Drawer compatibility is already configured correctly
+
+The source audit does not show a reason to "turn on instancing harder": PC URP already has Forward+, SRP Batcher and GPU Resident Drawer Instanced Drawing. The tree prefab path also appears to satisfy the main GRD rules while trees are standing:
+- The tree LOD renderers are MeshRenderers.
+- They use BlendProbes, not a Light Probe Proxy Volume or custom anchor.
+- The Tree Cards and Impostor shaders include DOTS instancing variants.
+- The LODGroup is configured for CrossFade but `animateCrossFading = false` (static distance cross-fade).
+- There are no `OnWillRenderObject`, `OnBecameVisible` or `OnBecameInvisible` callbacks on the standing-tree components.
+- `ConfigureWorldIdentity` clears renderer property blocks with `SetPropertyBlock(null)`; the standing tree does not retain per-renderer overrides. During felling, temporary MaterialPropertyBlocks are applied and that tree can leave GRD until the fall completes.
+
+This means the next work should not be a blind GRD compatibility rewrite. The current population is likely eligible, but the exact percentage and per-frame batch-update cost have not been captured. Unity states that GRD updates when GameObjects are created or changed; its Rendering Profiler exposes coverage, exclusion causes and pipeline timings. See the official requirements and exclusion list:
+- https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
+- https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer-exclusion-reasons-reference
+
+### E. Distant trees initialise the chopping system even though they cannot be chopped
+
+Every near-representation tree slot receives a `ChoppableTree` component in `KAVSTreeChunk.CreateSlot`. Its `Start()` resolves a chopping profile, applies the baked colours, tags the tree and requests `ChopAssets.Surfaces(profile)`. This occurs across the same 185.6 m individual-tree representation radius, even though the player can only interact with a small area around their position.
+
+The chopping component, hit response, tree-health state, per-tree reset, chopping surfaces and trunk physics belong to the interaction representation, not to the entire visible forest. A distant tree only needs its immutable `TreeSpawnData` and a render instance. This is another direct reason to shrink the live GameObject population rather than only changing how its meshes are batched.
+
+### F. Chunk publication concentrates renderer changes into one frame
+
+New tree slots are staged with their renderers hidden. When a chunk finishes, `KAVSTreeChunk.CompleteApply` loops the slot list and publishes the used roots by setting `published` and applying renderer visibility to every child renderer. Each tree prefab contains four LOD renderers. Thus a chunk can finish a multi-frame spawn queue and then make a large set of renderer states visible in one commit frame.
+
+The per-frame queue limit of 24 records bounds object creation, but it does not smooth the final publication of the whole chunk. Together with the LODGroup reconfiguration and collider state changes, this gives a concrete source-level mechanism for a transient spike. It is a high-confidence architectural risk; exact GRD timing and whether it is the measured 2,000-call peak remain unmeasured.
+
 The tree shader's `DisableBatching=True` tag only disables Dynamic Batching; it is not a reason to disable explicit GPU instancing or GPU Resident Drawer.
 
 ## 3. Current architecture, verified in source
@@ -128,17 +154,19 @@ This makes the reported ~130 Standard Instanced draws plausible as a substantial
 
 The most likely shape is two different problems: (1) a high steady GPU cost from dense foliage and repeated render passes, and (2) a short CPU/renderer/physics publication cost during chunk transitions. Optimising only triangles will not fix the second problem.
 
+One important refinement: the standing tree renderers appear to be GRD-compatible already. Therefore explicit instancing is not proposed because GRD is "broken" or because it must produce fewer settled draw calls. The purpose is to remove the large medium-distance population of GameObjects, LODGroups, ChoppableTree components and unused physics objects. The tree geometry can stay visually identical. A custom instance renderer may move some submissions from the GRD counter to Standard Instanced while reducing lifecycle work; judge the total frame cost and total submissions, not one counter in isolation.
+
 ## 7. Recommended direction — preserve the forest, reduce object count
 
 The next architecture should separate three responsibilities:
 
 1. **World data:** deterministic tree placement records, stable IDs, variant, transform and felled state. This data belongs to streamed chunks and remains available regardless of render representation.
-2. **Near interaction objects:** real GameObjects only for trees inside a short player interaction bubble, with ChoppableTree and trunk colliders. A starting design radius is 12–16 m with enter/exit hysteresis; this is a design starting point, not a measured final value.
+2. **Near interaction objects:** real GameObjects only for trees inside a short player interaction bubble, with ChoppableTree and trunk colliders. A practical starting policy is to materialise a real tree when it enters 20 m and return it to the instanced set only after it leaves 24 m. The 4 m hysteresis prevents repeated spawn/despawn at the boundary. This is a design starting point, not a measured final value; it keeps interaction objects inside the existing LOD0 distance band (35 m) and gives the player several seconds of warning even at sprint speed.
 3. **Forest renderer:** all non-interactive trees are rendered by explicit instanced batches, grouped by the existing eight tree meshes and current LOD level. The existing Tree Kit meshes/materials are reused; the forest is not simplified.
 
 Proposed distance bands, measured from the camera / interaction target using the existing policy:
-- 0–12/16 m: real interactive tree GameObjects; LOD0, chopping and collision.
-- 12/16–35 m: instanced LOD0.
+- 0–20 m: real interactive tree GameObjects; LOD0, chopping and collision.
+- 20–35 m: instanced LOD0.
 - 35–80 m: instanced LOD1.
 - 80–140 m: instanced LOD2.
 - 140–185.6 m: instanced LOD4 impostor.
@@ -155,6 +183,16 @@ The lower-risk first renderer is `Graphics.RenderMeshInstanced`:
 - The current Tree Cards and Impostor shaders already compile instancing variants and use Unity's object matrices.
 - Per-instance transforms preserve each tree's position, yaw, uniform scale, wind origin and billboard basis.
 - Grouping by variant and LOD gives a small fixed number of draw groups instead of hundreds/thousands of individual renderer objects.
+
+Unity 6.7's `Graphics.RenderMeshInstanced` API has two constraints that must shape the implementation:
+- Unity culls and sorts each submitted instance set using one aggregate bound. It does not provide the same per-tree culling that a GameObject renderer/LOD system supplies. Build a compact visible-instance list for each camera before drawing; use chunk bounds as a coarse reject and per-tree bounds as a fine reject. Include off-screen shadow casters conservatively.
+- With the default matrix payload, Unity supports up to 511 instances per call because it stores both object-to-world and world-to-object matrices. The API maximum can reach 1023 when the shader declares `#pragma instancing_options assumeuniformscaling`, but do not add that option until the entire transform chain is confirmed to be uniformly scaled. The safe first pass is to split at 511.
+
+The API's custom instance structure only consumes `objectToWorld` and optional `renderingLayerMask` / `prevObjectToWorld`; additional custom fields are ignored by the draw API. Per-instance LOD / representation fade therefore needs an instanced shader property populated through reusable `MaterialPropertyBlock` arrays, not an extra C# struct field. This explicit-draw MaterialPropertyBlock is separate from the per-Renderer MaterialPropertyBlock exclusion rule for GameObjects managed by GRD.
+
+The current Cards shader already uses the Unity object matrix for card expansion, wind origin and scale. The instanced matrix is therefore the correct data path to preserve those calculations. The current Tree Kit builder also stores the LOD renderers as child transforms; the renderer cache must retain each child-to-root matrix and compose it with the world tree transform, not assume all future prefab children are identity transforms.
+
+Official API details: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/Graphics.RenderMeshInstanced.html
 
 This is preferable to a custom BatchRendererGroup implementation as the first step. Unity already uses BRG internally for GPU Resident Drawer; a second bespoke BRG should be considered only if a simpler explicit-instancing renderer is still too expensive.
 
@@ -175,19 +213,20 @@ The existing far-impostor combined mesh remains the long-range fallback in the f
 
 ### Phase 0 — small lifecycle fixes before the renderer rewrite
 1. Make collision state single-owner: `ConfigureWorldIdentity` must not enable colliders. `KAVSTreeChunk.ApplyCollisionState` decides whether a published tree is collidable.
-2. Cache Collider references in the tree Slot or KAVSTreeInfo; remove repeated descendant searches from the ordinary reset / disabled path.
-3. Make `SetCollidersEnabled(false)` a no-op when already disabled; avoid allocating a new CapsuleCollider array on every enable.
-4. Reset renderer property blocks only for a slot that actually used chopping overrides. Keep the renderer array already cached in Slot.
-5. Remove unused camera-distance calculation from `ApplyDistanceLodPolicy`. Do not remove scale-aware LOD compensation from the still-individual near objects.
-6. Replace slot-list scans with stable-ID lookup and reusable slots by variant only if the resulting dictionary/free-list design remains simpler than the renderer architecture.
+2. Do not add `ChoppableTree` to the medium/far instance population. Only create it when the stable tree ID enters the 20 m interaction bubble; initialise chopping surfaces once for that genuinely interactive tree.
+3. Cache Collider references in the tree Slot or KAVSTreeInfo; remove repeated descendant searches from the ordinary reset / disabled path.
+4. Make `SetCollidersEnabled(false)` a no-op when already disabled; avoid allocating a new CapsuleCollider array on every enable.
+5. Reset renderer property blocks only for a slot that actually used chopping overrides. Keep the renderer array already cached in Slot.
+6. Remove unused camera-distance calculation from `ApplyDistanceLodPolicy`. Do not remove scale-aware LOD compensation from the still-individual near objects.
+7. Replace slot-list scans with stable-ID lookup and reusable slots by variant only if the resulting dictionary/free-list design remains simpler than the renderer architecture.
 
-### Phase 1 — introduce instanced medium-distance trees
+### Phase 1 — introduce instanced medium-distance trees/
 1. Keep a canonical per-chunk list of `TreeSpawnData` and stable IDs; never make the prefab GameObject the only record of a tree.
 2. Build a small runtime cache from the active Tree Kit: for each of the eight variants, cache LOD0/1/2/4 meshes, their local-to-root transforms and the correct shared material.
 3. Introduce a single tree-instance rendering owner. It builds batches by variant and LOD from all chunks in the visible/retained tree radius.
 4. Start with `Graphics.RenderMeshInstanced`, preallocated transforms and per-camera culling. Split batches before the Unity per-call instance limit.
 5. Implement complementary per-instance dither transitions for both LOD changes and near GameObject ↔ instanced representation changes.
-6. Spawn / enable the actual ChoppableTree and trunk colliders only as a tree enters the 12–16 m interaction bubble; retire it back to instanced representation after it exits the hysteresis band.
+6. Spawn / enable the actual ChoppableTree and trunk colliders only as a tree enters the 20 m interaction bubble; retire it back to instanced representation after it exits the 24 m hysteresis boundary.
 7. Keep the existing combined far impostors beyond the current 185.6 m chunk boundary.
 
 ### Phase 2 — use evidence to decide further work
@@ -219,6 +258,8 @@ Official Unity references:
 - GPU Resident Drawer and compatibility analysis: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
 - GPU Resident Drawer analysis / exclusions: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer-analyze
 - Rendering Profiler: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/profile-rendering/profiler-rendering
-- Graphics.RenderMeshInstanced API: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/Graphics.RenderMeshInstanced.html
+- Graphics.RenderMeshInstanced API, aggregate bounds, instance data and per-call limit: https://docs.unity3d.com/6000.7/Documentation/ScriptReference/Graphics.RenderMeshInstanced.html
+- GPU Resident Drawer update behaviour and compatibility requirements: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer
+- GPU Resident Drawer exclusion reasons: https://docs.unity.com/en-us/engine/6000.7/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer-exclusion-reasons-reference
 - ShaderLab DisableBatching tag: https://docs.unity3d.com/6000.7/Documentation/Manual/SL-SubShaderTags.html
 - BatchRendererGroup: https://docs.unity3d.com/6000.7/Documentation/Manual/batch-renderer-group.html
