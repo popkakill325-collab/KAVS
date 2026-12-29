@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 
 namespace KAVS.World.Trees
 {
@@ -15,5 +16,38 @@ namespace KAVS.World.Trees
         public float scale;
         public int variant;
         public ulong id;
+    }
+
+    /// <summary>
+    /// Single source of truth for the island tree presentation distances.
+    /// Distances are measured from the camera to the tree's LOD reference point.
+    /// The main GameWorld camera is perspective; orthographic support is kept for editor tools.
+    /// </summary>
+    public static class TreeLODPolicy
+    {
+        public const float FullDetailEnd = 50f;
+        public const float MidDetailEnd = 100f;
+        public const float ReducedDetailEnd = 180f;
+        public const float ImpostorEnd = 250f;
+
+        // Chunk mode uses a short overlap band around the mesh-to-impostor handoff.
+        public const float NearRepresentationEnter = 180f;
+        public const float NearRepresentationExit = 190f;
+
+        // A position-based cross-fade avoids time-based animation and keeps camera movement deterministic.
+        public const float CrossFadeWidth = 0.12f;
+        public const float FallbackFieldOfView = 60f;
+
+        public static float ScreenRelativeHeight(float worldSize, float distance, float fieldOfView)
+        {
+            float halfFov = Mathf.Clamp(fieldOfView, 1f, 179f) * Mathf.Deg2Rad * 0.5f;
+            float denominator = 2f * Mathf.Tan(halfFov) * Mathf.Max(0.01f, distance);
+            return Mathf.Clamp(worldSize / denominator, 0.0001f, 0.99f);
+        }
+
+        public static float ScreenRelativeHeightOrthographic(float worldSize, float orthographicSize)
+        {
+            return Mathf.Clamp(worldSize / (2f * Mathf.Max(0.01f, orthographicSize)), 0.0001f, 0.99f);
+        }
     }
 }
