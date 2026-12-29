@@ -380,6 +380,18 @@ Implemented in this follow-up:
 
 Active Asset verification: the eight current Tree Kit entries contain 5,599–5,600 LOD0 tris, 2,498–2,500 LOD1 tris, 700 LOD2 tris and a 2-triangle / 4-vertex LOD4. This verifies the serialized asset budgets, not the runtime total-vertex count or per-frame pass cost.
 
+### Chopping and per-frame component audit
+
+The project-owned tree/chopping runtime scripts were checked for hot per-frame callbacks:
+
+- `ChoppableTree` has no `Update`, `LateUpdate` or `FixedUpdate`. `PrepareForWorld` is idempotent; the detailed `TreeLink` spine adapter is created lazily on the first hit. Shake/fall work runs in coroutines only after an interaction.
+- `ChopTool` performs a `Physics.SphereCastNonAlloc` only when input is pressed and the cooldown has expired, using one fixed 32-hit buffer.
+- `GroundProbe` uses `Physics.RaycastNonAlloc` with a fixed 24-hit buffer and is event-driven rather than a per-tree Update loop.
+- `KAVSTreeWind` has one global `Update` per wind-controller object to publish the shared shader wind vector; it is not attached to each generated tree.
+- `ShrinkAway` updates only transient objects while logs/stumps/debris are being removed.
+
+No new per-tree per-frame gameplay loop was found. This narrows the persistent near-forest CPU/memory problem to the population of GameObjects, LODGroups, Renderers and gameplay components, plus the chunk publication burst—not a hidden Update method running on every tree.
+
 Static source checks passed for the new dictionary, far-buffer alignment and filtering, scratch-array reuse, LOD scalar path, shader fetch branches, metadata reuse and mesh budget validation. The active prefabs' baked transition values resolve to 35 / 80 / 140 / 250 m under the checked GameWorld FOV60 / PC lodBias2 configuration. A 108-case formula check of scale/FOV/bias compensation preserved those targets mathematically.
 
 **Still not performed:** Unity Editor compile/import, Player build result, Play Mode, visual LOD sweep, Frame Debugger, Rendering Profiler, GPU timings, FPS A/B or memory capture. No numeric FPS increase is claimed. The GitHub Actions run was pending at the source inspection checkpoint.
