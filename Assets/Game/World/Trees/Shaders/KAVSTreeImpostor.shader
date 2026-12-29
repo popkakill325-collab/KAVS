@@ -146,7 +146,6 @@ Shader "KAVS/World/Trees/Impostor"
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
@@ -163,9 +162,6 @@ Shader "KAVS/World/Trees/Impostor"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv;
                 float3 albedo = SampleViews(input, uv);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 float4 data;
                 float3 n = ViewNormal(uv, data, input.treeYaw);
                 float3 color;
@@ -196,7 +192,6 @@ Shader "KAVS/World/Trees/Impostor"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -228,9 +223,6 @@ Shader "KAVS/World/Trees/Impostor"
                 UNITY_SETUP_INSTANCE_ID(input);
                 float2 uv;
                 SampleViews(input, uv);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 return 0;
             }
             ENDHLSL
@@ -246,7 +238,6 @@ Shader "KAVS/World/Trees/Impostor"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -262,9 +253,6 @@ Shader "KAVS/World/Trees/Impostor"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv;
                 SampleViews(input, uv);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 return input.positionCS.z;
             }
             ENDHLSL
@@ -280,7 +268,6 @@ Shader "KAVS/World/Trees/Impostor"
             #pragma vertex Vert
             #pragma fragment NormalFrag
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
@@ -297,9 +284,6 @@ Shader "KAVS/World/Trees/Impostor"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float2 uv;
                 SampleViews(input, uv);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 float4 data;
                 float3 n = ViewNormal(uv, data, input.treeYaw);
                 #if defined(_GBUFFER_NORMALS_OCT)

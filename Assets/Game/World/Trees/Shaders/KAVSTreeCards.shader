@@ -172,7 +172,6 @@ Shader "KAVS/World/Trees/Cards"
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
@@ -183,9 +182,6 @@ Shader "KAVS/World/Trees/Cards"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 float shade = SampleAndClip(input);
                 float4 bark = SampleBark(input);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 float3 n = SurfaceNormal(input, bark);
                 float3 color;
                 if (input.uv.z > 0.5)
@@ -222,7 +218,6 @@ Shader "KAVS/World/Trees/Cards"
             #pragma vertex ShadowVert
             #pragma fragment ShadowFrag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -255,9 +250,6 @@ Shader "KAVS/World/Trees/Cards"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 SampleAndClip(input);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 return 0;
             }
             ENDHLSL
@@ -273,7 +265,6 @@ Shader "KAVS/World/Trees/Cards"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment DepthFrag
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -282,9 +273,6 @@ Shader "KAVS/World/Trees/Cards"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 SampleAndClip(input);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 return input.positionCS.z;
             }
             ENDHLSL
@@ -300,7 +288,6 @@ Shader "KAVS/World/Trees/Cards"
             #pragma vertex Vert
             #pragma fragment NormalFrag
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
-            #pragma multi_compile_fragment _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
@@ -310,9 +297,6 @@ Shader "KAVS/World/Trees/Cards"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 SampleAndClip(input);
-                #if defined(LOD_FADE_CROSSFADE)
-                    LODFadeCrossFade(input.positionCS);
-                #endif
                 float3 n = SurfaceNormal(input, SampleBark(input));
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 oct = PackNormalOctQuadEncode(n);
