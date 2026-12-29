@@ -19,16 +19,16 @@ namespace KAVS.World.Trees.Editor
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
-        public const string BuildRevision = "2026-12-29-r7";
+        public const string BuildRevision = "2026-12-29-r8";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
-        // LOD group order: three generated mesh levels, the LOD4 impostor, then an empty Cull level.
+        // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
         public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
         private const int ImpostorLodIndex = 3;
-        // LODGroup.size must represent the actual tree height. Scaling it down makes every
-        // screen-relative transition happen too early (the previous 0.36 multiplier made
-        // trees switch to impostors at roughly 36% of their intended distance).
-        // LOD0, LOD1, LOD2, impostor entry at 4%, and final culling at 1.2%.
-        private static readonly float[] Transitions = { 0.40f, 0.22f, 0.04f, 0.012f };
+        // LODGroup.size is a calibrated screen-size reference, not a geometry scale.
+        // 0.36 keeps the first mesh handoff near the established 5-6 m gameplay anchor.
+        // The impostor starts at 4% and remains active until Unity culls the group at 1.2%.
+        private const float LodDistanceSizeMultiplier = 0.36f;
+        private static readonly float[] Transitions = { 0.45f, 0.22f, 0.04f, 0.012f };
 
         // Kept as a code entry point for older internal callers; Tree Studio is the only user-facing build surface.
         public static void BuildForestKit()
@@ -177,7 +177,7 @@ namespace KAVS.World.Trees.Editor
                         group.SetLODs(lods);
                         // switch on tree height, not on crown width
                         group.localReferencePoint = new Vector3(0f, bounds[i] * 0.5f, 0f);
-                        group.size = bounds[i];
+                        group.size = bounds[i] * LodDistanceSizeMultiplier;
                         var info = root.AddComponent<KAVSTreeInfo>();
                         info.data = data[i];
                         var prefab = PrefabUtility.SaveAsPrefabAsset(root,
@@ -367,8 +367,8 @@ namespace KAVS.World.Trees.Editor
                     throw new InvalidOperationException("Tree " + prefab.name + " has no valid KAVSTreeData for chopping and collision.");
                 if (group.animateCrossFading || group.fadeMode != LODFadeMode.None)
                     throw new InvalidOperationException("Tree " + prefab.name + " must use hard LOD transitions without cross-fading.");
-                if (Mathf.Abs(group.size - info.data.height) > Mathf.Max(0.01f, info.data.height * 0.001f))
-                    throw new InvalidOperationException("Tree " + prefab.name + " must use its actual world height for LODGroup.size.");
+                if (Mathf.Abs(group.size - info.data.height * LodDistanceSizeMultiplier) > Mathf.Max(0.01f, info.data.height * LodDistanceSizeMultiplier * 0.001f))
+                    throw new InvalidOperationException("Tree " + prefab.name + " has an invalid calibrated LODGroup.size.");
 
                 for (int lod = 0; lod < lods.Length; lod++)
                 {
