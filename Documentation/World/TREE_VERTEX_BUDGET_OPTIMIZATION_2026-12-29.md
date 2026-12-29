@@ -44,7 +44,7 @@ The safe first lever is therefore the distance at which expensive representation
 | LOD2 end | 180 m | **140 m** |
 | Impostor end | 250 m | **250 m** |
 
-The 12% position-based CrossFade width is unchanged. The change is applied in `TreeLODPolicy`, which is consumed by both:
+The 12% position-based CrossFade width is unchanged. I also checked the active PC render configuration: `ProjectSettings/QualitySettings.asset` has `enableLODCrossFade = 1`, and its assigned pipeline GUID resolves to `Assets/Settings/PC_RPAsset.asset`, where `m_EnableLODCrossFade = 1`. CrossFade is therefore enabled in the serialized PC configuration. The change is applied in `TreeLODPolicy`, which is consumed by both:
 - Runtime `KAVSTreeChunk.ApplyDistanceLodPolicy`.
 - Editor `TreeKitBuilder` when baking fallback LOD thresholds.
 
@@ -56,7 +56,7 @@ The full-detail radius drops from 50 m to 35 m. In a uniform forest, that reduce
 
 LOD1 ends at 80 m instead of 100 m, and LOD2 ends at 140 m instead of 180 m. The existing eight-view impostor then carries the far tree silhouette. The transition ranges remain separated, monotonic and cross-faded.
 
-The end of the impostor range remains 250 m because this is the current baked material cutoff. The scene's visual props radius is four 64 m chunks (nominally 256 m); the small margin between 250 and 256 m is retained rather than changing the far shader/material contract in this patch.
+The end of the impostor range remains 250 m because this is the current baked material cutoff. The scene's visual props radius is four 64 m chunks (nominally 256 m); the small margin between 250 and 256 m is retained rather than changing the far shader/material contract in this patch. The separate switch from individual tree prefabs to a combined far-impostor mesh remains at the existing 2.9-chunk threshold (185.6 m); it was not moved in this change.
 
 ## Expected geometry effect — model, not benchmark
 
