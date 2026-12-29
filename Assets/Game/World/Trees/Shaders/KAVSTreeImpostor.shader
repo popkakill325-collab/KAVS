@@ -15,6 +15,7 @@ Shader "KAVS/World/Trees/Impostor"
         _LeafPBR ("Leaf PBR (0 = painted toon)", Range(0, 1)) = 1
         _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.22
         _LeafWrap ("Light through leaves", Range(0, 1)) = 0.5
+        _MaxViewDistance ("Maximum tree view distance", Float) = 250
     }
 
     SubShader
@@ -30,6 +31,7 @@ Shader "KAVS/World/Trees/Impostor"
         CBUFFER_START(UnityPerMaterial)
             float _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
             float _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap;
+            float _MaxViewDistance;
             float4 _AtlasScale;
         CBUFFER_END
 
@@ -50,6 +52,7 @@ Shader "KAVS/World/Trees/Impostor"
             nointerpolation float blend : TEXCOORD2;
             float fog : TEXCOORD3;
             nointerpolation float treeYaw : TEXCOORD4;
+            nointerpolation float3 treeOriginWS : TEXCOORD5;
             UNITY_VERTEX_INPUT_INSTANCE_ID
             UNITY_VERTEX_OUTPUT_STEREO
         };
@@ -86,6 +89,7 @@ Shader "KAVS/World/Trees/Impostor"
             float v = (input.row.x + input.uv.y) / input.row.y;
             o.uv = float4((viewA + input.uv.x) / 8.0, v, (viewB + input.uv.x) / 8.0, v);
             o.treeYaw = input.treeData.w;
+            o.treeOriginWS = TransformObjectToWorld(input.treeData.xyz);
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
             o.fog = ComputeFogFactor(o.positionCS.z);
@@ -101,9 +105,21 @@ Shader "KAVS/World/Trees/Impostor"
             return TransformWorldToObjectDir(toward);
         }
 
+        float TreeViewDistance(float3 treeOriginWS)
+        {
+            float3 toTree = treeOriginWS - GetCameraPositionWS();
+            return IsPerspectiveProjection() ? length(toTree) : max(0.0, dot(toTree, GetViewForwardDir()));
+        }
+
+        void ClipMaxViewDistance(Varyings input)
+        {
+            clip(_MaxViewDistance - TreeViewDistance(input.treeOriginWS));
+        }
+
         // out: colour of the two blended views and the uv of the dominant one
         float3 SampleViews(Varyings input, out float2 dominant)
         {
+            LODFadeCrossFade(input.positionCS);
             float2 uvA = input.uv.xy * _AtlasScale.xy;
             float2 uvB = input.uv.zw * _AtlasScale.xy;
             float4 a = SAMPLE_TEXTURE2D(_AlbedoMap, sampler_AlbedoMap, uvA);
@@ -147,6 +163,7 @@ Shader "KAVS/World/Trees/Impostor"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -160,6 +177,7 @@ Shader "KAVS/World/Trees/Impostor"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                ClipMaxViewDistance(input);
                 float2 uv;
                 float3 albedo = SampleViews(input, uv);
                 float4 data;
@@ -192,6 +210,7 @@ Shader "KAVS/World/Trees/Impostor"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -238,6 +257,7 @@ Shader "KAVS/World/Trees/Impostor"
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
 
@@ -251,6 +271,7 @@ Shader "KAVS/World/Trees/Impostor"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                ClipMaxViewDistance(input);
                 float2 uv;
                 SampleViews(input, uv);
                 return input.positionCS.z;
@@ -268,6 +289,7 @@ Shader "KAVS/World/Trees/Impostor"
             #pragma vertex Vert
             #pragma fragment NormalFrag
             #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Packing.hlsl"
@@ -282,6 +304,7 @@ Shader "KAVS/World/Trees/Impostor"
             {
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
+                ClipMaxViewDistance(input);
                 float2 uv;
                 SampleViews(input, uv);
                 float4 data;
