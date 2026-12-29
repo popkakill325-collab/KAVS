@@ -229,7 +229,7 @@ LOD0 vertex counts across the eight active variants are approximately 7.2k–10.
 
 ### Implemented runtime changes
 
-1. `KAVSTreeChunk` now indexes slots by stable world-tree ID. Lookup of an already materialised tree no longer walks the whole slot list; identity changes update the dictionary with reference checks so a pooled slot cannot remove another slot's mapping.
+1. `KAVSTreeChunk` now indexes slots by stable world-tree ID. Lookup of an already materialised tree no longer walks the whole slot list; identity changes update the dictionary with reference checks so a pooled slot cannot remove another slot's mapping. Free roots are held in per-variant stacks, so `FindReusable` no longer scans the complete Slot list; a per-slot membership flag prevents duplicate pushes, and the stacks are invalidated when the active Tree Kit changes.
 2. The far-impostor staging path reuses its `CombineInstance[]` scratch array instead of allocating `_farCombine.ToArray()` for every published batch. Per-tree IDs are tracked alongside combine records and pivot data; alignment is checked before mesh publication.
 3. A far batch is filtered immediately before publication against the current falling/felled tree IDs. A live falling prefab is not added again as a far impostor. The in-place compaction preserves the parallel order of combine records, IDs and per-vertex pivot data.
 4. Chunk representation uses AABB distance with 180 m enter / 190 m exit hysteresis. The previously published representation remains the hysteresis owner while a replacement is staged; this avoids rebuilding the same chunk repeatedly near one threshold. The handoff remains chunk-level, not per-tree.
