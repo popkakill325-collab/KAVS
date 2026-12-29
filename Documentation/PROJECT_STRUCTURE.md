@@ -27,7 +27,9 @@ KAVS/
 │   │   └── ExampleCharacter/Scripts/   # restored KCC movement controller source
 │   ├── HardArtcore/ShoreLine/          # integrated vendor water package
 │   ├── ThirdParty/                     # изолированные сторонние Unity assets
-│   │   └── PointGrassRenderer/          # Point Grass Renderer; см. ThirdParty/POINT_GRASS_RENDERER.md
+│   │   ├── PointGrassRenderer/          # Point Grass Renderer; см. ThirdParty/POINT_GRASS_RENDERER.md
+│   │   └── Vefects/
+│   │       └── FreeInteractiveWater/    # Free Interactive Water - URP; см. ThirdParty/FREE_INTERACTIVE_WATER_URP.md
 │   └── Settings/                       # URP assets, renderer data и volume profiles
 ├── Design/Stitch/                      # UI references, HTML mockups, design system
 ├── Documentation/
@@ -57,6 +59,7 @@ KAVS/
 - `Assets/Game/World/Trees/` — procedural tree kit, runtime data/LOD и chopping lifecycle; дерево остаётся активным до завершения падения, разделения и shrink/pool callback.
 - `Assets/HardArtcore/ShoreLine/` — vendor-код. Не удалять Demo, Editor, документацию или ресурсы только по названию: сначала проверить ссылки, пакетные зависимости и условия лицензии.
 - `Assets/ThirdParty/PointGrassRenderer/` — изолированный vendor-пакет Point Grass Renderer. Не смешивать с собственной системой `Assets/Game/World/Grass/`; runtime-интеграция не выполнена. См. `Documentation/ThirdParty/POINT_GRASS_RENDERER.md`.
+- `Assets/ThirdParty/Vefects/FreeInteractiveWater/` — изолированный Free Interactive Water - URP package. Не смешивать с `Assets/Game/World/Water/` или ShoreLine; runtime-интеграция не выполнена. См. `Documentation/ThirdParty/FREE_INTERACTIVE_WATER_URP.md`.
 - `Assets/Settings/` — сериализованные Unity assets для рендеринга; это не то же самое, что `ProjectSettings/`.
 - `Design/Stitch/` — дизайн-референсы, не runtime UI.
 - `Documentation/` — поддерживаемая документация. Датированные аудиты сохраняют исторический снимок и не заменяют проверку текущего кода.

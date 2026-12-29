@@ -38,6 +38,10 @@ KCC — единственный владелец движения персон�
 
 `Assets/ThirdParty/PointGrassRenderer/` — изолированный сторонний пакет для оценки. Он содержит собственные Runtime/Editor scripts, Shader Graph и Demo. Это не часть текущего KAVS grass runtime и не заменяет `Assets/Game/World/Grass/`. До Unity Editor compile, sample-scene проверки и GPU profiling пакет не подключать к `InfiniteTerrain` и не смешивать с KAVS Grass. Подробности и статус — `Documentation/ThirdParty/POINT_GRASS_RENDERER.md`.
 
+### Free Interactive Water - URP
+
+`Assets/ThirdParty/Vefects/FreeInteractiveWater/` — изолированный vendor-пакет Vefects (Product ID 453944). Его VFX runtime, Demo и _ Extra сохранены отдельно от текущей системы. Он не подключён к KAVS bootstrap, KCC, `Assets/Game/World/Water/` или ShoreLine. Требует Unity 6000.0.23f1+, URP 17, включённый Render Graph, выключенный Compatibility Mode, Depth Texture и Opaque Texture; см. `Documentation/ThirdParty/FREE_INTERACTIVE_WATER_URP.md`. Не использовать как замену активной воды без отдельного интеграционного и performance review.
+
 ## Art, материалы и инструменты
 
 - `Assets/Game/Art/Terrain/Island/` — исходные Terrain Albedo.

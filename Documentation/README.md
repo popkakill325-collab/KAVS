@@ -12,6 +12,7 @@
 - [Вода](World/KAVS_WATER.md) — KAVS water integration и ShoreLine.
 
 - [Point Grass Renderer](ThirdParty/POINT_GRASS_RENDERER.md) — расположение vendor-пакета, структура, ownership и статус проверки Unity 6.
+- [Free Interactive Water - URP](ThirdParty/FREE_INTERACTIVE_WATER_URP.md) — отдельное размещение, URP Render Graph requirements и статус проверки.
 
 ## Технические спецификации
 

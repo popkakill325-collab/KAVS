@@ -82,3 +82,12 @@ Attach a non-kinematic Rigidbody, a solid Collider and `KAVS/Water/Плавуч�
 - Underwater plants, fish and an authored network of generated lakes/ponds are not implemented yet.
 - The legacy `LowPoly/Water` shader and its SeaQuad are removed.
 - Unity compilation, scene rendering and in-game physics still require verification in the Unity Editor.
+
+
+## Изолированный vendor reference: Free Interactive Water - URP
+
+`Assets/ThirdParty/Vefects/FreeInteractiveWater/` содержит сторонний пакет Vefects для оценки. Он **не входит** в активный water rendering/physics path KAVS. Текущая реализация остаётся на KAVS-компонентах в `Assets/Game/World/Water/` и ShoreLine backend в `Assets/HardArtcore/ShoreLine/`.
+
+Пакет требует Unity 6000.0.23f1 или новее, URP 17, включённый Render Graph (Compatibility Mode off), Depth Texture и Opaque Texture. По инструкции поставщика сцене также нужны baked Reflection Probe с Blend Distance 0 и ambient light. Water prefab находится в `VFX/Prefabs/Vefects_Water.prefab`; пакет использует собственные `Vefects_Water`, `Water_Pass`, mask и buoyancy components. Его render passes добавляются самим компонентом воды; отдельную Renderer Feature вручную добавлять не требуется.
+
+Эта папка сохранена как isolated vendor source. Ни KAVS player, ни `KAVSWaterInteractor`, ни текущие сцены и материалы на этот API не переключены. Полная карта ассетов и статус проверки — `Documentation/ThirdParty/FREE_INTERACTIVE_WATER_URP.md`. Unity Editor/Play Mode и GPU Profiler проверки ещё не выполнены.
