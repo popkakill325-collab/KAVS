@@ -94,6 +94,17 @@ Only after all slot ownership has been committed:
 
 A chunk can be disabled/re-enabled by terrain streaming. `KAVSTreeChunk.OnEnable` reapplies the current render/collision state only to already-published roots and restores the far renderer's current `forceRenderingOff` setting.
 
+### Parent Terrain-chunk publication order
+
+The caller in `InfiniteTerrain.FinishProps` also commits the parent chunk state before calling `KAVSTreeChunk.EndApply`:
+- decide whether the tree chunk is required and create its owner if needed;
+- set `hasProps` and `hasIndividualTrees`;
+- apply the parent chunk's visual-enabled state;
+- set the desired tree-collision state;
+- only then call `EndApply` and queue any remaining per-tree work.
+
+This matters because `EndApply` can call `CompleteApply` synchronously when the new tree list is empty. The parent Terrain chunk is now already logically published before that synchronous activation path can run.
+
 ## 4. Far-impostor publication is also staged
 
 The far path previously violated the same ordering rule: `BuildFarBatch` called `Mesh.CombineMeshes`, assigned the new mesh to the active `MeshFilter`, changed `MeshRenderer` fields and enabled the renderer inside the batch-build method.
@@ -203,3 +214,4 @@ These are static source checks, not a Unity compilation.
 - `6a960a3` — use one main-light fetch in the shared toon shader.
 - `447b592` — refresh cached capsules when adopting a Tree Kit.
 - `a70f87e` — build the far impostor Mesh without mutating its published MeshRenderer; publish only after chunk commit.
+- `a1c45d3` — publish the parent Terrain chunk's props/representation flags before the tree chunk can complete synchronously.
