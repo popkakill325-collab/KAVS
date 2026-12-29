@@ -172,7 +172,10 @@ namespace KAVS.World.Trees.Chopping
                                bool interactive = true)
         {
             if (_kit != kit)
+            {
                 ClearFarAssetCache();
+                ClearReusableSlotStacks();
+            }
 
             _kit = kit;
             _isFelled = isFelled;
@@ -796,6 +799,23 @@ namespace KAVS.World.Trees.Chopping
                 return slot;
             }
             return null;
+        }
+
+        private void ClearReusableSlotStacks()
+        {
+            for (int i = 0; i < _reusableSlotsByVariant.Length; i++)
+            {
+                Stack<Slot> available = _reusableSlotsByVariant[i];
+                if (available == null)
+                    continue;
+
+                while (available.Count > 0)
+                {
+                    Slot slot = available.Pop();
+                    if (slot != null)
+                        slot.pooledForReuse = false;
+                }
+            }
         }
 
         private void PushReusable(Slot slot)
