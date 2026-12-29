@@ -19,17 +19,16 @@ namespace KAVS.World.Trees.Editor
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
-        public const string BuildRevision = "2026-12-29-r6";
+        public const string BuildRevision = "2026-12-29-r7";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: three generated mesh levels, the LOD4 impostor, then an empty Cull level.
-        public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4", "LOD_Cull" };
+        public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
         private const int ImpostorLodIndex = 3;
-        private const int CullLodIndex = 4;
         // LODGroup.size must represent the actual tree height. Scaling it down makes every
         // screen-relative transition happen too early (the previous 0.36 multiplier made
         // trees switch to impostors at roughly 36% of their intended distance).
         // LOD0, LOD1, LOD2, impostor entry at 4%, and final culling at 1.2%.
-        private static readonly float[] Transitions = { 0.40f, 0.22f, 0.065f, 0.04f, 0.012f };
+        private static readonly float[] Transitions = { 0.40f, 0.22f, 0.04f, 0.012f };
 
         // Kept as a code entry point for older internal callers; Tree Studio is the only user-facing build surface.
         public static void BuildForestKit()
@@ -156,14 +155,6 @@ namespace KAVS.World.Trees.Editor
                         var lods = new LOD[LevelNames.Length];
                         for (int lod = 0; lod < lods.Length; lod++)
                         {
-                            if (lod == CullLodIndex)
-                            {
-                                // An empty final level makes culling independent from when the
-                                // impostor first becomes active.
-                                lods[lod] = new LOD(Transitions[lod], Array.Empty<Renderer>());
-                                continue;
-                            }
-
                             var child = new GameObject(LevelNames[lod]);
                             child.transform.SetParent(root.transform, false);
                             child.AddComponent<MeshFilter>().sharedMesh = meshes[i][lod];
@@ -369,7 +360,7 @@ namespace KAVS.World.Trees.Editor
                 LODGroup group = prefab.GetComponent<LODGroup>();
                 LOD[] lods = group != null ? group.GetLODs() : null;
                 if (lods == null || lods.Length != LevelNames.Length)
-                    throw new InvalidOperationException("Tree " + prefab.name + " does not contain the four visual LODs and the final cull level.");
+                    throw new InvalidOperationException("Tree " + prefab.name + " does not contain all four visual LOD levels.");
 
                 KAVSTreeInfo info = prefab.GetComponent<KAVSTreeInfo>();
                 if (info == null || info.data == null || info.data.spine == null || info.data.spine.Length < 2)
@@ -387,13 +378,6 @@ namespace KAVS.World.Trees.Editor
                         throw new InvalidOperationException("Tree " + prefab.name + " has an outdated screen-size threshold in LOD" + lod + ".");
 
                     Renderer[] renderers = lods[lod].renderers;
-                    if (lod == CullLodIndex)
-                    {
-                        if (renderers != null && renderers.Length != 0)
-                            throw new InvalidOperationException("Tree " + prefab.name + " must keep the Cull level empty.");
-                        continue;
-                    }
-
                     if (renderers == null || renderers.Length != 1 || renderers[0] == null ||
                         renderers[0].sharedMaterial == null || renderers[0].sharedMaterial.shader == null)
                         throw new InvalidOperationException("Tree " + prefab.name + " has an incomplete LOD" + lod + ".");
