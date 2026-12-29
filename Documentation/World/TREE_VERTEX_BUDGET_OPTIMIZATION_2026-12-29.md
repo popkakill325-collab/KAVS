@@ -208,3 +208,21 @@ Official Unity references:
 No Unity Editor, Play Mode, Frame Debugger or GPU Profiler was available during this source-level change. GitHub source and generated asset YAML were inspected. The new LOD distances are committed, but the image quality and actual vertex reduction are **not yet runtime-verified**.
 
 Do not claim the 17M total is fixed until a Frame Debugger capture shows which renderers contribute it and a like-for-like before/after capture confirms the change.
+
+
+## Follow-up — r12 staging and foliage lighting update (2026-12-29)
+
+The earlier Tree Kit notes in this document reference build revision `2026-12-29-r11`. That was the revision used for the LOD-bias correction at the time of the original audit. It has since been superseded by `2026-12-29-r12`.
+
+The r12 follow-up:
+- isolates streamed tree instances beneath an inactive staging parent;
+- keeps near-tree Renderer / GRD and trunk Collider state untouched during ApplySpawn;
+- commits the completed slot layout before activating near tree Renderers;
+- prepares far impostor mesh data in a staging Mesh and only switches the published far MeshRenderer after the chunk commit;
+- removes the duplicate PBR leaf-lighting branch from Tree Cards, Tree Impostor and chopped foliage;
+- retains the shared toon foliage path, original bark PBR, existing tree meshes, atlases, crown geometry and placement;
+- uses one shadow-aware `GetMainLight` call inside the shared foliage toon function.
+
+Tree Kit r12 must be baked and applied through Tree Studio so the current material properties are regenerated. The source change alone does not update the active Resources Kit.
+
+No Unity compilation, shader import, Play Mode, visual A/B, Rendering Profiler or Frame Debugger capture was run for this follow-up. No runtime FPS gain is claimed. See `Documentation/World/TREE_GRD_STAGING_AND_SINGLE_PATH_LIGHTING_2026-12-29.md` for the detailed implementation record.
