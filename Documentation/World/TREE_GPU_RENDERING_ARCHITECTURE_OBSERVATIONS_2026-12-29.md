@@ -35,7 +35,7 @@ The editor-only `KAVSTreeForest` / **Add Test Forest To Scene** path is a separa
 
 ### 3.1 Interactive / near representation
 
-Inside the 1.5-chunk interactive radius, `KAVSTreeChunk` creates or reuses individual prefabs from the Tree Kit.
+Inside the 2.9-chunk near-representation radius (185.6 m for 64 m chunks), `KAVSTreeChunk` creates or reuses individual prefabs from the Tree Kit. The test is based on the nearest point of the chunk AABB to the player/interaction anchor, not the chunk's lower-left coordinate.
 
 Each tree has:
 
@@ -49,18 +49,20 @@ The current builder defines four LODGroup entries in this order:
 
 | LOD entry | Representation | Generator target | Screen-height transition |
 |---|---|---:|---:|
-| LOD0 | Full generated bark and foliage mesh | 5,600 tris | 55% |
+| LOD0 | Full generated bark and foliage mesh | 5,600 tris | 45% |
 | LOD1 | Reduced generated mesh | 2,500 tris | 22% |
-| LOD2 | Reduced generated mesh | 700 tris | 6.5% |
-| LOD4 | Eight-view impostor, two-triangle quad | 2 tris | 1.2% cull threshold |
+| LOD2 | Reduced generated mesh | 700 tris | 4% (impostor entry) |
+| LOD4 | Eight-view impostor, two-triangle quad | 2 tris | 1.2% (group cull boundary) |
 
-The names deliberately skip LOD3: the last entry is named LOD4. The source uses static cross-fading (`LODGroup.animateCrossFading = false`) and a non-zero static fade width. The builder validates the LOD count, renderer/mesh/material references, shader assignment, and fade settings.
+The names deliberately skip LOD3: the last visual entry is named LOD4. `LODGroup.size` is calibrated to `treeHeight * 0.36`; this is a screen-size reference and does not scale the rendered meshes. It preserves the established near-detail handoff around 5–7 m while the lower 4% impostor threshold moves billboard use to the intended distant range. The impostor remains active between 4% and 1.2%; Unity culls the group below the last threshold.
+
+The current builder uses hard LOD transitions: `LODGroup.fadeMode = None`, `animateCrossFading = false`, and `fadeTransitionWidth = 0` for every level. The Cards and Impostor shaders do not compile or call `LODFadeCrossFade` in forward, shadow, depth, or depth-normal passes. This deliberately removes translucent/dithered foliage during LOD handoffs. The builder validates the four visual levels, thresholds, calibrated size, renderer/mesh/material references, and shader assignment.
 
 These are generator target budgets. They are not measurements of the actual visible triangle count in a captured scene.
 
 ### 3.2 Far representation
 
-Outside the interactive radius, the same deterministic placements are represented by baked LOD4 impostors rather than individual prefab GameObjects.
+Outside the 2.9-chunk near radius, the same deterministic placements are represented by baked LOD4 impostors rather than individual prefab GameObjects. The serialized world scene currently limits tree placement to `treeRadius = 4` chunks (256 m). The 2.9-chunk switch is deliberately inside that radius so the combined-impostor representation takes over only after the individual LODGroup has already reached its impostor band for normal tree scales.
 
 `KAVSTreeChunk.ApplyFarImpostor()` stages one `CombineInstance` per selected tree. `BuildFarBatch()` combines the source impostor meshes into one dynamic mesh and publishes it through one `MeshFilter` + `MeshRenderer` owned by the Terrain chunk.
 
@@ -148,10 +150,11 @@ A second custom GPU culling/indirect-rendering system would duplicate part of th
 
 ## 7. Bounds and wind checks still required
 
-Two source-level details deserve targeted validation, but are not declared defects by this audit:
+Three source-level checks remain for runtime validation:
 
 1. Near generated meshes call `RecalculateBounds()` and then expand the result by `(cardReach + 0.6f) * 2`. Foliage-card corners are expanded in the vertex shader and wind also deforms vertices. Validate that the current margin prevents camera-edge/shadow popping at the project's highest supported wind settings and smallest tree scales. Palm fronds use solid geometry rather than the standard card path and should be included in the test.
 2. Far impostor bounds explicitly add 1.1 m horizontal and 0.05 m vertical padding. Validate the margin against the maximum supported global wind and material wind amount for all seven species, including the billboard's view changes.
+3. Tree placement used the continuous `WorldField.Height`, while Unity Terrain renders its sampled 65×65 heightmap with interpolation. The runtime tree apply queue now samples `TerrainData.GetInterpolatedHeight` for each spawn before publishing either the near prefab or far impostor, so the tree pivot follows the rendered surface rather than a different analytic height. Confirm that slopes, all species, and far billboard pivots now sit correctly in Play Mode.
 
 Do not enlarge every tree's bounds indiscriminately: excessive bounds reduce culling efficiency. Change a margin only after a reproducible culling pop is captured.
 
@@ -163,7 +166,7 @@ Use the real island scene and the active PC quality level. Keep seed, tree densi
 2. **Rendering Profiler:** capture representative frames after the forest has streamed in. Record GRD coverage, excluded renderer count/reasons, GRD pipeline timings, batches, SetPass calls, CPU main-thread time, GPU frame time, vertices and triangles.
 3. **Frame Debugger:** inspect Hybrid Batch Group events and the GRD Exclusion Cause for tree draws. Check LOD0/LOD1/LOD2 child renderers separately; do not infer coverage from the parent prefab.
 4. **Rendering Debugger:** use Batching Type to distinguish GPU Resident Drawer, SRP Batcher, and unbatched renderers. Confirm actual events in Frame Debugger rather than relying only on predicted colours.
-5. **Near/far boundary:** walk and rotate around the 1.5-chunk transition. Check no missing representation, duplicate trees, LOD pop, or stale chunk bounds.
+5. **Near/far boundary:** walk and rotate around the 2.9-chunk AABB-distance transition. Confirm the individual prefab LOD4 and the far combined impostor produce the same silhouette and pivot, with no gaps, duplicates, or sudden representation change.
 6. **Occlusion and frustum:** look through dense canopy and around terrain/rock occluders. Confirm near trees are culled at useful granularity and far chunks are not drawn unnecessarily when outside the view.
 7. **Wind and palms:** test all seven species at default and maximum supported wind, including silhouette edges and shadow passes.
 8. **Felling:** chop a near tree, observe the temporary MaterialPropertyBlock state, complete felling, then allow the pooled/reused tree to return. Confirm the normal standing renderer path recovers and trunk colliders remain correct.
