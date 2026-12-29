@@ -125,7 +125,7 @@ namespace KAVS.World.Trees.Editor
                     bounds[i] = shape.height;
                     var facts = ScriptableObject.CreateInstance<KAVSTreeData>();
                     facts.name = id + "_Data";
-                    facts.Fill(shape);
+                    facts.Fill(shape, levels[0]);
                     data[i] = Save(facts, folder + "/" + id + "_Data.asset");
                 }
 
@@ -397,8 +397,28 @@ namespace KAVS.World.Trees.Editor
                         throw new InvalidOperationException("Tree " + prefab.name + " has an incomplete LOD" + lod + ".");
 
                     MeshFilter filter = renderers[0].GetComponent<MeshFilter>();
-                    if (filter == null || filter.sharedMesh == null || filter.sharedMesh.vertexCount == 0)
+                    Mesh mesh = filter != null ? filter.sharedMesh : null;
+                    if (mesh == null || mesh.vertexCount == 0 || mesh.subMeshCount <= 0)
                         throw new InvalidOperationException("Tree " + prefab.name + " has no valid mesh in LOD" + lod + ".");
+
+                    int triangleCount = 0;
+                    for (int subMesh = 0; subMesh < mesh.subMeshCount; subMesh++)
+                        triangleCount += (int)(mesh.GetIndexCount(subMesh) / 3UL);
+
+                    if (lod == ImpostorLodIndex)
+                    {
+                        if (triangleCount != 2 || mesh.vertexCount != 4)
+                            throw new InvalidOperationException("Tree " + prefab.name +
+                                " LOD4 must remain a two-triangle, four-vertex impostor.");
+                    }
+                    else
+                    {
+                        TreeDetail detail = (TreeDetail)lod;
+                        if (triangleCount < GameTreeGenerator.MinTriangles(detail) ||
+                            triangleCount > GameTreeGenerator.MaxTriangles(detail))
+                            throw new InvalidOperationException("Tree " + prefab.name + " LOD" + lod +
+                                " is outside its generated triangle budget (" + triangleCount + ").");
+                    }
 
                     string expectedShader = lod == ImpostorLodIndex
                         ? "KAVS/World/Trees/Impostor"
