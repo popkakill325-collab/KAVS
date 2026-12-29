@@ -15,12 +15,12 @@ MonoBehaviour:
   activeMaskVersion: 1
   activeSpeciesMask: 127
   entryLayoutVersion: 2
-  buildId: 20261229_144435_373_f36bec92
-  generatedRoot: Assets/Game/World/Trees/Generated/TreeKits/Build_20261229_144435_373_f36bec92
-  sourceFingerprint: 02695e596358d8188df0e1939ad6c281
-  builtUtc: 2026-12-29T14:45:26.8187054Z
+  buildId: 20261229_173836_888_e393204d
+  generatedRoot: Assets/Game/World/Trees/Generated/TreeKits/Build_20261229_173836_888_e393204d
+  sourceFingerprint: d943daabf533470a10268b4291214994
+  builtUtc: 2026-12-29T17:39:27.7444874Z
   entries:
-  - prefab: {fileID: 607493113345967249, guid: c773bfc22131c3944b797b98be64de84, type: 3}
+  - prefab: {fileID: 2487764762682465951, guid: ef24ffa9b601ab345b634a40448f6395, type: 3}
     settings:
       species: 0
       seed: 86028
@@ -35,7 +35,7 @@ MonoBehaviour:
       colorway: 0
       leafTint: {r: 1, g: 1, b: 1, a: 1}
       barkTint: {r: 1, g: 1, b: 1, a: 1}
-  - prefab: {fileID: 4240346416958142402, guid: 64b6e3aa124e68d4ea6c191b8e35d9e8, type: 3}
+  - prefab: {fileID: 1146849464468467980, guid: 7f86fde9444bad14cbc103343b8b7fb8, type: 3}
     settings:
       species: 1
       seed: 3
@@ -50,7 +50,7 @@ MonoBehaviour:
       colorway: 0
       leafTint: {r: 1, g: 1, b: 1, a: 1}
       barkTint: {r: 1, g: 1, b: 1, a: 1}
-  - prefab: {fileID: 122028571606061374, guid: eb0acc6f8c36abb48b6a82aee4253e02, type: 3}
+  - prefab: {fileID: 3903594203713509766, guid: e5d1f0f3c64b8324992981736723e4e7, type: 3}
     settings:
       species: 2
       seed: 3
@@ -65,7 +65,7 @@ MonoBehaviour:
       colorway: 0
       leafTint: {r: 1, g: 1, b: 1, a: 1}
       barkTint: {r: 1, g: 1, b: 1, a: 1}
-  - prefab: {fileID: 4667710045286815098, guid: c76cfd685ac63244a98fc92201a1eecf, type: 3}
+  - prefab: {fileID: 1763453866337929217, guid: d117500c7c1d00a44be9ca367c50ed21, type: 3}
     settings:
       species: 3
       seed: 3
@@ -80,7 +80,7 @@ MonoBehaviour:
       colorway: 0
       leafTint: {r: 1, g: 1, b: 1, a: 1}
       barkTint: {r: 1, g: 1, b: 1, a: 1}
-  - prefab: {fileID: 654141027758388835, guid: c12127b7d34f0ac479d231d11427c2c4, type: 3}
+  - prefab: {fileID: 1020263097472704398, guid: 977e27ab68bc97f46b885b893fb06792, type: 3}
     settings:
       species: 4
       seed: 3
@@ -95,7 +95,7 @@ MonoBehaviour:
       colorway: 0
       leafTint: {r: 1, g: 1, b: 1, a: 1}
       barkTint: {r: 1, g: 1, b: 1, a: 1}
-  - prefab: {fileID: 936652968581210452, guid: 4d610959f85ce0f44aca80f5d7af9b41, type: 3}
+  - prefab: {fileID: 4617892192625417661, guid: ccaca5d021efebe4ab4245a255800fa9, type: 3}
     settings:
       species: 5
       seed: 3
@@ -110,7 +110,7 @@ MonoBehaviour:
       colorway: 0
       leafTint: {r: 1, g: 1, b: 1, a: 1}
       barkTint: {r: 1, g: 1, b: 1, a: 1}
-  - prefab: {fileID: 3183828043587138233, guid: 767b578e3910a414bb204021ee4a3fc9, type: 3}
+  - prefab: {fileID: 8994046394165293245, guid: 322dd182e5fd094498c737b36e3e92ba, type: 3}
     settings:
       species: 6
       seed: 3
@@ -125,7 +125,7 @@ MonoBehaviour:
       colorway: 0
       leafTint: {r: 1, g: 1, b: 1, a: 1}
       barkTint: {r: 1, g: 1, b: 1, a: 1}
-  - prefab: {fileID: 3733347831771195851, guid: 900082fdc5e1e754eaaed061e4286847, type: 3}
+  - prefab: {fileID: 4782834516675531177, guid: 086256635850bce49a1deca64a70329b, type: 3}
     settings:
       species: 6
       seed: 11

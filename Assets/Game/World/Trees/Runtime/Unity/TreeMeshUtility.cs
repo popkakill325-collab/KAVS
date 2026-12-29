@@ -43,6 +43,16 @@ namespace KAVS.World.Trees
             mesh.uv = new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) };
             var r = new Vector2(row, rows);
             mesh.uv2 = new[] { r, r, r, r };
+
+            // KAVSTreeImpostor.shader always reads TEXCOORD2 as float4 treeData.
+            // A standalone prefab LOD4 uses its GameObject transform as the pivot, so
+            // this channel must be explicitly zero. The far-chunk combiner overwrites
+            // the same channel with per-tree pivot/yaw after CombineMeshes.
+            mesh.SetUVs(2, new List<Vector4>(4)
+            {
+                Vector4.zero, Vector4.zero, Vector4.zero, Vector4.zero
+            });
+
             mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             // the shader turns the quad around Y, so the bounds must cover every facing
             mesh.bounds = new Bounds(new Vector3(0f, (frame.yMin + frame.yMax) * 0.5f, 0f),

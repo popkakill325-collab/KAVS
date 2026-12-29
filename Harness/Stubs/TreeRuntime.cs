@@ -84,6 +84,9 @@ namespace KAVS.World.Trees.Chopping
                                Action<ulong> markFelled, bool interactive = true) { }
         public void Enqueue(TreeSpawnData spawn) { }
         public void EndApply() { }
+        // Terrain spawn-height alignment belongs to the Unity runtime; this boundary stub
+        // exposes the signature so Terrain algorithms can compile without simulating tree physics.
+        public void SetTerrainSurface(TerrainData terrainData, float baseHeight, float chunkSize) { }
         public void SetCollisionEnabled(bool enabled) { }
         public void SetRenderingEnabled(bool enabled) { }
         public bool PumpOne() => false;
