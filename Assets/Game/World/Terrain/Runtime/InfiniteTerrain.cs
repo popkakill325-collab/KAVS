@@ -293,7 +293,9 @@ namespace KAVS.World
         const int MaxTreeSpawnsPerFrame = 24;
         // Keep individual LODGroup trees active through their natural LOD4 transition.
         // At 2.5 chunks (160 m), most species are already at or entering the 4% impostor band.
-        const float InteractiveTreeRadius = 2.5f;
+        // Near prefab LODGroups stay active to almost 3 chunks (185.6 m).
+        // Far combined impostors are used only once the whole Terrain tile is outside this radius.
+        const float InteractiveTreeRadius = 2.9f;
         const double RefreshWorkBudgetMilliseconds = 0.45;
 
         static int GetTerrainAlphamapResolution() => UnityTerrainAlphamapResolution;
@@ -351,6 +353,7 @@ namespace KAVS.World
         int2 lastCenter;
         int2 collisionAnchorCenter;
         int2 lastCollisionAnchorCenter;
+        Vector3 treeInteractionLocalPosition;
         bool hasCollisionAnchor;
         bool lastHasCollisionAnchor;
         bool requestRebuild = true, first = true;
@@ -532,6 +535,8 @@ namespace KAVS.World
 
             int2 c = WorldToChunk(target.position);
             hasCollisionAnchor = colliders && collisionAnchor != null;
+            Transform treeInteractionTarget = hasCollisionAnchor ? collisionAnchor : target;
+            treeInteractionLocalPosition = transform.InverseTransformPoint(treeInteractionTarget.position);
             if (hasCollisionAnchor)
                 collisionAnchorCenter = WorldToChunk(collisionAnchor.position);
 
@@ -1159,8 +1164,25 @@ namespace KAVS.World
 
         bool IsIndividualTreesWanted(int2 coord)
         {
-            int2 interactionCenter = hasCollisionAnchor ? collisionAnchorCenter : lastCenter;
-            return D2(coord, interactionCenter) <= InteractiveTreeRadius * InteractiveTreeRadius;
+            // A chunk coordinate is its lower-left origin, not its center. Measuring only
+            // integer chunk distance let far impostors appear much closer when the player
+            // stood near the far edge of the current chunk. Use distance to the chunk AABB.
+            double minX = (double)coord.x * chunkSize;
+            double minZ = (double)coord.y * chunkSize;
+            double maxX = minX + chunkSize;
+            double maxZ = minZ + chunkSize;
+            double dx = treeInteractionLocalPosition.x < minX
+                ? minX - treeInteractionLocalPosition.x
+                : treeInteractionLocalPosition.x > maxX
+                    ? treeInteractionLocalPosition.x - maxX
+                    : 0.0;
+            double dz = treeInteractionLocalPosition.z < minZ
+                ? minZ - treeInteractionLocalPosition.z
+                : treeInteractionLocalPosition.z > maxZ
+                    ? treeInteractionLocalPosition.z - maxZ
+                    : 0.0;
+            double radius = InteractiveTreeRadius * chunkSize;
+            return dx * dx + dz * dz <= radius * radius;
         }
 
         void SetChunkVisualsEnabled(Chunk chunk, bool enabled)
