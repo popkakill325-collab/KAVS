@@ -1780,17 +1780,35 @@ namespace KAVS.World.Trees.Editor
                 return;
 
             library.version = 3;
+            string temporaryPath = LibraryFullPath + ".tmp";
             try
             {
                 string directory = Path.GetDirectoryName(LibraryFullPath);
                 if (!string.IsNullOrEmpty(directory))
                     Directory.CreateDirectory(directory);
-                File.WriteAllText(LibraryFullPath, JsonUtility.ToJson(library, true) + Environment.NewLine);
+
+                // Finish the full payload before replacing the live file. The temporary file
+                // stays on the same volume so the final replace is atomic on supported filesystems.
+                File.WriteAllText(temporaryPath, JsonUtility.ToJson(library, true) + Environment.NewLine);
+                if (File.Exists(LibraryFullPath))
+                    File.Replace(temporaryPath, LibraryFullPath, null);
+                else
+                    File.Move(temporaryPath, LibraryFullPath);
             }
             catch (Exception exception)
             {
+                try
+                {
+                    if (File.Exists(temporaryPath))
+                        File.Delete(temporaryPath);
+                }
+                catch (Exception cleanupException)
+                {
+                    Debug.LogWarning("[KAVS Tree Studio] Could not remove temporary Library file: " + cleanupException.Message);
+                }
+
                 Debug.LogError("[KAVS Tree Studio] Failed to save " + LibraryPath + ".\n" + exception);
-                statusMessage = "Library save failed. Check file permissions and the Unity Console.";
+                statusMessage = "Library save failed. The previous Library file was kept when possible. Check file permissions and the Unity Console.";
             }
         }
 
