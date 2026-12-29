@@ -102,7 +102,7 @@ Current code removes collider work from `ConfigureWorldIdentity` entirely. `Appl
 
 The collision policy is also chunk-based:
 - `colliderRadius = 2` means about 13 chunk coordinates can request terrain/tree collision around the centre.
-- `InteractiveTreeRadius = 2.9` can retain individual tree GameObjects across about 37 chunk squares.
+- At the original audit point, the fixed 2.9-chunk threshold could retain individual tree GameObjects across about 37 chunk squares. The current implementation uses AABB enter/exit hysteresis at 180 / 190 m; the large near-object working set remains.
 - Therefore most individually represented tree chunks are outside the collision circle. The runtime already has a large population of individual tree GameObjects that should never need PhysX trunk capsules.
 
 ### B. Component arrays and renderer resets are repeated on pooled trees
@@ -247,7 +247,7 @@ The existing far-impostor combined mesh remains the long-range fallback in the f
 4. Start with `Graphics.RenderMeshInstanced`, preallocated transforms and per-camera culling. Split batches before the Unity per-call instance limit.
 5. Implement complementary per-instance dither transitions for both LOD changes and near GameObject ↔ instanced representation changes.
 6. Spawn / enable the actual ChoppableTree and trunk colliders only as a tree enters the 20 m interaction bubble; retire it back to instanced representation after it exits the 24 m hysteresis boundary.
-7. Keep the existing combined far impostors beyond the current 185.6 m chunk boundary.
+7. Keep the existing combined far impostors beyond the current chunk-level 180 / 190 m hysteresis handoff.
 
 ### Phase 2 — use evidence to decide further work
 - If GRD Pipeline / renderer registration was the hitch source, the reduction in live GameObjects and LODGroups should address the correct CPU work.
@@ -257,7 +257,7 @@ The existing far-impostor combined mesh remains the long-range fallback in the f
 
 ## 9. Expected outcome — architectural targets, not measured promises
 
-The goal is to make the count of live interactive tree GameObjects proportional to trees near the player, rather than trees in a 185.6 m radius. The rest of the forest should be represented by a small number of variant/LOD instanced groups.
+The goal is to make the count of live interactive tree GameObjects proportional to trees inside a much smaller interaction bubble, rather than every tree in chunks within the current 180 / 190 m near/far hysteresis band. The rest of the forest should be represented by a small number of variant/LOD instanced groups.
 
 This should materially reduce:
 - GameObject and component creation during chunk streaming.
@@ -344,7 +344,7 @@ Implemented:
 
 ### Required editor action and validation status
 
-The Active Tree Kit must be rebuilt and applied through Tree Studio so the r12 Cards/Impostor material settings and shader property layout are regenerated. Do not expect the active Resources Kit to update itself merely because the source revision changed.
+The r13 Active Tree Kit and impostor assets were regenerated in user commit `220` and are already the active Resources Kit. The follow-up runtime/shader changes in this branch do not change baked mesh or material properties, so no additional Tree Studio bake is required for these changes. Restart Play Mode/world setup after Unity has imported the current branch so the runtime captures the updated assets.
 
 Static source checks completed:
 - New tree creation / ApplySpawn contains no Renderer visibility or Collider activation operations.
