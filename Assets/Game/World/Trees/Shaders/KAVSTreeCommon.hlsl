@@ -80,24 +80,6 @@ half3 SPLit(float3 albedo, float3 n, float3 positionWS, float4 positionCS, float
     return UniversalFragmentPBR(data, surface).rgb;
 }
 
-// Foliage: PBR plus the light a thin leaf lets through (wrapped diffuse and a glow against the sun).
-half3 SPLitLeaf(float3 albedo, float3 n, float3 positionWS, float4 positionCS, float ao, float fog,
-                float smoothness, float wrap, float shadowStrength, float backLight)
-{
-    Light probe = GetMainLight();
-    float4 shadowCoord = TransformWorldToShadowCoord(positionWS + probe.direction * 0.35);
-    float3 color = SPLit(albedo, n, positionWS, positionCS, shadowCoord, smoothness, ao, fog);
-
-    Light sun = GetMainLight(shadowCoord, positionWS, half4(1, 1, 1, 1));
-    float shadow = lerp(1.0, sun.shadowAttenuation, shadowStrength) * sun.distanceAttenuation;
-    float ndl = dot(n, sun.direction);
-    float through = saturate((ndl + wrap) / (1.0 + wrap)) - saturate(ndl);
-    float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
-    float back = pow(saturate(-dot(v, sun.direction)), 4.0) * backLight;
-    color += albedo * sun.color * ((through + back) * shadow * ao);
-    return color;
-}
-
 float3 SPToLinear(float3 c)
 {
 #if defined(UNITY_COLORSPACE_GAMMA)
