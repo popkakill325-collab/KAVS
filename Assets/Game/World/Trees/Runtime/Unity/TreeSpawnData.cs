@@ -25,9 +25,12 @@ namespace KAVS.World.Trees
     /// </summary>
     public static class TreeLODPolicy
     {
-        public const float FullDetailEnd = 50f;
-        public const float MidDetailEnd = 100f;
-        public const float ReducedDetailEnd = 180f;
+        // Keep the expensive geometry only while it materially contributes to the image.
+        // LOD0/1/2 preserve the authored canopy; the existing 8-view impostor carries the forest
+        // through the far individual-tree range without reducing placement density or crown size.
+        public const float FullDetailEnd = 35f;
+        public const float MidDetailEnd = 80f;
+        public const float ReducedDetailEnd = 140f;
         public const float ImpostorEnd = 250f;
 
         // Chunk mode uses a short overlap band around the mesh-to-impostor handoff.
