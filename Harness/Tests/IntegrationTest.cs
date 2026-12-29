@@ -158,6 +158,61 @@ public static class Program
         return false;
     }
 
+    static void TreeRepresentationHysteresisTest()
+    {
+        var active = (IDictionary)Get(terrain, "active");
+        var coord = new Unity.Mathematics.int2(0, 0);
+        if (!active.Contains(coord))
+        {
+            Check("tree representation handoff uses enter/exit hysteresis",
+                false, "chunk (0,0) was not resident");
+            return;
+        }
+
+        object chunk = active[coord];
+        bool oldHasProps = (bool)Get(chunk, "hasProps");
+        bool oldIndividualMode = (bool)Get(chunk, "hasIndividualTrees");
+        Vector3 oldPosition = (Vector3)Get(terrain, "treeInteractionLocalPosition");
+        bool initialOutsideEnter, farInsideEnter, farOutsideEnter, nearInsideExit, nearOutsideExit;
+
+        bool WantedAtDistance(float distance, bool hasProps, bool individual)
+        {
+            Set(chunk, "hasProps", hasProps);
+            Set(chunk, "hasIndividualTrees", individual);
+            Set(terrain, "treeInteractionLocalPosition",
+                new Vector3(terrain.chunkSize + distance, 0f, terrain.chunkSize * 0.5f));
+            return (bool)Call("IsIndividualTreesWanted", coord);
+        }
+
+        try
+        {
+            // The test chunk spans [0, chunkSize] in XZ; placing the anchor beyond +X
+            // makes the supplied distance equal to the nearest point on its AABB.
+            initialOutsideEnter = !WantedAtDistance(
+                TreeLODPolicy.NearRepresentationEnter + 1f, false, false);
+            farInsideEnter = WantedAtDistance(
+                TreeLODPolicy.NearRepresentationEnter - 1f, true, false);
+            farOutsideEnter = !WantedAtDistance(
+                TreeLODPolicy.NearRepresentationEnter + 1f, true, false);
+            nearInsideExit = WantedAtDistance(
+                TreeLODPolicy.NearRepresentationExit - 1f, true, true);
+            nearOutsideExit = !WantedAtDistance(
+                TreeLODPolicy.NearRepresentationExit + 1f, true, true);
+        }
+        finally
+        {
+            Set(chunk, "hasProps", oldHasProps);
+            Set(chunk, "hasIndividualTrees", oldIndividualMode);
+            Set(terrain, "treeInteractionLocalPosition", oldPosition);
+        }
+
+        Check("tree representation handoff uses enter/exit hysteresis",
+            initialOutsideEnter && farInsideEnter && farOutsideEnter &&
+            nearInsideExit && nearOutsideExit,
+            "far enters at " + TreeLODPolicy.NearRepresentationEnter +
+            " m; near exits at " + TreeLODPolicy.NearRepresentationExit + " m");
+    }
+
     static void TreeRepresentationRefreshQueueTest()
     {
         var active = (IDictionary)Get(terrain, "active");
@@ -513,6 +568,7 @@ public static class Program
             "visible=" + terrain.EffectiveViewRadius + " preload=" + terrain.EffectivePreloadRadius +
             " margin=" + terrain.terrainPreloadMargin);
 
+        TreeRepresentationHysteresisTest();
         TreeRepresentationRefreshQueueTest();
 
         int pooledBeforeShutdown = Count(Get(terrain, "terrainBufferPool"));
