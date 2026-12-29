@@ -59,6 +59,8 @@ namespace KAVS.World.Trees.Chopping
         // Number of trees in the currently published far mesh. Keep this separate from
         // _farCombine, which is staging data and is cleared before a replacement is ready.
         private int _publishedFarTreeCount;
+        private int _preparedFarTreeCount;
+        private bool _preparedFarBatchReady;
         private Mesh _farMesh;
         private Mesh _farStagingMesh;
         private bool _warnedMissingFarImpostor;
@@ -101,6 +103,9 @@ namespace KAVS.World.Trees.Chopping
                 ApplyRenderingState(slot);
                 ApplyCollisionState(slot);
             }
+
+            if (_farMeshRenderer != null && _farBatchObject != null && _farBatchObject.activeSelf)
+                _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
         }
 
         public bool HasPending => _pendingReady && _pendingCursor < _pending.Count;
@@ -170,6 +175,8 @@ namespace KAVS.World.Trees.Chopping
             _farCombine.Clear();
             _farTreeData.Clear();
             _hasFarBounds = false;
+            _preparedFarTreeCount = 0;
+            _preparedFarBatchReady = false;
 
             for (int i = 0; i < _slots.Count; i++)
             {
@@ -545,12 +552,14 @@ namespace KAVS.World.Trees.Chopping
 
         private bool BuildFarBatch()
         {
-            // An empty far layout is valid (all records may have been felled or excluded).
+            // Build only the inactive staging Mesh here. The published MeshRenderer must
+            // keep rendering the previous committed far layout until CompleteApply commits.
+            _preparedFarBatchReady = false;
+            _preparedFarTreeCount = 0;
+
             if (_farCombine.Count == 0)
             {
-                if (_farMeshRenderer != null)
-                    _farMeshRenderer.enabled = false;
-                _publishedFarTreeCount = 0;
+                _preparedFarBatchReady = true;
                 return true;
             }
 
@@ -562,11 +571,6 @@ namespace KAVS.World.Trees.Chopping
 
             EnsureFarBatchObjects();
             Mesh staging = _farStagingMesh;
-            Mesh previousFilterMesh = _farMeshFilter.sharedMesh;
-            Material previousMaterial = _farMeshRenderer.sharedMaterial;
-            ShadowCastingMode previousShadowMode = _farMeshRenderer.shadowCastingMode;
-            bool previousForceRenderingOff = _farMeshRenderer.forceRenderingOff;
-            bool previousRendererEnabled = _farMeshRenderer.enabled;
             try
             {
                 staging.Clear(false);
@@ -585,38 +589,58 @@ namespace KAVS.World.Trees.Chopping
                 if (_hasFarBounds)
                     staging.bounds = _farBounds;
 
-                // Prepare renderer state before changing the published mesh reference.
-                _farMeshRenderer.sharedMaterial = _farMaterial;
-                _farMeshRenderer.shadowCastingMode = ShadowCastingMode.Off;
-                _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
-                _farMeshFilter.sharedMesh = staging;
-                _farMeshRenderer.enabled = staging.vertexCount > 0;
-
-                Mesh previousPublished = _farMesh;
-                _farMesh = staging;
-                _farStagingMesh = previousPublished;
-                _publishedFarTreeCount = _farMeshRenderer.enabled ? _farCombine.Count : 0;
+                _preparedFarTreeCount = _farCombine.Count;
+                _preparedFarBatchReady = true;
                 return true;
             }
             catch (Exception exception)
             {
-                _applyFailureReason = "Far impostor batch build failed: " + exception.Message;
-
-                // Restore every published renderer reference/state before releasing staging data.
-                // This also covers failures after the filter was switched but before the mesh swap completed.
-                _farMeshFilter.sharedMesh = previousFilterMesh;
-                _farMeshRenderer.sharedMaterial = previousMaterial;
-                _farMeshRenderer.shadowCastingMode = previousShadowMode;
-                _farMeshRenderer.forceRenderingOff = previousForceRenderingOff;
-                _farMeshRenderer.enabled = previousRendererEnabled;
-
+                _applyFailureReason = "Far tree batch staging failed: " + exception.Message;
                 try { staging.Clear(false); }
-                catch (Exception clearException)
-                {
-                    Debug.LogException(clearException, this);
-                }
+                catch (Exception clearException) { Debug.LogException(clearException, this); }
                 return false;
             }
+        }
+
+        private void PublishFarBatch()
+        {
+            if (!_preparedFarBatchReady)
+                return;
+
+            if (_preparedFarTreeCount <= 0)
+            {
+                // Empty far layouts are published only after the new chunk ownership is committed.
+                if (_farMeshRenderer != null)
+                    _farMeshRenderer.enabled = false;
+                _publishedFarTreeCount = 0;
+                _preparedFarBatchReady = false;
+                return;
+            }
+
+            if (_farBatchObject == null || _farMeshFilter == null || _farMeshRenderer == null ||
+                _farStagingMesh == null || _farStagingMesh.vertexCount <= 0)
+            {
+                _applyFailureReason = "A prepared far tree batch is missing its MeshRenderer or staging Mesh.";
+                Debug.LogError("[KAVS Trees] " + _applyFailureReason, this);
+                return;
+            }
+
+            // The new Mesh and Renderer state are published only after the slot layout commit.
+            _farMeshRenderer.sharedMaterial = _farMaterial;
+            _farMeshRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            _farMeshRenderer.forceRenderingOff = !_renderingEnabled;
+            _farMeshFilter.sharedMesh = _farStagingMesh;
+            _farMeshRenderer.enabled = true;
+
+            Mesh previousPublished = _farMesh;
+            _farMesh = _farStagingMesh;
+            _farStagingMesh = previousPublished;
+            _publishedFarTreeCount = _preparedFarTreeCount;
+            _preparedFarBatchReady = false;
+
+            // A newly created far batch is born inactive and registers with the renderer only now.
+            if (!_farBatchObject.activeSelf)
+                _farBatchObject.SetActive(true);
         }
 
         private void EnsureFarBatchObjects()
@@ -625,6 +649,7 @@ namespace KAVS.World.Trees.Chopping
             {
                 _farBatchObject = new GameObject("Far Tree Impostors");
                 _farBatchObject.transform.SetParent(transform, false);
+                _farBatchObject.SetActive(false);
                 _farMeshFilter = _farBatchObject.AddComponent<MeshFilter>();
                 _farMeshRenderer = _farBatchObject.AddComponent<MeshRenderer>();
             }
@@ -743,7 +768,8 @@ namespace KAVS.World.Trees.Chopping
                 if (slot.published && slot.root != null && slot.root.activeInHierarchy)
                     ApplyRenderingState(slot);
             }
-            if (_farMeshRenderer != null)
+            if (_farMeshRenderer != null && _farBatchObject != null &&
+                _farBatchObject.activeInHierarchy)
                 _farMeshRenderer.forceRenderingOff = !enabled;
         }
 
@@ -859,13 +885,18 @@ namespace KAVS.World.Trees.Chopping
                 }
             }
 
-            // Phase 2: the complete chunk layout is now published. Only now change Renderer
-            // visibility, activate staged roots and register their renderers with GRD.
+            // Phase 2: the complete chunk layout is now published. Only now switch the
+            // far MeshRenderer or activate staged tree roots and register their Renderers with GRD.
             if (_interactiveMode)
             {
                 if (_farMeshRenderer != null)
                     _farMeshRenderer.enabled = false;
                 _publishedFarTreeCount = 0;
+                _preparedFarBatchReady = false;
+            }
+            else
+            {
+                PublishFarBatch();
             }
 
             for (int i = 0; i < _slots.Count; i++)
@@ -903,6 +934,8 @@ namespace KAVS.World.Trees.Chopping
             _farCombine.Clear();
             _farTreeData.Clear();
             _hasFarBounds = false;
+            _preparedFarTreeCount = 0;
+            _preparedFarBatchReady = false;
 
             for (int i = 0; i < _slots.Count; i++)
             {
@@ -994,6 +1027,8 @@ namespace KAVS.World.Trees.Chopping
             _farCombine.Clear();
             _farTreeData.Clear();
             _hasFarBounds = false;
+            _preparedFarTreeCount = 0;
+            _preparedFarBatchReady = false;
             _publishedFarTreeCount = 0;
             if (_farMesh != null) _farMesh.Clear(false);
             if (_farStagingMesh != null) _farStagingMesh.Clear(false);
