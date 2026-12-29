@@ -1633,18 +1633,32 @@ namespace KAVS.World.Trees.Editor
 
         private static bool ValidateLibraryPayload(LibraryFile data, out string error)
         {
-            if (data.entries == null || data.activeIds == null)
+            bool legacyLibrary = data.version < 3;
+            if (!legacyLibrary && (data.entries == null || data.activeIds == null))
             {
-                error = "The Tree Studio Library is missing its entries or Active Set data.";
+                error = "The version 3 Tree Studio Library is missing its entries or Active Set data.";
                 return false;
             }
 
-            if (data.entries.Count == 0)
+            int entryCount = data.entries != null ? data.entries.Count : 0;
+            int activeCount = data.activeIds != null ? data.activeIds.Count : 0;
+            if (entryCount == 0)
             {
-                error = "The Tree Studio Library contains no variant entries.";
-                return false;
+                // Older formats intentionally supported importing the existing baked Kit
+                // when the editable Library had not yet been populated.
+                bool legacySlots = activeCount == ForestLayout.LegacyVariantCount;
+                bool currentSlots = activeCount == ForestLayout.VariantCount;
+                if (!legacyLibrary || (activeCount != 0 && !legacySlots && !currentSlots))
+                {
+                    error = "The Tree Studio Library contains no variant entries for its declared format.";
+                    return false;
+                }
+
+                error = string.Empty;
+                return true;
             }
 
+            var activeIds = data.activeIds ?? new List<string>();
             var speciesById = new Dictionary<string, TreeSpecies>(StringComparer.Ordinal);
             foreach (LibraryEntry entry in data.entries)
             {
@@ -1669,8 +1683,13 @@ namespace KAVS.World.Trees.Editor
                 speciesById.Add(entry.id, entry.settings.species);
             }
 
-            bool legacySlots = data.activeIds.Count == ForestLayout.LegacyVariantCount;
-            if (!legacySlots && data.activeIds.Count != ForestLayout.VariantCount)
+            bool legacySlots = activeIds.Count == ForestLayout.LegacyVariantCount;
+            if (activeIds.Count == 0 && legacyLibrary)
+            {
+                error = string.Empty;
+                return true;
+            }
+            if (!legacySlots && activeIds.Count != ForestLayout.VariantCount)
             {
                 error = "The Tree Studio Library Active Set must contain either " +
                         ForestLayout.VariantCount + " current slots or " +
@@ -1678,9 +1697,9 @@ namespace KAVS.World.Trees.Editor
                 return false;
             }
 
-            for (int i = 0; i < data.activeIds.Count; i++)
+            for (int i = 0; i < activeIds.Count; i++)
             {
-                string id = data.activeIds[i];
+                string id = activeIds[i];
                 if (string.IsNullOrWhiteSpace(id) || !speciesById.TryGetValue(id, out TreeSpecies assignedSpecies))
                 {
                     error = "The Tree Studio Library Active Set references a missing variant in slot " + (i + 1) + ".";
