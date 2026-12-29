@@ -57,12 +57,12 @@ The prefab LOD chain is screen-relative; the chunk-level switch between prefab t
 
 In `Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs`:
 
-- `InteractiveTreeRadius` is `2.9` chunks; with the current 64 m chunk size this is 185.6 m.
-- `IsIndividualTreesWanted` measures the nearest distance to a Terrain chunk's XZ AABB, not the chunk origin.
-- A chunk is queued for a new props representation when `hasIndividualTrees` no longer matches the desired individual/far mode.
-- The props build path selects `individualTrees` for the whole chunk.
+- At the original checkpoint, `IsIndividualTreesWanted` used a fixed `2.9)-chunk (185.6 m) threshold.
+- It measures the nearest distance to a Terrain chunk's XZ AABB, not the chunk origin.
+- The whole Terrain chunk selects either individual prefab trees or one combined far-impostor mesh.
+- This remains a chunk-granular handoff, not an independently evaluated radial band for every tree.
 
-This means the near/far ownership boundary is currently chunk-granular, not an independently evaluated radial band for every tree. A 64 m chunk can therefore change its representation as a group. This is a confirmed architectural limitation relative to the requested per-tree concentric distance policy; it is not, by itself, proof of the reported floating or duplicate visuals.
+The fixed threshold has since been replaced by 180 m enter / 190 m exit hysteresis. The chunk-granular limitation remains: a whole 64 m chunk changes representation together. This does not provide the requested per-tree concentric distance policy, but prevents repeated mode rebuilds around one boundary.
 
 The public source default for `treeRadius` is 6 chunks. Scene overrides and the effective runtime value must be inspected separately before treating that default as the active game setting.
 
@@ -202,8 +202,62 @@ A checked-in r12 Oak sample supports the diagnosis: its tree data height is 9.56
 
 ### Required asset rebuild
 
-The existing checked-in Active Kit and generated r12 assets are not rewritten by a source-code commit. In Unity, run **Tools → KAVS → Trees → Tree Studio → BAKE & APPLY ACTIVE SET** with the existing eight selected variants. This must regenerate the shared impostor atlas, all eight LOD4 meshes, prefabs and the Active Kit using r13. Restart Play Mode/world setup so the runtime captures the updated Kit. Do not copy or retain the old r12 impostor meshes as the active representation.
+The r13 source revision and regenerated Active Kit are present in the subsequent user commit `220` (the current Active Kit points to `Build_20261229_144435_373_f36bec92`). The latest follow-up changes do not alter baked mesh topology or material contracts, so they do not require another Tree Studio bake. Restart Play Mode/world setup after Unity has imported the current branch so the runtime captures the Active Kit. The original r12 impostor meshes are no longer the active Kit generation.
 
 ### Validation boundary
 
 Source inspection confirms that both prefab LOD4 and the combined far batch consume the same baked LOD4 data, and the shader's runtime billboard is upright/yaw-only. The r13 source revision and bake-angle change are committed. Unity asset regeneration, shader/material import, Play Mode, the eight-direction grounding comparison, Frame Debugger and Profiler have **not** been run here. The runtime visual fix is therefore pending the r13 bake and in-Editor acceptance; no claim is made that the floating is already visually eliminated in the current r12 assets.
+
+
+## Follow-up — tree runtime correctness and performance pass (2026-12-29)
+
+**Branch:** `work/tree-impostor-r13-followup-2026-12-29`  
+**Starting point:** user commit `55c9deb81f87dc5d9fc7e028819b6274286766fa` (`220`, updated r13 Tree Kit).
+
+### Confirmed active mesh budgets
+
+The eight prefabs referenced by the active Resources Kit were inspected from the serialized Unity mesh assets. Their actual index counts are inside the generator contract:
+
+| Level | Target | Observed active range | Representation |
+| --- | ---: | ---: | --- |
+| LOD0 | 5,500 tris | 5,599–5,600 | Full generated tree |
+| LOD1 | 2,500 tris | 2,498–2,500 | Mid mesh |
+| LOD2 | 700 tris | 700 | Reduced mesh |
+| LOD4 | 2 tris | 2 | Four-vertex impostor |
+
+LOD0 vertex counts across the eight active variants are approximately 7.2k–10.5k per tree. A 5,600-triangle tree can therefore account for around 9.7k vertices (Oak); triangle count is not a substitute for the vertex counter. No crown geometry, placement density or foliage-card count was reduced in this pass.
+
+### Implemented runtime changes
+
+1. `KAVSTreeChunk` now indexes slots by stable world-tree ID. Lookup of an already materialised tree no longer walks the whole slot list; identity changes update the dictionary with reference checks so a pooled slot cannot remove another slot's mapping.
+2. The far-impostor staging path reuses its `CombineInstance[]` scratch array instead of allocating `_farCombine.ToArray()` for every published batch. Per-tree IDs are tracked alongside combine records and pivot data; alignment is checked before mesh publication.
+3. A far batch is filtered immediately before publication against the current falling/felled tree IDs. A live falling prefab is not added again as a far impostor. The in-place compaction preserves the parallel order of combine records, IDs and per-vertex pivot data.
+4. Chunk representation uses AABB distance with 180 m enter / 190 m exit hysteresis. The previously published representation remains the hysteresis owner while a replacement is staged; this avoids rebuilding the same chunk repeatedly near one threshold. The handoff remains chunk-level, not per-tree.
+5. Runtime per-tree LOD setup no longer copies `LOD[]`, allocates a four-distance array, calls `GetLODs()` and `SetLODs()` for every tree. The prefab's four baked thresholds remain fixed. A slot stores its original local `LODGroup.size`; the staged instance changes only that scalar to compensate for instance scale, camera FOV and LOD bias.
+6. Tree Cards now sample the leaf atlas only for painted foliage and the bark texture array only for bark. Palm solid foliage remains on its existing non-atlas path. Cross-fade, alpha cutoff, crown geometry, wind and lighting are unchanged.
+7. The impostor shader fetches one albedo view outside the narrow existing angular cross-blend interval, and both views only inside it. The original 16% transition band and alpha coverage are preserved.
+8. Tree Kit baking reuses the LOD0 mesh already generated for the variant when extracting crown colour metadata. It no longer generates the same LOD0 canopy a second time for that metadata pass.
+9. `ValidateBakedKit` rejects mesh budgets outside the actual LOD0–LOD2 generator ranges and rejects an LOD4 that is not exactly two triangles / four vertices.
+
+### LOD-distance calibration
+
+The checked-in GameWorld camera uses FOV 60° and PC Quality Settings uses `lodBias = 2`. The active eight prefab assets were checked: their baked thresholds resolve to 35 / 80 / 140 / 250 m under those settings.
+
+The runtime compensation has the same algebraic form: keep the baked threshold, and scale only local `LODGroup.size` by inverse instance scale and by the runtime/reference FOV and baked/runtime LOD-bias ratios. A numerical check covered 108 combinations of instance scales 0.8 / 1.0 / 1.5, FOV 60° / 75° / 90°, bias 0.5 / 2 / 4 and all four transition distances. Maximum calculated distance error was below 1e-10 m. This is a formula check; Unity's runtime selection still needs Play Mode confirmation. Unity 6.0.7 documents `LODGroup.size` as local-space size and `QualitySettings.lodBias` as a global multiplier that delays transitions when increased. [LODGroup](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/lodgroup) · [QualitySettings.lodBias](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/qualitysettings/lodbias).
+
+### Harness and CI
+
+- Added `TreeRepresentationHysteresisTest` to Terrain streaming integration Harness: checks far-to-near entry and near-to-far exit around 180 / 190 m.
+- Added the follow-up branch to the existing GitHub Actions push trigger.
+- Static source checks passed for dictionary indexing, parallel far buffers, pre-publish falling-tree filtering, scratch-array reuse, no per-tree LOD array APIs, LOD size compensation, shader fetch branching, LOD0 metadata reuse and baked triangle validation.
+- At documentation update time, the GitHub Actions run for the current branch is pending. Do not treat it as passed until its Unity Player build and Harness steps complete.
+
+### Remaining high-cost architecture
+
+The largest known CPU-side cost is still the population of individual prefab GameObjects, their LODGroups and `ChoppableTree` components retained in chunks through the 180–190 m representation handoff. GRD does not remove that CPU/object/component cost. The next major gain likely requires a separate medium-distance instanced renderer, with real interactive GameObjects retained only in a much smaller chopping/collision bubble. That is a larger representation-ownership change and is not included here; simply moving the chunk radius inward would create holes or duplicate trees unless the new instanced representation is staged and published atomically.
+
+The post-commit near-tree activation also remains atomic per Terrain chunk. This protects the image from partial tree layouts but can still produce a renderer-registration burst when a complete chunk is published. A progressive activation scheme must not be added without an overlap/coverage strategy.
+
+### Validation limits
+
+No Unity Editor compilation/import, Play Mode, visual LOD sweep, Frame Debugger, Rendering Profiler, GPU timing or FPS A/B was run in this session. Serialized assets, source code and threshold math were checked; the GitHub Actions build is pending. Consequently, no numeric FPS improvement is claimed and the requested 100x gain is not established. The visual quality is intentionally preserved at the source/asset level; the new shader branches and LOD scalar compensation still require runtime acceptance.
