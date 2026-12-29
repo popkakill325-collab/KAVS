@@ -46,25 +46,25 @@ LODGroup:
   m_GameObject: {fileID: 3211849669172612164}
   serializedVersion: 3
   m_LocalReferencePoint: {x: 0, y: 4.194874, z: 0}
-  m_Size: 3.0203092
-  m_FadeMode: 1
+  m_Size: 8.389748
+  m_FadeMode: 0
   m_AnimateCrossFading: 0
   m_LastLODIsBillboard: 0
   m_LODs:
-  - screenRelativeHeight: 0.55
-    fadeTransitionWidth: 0.25
+  - screenRelativeHeight: 0.4
+    fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 135422603021654082}
   - screenRelativeHeight: 0.22
-    fadeTransitionWidth: 0.25
+    fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 1796645029613930452}
   - screenRelativeHeight: 0.065
-    fadeTransitionWidth: 0.25
+    fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 4383243000801336720}
-  - screenRelativeHeight: 0.012
-    fadeTransitionWidth: 0.25
+  - screenRelativeHeight: 0.04
+    fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 6640015714972554055}
   m_Enabled: 1
