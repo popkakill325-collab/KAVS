@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 
 namespace KAVS.World.Trees.Chopping
@@ -35,6 +36,7 @@ namespace KAVS.World.Trees.Chopping
         private Quaternion _rest;
         private Vector3 _axis;
         private float _shakeTime = -1f, _shakeAngle;
+        private Coroutine _shakeRoutine;
 
         public bool IsAlive => !_dead;
         protected abstract int MaxHealth { get; }
@@ -79,30 +81,61 @@ namespace KAVS.World.Trees.Chopping
 
         private void StartShake(Vector3 direction)
         {
-            if (_shakeTime < 0f)
+            bool startRoutine = _shakeTime < 0f;
+            if (startRoutine)
             {
                 _shaken = ShakeRoot;
+                if (_shaken == null) return;
                 _rest = _shaken.localRotation;   // local: a log may be rolling under its visual
             }
+
             _axis = Vector3.Cross(Vector3.up, direction).normalized;
             _shakeAngle = ShakeAngle;
             _shakeTime = 0f;
+
+            // Idle trees no longer receive a LateUpdate call every frame. Only a tree
+            // that has just been hit owns a short-lived coroutine while its shake is visible.
+            if (startRoutine)
+                _shakeRoutine = StartCoroutine(ShakeRoutine());
+        }
+
+        private IEnumerator ShakeRoutine()
+        {
+            while (_shakeTime >= 0f)
+            {
+                _shakeTime += Time.deltaTime;
+                if (_shakeTime > 0.4f || _shaken == null)
+                {
+                    if (_shaken != null)
+                        _shaken.localRotation = _rest;
+                    _shakeTime = -1f;
+                    _shaken = null;
+                    _shakeRoutine = null;
+                    yield break;
+                }
+
+                float angle = _shakeAngle * Mathf.Exp(-_shakeTime * 9f) * Mathf.Sin(_shakeTime * 40f);
+                Quaternion still = _shaken.parent != null ? _shaken.parent.rotation * _rest : _rest;
+                _shaken.rotation = Quaternion.AngleAxis(angle, _axis) * still;
+                yield return null;
+            }
+
+            _shakeRoutine = null;
         }
 
         protected void StopShake()
         {
-            if (_shakeTime >= 0f && _shaken != null) _shaken.localRotation = _rest;
-            _shakeTime = -1f;
-        }
+            if (_shakeRoutine != null)
+            {
+                StopCoroutine(_shakeRoutine);
+                _shakeRoutine = null;
+            }
 
-        protected virtual void LateUpdate()
-        {
-            if (_shakeTime < 0f) return;
-            _shakeTime += Time.deltaTime;
-            if (_shakeTime > 0.4f) { StopShake(); return; }
-            float angle = _shakeAngle * Mathf.Exp(-_shakeTime * 9f) * Mathf.Sin(_shakeTime * 40f);
-            Quaternion still = _shaken.parent != null ? _shaken.parent.rotation * _rest : _rest;
-            _shaken.rotation = Quaternion.AngleAxis(angle, _axis) * still;
+            if (_shakeTime >= 0f && _shaken != null)
+                _shaken.localRotation = _rest;
+
+            _shakeTime = -1f;
+            _shaken = null;
         }
     }
 }
