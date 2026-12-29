@@ -46,6 +46,13 @@ namespace KAVS.World.Trees
         public ulong id;
     }
 
+    // Compile-time mirror of the world-space tree representation handoff bands.
+    public static class TreeLODPolicy
+    {
+        public const float NearRepresentationEnter = 180f;
+        public const float NearRepresentationExit = 190f;
+    }
+
     public sealed class TreeKit
     {
         public static TreeKit LoadDefault() => new TreeKit();
