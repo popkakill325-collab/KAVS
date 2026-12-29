@@ -15,9 +15,6 @@ Shader "KAVS/World/Trees/Cards"
         [NoScaleOffset] _BarkMaps ("Bark layers (r shade, gb normal, a smoothness)", 2DArray) = "" {}
         _BarkNormal ("Bark normal strength", Range(0, 2)) = 1
         _BarkSmoothness ("Bark smoothness scale", Range(0, 1)) = 1
-        _LeafPBR ("Leaf PBR (0 = painted toon)", Range(0, 1)) = 0.18
-        _LeafSmoothness ("Leaf smoothness", Range(0, 1)) = 0.10
-        _LeafWrap ("Light through leaves", Range(0, 1)) = 0.24
         _VolumeShading ("Canopy volume shading", Range(0, 1)) = 0.98
         [HideInInspector] _CutHeight ("Set while chopping: wood below is gone", Float) = -1000
     }
@@ -36,7 +33,7 @@ Shader "KAVS/World/Trees/Cards"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             float _ShadeScale, _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
-            float _BarkNormal, _BarkSmoothness, _LeafPBR, _LeafSmoothness, _LeafWrap, _CutHeight;
+            float _BarkNormal, _BarkSmoothness, _CutHeight;
             float _VolumeShading;
         CBUFFER_END
 
@@ -189,10 +186,8 @@ Shader "KAVS/World/Trees/Cards"
                 if (input.uv.z > 0.5)
                 {
                     float3 albedo = SPToLinear(saturate(input.color.rgb * shade));
-                    float3 painted = SPToon(albedo, n, input.positionWS, input.color.a, true, _ShadowStrength, _Translucency);
-                    float3 lit = SPLitLeaf(albedo, n, input.positionWS, input.positionCS, input.color.a, input.fog,
-                                           _LeafSmoothness, _LeafWrap, _ShadowStrength, _Translucency);
-                    color = lerp(painted, lit, _LeafPBR);
+                    color = SPToon(albedo, n, input.positionWS, input.color.a, true,
+                                   _ShadowStrength, _Translucency);
                 }
                 else
                 {
