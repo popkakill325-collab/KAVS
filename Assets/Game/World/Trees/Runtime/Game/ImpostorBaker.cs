@@ -32,9 +32,11 @@ namespace KAVS.World.Trees
         public const float Elevation = 0f;
         private const int Super = 2, Margin = 4;
 
-        public static ImpostorImage Bake(TreeMeshData mesh, List<Color32[]> atlasMips, int cell = 256)
+        public static ImpostorImage Bake(TreeMeshData mesh, List<Color32[]> atlasMips, Color32[][] barkAlbedo, Color32[][] barkSurface, int barkSize, int cell = 256)
         {
-            var bark = BarkSurfaces.Layers;
+            if (barkAlbedo == null || barkSurface == null || barkAlbedo.Length != TreeSettings.SpeciesCount ||
+                barkSurface.Length != TreeSettings.SpeciesCount || barkSize < 1)
+                throw new ArgumentException("The complete authored bark texture set is required to bake tree impostors.");
             float radius = 0f, yMin = float.MaxValue, yMax = float.MinValue;
             float ce = Mathf.Cos(Elevation), se = Mathf.Sin(Elevation);
             for (int i = 0; i < mesh.VertexCount; i++)
@@ -83,8 +85,8 @@ namespace KAVS.World.Trees
                     projected[i] = new Vector3(((Vector3.Dot(p, right) + uv.z) / half * 0.5f + 0.5f) * n,
                         ((Vector3.Dot(p, up) + uv.w - mid) / halfY * 0.5f + 0.5f) * n, Vector3.Dot(p, toCamera));
                 }
-                Draw(mesh, mesh.barkTriangles, false, atlasMips, bark, projected, depth, colour, normal, leafMask, n);
-                Draw(mesh, mesh.foliageTriangles, true, atlasMips, bark, projected, depth, colour, normal, leafMask, n);
+                Draw(mesh, mesh.barkTriangles, false, atlasMips, barkAlbedo, barkSurface, barkSize, projected, depth, colour, normal, leafMask, n);
+                Draw(mesh, mesh.foliageTriangles, true, atlasMips, barkAlbedo, barkSurface, barkSize, projected, depth, colour, normal, leafMask, n);
                 Resolve(image, v, cell, colour, normal, leafMask);
             }
             return image;
@@ -115,7 +117,8 @@ namespace KAVS.World.Trees
             up = Vector3.Cross(-toCamera, right).normalized;
         }
 
-        private static void Draw(TreeMeshData m, List<int> tris, bool leaf, List<Color32[]> mips, Color32[][] bark,
+        private static void Draw(TreeMeshData m, List<int> tris, bool leaf, List<Color32[]> mips,
+                                 Color32[][] barkAlbedo, Color32[][] barkSurface, int barkSize,
                                  Vector3[] pr, float[] depth, Vector4[] colour, Vector4[] normal, float[] leafMask, int n)
         {
             for (int t = 0; t < tris.Count; t += 3)
@@ -146,16 +149,18 @@ namespace KAVS.World.Trees
                         int k = y * n + x;
                         if (z <= depth[k]) continue;
                         Color32 tex = new Color32(204, 204, 204, 255);   // solid leaves: neutral shade
-                        float barkShade = -1f;
+                        Color32 barkColour = new Color32(255, 255, 255, 255);
+                        Color32 barkProperties = new Color32(128, 128, 0, 38);
                         if (!leaf)
                         {
                             float u = ua.x * l0 + ub.x * l1 + uc.x * l2, w = ua.y * l0 + ub.y * l1 + uc.y * l2;
                             u -= Mathf.Floor(u);
                             w -= Mathf.Floor(w);
-                            const int size = BarkSurfaces.Size;
-                            var layer = bark[Mathf.RoundToInt(-m.tangents[ia].w) - 1];
-                            barkShade = layer[Mathf.Clamp((int)(w * size), 0, size - 1) * size
-                                              + Mathf.Clamp((int)(u * size), 0, size - 1)].r * 2f / 255f;
+                            int layerIndex = Mathf.Clamp(Mathf.RoundToInt(-m.tangents[ia].w) - 1, 0, barkAlbedo.Length - 1);
+                            int pixel = Mathf.Clamp((int)(w * barkSize), 0, barkSize - 1) * barkSize
+                                      + Mathf.Clamp((int)(u * barkSize), 0, barkSize - 1);
+                            barkColour = barkAlbedo[layerIndex][pixel];
+                            barkProperties = barkSurface[layerIndex][pixel];
                         }
                         if (leaf && ua.x >= 0f)   // palm leaflets are solid, uv.x = -1
                         {
@@ -165,14 +170,27 @@ namespace KAVS.World.Trees
                         }
                         depth[k] = z;
                         Color32 ca = m.colors[ia], cb = m.colors[ib], cc = m.colors[ic];
-                        const float s = LeafAtlas.ShadeScale / (255f * 255f);
+                        const float leafScale = LeafAtlas.ShadeScale / (255f * 255f);
                         leafMask[k] = leaf ? 1f : 0f;
-                        float shade = leaf ? tex.r * s : barkShade / 255f;
-                        colour[k] = new Vector4(Mathf.Clamp01((ca.r * l0 + cb.r * l1 + cc.r * l2) * shade),
-                            Mathf.Clamp01((ca.g * l0 + cb.g * l1 + cc.g * l2) * shade),
-                            Mathf.Clamp01((ca.b * l0 + cb.b * l1 + cc.b * l2) * shade), 1f);
+                        if (leaf)
+                        {
+                            colour[k] = new Vector4(
+                                Mathf.Clamp01((ca.r * l0 + cb.r * l1 + cc.r * l2) * tex.r * leafScale),
+                                Mathf.Clamp01((ca.g * l0 + cb.g * l1 + cc.g * l2) * tex.r * leafScale),
+                                Mathf.Clamp01((ca.b * l0 + cb.b * l1 + cc.b * l2) * tex.r * leafScale), 1f);
+                        }
+                        else
+                        {
+                            colour[k] = new Vector4(
+                                Mathf.Clamp01((ca.r * l0 + cb.r * l1 + cc.r * l2) * barkColour.r / 65025f),
+                                Mathf.Clamp01((ca.g * l0 + cb.g * l1 + cc.g * l2) * barkColour.g / 65025f),
+                                Mathf.Clamp01((ca.b * l0 + cb.b * l1 + cc.b * l2) * barkColour.b / 65025f), 1f);
+                        }
                         Vector3 nn = (m.normals[ia] * l0 + m.normals[ib] * l1 + m.normals[ic] * l2).normalized;
-                        normal[k] = new Vector4(nn.x, nn.y, nn.z, (ca.a * l0 + cb.a * l1 + cc.a * l2) / 255f);
+                        float detail = leaf
+                            ? (ca.a * l0 + cb.a * l1 + cc.a * l2) / 255f
+                            : barkProperties.a / 255f;
+                        normal[k] = new Vector4(nn.x, nn.y, nn.z, detail);
                     }
             }
         }

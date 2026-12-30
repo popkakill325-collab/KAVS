@@ -21,7 +21,7 @@ namespace KAVS.World.Trees.Editor
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
         // r13: rebuild all impostor atlases and LOD4 meshes with a level, upright billboard projection.
         // r14: serialize the zero per-prefab pivot required by TEXCOORD2 in KAVSTreeImpostor.shader.
-        public const string BuildRevision = "2026-12-29-r14";
+        public const string BuildRevision = "2026-12-30-r15-watercolor-bark";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
         public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
@@ -86,14 +86,19 @@ namespace KAVS.World.Trees.Editor
             AssetDatabase.Refresh();
             try
             {
+                BarkTextureData barkData = TreeBarkTextureLibrary.Load();
                 var mips = TreeMeshUtility.AtlasMips();
                 var texture = TreeMeshUtility.ToTexture(mips, LeafAtlas.Width, LeafAtlas.Height, true, "LeafAtlas");
                 Compress(texture);
                 texture = GpuOnly(Save(texture, folder + "/LeafAtlas.asset"));
-                var barkMaps = GpuOnly(Save(CompressedBark(), folder + "/BarkMaps.asset"));
+                var barkAlbedo = GpuOnly(Save(
+                    TreeBarkTextureLibrary.BuildAlbedoArray(barkData, true, Mobile), folder + "/BarkAlbedo.asset"));
+                var barkSurface = GpuOnly(Save(
+                    TreeBarkTextureLibrary.BuildSurfaceArray(barkData, true, Mobile), folder + "/BarkSurface.asset"));
                 var card = new Material(cardShader) { name = "TreeCards", enableInstancing = true };
                 card.SetTexture("_BaseMap", texture);
-                card.SetTexture("_BarkMaps", barkMaps);
+                card.SetTexture("_BarkAlbedo", barkAlbedo);
+                card.SetTexture("_BarkSurface", barkSurface);
                 // Tree foliage uses one shared painted-toon lighting path in every LOD.
                 card.SetFloat("_ShadowStrength", 0.72f);
                 card.SetFloat("_Translucency", 0.12f);
@@ -113,7 +118,7 @@ namespace KAVS.World.Trees.Editor
                     var shape = ShapeBuilder.Build(settings);
                     var levels = new TreeMeshData[GameTreeGenerator.DetailCount];
                     for (int d = 0; d < levels.Length; d++) levels[d] = GameTreeGenerator.Build(shape, (TreeDetail)d);
-                    var image = ImpostorBaker.Bake(levels[0], mips, cell);
+                    var image = ImpostorBaker.Bake(levels[0], mips, barkData.albedo, barkData.surface, barkData.size, cell);
                     Array.Copy(image.albedo, 0, albedo, i * cell * width, image.albedo.Length);
                     Array.Copy(image.normalAo, 0, normals, i * cell * width, image.normalAo.Length);
                     string id = i + "_" + settings.species + "_" + settings.seed;
@@ -709,30 +714,6 @@ namespace KAVS.World.Trees.Editor
 
             EditorUtility.CompressTexture(texture, Mobile ? TextureFormat.ASTC_5x5 : TextureFormat.BC7,
                 TextureCompressionQuality.Normal);
-        }
-
-        /// <summary>The bark layers, block compressed (a quarter of the memory or less).</summary>
-        private static Texture2DArray CompressedBark()
-        {
-            var layers = BarkSurfaces.Layers;
-            var format = Mobile ? TextureFormat.ASTC_4x4 : TextureFormat.BC7;
-            Texture2DArray array = null;
-            for (int i = 0; i < layers.Length; i++)
-            {
-                var one = new Texture2D(BarkSurfaces.Size, BarkSurfaces.Size, TextureFormat.RGBA32, true, true);
-                one.SetPixels32(layers[i]);
-                one.Apply(true, false);
-                EditorUtility.CompressTexture(one, format, TextureCompressionQuality.Normal);
-                if (array == null)
-                    array = new Texture2DArray(one.width, one.height, layers.Length, format, one.mipmapCount > 1, true)
-                    {
-                        name = "BarkMaps", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4
-                    };
-                for (int mip = 0; mip < one.mipmapCount; mip++) array.SetPixelData(one.GetPixelData<byte>(mip), mip, i);
-                UnityEngine.Object.DestroyImmediate(one);
-            }
-            array.Apply(false, false);
-            return array;
         }
 
         /// <summary>Drops the CPU copy of a saved texture or mesh at run time: it is only ever drawn.</summary>

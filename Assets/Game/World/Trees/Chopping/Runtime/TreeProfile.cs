@@ -132,6 +132,10 @@ namespace KAVS.World.Trees.Chopping
                 default:   // Oak keeps the field defaults: the dark bark tree
                     break;
             }
+            // The authored bark material is shared by generated trees and chopped wood.
+            // End-grain and split materials remain profile-owned and keep their original ring patterns.
+            p.barkMaterial = Resources.Load<Material>(
+                "WatercolorBark/" + species + "/WC_Bark_" + species);
             return p;
         }
 
