@@ -1428,6 +1428,7 @@ namespace KAVS.World.Trees.Editor
             barkSurface.hideFlags = HideFlags.HideAndDontSave;
             cards.SetTexture("_BarkAlbedo", barkAlbedo);
             cards.SetTexture("_BarkSurface", barkSurface);
+            cards.SetFloat("_UseAuthoredBark", 1f);
             cards.SetFloat("_LeafPBR", 0.18f);
             cards.SetFloat("_LeafSmoothness", 0.10f);
             cards.SetFloat("_LeafWrap", 0.24f);
@@ -1457,6 +1458,7 @@ namespace KAVS.World.Trees.Editor
                 Material material = Temp(new Material(Shader.Find("KAVS/World/Trees/Impostor")));
                 material.SetTexture("_AlbedoMap", albedo);
                 material.SetTexture("_NormalMap", normal);
+                material.SetFloat("_UseAuthoredBark", 1f);
                 material.SetFloat("_WindAmount", 0f);
                 item.mesh = Temp(TreeMeshUtility.ImpostorMesh(image.frame, 0, 1, "impostor"));
                 item.material = material;

@@ -99,6 +99,7 @@ namespace KAVS.World.Trees.Editor
                 card.SetTexture("_BaseMap", texture);
                 card.SetTexture("_BarkAlbedo", barkAlbedo);
                 card.SetTexture("_BarkSurface", barkSurface);
+                card.SetFloat("_UseAuthoredBark", 1f);
                 // Tree foliage uses one shared painted-toon lighting path in every LOD.
                 card.SetFloat("_ShadowStrength", 0.72f);
                 card.SetFloat("_Translucency", 0.12f);
@@ -160,6 +161,7 @@ namespace KAVS.World.Trees.Editor
                 impostor.SetFloat("_Translucency", 0.12f);
                 impostor.SetTexture("_AlbedoMap", albedoTexture);
                 impostor.SetTexture("_NormalMap", normalTexture);
+                impostor.SetFloat("_UseAuthoredBark", 1f);
                 impostor.SetVector("_AtlasScale", new Vector4(
                     (float)width / paddedWidth, (float)height / paddedHeight, 0f, 0f));
                 impostor = Save(impostor, folder + "/Impostor.mat");

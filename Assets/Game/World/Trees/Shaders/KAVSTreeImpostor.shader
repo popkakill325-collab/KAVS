@@ -12,6 +12,8 @@ Shader "KAVS/World/Trees/Impostor"
         _ShadowStrength ("Leaf shadow strength", Range(0, 1)) = 0.5
         _Translucency ("Back light", Range(0, 1)) = 0.3
         _MaxViewDistance ("Maximum tree view distance", Float) = 250
+        _BarkSmoothness ("Legacy bark smoothness", Range(0, 1)) = 0.15
+        [HideInInspector] _UseAuthoredBark ("Use authored bark impostor data", Float) = 0
     }
 
     SubShader
@@ -26,7 +28,7 @@ Shader "KAVS/World/Trees/Impostor"
         TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
         CBUFFER_START(UnityPerMaterial)
             float _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
-            float _MaxViewDistance;
+            float _MaxViewDistance, _BarkSmoothness, _UseAuthoredBark;
             float4 _AtlasScale;
         CBUFFER_END
 
@@ -201,9 +203,13 @@ Shader "KAVS/World/Trees/Impostor"
                                    _ShadowStrength, _Translucency);
                 }
                 else
-                    // Far bark atlas alpha stores authored smoothness. Bark has no baked occlusion.
+                    // r15 atlases store authored smoothness; older atlases stored bark AO in alpha.
+                    float authored = saturate(_UseAuthoredBark);
+                    float smoothness = lerp(_BarkSmoothness, data.a, authored);
+                    float occlusion = lerp(data.a, 1.0, authored);
                     color = SPLit(albedo, n, input.positionWS, input.positionCS,
-                                  TransformWorldToShadowCoord(input.positionWS), 0.0, data.a, 1.0, input.fog);
+                                  TransformWorldToShadowCoord(input.positionWS), 0.0,
+                                  smoothness, occlusion, input.fog);
                 float fogCoord = InitializeInputDataFog(float4(input.positionWS, 1), input.fog);
                 return half4(MixFog(color, fogCoord), 1);
             }

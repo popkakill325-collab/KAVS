@@ -14,6 +14,8 @@ Shader "KAVS/World/Trees/Cards"
         _Translucency ("Back light", Range(0, 1)) = 0.3
         [NoScaleOffset] _BarkAlbedo ("Authored bark albedo layers (RGB)", 2DArray) = "" {}
         [NoScaleOffset] _BarkSurface ("Bark surface layers (RG normal, B metallic, A smoothness)", 2DArray) = "" {}
+        [HideInInspector] _BarkMaps ("Legacy bark maps (pre-r15 kits)", 2DArray) = "" {}
+        [HideInInspector] _UseAuthoredBark ("Use authored bark maps", Float) = 0
         _BarkNormal ("Bark normal strength", Range(0, 2)) = 1
         _BarkSmoothness ("Bark smoothness scale", Range(0, 1)) = 1
         _VolumeShading ("Canopy volume shading", Range(0, 1)) = 0.98
@@ -32,10 +34,11 @@ Shader "KAVS/World/Trees/Cards"
         TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
         TEXTURE2D_ARRAY(_BarkAlbedo); SAMPLER(sampler_BarkAlbedo);
         TEXTURE2D_ARRAY(_BarkSurface); SAMPLER(sampler_BarkSurface);
+        TEXTURE2D_ARRAY(_BarkMaps); SAMPLER(sampler_BarkMaps);
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             float _ShadeScale, _Cutoff, _WindAmount, _ShadowStrength, _Translucency;
-            float _BarkNormal, _BarkSmoothness, _CutHeight;
+            float _BarkNormal, _BarkSmoothness, _CutHeight, _UseAuthoredBark;
             float _VolumeShading;
         CBUFFER_END
 
@@ -149,6 +152,11 @@ Shader "KAVS/World/Trees/Cards"
             return SAMPLE_TEXTURE2D_ARRAY(_BarkSurface, sampler_BarkSurface, input.uv.xy, input.layer);
         }
 
+        float4 SampleLegacyBark(Varyings input)
+        {
+            return SAMPLE_TEXTURE2D_ARRAY(_BarkMaps, sampler_BarkMaps, input.uv.xy, input.layer);
+        }
+
         // Leaves use the normal of their mass; bark adds its normal map.
         float3 SurfaceNormal(Varyings input, float4 barkSurface)
         {
@@ -163,7 +171,8 @@ Shader "KAVS/World/Trees/Cards"
             }
             float3 t = normalize(input.tangentWS.xyz);
             float3 b = cross(n, t) * input.tangentWS.w;
-            float2 xy = (barkSurface.rg * 2.0 - 1.0) * _BarkNormal;
+            float2 normalXY = _UseAuthoredBark > 0.5 ? barkSurface.rg : barkSurface.gb;
+            float2 xy = (normalXY * 2.0 - 1.0) * _BarkNormal;
             return normalize(xy.x * t + xy.y * b + sqrt(saturate(1.0 - dot(xy, xy))) * n);
         }
         ENDHLSL
@@ -202,7 +211,7 @@ Shader "KAVS/World/Trees/Cards"
                     color = SPToon(albedo, n, input.positionWS, input.color.a, true,
                                    _ShadowStrength, _Translucency);
                 }
-                else
+                else if (_UseAuthoredBark > 0.5)
                 {
                     float4 barkAlbedo = SampleBarkAlbedo(input);
                     float4 barkSurface = SampleBarkSurface(input);
@@ -212,6 +221,18 @@ Shader "KAVS/World/Trees/Cards"
                     color = SPLit(albedo, n, input.positionWS, input.positionCS,
                                   TransformWorldToShadowCoord(input.positionWS), barkSurface.b,
                                   barkSurface.a * _BarkSmoothness, input.color.a, input.fog);
+                }
+                else
+                {
+                    // Compatibility path for Tree Kits baked before r15, which still serialize BarkMaps.
+                    float4 bark = SampleLegacyBark(input);
+                    float3 n = SurfaceNormal(input, bark);
+                    float k = bark.r * 2.0;
+                    float3 albedo = SPToLinear(saturate(input.color.rgb * k));
+                    float occlusion = lerp(0.45, 1.0, saturate((k - 0.5) * 2.0)) * input.color.a;
+                    color = SPLit(albedo, n, input.positionWS, input.positionCS,
+                                  TransformWorldToShadowCoord(input.positionWS), 0.0,
+                                  bark.a * _BarkSmoothness, occlusion, input.fog);
                 }
                 float fogCoord = InitializeInputDataFog(float4(input.positionWS, 1), input.fog);
                 return half4(MixFog(color, fogCoord), 1);
@@ -312,7 +333,8 @@ Shader "KAVS/World/Trees/Cards"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
                 SampleAndClip(input);
-                float3 n = SurfaceNormal(input, SampleBarkSurface(input));
+                float4 barkSurface = _UseAuthoredBark > 0.5 ? SampleBarkSurface(input) : SampleLegacyBark(input);
+                float3 n = SurfaceNormal(input, barkSurface);
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 oct = PackNormalOctQuadEncode(n);
                     return half4(PackFloat2To888(saturate(oct * 0.5 + 0.5)), 0);
