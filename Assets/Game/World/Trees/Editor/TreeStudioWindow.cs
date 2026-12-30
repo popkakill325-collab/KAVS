@@ -1448,7 +1448,7 @@ namespace KAVS.World.Trees.Editor
                 BarkTextureData bark = BarkData;
                 var image = ImpostorBaker.Bake(
                     GameTreeGenerator.Build(shape, TreeDetail.Lod0), TreeMeshUtility.AtlasMips(),
-                    bark.albedo, bark.surface, bark.size);
+                    bark.albedo, bark.size);
                 Texture2D albedo = Temp(TreeMeshUtility.ToTexture(
                     AlphaMips.Build(image.albedo, image.width, image.height, 8, 1),
                     image.width, image.height, false, "albedo"));
@@ -1458,7 +1458,6 @@ namespace KAVS.World.Trees.Editor
                 Material material = Temp(new Material(Shader.Find("KAVS/World/Trees/Impostor")));
                 material.SetTexture("_AlbedoMap", albedo);
                 material.SetTexture("_NormalMap", normal);
-                material.SetFloat("_UseAuthoredBark", 1f);
                 material.SetFloat("_WindAmount", 0f);
                 item.mesh = Temp(TreeMeshUtility.ImpostorMesh(image.frame, 0, 1, "impostor"));
                 item.material = material;

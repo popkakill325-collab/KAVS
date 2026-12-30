@@ -32,10 +32,9 @@ namespace KAVS.World.Trees
         public const float Elevation = 0f;
         private const int Super = 2, Margin = 4;
 
-        public static ImpostorImage Bake(TreeMeshData mesh, List<Color32[]> atlasMips, Color32[][] barkAlbedo, Color32[][] barkSurface, int barkSize, int cell = 256)
+        public static ImpostorImage Bake(TreeMeshData mesh, List<Color32[]> atlasMips, Color32[][] barkAlbedo, int barkSize, int cell = 256)
         {
-            if (barkAlbedo == null || barkSurface == null || barkAlbedo.Length != TreeSettings.SpeciesCount ||
-                barkSurface.Length != TreeSettings.SpeciesCount || barkSize < 1)
+            if (barkAlbedo == null || barkAlbedo.Length != TreeSettings.SpeciesCount || barkSize < 1)
                 throw new ArgumentException("The complete authored bark texture set is required to bake tree impostors.");
             float radius = 0f, yMin = float.MaxValue, yMax = float.MinValue;
             float ce = Mathf.Cos(Elevation), se = Mathf.Sin(Elevation);
@@ -85,8 +84,8 @@ namespace KAVS.World.Trees
                     projected[i] = new Vector3(((Vector3.Dot(p, right) + uv.z) / half * 0.5f + 0.5f) * n,
                         ((Vector3.Dot(p, up) + uv.w - mid) / halfY * 0.5f + 0.5f) * n, Vector3.Dot(p, toCamera));
                 }
-                Draw(mesh, mesh.barkTriangles, false, atlasMips, barkAlbedo, barkSurface, barkSize, projected, depth, colour, normal, leafMask, n);
-                Draw(mesh, mesh.foliageTriangles, true, atlasMips, barkAlbedo, barkSurface, barkSize, projected, depth, colour, normal, leafMask, n);
+                Draw(mesh, mesh.barkTriangles, false, atlasMips, barkAlbedo, barkSize, projected, depth, colour, normal, leafMask, n);
+                Draw(mesh, mesh.foliageTriangles, true, atlasMips, barkAlbedo, barkSize, projected, depth, colour, normal, leafMask, n);
                 Resolve(image, v, cell, colour, normal, leafMask);
             }
             return image;
@@ -118,7 +117,7 @@ namespace KAVS.World.Trees
         }
 
         private static void Draw(TreeMeshData m, List<int> tris, bool leaf, List<Color32[]> mips,
-                                 Color32[][] barkAlbedo, Color32[][] barkSurface, int barkSize,
+                                 Color32[][] barkAlbedo, int barkSize,
                                  Vector3[] pr, float[] depth, Vector4[] colour, Vector4[] normal, float[] leafMask, int n)
         {
             for (int t = 0; t < tris.Count; t += 3)
@@ -150,7 +149,6 @@ namespace KAVS.World.Trees
                         if (z <= depth[k]) continue;
                         Color32 tex = new Color32(204, 204, 204, 255);   // solid leaves: neutral shade
                         Color32 barkColour = new Color32(255, 255, 255, 255);
-                        Color32 barkProperties = new Color32(128, 128, 0, 38);
                         if (!leaf)
                         {
                             float u = ua.x * l0 + ub.x * l1 + uc.x * l2, w = ua.y * l0 + ub.y * l1 + uc.y * l2;
@@ -160,7 +158,6 @@ namespace KAVS.World.Trees
                             int pixel = Mathf.Clamp((int)(w * barkSize), 0, barkSize - 1) * barkSize
                                       + Mathf.Clamp((int)(u * barkSize), 0, barkSize - 1);
                             barkColour = barkAlbedo[layerIndex][pixel];
-                            barkProperties = barkSurface[layerIndex][pixel];
                         }
                         if (leaf && ua.x >= 0f)   // palm leaflets are solid, uv.x = -1
                         {
@@ -187,9 +184,9 @@ namespace KAVS.World.Trees
                                 Mathf.Clamp01((ca.b * l0 + cb.b * l1 + cc.b * l2) * barkColour.b / 65025f), 1f);
                         }
                         Vector3 nn = (m.normals[ia] * l0 + m.normals[ib] * l1 + m.normals[ic] * l2).normalized;
-                        float detail = leaf
-                            ? (ca.a * l0 + cb.a * l1 + cc.a * l2) / 255f
-                            : barkProperties.a / 255f;
+                        // Preserve the trunk's geometric canopy AO in the far impostor as well.
+                        // Bark maps contain no baked AO; smoothness remains a single distant-LOD material value.
+                        float detail = (ca.a * l0 + cb.a * l1 + cc.a * l2) / 255f;
                         normal[k] = new Vector4(nn.x, nn.y, nn.z, detail);
                     }
             }

@@ -119,7 +119,7 @@ namespace KAVS.World.Trees.Editor
                     var shape = ShapeBuilder.Build(settings);
                     var levels = new TreeMeshData[GameTreeGenerator.DetailCount];
                     for (int d = 0; d < levels.Length; d++) levels[d] = GameTreeGenerator.Build(shape, (TreeDetail)d);
-                    var image = ImpostorBaker.Bake(levels[0], mips, barkData.albedo, barkData.surface, barkData.size, cell);
+                    var image = ImpostorBaker.Bake(levels[0], mips, barkData.albedo, barkData.size, cell);
                     Array.Copy(image.albedo, 0, albedo, i * cell * width, image.albedo.Length);
                     Array.Copy(image.normalAo, 0, normals, i * cell * width, image.normalAo.Length);
                     string id = i + "_" + settings.species + "_" + settings.seed;
@@ -161,7 +161,6 @@ namespace KAVS.World.Trees.Editor
                 impostor.SetFloat("_Translucency", 0.12f);
                 impostor.SetTexture("_AlbedoMap", albedoTexture);
                 impostor.SetTexture("_NormalMap", normalTexture);
-                impostor.SetFloat("_UseAuthoredBark", 1f);
                 impostor.SetVector("_AtlasScale", new Vector4(
                     (float)width / paddedWidth, (float)height / paddedHeight, 0f, 0f));
                 impostor = Save(impostor, folder + "/Impostor.mat");
