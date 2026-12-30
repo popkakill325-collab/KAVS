@@ -62,8 +62,25 @@ namespace KAVS.World.Trees.Chopping
             copy.bark = bark;
             copy.foliageA = foliageA;
             copy.foliageB = foliageB;
-            // the module's own bake of the old colour would not match this trunk; hand made materials stay
-            if (!sameBark && copy.barkMaterial != null && copy.barkMaterial.name == copy.matchName + "_Bark")
+            // The authored watercolor material already contains the species colour. A per-tree bark tint
+            // is applied as a multiplier on a private material instance; the shared source asset is untouched.
+            if (!sameBark && copy.barkMaterial != null &&
+                copy.barkMaterial.name == "WC_Bark_" + copy.matchName &&
+                copy.barkMaterial.HasProperty("_BaseColor"))
+            {
+                Color baseBark = source.bark;
+                Color tint = new Color(
+                    baseBark.r > 0.001f ? bark.r / baseBark.r : 1f,
+                    baseBark.g > 0.001f ? bark.g / baseBark.g : 1f,
+                    baseBark.b > 0.001f ? bark.b / baseBark.b : 1f, 1f);
+                var tinted = new Material(copy.barkMaterial)
+                {
+                    name = copy.barkMaterial.name + "_" + ColorUtility.ToHtmlStringRGB(bark)
+                };
+                tinted.SetColor("_BaseColor", tint);
+                copy.barkMaterial = tinted;
+            }
+            else if (!sameBark && copy.barkMaterial != null && copy.barkMaterial.name == copy.matchName + "_Bark")
                 copy.barkMaterial = null;
             return Variants[key] = copy;
         }

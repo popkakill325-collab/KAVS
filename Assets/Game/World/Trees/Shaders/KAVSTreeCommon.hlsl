@@ -58,12 +58,13 @@ float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
     return color;
 }
 
-// URP PBR (the same model as URP Lit and the chopped wood), metallic 0.
+// URP PBR path used by generated bark; distant impostors pass metallic 0.
 half3 SPLit(float3 albedo, float3 n, float3 positionWS, float4 positionCS, float4 shadowCoord,
-            float smoothness, float occlusion, float fog)
+            float metallic, float smoothness, float occlusion, float fog)
 {
     SurfaceData surface = (SurfaceData)0;
     surface.albedo = albedo;
+    surface.metallic = metallic;
     surface.smoothness = smoothness;
     surface.occlusion = occlusion;
     surface.normalTS = float3(0, 0, 1);

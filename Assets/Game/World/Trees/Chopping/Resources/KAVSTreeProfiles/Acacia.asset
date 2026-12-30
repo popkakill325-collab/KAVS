@@ -18,7 +18,7 @@ MonoBehaviour:
   sapwood: {r: 0.8784314, g: 0.68235296, b: 0.41568628, a: 1}
   ring: {r: 0.70980394, g: 0.49803922, b: 0.25882354, a: 1}
   core: {r: 0.57254905, g: 0.37254903, b: 0.17254902, a: 1}
-  barkMaterial: {fileID: 2100000, guid: c0f0f3400d3eec74096435cf1963f72e, type: 2}
+  barkMaterial: {fileID: 2100000, guid: 972bf747967c37bc106dafd6ee237e9f, type: 2}
   endGrainMaterial: {fileID: 2100000, guid: 5564d457a0c19fa44a1c65aaf9ccb321, type: 2}
   splitMaterial: {fileID: 2100000, guid: acd399d8498b4e146b3ba185ca81f92b, type: 2}
   foliage: 0

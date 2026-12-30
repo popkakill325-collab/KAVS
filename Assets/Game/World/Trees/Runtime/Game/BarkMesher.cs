@@ -8,7 +8,6 @@ namespace KAVS.World.Trees
     {
         public static void Build(TreeMeshData mesh, TreeShape tree, TreeDetail detail)
         {
-            var palette = TreePalette.For(tree.settings);
             foreach (var limb in tree.limbs)
             {
                 int sides, segments;
@@ -34,7 +33,7 @@ namespace KAVS.World.Trees
                     segments = detail == TreeDetail.Lod0 ? PalmRings(limb) * 2 : detail == TreeDetail.Lod1 ? 12 : 4;
                 }
                 if (detail == TreeDetail.Lod2 && limb.level == 1 && limb.r0 < 0.11f) continue;
-                Tube(mesh, tree, limb, sides, segments, palette, detail == TreeDetail.Lod0);
+                Tube(mesh, tree, limb, sides, segments, detail == TreeDetail.Lod0);
             }
         }
 
@@ -43,12 +42,11 @@ namespace KAVS.World.Trees
         /// </summary>
         public static SpineRing[] Spine(TreeShape tree)
         {
-            var palette = TreePalette.For(tree.settings);
             var scratch = new TreeMeshData();
             var rings = new List<SpineRing>(32);
             var trunk = tree.limbs[0];
             bool palm = tree.settings.species == TreeSpecies.Palm;
-            Tube(scratch, tree, trunk, palm ? 10 : 14, palm ? PalmRings(trunk) * 2 : 18, palette, true, rings);
+            Tube(scratch, tree, trunk, palm ? 10 : 14, palm ? PalmRings(trunk) * 2 : 18, true, rings);
 
             Limb leader = null;
             float best = 0f;
@@ -58,14 +56,14 @@ namespace KAVS.World.Trees
                 float upright = (limb.d - limb.a).normalized.y;
                 if (upright > best) { best = upright; leader = limb; }
             }
-            if (leader != null && !palm) Tube(scratch, tree, leader, 8, 9, palette, true, rings);
+            if (leader != null && !palm) Tube(scratch, tree, leader, 8, 9, true, rings);
             return rings.ToArray();
         }
 
         /// <summary>Number of leaf scars up a palm trunk.</summary>
         private static int PalmRings(Limb trunk) => Mathf.RoundToInt(trunk.d.y * 2.1f);
 
-        private static void Tube(TreeMeshData mesh, TreeShape tree, Limb limb, int sides, int segments, TreePalette pal, bool closeUp,
+        private static void Tube(TreeMeshData mesh, TreeShape tree, Limb limb, int sides, int segments, bool closeUp,
                                  List<SpineRing> spine = null)
         {
             int ring = sides + 1, start = mesh.VertexCount;
@@ -105,7 +103,7 @@ namespace KAVS.World.Trees
                 if (palm && closeUp) radius *= i % 2 == 0 ? 1.09f : 0.93f;
                 float ao = Mathf.Lerp(1f, 0.45f, inside);
                 float ground = limb.level == 0 ? Mathf.Lerp(0.82f, 1f, Mathf.Clamp01(p.y / 0.8f)) : 1f;
-                Color color = pal.bark * tree.settings.barkTint * ground;
+                Color color = tree.settings.barkTint * ground;
                 float sway = Mathf.Pow(Mathf.Clamp01(p.y / tree.height), 1.8f);
                 var wind = new Vector4(sway, limb.Bend(t), limb.phase, 0f);
 

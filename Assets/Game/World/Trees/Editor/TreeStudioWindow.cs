@@ -372,6 +372,7 @@ namespace KAVS.World.Trees.Editor
         private readonly List<PreviewItem> items = new List<PreviewItem>();
         private readonly List<UnityEngine.Object> temporary = new List<UnityEngine.Object>();
         private Material cards;
+        private BarkTextureData barkTextureData;
         private Vector2 orbit = new Vector2(25f, 10f);
         private float zoom = 1f;
         private bool dirty = true;
@@ -419,13 +420,16 @@ namespace KAVS.World.Trees.Editor
             if (cards != null)
             {
                 Texture baseMap = cards.GetTexture("_BaseMap");
-                Texture barkMaps = cards.GetTexture("_BarkMaps");
+                Texture barkAlbedo = cards.GetTexture("_BarkAlbedo");
+                Texture barkSurface = cards.GetTexture("_BarkSurface");
                 if (baseMap != null) DestroyImmediate(baseMap);
-                if (barkMaps != null) DestroyImmediate(barkMaps);
+                if (barkAlbedo != null) DestroyImmediate(barkAlbedo);
+                if (barkSurface != null) DestroyImmediate(barkSurface);
                 DestroyImmediate(cards);
             }
             preview?.Cleanup();
             preview = null;
+            barkTextureData = null;
         }
 
         private void OnPlayModeStateChanged(PlayModeStateChange state)
@@ -1406,6 +1410,8 @@ namespace KAVS.World.Trees.Editor
             return asset;
         }
 
+        private BarkTextureData BarkData => barkTextureData ?? (barkTextureData = TreeBarkTextureLibrary.Load());
+
         private Material CardMaterial()
         {
             if (cards != null)
@@ -1415,9 +1421,14 @@ namespace KAVS.World.Trees.Editor
             texture.hideFlags = HideFlags.HideAndDontSave;
             cards = new Material(Shader.Find("KAVS/World/Trees/Cards")) { hideFlags = HideFlags.HideAndDontSave };
             cards.SetTexture("_BaseMap", texture);
-            Texture2DArray bark = TreeMeshUtility.BarkArray();
-            bark.hideFlags = HideFlags.HideAndDontSave;
-            cards.SetTexture("_BarkMaps", bark);
+            BarkTextureData bark = BarkData;
+            Texture2DArray barkAlbedo = TreeBarkTextureLibrary.BuildAlbedoArray(bark, false, false);
+            Texture2DArray barkSurface = TreeBarkTextureLibrary.BuildSurfaceArray(bark, false, false);
+            barkAlbedo.hideFlags = HideFlags.HideAndDontSave;
+            barkSurface.hideFlags = HideFlags.HideAndDontSave;
+            cards.SetTexture("_BarkAlbedo", barkAlbedo);
+            cards.SetTexture("_BarkSurface", barkSurface);
+            cards.SetFloat("_UseAuthoredBark", 1f);
             cards.SetFloat("_LeafPBR", 0.18f);
             cards.SetFloat("_LeafSmoothness", 0.10f);
             cards.SetFloat("_LeafWrap", 0.24f);
@@ -1434,8 +1445,10 @@ namespace KAVS.World.Trees.Editor
             var item = new PreviewItem { label = label };
             if (mode == View.Impostor)
             {
+                BarkTextureData bark = BarkData;
                 var image = ImpostorBaker.Bake(
-                    GameTreeGenerator.Build(shape, TreeDetail.Lod0), TreeMeshUtility.AtlasMips());
+                    GameTreeGenerator.Build(shape, TreeDetail.Lod0), TreeMeshUtility.AtlasMips(),
+                    bark.albedo, bark.size);
                 Texture2D albedo = Temp(TreeMeshUtility.ToTexture(
                     AlphaMips.Build(image.albedo, image.width, image.height, 8, 1),
                     image.width, image.height, false, "albedo"));

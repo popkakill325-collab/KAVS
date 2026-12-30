@@ -75,22 +75,6 @@ namespace KAVS.World.Trees
             return texture;
         }
 
-        /// <summary>Bark layers of all species as one texture array, so trees keep a single material.</summary>
-        public static Texture2DArray BarkArray()
-        {
-            var layers = BarkSurfaces.Layers;
-            var array = new Texture2DArray(BarkSurfaces.Size, BarkSurfaces.Size, layers.Length, TextureFormat.RGBA32, true, true)
-            {
-                name = "BarkMaps",
-                wrapMode = TextureWrapMode.Repeat,
-                filterMode = FilterMode.Trilinear,
-                anisoLevel = 4
-            };
-            for (int i = 0; i < layers.Length; i++) array.SetPixels32(layers[i], i);
-            array.Apply(true, false);
-            return array;
-        }
-
         public static List<Color32[]> AtlasMips() =>
             AlphaMips.Build(LeafAtlas.Pixels, LeafAtlas.Width, LeafAtlas.Height, LeafAtlas.Cells, LeafAtlas.Rows);
 
