@@ -141,8 +141,8 @@ jobs:
 
           runtime_dir="$RUNNER_TEMP/kavs-unity-runtime"
           mkdir -p "$runtime_dir"
-          find "$managed_dir" -maxdepth 1 -type f \( -name 'UnityEngine*.dll' -o -name 'Unity.Scripting.dll' \) \\
-            -exec cp -f {} "$runtime_dir/" \\;
+          find "$managed_dir" -maxdepth 1 -type f \( -name 'UnityEngine*.dll' -o -name 'Unity.Scripting.dll' \) \
+            -exec cp -f {} "$runtime_dir/" \;
 
           math_module="$runtime_dir/UnityEngine.MathematicsModule.dll"
           if [[ ! -s "$math_module" ]]; then
