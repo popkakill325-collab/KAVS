@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -12,8 +13,8 @@ namespace KAVS.World.Trees.Editor
     }
 
     /// <summary>
-    /// Canonical source for all seven authored bark sets. Each build reads these imported Assets,
-    /// packs normal.xy + metallic + smoothness into one surface array, and bakes a full-colour albedo array.
+    /// Canonical source for all seven authored bark sets. Each build reads the original PNG bytes directly,
+    /// bypassing Unity's normal-map channel swizzle, then packs normal.xy + metallic + smoothness into one surface array.
     /// The arrays are copied into every new TreeKit generation, so runtime never depends on source PNG reads.
     /// </summary>
     internal static class TreeBarkTextureLibrary
@@ -36,13 +37,9 @@ namespace KAVS.World.Trees.Editor
             {
                 string species = Species[layer];
                 string prefix = Root + "/" + species + "/WC_Bark_" + species;
-                Texture2D albedo = LoadTexture(prefix + "_Albedo.png", species, "albedo");
-                Texture2D normal = LoadTexture(prefix + "_Normal.png", species, "normal");
-                Texture2D mask = LoadTexture(prefix + "_MetallicSmoothness.png", species, "metallic/smoothness");
-
-                Color32[] albedoPixels = Resample(albedo, ArraySize);
-                Color32[] normalPixels = Resample(normal, ArraySize);
-                Color32[] maskPixels = Resample(mask, ArraySize);
+                Color32[] albedoPixels = ReadSourcePixels(prefix + "_Albedo.png", species, "albedo", false);
+                Color32[] normalPixels = ReadSourcePixels(prefix + "_Normal.png", species, "normal", true);
+                Color32[] maskPixels = ReadSourcePixels(prefix + "_MetallicSmoothness.png", species, "metallic/smoothness", true);
                 var surfacePixels = new Color32[ArraySize * ArraySize];
                 for (int i = 0; i < surfacePixels.Length; i++)
                     // RG = tangent-space normal XY, B = metallic, A = smoothness.
@@ -109,24 +106,33 @@ namespace KAVS.World.Trees.Editor
             return array;
         }
 
-        private static Texture2D LoadTexture(string path, string species, string map)
+        private static Color32[] ReadSourcePixels(string path, string species, string map, bool linear)
         {
-            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            if (texture == null)
-                throw new InvalidOperationException("Missing " + map + " texture for " + species + ": " + path);
-            if (!texture.isReadable)
-                throw new InvalidOperationException("Bark source texture must be readable for Tree Kit baking: " + path);
-            return texture;
+            string fullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", path));
+            if (!File.Exists(fullPath))
+                throw new InvalidOperationException("Missing " + map + " source texture for " + species + ": " + fullPath);
+
+            // Importing as NormalMap can swizzle X into alpha (DXT5nm). Decode the PNG bytes
+            // into a plain RGBA texture so the authored tangent-space R and G channels stay intact.
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false, linear);
+            try
+            {
+                if (!ImageConversion.LoadImage(texture, File.ReadAllBytes(fullPath), false))
+                    throw new InvalidOperationException("Could not decode " + map + " source texture for " + species + ": " + fullPath);
+                return Resample(texture.GetPixels32(), texture.width, texture.height, ArraySize);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(texture);
+            }
         }
 
         // All authored maps are resampled to one fixed POT array size. This accepts source maps
         // with different resolutions while preserving their full tileable UV domain.
-        private static Color32[] Resample(Texture2D texture, int size)
+        private static Color32[] Resample(Color32[] source, int sw, int sh, int size)
         {
-            Color32[] source = texture.GetPixels32();
-            int sw = texture.width, sh = texture.height;
             if (source == null || source.Length != sw * sh || sw < 1 || sh < 1)
-                throw new InvalidOperationException("Invalid readable bark texture: " + texture.name);
+                throw new InvalidOperationException("Invalid source bark texture pixel data.");
 
             var output = new Color32[size * size];
             for (int y = 0; y < size; y++)

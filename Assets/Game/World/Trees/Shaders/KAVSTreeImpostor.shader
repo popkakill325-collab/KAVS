@@ -203,6 +203,7 @@ Shader "KAVS/World/Trees/Impostor"
                                    _ShadowStrength, _Translucency);
                 }
                 else
+                {
                     // r15 atlases store authored smoothness; older atlases stored bark AO in alpha.
                     float authored = saturate(_UseAuthoredBark);
                     float smoothness = lerp(_BarkSmoothness, data.a, authored);
@@ -210,6 +211,7 @@ Shader "KAVS/World/Trees/Impostor"
                     color = SPLit(albedo, n, input.positionWS, input.positionCS,
                                   TransformWorldToShadowCoord(input.positionWS), 0.0,
                                   smoothness, occlusion, input.fog);
+                }
                 float fogCoord = InitializeInputDataFog(float4(input.positionWS, 1), input.fog);
                 return half4(MixFog(color, fogCoord), 1);
             }
