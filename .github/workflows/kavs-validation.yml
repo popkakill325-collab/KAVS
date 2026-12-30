@@ -1,19 +1,7 @@
-name: KAVS Unity and Harness Validation
+name: KAVS Fast Tests and Full Unity Validation
 
 on:
   push:
-    branches:
-      - main
-      - feature/reactive-water-surface-parity
-      - feature/player-physics
-      - work/MAIN-2026-12-27
-      - work/MAIN-2026-12-28
-      - feat/tree-studio-library-runtime-2026-12-28
-      - audit/tree-studio-library-runtime-2026-12-29
-      - audit/full-project-current-2026-12
-      - work/tree-impostor-r13-followup-2026-12-29
-      - work/fix-far-impostor-pivot-2026-12-29
-      - investigate/player-near-impostor-offset-2026-12-29
     paths:
       - '.github/workflows/kavs-validation.yml'
       - 'Assets/**'
@@ -33,16 +21,197 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: kavs-validation-${{ github.ref }}
-  cancel-in-progress: false
+  actions: read
 
 jobs:
+  fast-harness:
+    name: Fast KAVS CPU Harness (.NET 8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: kavs-fast-harness-${{ github.event.pull_request.head.ref || github.ref_name }}
+      cancel-in-progress: true
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "true"
+    steps:
+      - name: Checkout without Git LFS
+        uses: actions/checkout@v7
+        with:
+          lfs: false
+          persist-credentials: false
+
+      - name: Set up .NET 8 for KAVS Harness
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore Unity Mathematics runtime cache
+        id: mathematics-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/kavs-unity-runtime
+          key: kavs-unity-runtime-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Packages/packages-lock.json') }}
+
+      - name: Locate a matching successful Unity build artifact
+        if: steps.mathematics-cache.outputs.cache-hit != 'true'
+        id: unity-artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.request
+          from pathlib import Path
+
+          repository = os.environ["GH_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          expected_lock = json.loads(Path("Packages/packages-lock.json").read_text(encoding="utf-8"))
+          expected = expected_lock.get("dependencies", {}).get("com.unity.mathematics", {})
+          expected_version = expected.get("version")
+          if not expected_version:
+              raise SystemExit("Packages/packages-lock.json does not pin com.unity.mathematics.")
+
+          def get_json(url, authenticated=True):
+              headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+              if authenticated:
+                  headers["Authorization"] = "Bearer " + token
+              request = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  return json.load(response)
+
+          artifacts_url = f"https://api.github.com/repos/{repository}/actions/artifacts?per_page=100"
+          artifacts = get_json(artifacts_url).get("artifacts", [])
+          candidates = [
+              item for item in artifacts
+              if item.get("name") == "kavs-unity-harness-validation"
+              and not item.get("expired", True)
+              and item.get("workflow_run", {}).get("head_branch") == "main"
+          ]
+          candidates.sort(key=lambda item: item.get("created_at", ""), reverse=True)
+
+          for artifact in candidates:
+              run = artifact.get("workflow_run", {})
+              sha = run.get("head_sha")
+              if not sha:
+                  continue
+              lock_url = f"https://raw.githubusercontent.com/{repository}/{sha}/Packages/packages-lock.json"
+              try:
+                  candidate_lock = get_json(lock_url, authenticated=False)
+              except Exception:
+                  continue
+              candidate = candidate_lock.get("dependencies", {}).get("com.unity.mathematics", {})
+              if candidate.get("version") == expected_version:
+                  print(f"Using Unity Player artifact from main run {run.get('id')} for Mathematics {expected_version}.")
+                  with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                      output.write(f"run_id={run['id']}\n")
+                  sys.exit(0)
+
+          raise SystemExit(
+              f"No unexpired successful main Unity artifact matches com.unity.mathematics@{expected_version}. "
+              "Run the full Unity validation with workflow_dispatch on main to generate one."
+          )
+          PY
+
+      - name: Download the matching Unity Player artifact
+        if: steps.mathematics-cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: kavs-unity-harness-validation
+          run-id: ${{ steps.unity-artifact.outputs.run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/kavs-unity-source
+
+      - name: Extract the exact Unity 6 Mathematics runtime assemblies
+        if: steps.mathematics-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          managed_dir="$(find "$RUNNER_TEMP/kavs-unity-source" -type d -path '*/KAVS_Data/Managed' -print -quit)"
+          if [[ -z "$managed_dir" ]]; then
+            echo "::error::The successful Unity artifact does not contain KAVS_Data/Managed."
+            exit 1
+          fi
+
+          runtime_dir="$RUNNER_TEMP/kavs-unity-runtime"
+          mkdir -p "$runtime_dir"
+          find "$managed_dir" -maxdepth 1 -type f \( -name 'UnityEngine*.dll' -o -name 'Unity.Scripting.dll' \) \
+            -exec cp -f {} "$runtime_dir/" \;
+
+          math_module="$runtime_dir/UnityEngine.MathematicsModule.dll"
+          if [[ ! -s "$math_module" ]]; then
+            echo "::error::UnityEngine.MathematicsModule.dll is missing from the successful Player artifact."
+            exit 1
+          fi
+          echo "Extracted the Unity 6000.7.0f1 Mathematics module and its matching managed runtime assemblies."
+      - name: Report Mathematics runtime cache state
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.mathematics-cache.outputs.cache-hit }}
+        run: |
+          if [[ "$CACHE_HIT" == "true" ]]; then
+            echo "Unity Mathematics runtime cache: exact hit."
+          else
+            echo "Unity Mathematics runtime cache: populated from a successful matching Unity Player artifact."
+          fi
+
+      - name: Run all fast CPU Harness tests
+        shell: bash
+        env:
+          UNITY_MATHEMATICS_DLL: ${{ runner.temp }}/kavs-unity-runtime/UnityEngine.MathematicsModule.dll
+          UNITY_MATHEMATICS_RUNTIME_DIR: ${{ runner.temp }}/kavs-unity-runtime
+          WATER_NOISE_EXCL: '(GerstnerWaves|OceanLod|ShoreLineInfo|WaterMeshBuilder|WaterQuality|WaterSurface|WaterTuning|WaveDistance)'
+          WATER_STAMPS_EXCL: '(KAVSWaterFx|KAVSWaterInteractor|KAVSCalmWaterBody|KAVSBuoyancyBody|KAVSUnderwaterController)'
+        run: |
+          set -euo pipefail
+
+          ./Harness/build.sh
+          dotnet Harness/out/core.dll
+
+          ./Harness/build.sh Assets/Game/World/Terrain/Runtime Harness/Tests/IntegrationTest.cs Harness/out/integration.dll
+          dotnet Harness/out/integration.dll
+
+          EXCL="$WATER_NOISE_EXCL" ./Harness/build.sh Assets/HardArtcore/ShoreLine/Runtime Harness/Tests/WaterNoiseTest.cs Harness/out/water.dll
+          dotnet Harness/out/water.dll
+
+          EXCL="$WATER_STAMPS_EXCL" ./Harness/build.sh Assets/Game/World/Water/Runtime Harness/Tests/WaterStampParityTest.cs Harness/out/water-stamps.dll
+          dotnet Harness/out/water-stamps.dll
+
+      - name: Save Unity Mathematics runtime cache
+        if: always() && steps.mathematics-cache.outputs.cache-hit != 'true' && success()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/kavs-unity-runtime
+          key: kavs-unity-runtime-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Packages/packages-lock.json') }}
+
+      - name: Publish fast Harness summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo '## KAVS fast CPU Harness'
+            echo '- Core terrain algorithm checks'
+            echo '- Terrain streaming integration checks'
+            echo '- ShoreLine water noise checks'
+            echo '- KAVS water stamp CPU formula parity checks'
+            echo '- Uses the Unity 6000.7.0f1 Mathematics module extracted from a successful Player build with the same locked package version.'
+            echo '- Uses the documented Unity API stubs; it does not replace Unity Editor, PlayMode, Physics, Burst, URP or GPU validation.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   unity-and-harness:
-    name: Unity 6000.7.0f1 build and KAVS runtime harness
+    name: Full Unity 6000.7.0f1 Linux Player build and Harness
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    concurrency:
+      group: kavs-full-unity-${{ github.ref }}
+      cancel-in-progress: false
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,13 +229,28 @@ jobs:
           fi
           echo "Unity Personal license secret is configured."
 
-      - name: Cache Unity Library
-        uses: actions/cache@v6
+      - name: Restore Unity Library cache
+        id: library-cache
+        uses: actions/cache/restore@v6
         with:
           path: Library
           key: unity-library-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
             unity-library-${{ runner.os }}-6000.7.0f1-
+
+      - name: Report Unity Library cache state
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.library-cache.outputs.cache-hit }}
+          MATCHED_KEY: ${{ steps.library-cache.outputs.cache-matched-key }}
+        run: |
+          if [[ "$CACHE_HIT" == "true" ]]; then
+            echo "Unity Library cache: exact hit."
+          elif [[ -n "$MATCHED_KEY" ]]; then
+            echo "Unity Library cache: compatible previous cache restored ($MATCHED_KEY)."
+          else
+            echo "Unity Library cache: cold import; no compatible cache was found."
+          fi
 
       - name: Build KAVS Linux x86_64 Player with Unity
         id: unity
@@ -142,7 +326,7 @@ jobs:
           ./Harness/build.sh Assets/Game/World/Water/Runtime Harness/Tests/WaterStampParityTest.cs Harness/out/water-stamps.dll
           dotnet Harness/out/water-stamps.dll
 
-      - name: Publish validation summary
+      - name: Publish full validation summary
         if: always()
         shell: bash
         env:
@@ -153,7 +337,7 @@ jobs:
           WATER_STAMPS_OUTCOME: ${{ steps.water-stamps.outcome }}
         run: |
           {
-            echo '## KAVS validation'
+            echo '## KAVS full Unity validation'
             echo "- Unity 6000.7.0f1 Linux x86_64 Player build: ${UNITY_OUTCOME:-not_run}"
             echo "- Core terrain algorithm Harness: ${CORE_OUTCOME:-not_run}"
             echo "- Terrain streaming integration Harness: ${INTEGRATION_OUTCOME:-not_run}"
@@ -162,6 +346,13 @@ jobs:
             echo '- Harness checks use Unity API stubs; they do not replace Unity PlayMode, Physics, Burst, or GPU validation.'
             echo '- Grass rendering and grass jobs are outside the current Harness coverage.'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save Unity Library cache
+        if: always() && steps.library-cache.outputs.cache-hit != 'true' && steps.unity.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: Library
+          key: unity-library-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
 
       - name: Upload build and Harness outputs
         if: always()
