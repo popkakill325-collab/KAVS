@@ -68,7 +68,7 @@ namespace KAVS.World.Trees.Editor
             TextureFormat compressedFormat = mobile ? TextureFormat.ASTC_4x4 : TextureFormat.BC7;
             for (int i = 0; i < layers.Length; i++)
             {
-                var one = new Texture2D(data.size, data.size, TextureFormat.RGBA32, true, true)
+                var one = new Texture2D(data.size, data.size, TextureFormat.RGBA32, true, name != "BarkAlbedo")
                 {
                     name = name + "_" + Species[i],
                     wrapMode = TextureWrapMode.Repeat,

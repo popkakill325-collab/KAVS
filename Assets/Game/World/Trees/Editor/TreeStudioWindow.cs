@@ -372,6 +372,7 @@ namespace KAVS.World.Trees.Editor
         private readonly List<PreviewItem> items = new List<PreviewItem>();
         private readonly List<UnityEngine.Object> temporary = new List<UnityEngine.Object>();
         private Material cards;
+        private BarkTextureData barkTextureData;
         private Vector2 orbit = new Vector2(25f, 10f);
         private float zoom = 1f;
         private bool dirty = true;
@@ -428,6 +429,7 @@ namespace KAVS.World.Trees.Editor
             }
             preview?.Cleanup();
             preview = null;
+            barkTextureData = null;
         }
 
         private void OnPlayModeStateChanged(PlayModeStateChange state)
@@ -1408,6 +1410,8 @@ namespace KAVS.World.Trees.Editor
             return asset;
         }
 
+        private BarkTextureData BarkData => barkTextureData ?? (barkTextureData = TreeBarkTextureLibrary.Load());
+
         private Material CardMaterial()
         {
             if (cards != null)
@@ -1417,7 +1421,7 @@ namespace KAVS.World.Trees.Editor
             texture.hideFlags = HideFlags.HideAndDontSave;
             cards = new Material(Shader.Find("KAVS/World/Trees/Cards")) { hideFlags = HideFlags.HideAndDontSave };
             cards.SetTexture("_BaseMap", texture);
-            BarkTextureData bark = TreeBarkTextureLibrary.Load();
+            BarkTextureData bark = BarkData;
             Texture2DArray barkAlbedo = TreeBarkTextureLibrary.BuildAlbedoArray(bark, false, false);
             Texture2DArray barkSurface = TreeBarkTextureLibrary.BuildSurfaceArray(bark, false, false);
             barkAlbedo.hideFlags = HideFlags.HideAndDontSave;
@@ -1440,7 +1444,7 @@ namespace KAVS.World.Trees.Editor
             var item = new PreviewItem { label = label };
             if (mode == View.Impostor)
             {
-                BarkTextureData bark = TreeBarkTextureLibrary.Load();
+                BarkTextureData bark = BarkData;
                 var image = ImpostorBaker.Bake(
                     GameTreeGenerator.Build(shape, TreeDetail.Lod0), TreeMeshUtility.AtlasMips(),
                     bark.albedo, bark.surface, bark.size);
