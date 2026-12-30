@@ -79,6 +79,8 @@ namespace KAVS.World.Trees.Editor
 
                 if (array == null)
                 {
+                    // Albedo bytes remain sRGB-encoded here; KAVSTreeCards applies SPToLinear explicitly.
+                    // The arrays must therefore bypass automatic sRGB sampling for both colour and data layers.
                     array = new Texture2DArray(one.width, one.height, layers.Length, one.format,
                         one.mipmapCount > 1, true)
                     {
