@@ -73,22 +73,23 @@ jobs:
           PY
           )"
 
-          registry_json="$RUNNER_TEMP/unity-mathematics-registry.json"
+          package_json="$RUNNER_TEMP/unity-mathematics-package.json"
           archive="$RUNNER_TEMP/unity-mathematics.tgz"
           curl --fail --location --silent --show-error --retry 3 \
-            https://packages.unity.com/com.unity.mathematics \
-            --output "$registry_json"
+            "https://packages.unity.com/com.unity.mathematics/$expected_version" \
+            --output "$package_json"
 
-          tarball_url="$(python3 - "$registry_json" "$expected_version" <<'PY'
+          tarball_url="$(python3 - "$package_json" "$expected_version" <<'PY'
           import json, sys
           from urllib.parse import urlparse
           from pathlib import Path
 
-          registry = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          package = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
           version = sys.argv[2]
-          package = registry.get("versions", {}).get(version)
-          if package is None:
-              raise SystemExit(f"Unity registry does not contain com.unity.mathematics@{version}")
+          if package.get("version") != version:
+              raise SystemExit(
+                  f"Unity registry returned version {package.get('version')!r}; expected {version}"
+              )
           url = package.get("dist", {}).get("tarball", "")
           if urlparse(url).hostname not in {"packages.unity.com", "download.packages.unity.com"}:
               raise SystemExit(f"Unexpected Unity package tarball host: {url}")
