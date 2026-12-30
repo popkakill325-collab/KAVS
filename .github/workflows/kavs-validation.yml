@@ -111,7 +111,7 @@ jobs:
             exit 1
           fi
 
-          if ! find "$package_dir" -type f \\( -name 'float3.gen.cs' -o -name 'float3.cs' \\) -print -quit | grep -q .; then
+          if ! find "$package_dir" -type f \( -name 'float3.gen.cs' -o -name 'float3.cs' \\) -print -quit | grep -q .; then
             echo "::error::Unity Mathematics source package is missing the generated float3 implementation."
             exit 1
           fi
@@ -200,9 +200,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: Library
-          key: unity-library-${{ runner.os }}-StandaloneLinux64-6000.7.0f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: unity-library-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: |
-            unity-library-${{ runner.os }}-StandaloneLinux64-6000.7.0f1-
+            unity-library-${{ runner.os }}-6000.7.0f1-
 
       - name: Report Unity Library cache state
         shell: bash
@@ -318,7 +318,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: Library
-          key: unity-library-${{ runner.os }}-StandaloneLinux64-6000.7.0f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          key: unity-library-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
 
       - name: Upload build and Harness outputs
         if: always()
