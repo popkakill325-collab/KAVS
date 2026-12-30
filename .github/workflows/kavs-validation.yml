@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   fast-harness:
@@ -140,7 +141,7 @@ jobs:
 
           runtime_dir="$RUNNER_TEMP/kavs-unity-runtime"
           mkdir -p "$runtime_dir"
-          find "$managed_dir" -maxdepth 1 -type f \\( -name 'UnityEngine*.dll' -o -name 'Unity.Scripting.dll' \\) \\
+          find "$managed_dir" -maxdepth 1 -type f \( -name 'UnityEngine*.dll' -o -name 'Unity.Scripting.dll' \) \\
             -exec cp -f {} "$runtime_dir/" \\;
 
           math_module="$runtime_dir/UnityEngine.MathematicsModule.dll"
@@ -163,6 +164,8 @@ jobs:
       - name: Run all fast CPU Harness tests
         shell: bash
         env:
+          UNITY_MATHEMATICS_DLL: ${{ runner.temp }}/kavs-unity-runtime/UnityEngine.MathematicsModule.dll
+          UNITY_MATHEMATICS_RUNTIME_DIR: ${{ runner.temp }}/kavs-unity-runtime
           WATER_NOISE_EXCL: '(GerstnerWaves|OceanLod|ShoreLineInfo|WaterMeshBuilder|WaterQuality|WaterSurface|WaterTuning|WaveDistance)'
           WATER_STAMPS_EXCL: '(KAVSWaterFx|KAVSWaterInteractor|KAVSCalmWaterBody|KAVSBuoyancyBody|KAVSUnderwaterController)'
         run: |
@@ -184,8 +187,8 @@ jobs:
         if: always() && steps.mathematics-cache.outputs.cache-hit != 'true' && success()
         uses: actions/cache/save@v6
         with:
-          path: Library/PackageCache/com.unity.mathematics@ci
-          key: kavs-mathematics-${{ runner.os }}-${{ hashFiles('Packages/packages-lock.json', 'Packages/manifest.json') }}
+          path: ${{ runner.temp }}/kavs-unity-runtime
+          key: kavs-unity-runtime-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Packages/packages-lock.json') }}
 
       - name: Publish fast Harness summary
         if: always()
@@ -197,14 +200,13 @@ jobs:
             echo '- Terrain streaming integration checks'
             echo '- ShoreLine water noise checks'
             echo '- KAVS water stamp CPU formula parity checks'
-            echo '- Uses the exact Unity.Mathematics package pinned by Packages/packages-lock.json.'
+            echo '- Uses the Unity 6000.7.0f1 Mathematics module extracted from a successful Player build with the same locked package version.'
             echo '- Uses the documented Unity API stubs; it does not replace Unity Editor, PlayMode, Physics, Burst, URP or GPU validation.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   unity-and-harness:
     name: Full Unity 6000.7.0f1 Linux Player build and Harness
     if: github.event_name == 'workflow_dispatch'
-    needs: fast-harness
     runs-on: ubuntu-latest
     timeout-minutes: 120
     concurrency:
