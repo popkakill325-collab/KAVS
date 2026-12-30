@@ -120,7 +120,7 @@ jobs:
 
       - name: Download the matching Unity Player artifact
         if: steps.mathematics-cache.outputs.cache-hit != 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: kavs-unity-harness-validation
           run-id: ${{ steps.unity-artifact.outputs.run_id }}
