@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: kavs-fast-harness-${{ github.event.pull_request.number || github.ref }}
+      group: kavs-fast-harness-${{ github.event.pull_request.head.ref || github.ref_name }}
       cancel-in-progress: true
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
