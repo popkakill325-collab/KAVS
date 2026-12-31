@@ -1006,23 +1006,24 @@ namespace KAVS.World.Trees.Editor
                 }
                 else
                 {
-                    const float cardWidth = 280f;
-                    const float cardGap = 10f;
-                    float usableWidth = Mathf.Max(cardWidth, position.width - 36f);
-                    int columns = Mathf.Clamp(
-                        Mathf.FloorToInt((usableWidth + cardGap) / (cardWidth + cardGap)), 1, 4);
+                    const int columns = 4;
+                    const float cardGap = 12f;
+                    const float horizontalInset = 36f;
+                    float usableWidth = Mathf.Max(4f * 150f + cardGap * 3f,
+                        position.width - horizontalInset);
+                    float cardWidth = (usableWidth - cardGap * (columns - 1)) / columns;
                     for (int i = 0; i < visibleEntries.Count; i += columns)
                     {
                         using (new EditorGUILayout.HorizontalScope())
                         {
-                            GUILayout.FlexibleSpace();
                             int end = Mathf.Min(i + columns, visibleEntries.Count);
                             for (int j = i; j < end; j++)
                             {
                                 if (j > i) GUILayout.Space(cardGap);
                                 DrawLibraryCard(visibleEntries[j], cardWidth);
                             }
-                            GUILayout.FlexibleSpace();
+                            if (end - i < columns)
+                                GUILayout.Space((columns - (end - i)) * (cardWidth + cardGap));
                         }
                         EditorGUILayout.Space(7f);
                     }
@@ -1042,6 +1043,7 @@ namespace KAVS.World.Trees.Editor
         private void DrawLibraryCard(LibraryEntry entry, float cardWidth)
         {
             if (entry == null || entry.settings == null) return;
+
             bool active = IsActiveLibraryEntry(entry.id);
             bool selected = string.Equals(selectedLibraryId, entry.id, StringComparison.Ordinal);
             bool checkedForBatch = libraryBatchSelection.Contains(entry.id);
@@ -1053,26 +1055,30 @@ namespace KAVS.World.Trees.Editor
                        GUILayout.Width(cardWidth), GUILayout.MinHeight(236f)))
             {
                 GUI.backgroundColor = oldBackground;
-                const float thumbnailWidth = 264f;
-                const float thumbnailHeight = thumbnailWidth * (140f / 260f);
-                Rect previewRect = GUILayoutUtility.GetRect(thumbnailWidth, thumbnailHeight);
+
+                const float thumbnailAspect = 260f / 140f;
+                float thumbnailWidth = Mathf.Max(120f, cardWidth - 16f);
+                float thumbnailHeight = thumbnailWidth / thumbnailAspect;
+                Rect previewRect = GUILayoutUtility.GetRect(
+                    thumbnailWidth, thumbnailHeight, GUILayout.Width(thumbnailWidth));
                 DrawLibraryThumbnail(previewRect, entry);
-                GUI.Label(new Rect(previewRect.x + 7f, previewRect.y + 7f, 104f, 22f),
-                    SpeciesLabel(entry.settings.species), EditorStyles.miniButton);
-                bool nextChecked = GUI.Toggle(
-                    new Rect(previewRect.xMax - 29f, previewRect.y + 7f, 22f, 22f),
-                    checkedForBatch, GUIContent.none, EditorStyles.toggle);
-                if (nextChecked != checkedForBatch)
+
+                // All controls live below the image. The preview itself contains only the tree.
+                using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (nextChecked) libraryBatchSelection.Add(entry.id);
-                    else libraryBatchSelection.Remove(entry.id);
+                    bool nextChecked = EditorGUILayout.Toggle(checkedForBatch, GUILayout.Width(18f));
+                    if (nextChecked != checkedForBatch)
+                    {
+                        if (nextChecked) libraryBatchSelection.Add(entry.id);
+                        else libraryBatchSelection.Remove(entry.id);
+                    }
+
+                    LabelField(SpeciesLabel(entry.settings.species), EditorStyles.miniBoldLabel);
+                    GUILayout.FlexibleSpace();
+                    if (active)
+                        LabelField(IsRussian ? "В наборе" : "In Active Set",
+                            EditorStyles.miniBoldLabel);
                 }
-                if (active)
-                    GUI.Label(new Rect(previewRect.x + 7f, previewRect.yMax - 27f, 154f, 20f),
-                        IsRussian ? "В АКТИВНОМ НАБОРЕ" : "IN ACTIVE SET", EditorStyles.miniButton);
-                if (selected)
-                    EditorGUI.DrawRect(new Rect(previewRect.x, previewRect.yMax - 3f,
-                        previewRect.width, 3f), new Color(0.92f, 0.48f, 0.16f, 1f));
 
                 string title = string.IsNullOrWhiteSpace(entry.title)
                     ? SpeciesLabel(entry.settings.species) + " · #" + entry.settings.seed
@@ -1082,7 +1088,8 @@ namespace KAVS.World.Trees.Editor
                     selectedLibraryId = entry.id;
 
                 string metadata = (IsRussian ? "Сид " : "Seed ") + entry.settings.seed;
-                if (!string.IsNullOrWhiteSpace(entry.category)) metadata += "  ·  " + entry.category;
+                if (!string.IsNullOrWhiteSpace(entry.category))
+                    metadata += "  ·  " + entry.category;
                 EditorGUILayout.LabelField(metadata, EditorStyles.miniLabel);
                 if (entry.tags != null && entry.tags.Count > 0)
                     EditorGUILayout.LabelField(string.Join("  ·  ", entry.tags.ToArray()),
@@ -1109,6 +1116,7 @@ namespace KAVS.World.Trees.Editor
                         workspace = Workspace.Preview;
                         GUI.FocusControl(null);
                     }
+
                     using (new EditorGUI.DisabledScope(Application.isPlaying || active))
                         if (Button(IsRussian ? "В набор" : "Add to set", EditorStyles.miniButton,
                                 GUILayout.ExpandWidth(true)))
@@ -1125,6 +1133,7 @@ namespace KAVS.World.Trees.Editor
                         }
                 }
             }
+
             GUI.backgroundColor = oldBackground;
         }
 
@@ -1149,13 +1158,12 @@ namespace KAVS.World.Trees.Editor
             if (libraryPreview == null)
             {
                 EditorGUI.DrawRect(rect, new Color(0.16f, 0.20f, 0.25f, 1f));
-                GUI.Label(rect, IsRussian ? "Предпросмотр недоступен" : "Preview unavailable",
-                    EditorStyles.centeredGreyMiniLabel);
                 return;
             }
 
-            const int thumbnailWidth = 260;
-            const int thumbnailHeight = 140;
+            // Render at 2x reference resolution, then display at the card's fixed 260:140 ratio.
+            const int thumbnailWidth = 520;
+            const int thumbnailHeight = 280;
             Mesh mesh = null;
             bool staticPreviewBegun = false;
             try
@@ -1165,22 +1173,47 @@ namespace KAVS.World.Trees.Editor
                     GameTreeGenerator.Build(shape, TreeDetail.Lod0), "LibraryPreview");
                 Bounds bounds = mesh.bounds;
 
-                libraryPreview.BeginStaticPreview(new Rect(0f, 0f, thumbnailWidth, thumbnailHeight));
+                libraryPreview.BeginStaticPreview(
+                    new Rect(0f, 0f, thumbnailWidth, thumbnailHeight));
                 staticPreviewBegun = true;
+
                 Camera camera = libraryPreview.camera;
-                camera.fieldOfView = 27f;
+                camera.orthographic = true;
                 camera.aspect = thumbnailWidth / (float)thumbnailHeight;
                 camera.nearClipPlane = 0.05f;
                 camera.farClipPlane = 500f;
+
                 Quaternion rotation = Quaternion.Euler(10f, 32f, 0f);
-                float tan = Mathf.Tan(camera.fieldOfView * 0.5f * Mathf.Deg2Rad);
-                float distance = Mathf.Max(bounds.size.y * 0.62f / tan,
-                    Mathf.Max(bounds.size.x, bounds.size.z) * 0.62f /
-                    (tan * camera.aspect)) * 1.12f;
-                camera.transform.position = bounds.center - rotation * Vector3.forward * distance;
+                Quaternion inverseRotation = Quaternion.Inverse(rotation);
+                Vector3 extents = bounds.extents;
+                float projectedHalfWidth = 0f;
+                float projectedHalfHeight = 0f;
+
+                // Fit the rotated bounds, not a guessed perspective distance.
+                for (int corner = 0; corner < 8; corner++)
+                {
+                    Vector3 localCorner = new Vector3(
+                        (corner & 1) == 0 ? -extents.x : extents.x,
+                        (corner & 2) == 0 ? -extents.y : extents.y,
+                        (corner & 4) == 0 ? -extents.z : extents.z);
+                    Vector3 projected = inverseRotation * localCorner;
+                    projectedHalfWidth = Mathf.Max(projectedHalfWidth, Mathf.Abs(projected.x));
+                    projectedHalfHeight = Mathf.Max(projectedHalfHeight, Mathf.Abs(projected.y));
+                }
+
+                const float frameFill = 0.92f;
+                float halfHeight = Mathf.Max(
+                    projectedHalfHeight,
+                    projectedHalfWidth / camera.aspect) / frameFill;
+                camera.orthographicSize = Mathf.Max(0.01f, halfHeight);
+
+                float cameraDistance = Mathf.Max(10f, bounds.extents.magnitude * 3f);
+                camera.transform.position = bounds.center -
+                    rotation * Vector3.forward * cameraDistance;
                 camera.transform.rotation = rotation;
                 camera.clearFlags = CameraClearFlags.SolidColor;
                 camera.backgroundColor = new Color(0.28f, 0.37f, 0.46f, 1f);
+
                 libraryPreview.lights[0].intensity = 1.5f;
                 libraryPreview.lights[0].color = new Color(1f, 0.94f, 0.82f);
                 libraryPreview.lights[0].transform.rotation = Quaternion.Euler(45f, 40f, 0f);
@@ -1192,6 +1225,7 @@ namespace KAVS.World.Trees.Editor
                 staticPreviewBegun = false;
                 if (thumbnail == null)
                     throw new InvalidOperationException("PreviewRenderUtility returned no static texture.");
+
                 thumbnail.name = "TreeStudio_LibraryPreview_" + id;
                 thumbnail.hideFlags = HideFlags.HideAndDontSave;
                 libraryThumbnailTextures[id] = thumbnail;
@@ -1209,8 +1243,6 @@ namespace KAVS.World.Trees.Editor
                     if (discarded != null) DestroyImmediate(discarded);
                 }
                 EditorGUI.DrawRect(rect, new Color(0.16f, 0.20f, 0.25f, 1f));
-                GUI.Label(rect, IsRussian ? "Ошибка 3D-превью" : "3D preview failed",
-                    EditorStyles.centeredGreyMiniLabel);
                 Debug.LogWarning("Tree Studio could not render Library preview for '" +
                     id + "': " + exception.Message);
             }
