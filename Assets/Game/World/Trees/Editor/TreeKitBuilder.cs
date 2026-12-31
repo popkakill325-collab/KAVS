@@ -792,24 +792,6 @@ namespace KAVS.World.Trees.Editor
             return asset;
         }
 
-        /// <summary>Trees already standing in open scenes get data, colliders and probe settings.</summary>
-        private static void UpgradePlacedTrees(TreeKit kit)
-        {
-            int count = 0;
-            foreach (var group in Resources.FindObjectsOfTypeAll<LODGroup>())
-            {
-                var tree = group.gameObject;
-                if (!tree.scene.IsValid() || EditorUtility.IsPersistent(tree)) continue;
-                var info = tree.GetComponent<KAVSTreeInfo>();
-                if (info != null && info.data != null) info.SetCollidersEnabled(true);
-                else if (!KAVSTreeInfo.Adopt(tree, kit)) continue;
-                EditorUtility.SetDirty(tree);
-                if (!Application.isPlaying) EditorSceneManager.MarkSceneDirty(tree.scene);
-                count++;
-            }
-            if (count > 0) Debug.Log("KAVS Trees: updated " + count + " trees in the open scenes.");
-        }
-
         /// <summary>Creates a generated asset, or overwrites it in place within its isolated generation.</summary>
         private static T Save<T>(T asset, string path) where T : UnityEngine.Object
         {
