@@ -60,6 +60,7 @@ public static class Program
         {
             Limb limb = tree.limbs[i];
             if (limb == null || limb.parentIndex < 0 || limb.parentIndex >= i) return false;
+            if (limb.level != tree.limbs[limb.parentIndex].level + 1) return false;
             if (float.IsNaN(limb.parentT) || float.IsInfinity(limb.parentT) ||
                 limb.parentT < 0f || limb.parentT > 1f) return false;
             if (Vector3.Distance(limb.a, tree.limbs[limb.parentIndex].Point(limb.parentT)) > 0.001f)
