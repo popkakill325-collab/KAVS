@@ -126,7 +126,7 @@ if [[ ! -f "$CSC" || ! -d "$REF" ]]; then
 fi
 
 mkdir -p "$(dirname "$OUT")"
-if [[ "$TEST" == *TreeShapeHierarchyTest.cs ]]; then
+if [[ "$TEST" == *TreeShapeHierarchyTest.cs || "$TEST" == *TreeBarkMeshTest.cs ]]; then
     mapfile -t SOURCES < <(find "$SCRIPT_DIR/Stubs" -type f -name '*.cs' ! -name 'TreeRuntime.cs' | sort)
 else
     mapfile -t SOURCES < <(find "$SCRIPT_DIR/Stubs" -type f -name '*.cs' | sort)
@@ -143,12 +143,19 @@ else
     SOURCES+=("${MATH_SOURCES[@]}")
 fi
 
-if [[ "$TEST" == *TreeShapeHierarchyTest.cs ]]; then
+if [[ "$TEST" == *TreeShapeHierarchyTest.cs || "$TEST" == *TreeBarkMeshTest.cs ]]; then
     TREE_CORE="$PROJECT_ROOT/Assets/Game/World/Trees/Runtime/Core"
-    for file in ShapeBuilder.cs TreeShape.cs TreeMath.cs TreeSettings.cs TreeRandom.cs; do
+    TREE_GAME="$PROJECT_ROOT/Assets/Game/World/Trees/Runtime/Game"
+    TREE_SOURCES=(ShapeBuilder.cs TreeShape.cs TreeMath.cs TreeSettings.cs TreeRandom.cs)
+    if [[ "$TEST" == *TreeBarkMeshTest.cs ]]; then
+        TREE_SOURCES+=(TreeMeshData.cs SpineRing.cs)
+        TREE_SOURCES+=(BarkMesher.cs BarkSurfaces.cs)
+    fi
+    for file in "${TREE_SOURCES[@]}"; do
         source="$TREE_CORE/$file"
+        if [[ ! -f "$source" ]]; then source="$TREE_GAME/$file"; fi
         if [[ ! -f "$source" ]]; then
-            echo "Tree shape runtime source is missing: $source" >&2
+            echo "Tree runtime source is missing: $file" >&2
             exit 1
         fi
         SOURCES+=("$source")
