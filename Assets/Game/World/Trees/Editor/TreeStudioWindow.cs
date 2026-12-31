@@ -253,7 +253,31 @@ namespace KAVS.World.Trees.Editor
                 { "Could not add the preview design to the Library.", "Не удалось добавить дизайн предпросмотра в библиотеку." },
                 { "Library save failed. Check file permissions and the Unity Console.", "Не удалось сохранить библиотеку. Проверьте права доступа к файлу и Unity Console." },
                 { "Could not read the variant library. Rebuilding defaults.", "Не удалось прочитать библиотеку вариантов. Создаются стандартные записи." },
-                { "Cleanup is locked until Tree Studio has successfully baked and activated a versioned Active Set.", "Очистка заблокирована, пока Студия деревьев не собрала и не активировала версионированный набор." }
+                { "Cleanup is locked until Tree Studio has successfully baked and activated a versioned Active Set.", "Очистка заблокирована, пока Студия деревьев не собрала и не активировала версионированный набор." },
+                { "Workshop Library", "Мастерская деревьев" },
+                { "Search title, tags, purpose, species, seed or ID", "Поиск по названию, тегам, назначению, породе, сиду или ID" },
+                { "Favourites only", "Только избранное" },
+                { "Recently added", "Сначала новые" },
+                { "Recently updated", "Сначала изменённые" },
+                { "Title A–Z", "По названию А–Я" },
+                { "All collections", "Все коллекции" },
+                { "Open Library Folder", "Открыть папку библиотеки" },
+                { "Local user data", "Локальные данные пользователя" },
+                { "Title", "Название" },
+                { "Category / purpose", "Категория / назначение" },
+                { "Description", "Описание" },
+                { "Tags (comma-separated)", "Теги (через запятую)" },
+                { "Favourite", "В избранное" },
+                { "Collections", "Коллекции" },
+                { "New collection", "Новая коллекция" },
+                { "Create collection", "Создать коллекцию" },
+                { "Rename collection", "Переименовать коллекцию" },
+                { "Rename selected collection", "Переименовать выбранную коллекцию" },
+                { "Variant details", "Сведения о варианте" },
+                { "Saved ", "Сохранено: " },
+                { " to the external Workshop Library.", " — во внешнюю библиотеку мастерской." },
+                { "A collection with this name already exists.", "Коллекция с таким названием уже существует." },
+                { "The variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Вариант назначен в слот активного набора. Перед удалением замените его в Active Set." }
             };
 
         private static string Tr(string value)
@@ -763,8 +787,8 @@ namespace KAVS.World.Trees.Editor
             libraryStateFilter = Mathf.Clamp(
                 Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
                 0, AssignmentFilterNames.Length - 1);
-            libraryFavoritesOnly = EditorGUILayout.ToggleLeft("Favourites only", libraryFavoritesOnly);
-            librarySortMode = Mathf.Clamp(EditorGUILayout.Popup("Sort",
+            libraryFavoritesOnly = ToggleLeft("Favourites only", libraryFavoritesOnly);
+            librarySortMode = Mathf.Clamp(Popup("Sort",
                 librarySortMode, new[] { "Recently added", "Recently updated", "Title A–Z" }), 0, 2);
 
             var collectionOptions = new string[(library.collections != null ? library.collections.Count : 0) + 1];
@@ -775,7 +799,7 @@ namespace KAVS.World.Trees.Editor
                         ? library.collections[i].name ?? "Unnamed collection"
                         : "Invalid collection";
             libraryCollectionFilter = Mathf.Clamp(
-                EditorGUILayout.Popup("Collection", libraryCollectionFilter, collectionOptions),
+                EditorGUILayout.Popup(Tr("Collection"), libraryCollectionFilter, collectionOptions),
                 0, collectionOptions.Length - 1);
 
             using (new EditorGUILayout.HorizontalScope())
@@ -856,13 +880,13 @@ namespace KAVS.World.Trees.Editor
                 using (new EditorGUI.DisabledScope(Application.isPlaying))
                 {
                     EditorGUI.BeginChangeCheck();
-                    selectedEntry.title = EditorGUILayout.TextField("Title", selectedEntry.title ?? string.Empty);
-                    selectedEntry.category = EditorGUILayout.TextField("Category / purpose", selectedEntry.category ?? string.Empty);
+                    selectedEntry.title = TextField("Title", selectedEntry.title ?? string.Empty);
+                    selectedEntry.category = TextField("Category / purpose", selectedEntry.category ?? string.Empty);
                     LabelField("Description", EditorStyles.miniLabel);
                     selectedEntry.description = EditorGUILayout.TextArea(selectedEntry.description ?? string.Empty, GUILayout.MinHeight(48f));
-                    string tagsText = EditorGUILayout.TextField("Tags (comma-separated)",
+                    string tagsText = TextField("Tags (comma-separated)",
                         selectedEntry.tags != null ? string.Join(", ", selectedEntry.tags.ToArray()) : string.Empty);
-                    selectedEntry.favorite = EditorGUILayout.ToggleLeft("Favourite", selectedEntry.favorite);
+                    selectedEntry.favorite = ToggleLeft("Favourite", selectedEntry.favorite);
                     if (EditorGUI.EndChangeCheck())
                     {
                         selectedEntry.tags = ParseTags(tagsText);
@@ -894,7 +918,7 @@ namespace KAVS.World.Trees.Editor
                         }
                     }
 
-                    newCollectionName = EditorGUILayout.TextField("New collection", newCollectionName);
+                    newCollectionName = TextField("New collection", newCollectionName);
                     if (Button("Create collection") && !string.IsNullOrWhiteSpace(newCollectionName))
                     {
                         string name = newCollectionName.Trim();
@@ -917,7 +941,7 @@ namespace KAVS.World.Trees.Editor
                         libraryCollectionFilter <= library.collections.Count)
                     {
                         LibraryCollection collection = library.collections[libraryCollectionFilter - 1];
-                        renameCollectionName = EditorGUILayout.TextField("Rename collection", renameCollectionName);
+                        renameCollectionName = TextField("Rename collection", renameCollectionName);
                         if (Button("Rename selected collection") && collection != null &&
                             !string.IsNullOrWhiteSpace(renameCollectionName))
                         {
