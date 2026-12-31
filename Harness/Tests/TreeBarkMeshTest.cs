@@ -100,7 +100,67 @@ public static class Program
             Vector3 averageNormal = mesh.normals[a] + mesh.normals[b] + mesh.normals[c];
             if (Vector3.Dot(face, averageNormal) < -1e-6f) return false;
         }
-        return true;
+        return ValidateClosedSurface(mesh);
+    }
+
+    private readonly struct PointKey : IEquatable<PointKey>
+    {
+        private readonly long x, y, z;
+        public PointKey(Vector3 p)
+        {
+            x = (long)Math.Round(p.x * 10000.0);
+            y = (long)Math.Round(p.y * 10000.0);
+            z = (long)Math.Round(p.z * 10000.0);
+        }
+        public bool Equals(PointKey other) => x == other.x && y == other.y && z == other.z;
+        public override bool Equals(object obj) => obj is PointKey other && Equals(other);
+        public override int GetHashCode() => unchecked((int)(x * 73856093L ^ y * 19349663L ^ z * 83492791L));
+        public int CompareTo(PointKey other)
+        {
+            if (x != other.x) return x < other.x ? -1 : 1;
+            if (y != other.y) return y < other.y ? -1 : 1;
+            if (z != other.z) return z < other.z ? -1 : 1;
+            return 0;
+        }
+    }
+
+    private readonly struct EdgeKey : IEquatable<EdgeKey>
+    {
+        private readonly PointKey a, b;
+        public EdgeKey(PointKey p, PointKey q)
+        {
+            if (p.CompareTo(q) <= 0) { a = p; b = q; }
+            else { a = q; b = p; }
+        }
+        public bool Equals(EdgeKey other) => a.Equals(other.a) && b.Equals(other.b);
+        public override bool Equals(object obj) => obj is EdgeKey other && Equals(other);
+        public override int GetHashCode() => unchecked(a.GetHashCode() * 397 ^ b.GetHashCode());
+    }
+
+    private static bool ValidateClosedSurface(TreeMeshData mesh)
+    {
+        var edges = new System.Collections.Generic.Dictionary<EdgeKey, int>(mesh.barkTriangles.Count);
+        for (int i = 0; i < mesh.barkTriangles.Count; i += 3)
+        {
+            PointKey a = new PointKey(mesh.positions[mesh.barkTriangles[i]]);
+            PointKey b = new PointKey(mesh.positions[mesh.barkTriangles[i + 1]]);
+            PointKey c = new PointKey(mesh.positions[mesh.barkTriangles[i + 2]]);
+            AddEdge(edges, a, b);
+            AddEdge(edges, b, c);
+            AddEdge(edges, c, a);
+        }
+
+        foreach (var edge in edges)
+            if (edge.Value != 2)
+                return false;
+        return edges.Count > 0;
+    }
+
+    private static void AddEdge(System.Collections.Generic.Dictionary<EdgeKey, int> edges, PointKey a, PointKey b)
+    {
+        var key = new EdgeKey(a, b);
+        edges.TryGetValue(key, out int count);
+        edges[key] = count + 1;
     }
 
     private static bool Finite(Vector4 v) =>
