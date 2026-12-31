@@ -8,35 +8,480 @@ namespace KAVS.World.Trees
     {
         public static void Build(TreeMeshData mesh, TreeShape tree, TreeDetail detail)
         {
-            foreach (var limb in tree.limbs)
+            // Palms retain their authored ringed trunk. The other species are generated as one
+            // implicit wood surface, so branch roots are unions rather than intersecting tubes.
+            if (tree.settings.species == TreeSpecies.Palm)
             {
-                int sides, segments;
-                switch (detail)
+                foreach (var limb in tree.limbs)
                 {
-                    case TreeDetail.Lod0:
-                        sides = limb.level == 0 ? 14 : limb.level == 1 ? 8 : 5;
-                        segments = limb.level == 0 ? 18 : limb.level == 1 ? 9 : 6;
-                        break;
-                    case TreeDetail.Lod1:
-                        sides = limb.level == 0 ? 8 : limb.level == 1 ? 5 : 3;
-                        segments = limb.level == 0 ? 7 : limb.level == 1 ? 4 : 2;
-                        break;
-                    default:
-                        if (limb.level > 1) continue;
-                        sides = limb.level == 0 ? 5 : 3;
-                        segments = limb.level == 0 ? 3 : 2;
-                        break;
+                    int sides = detail == TreeDetail.Lod0 ? 10 : detail == TreeDetail.Lod1 ? 8 : 5;
+                    int segments = detail == TreeDetail.Lod0 ? PalmRings(limb) * 2 :
+                                   detail == TreeDetail.Lod1 ? 12 : 4;
+                    Tube(mesh, tree, limb, sides, segments, detail == TreeDetail.Lod0);
                 }
-                if (tree.settings.species == TreeSpecies.Palm)
+                return;
+            }
+
+            BuildUnifiedWood(mesh, tree, detail);
+        }
+
+        private sealed class CurveData
+        {
+            public Limb limb;
+            public int index;
+            public Vector3[] points;
+            public float[] radii;
+            public float[] parameters;
+            public float maxRadius;
+            public float length;
+        }
+
+        private struct SurfaceInfo
+        {
+            public int limbIndex;
+            public float u;
+            public float wraps;
+        }
+
+        private static readonly int[,] Tetrahedra =
+        {
+            { 0, 5, 1, 6 }, { 0, 1, 2, 6 }, { 0, 2, 3, 6 },
+            { 0, 3, 7, 6 }, { 0, 7, 4, 6 }, { 0, 4, 5, 6 }
+        };
+
+        /// <summary>
+        /// Builds all woody limbs from a smooth minimum of their tapered Bezier distance fields.
+        /// Marching tetrahedra creates a single closed surface through forks and branch roots.
+        /// This runs during Tree Kit baking; no runtime voxelization is involved.
+        /// </summary>
+        private static void BuildUnifiedWood(TreeMeshData mesh, TreeShape tree, TreeDetail detail)
+        {
+            int curveSteps = detail == TreeDetail.Lod0 ? 18 : detail == TreeDetail.Lod1 ? 12 : 8;
+            float cellSize = detail == TreeDetail.Lod0 ? 0.16f :
+                             detail == TreeDetail.Lod1 ? 0.26f : 0.42f;
+            var curves = new List<CurveData>(tree.limbs.Count);
+            Vector3 boundsMin = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            Vector3 boundsMax = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+
+            for (int i = 0; i < tree.limbs.Count; i++)
+            {
+                Limb limb = tree.limbs[i];
+                if (detail == TreeDetail.Lod2 && (limb.level > 1 || (limb.level == 1 && limb.r0 < 0.11f)))
+                    continue;
+
+                var curve = new CurveData
                 {
-                    sides = detail == TreeDetail.Lod0 ? 10 : detail == TreeDetail.Lod1 ? 8 : 5;
-                    segments = detail == TreeDetail.Lod0 ? PalmRings(limb) * 2 : detail == TreeDetail.Lod1 ? 12 : 4;
+                    limb = limb,
+                    index = i,
+                    points = new Vector3[curveSteps + 1],
+                    radii = new float[curveSteps + 1],
+                    parameters = new float[curveSteps + 1]
+                };
+
+                for (int s = 0; s <= curveSteps; s++)
+                {
+                    float t = s / (float)curveSteps;
+                    Vector3 p = limb.Point(t);
+                    float radius = limb.Radius(t);
+                    curve.points[s] = p;
+                    curve.radii[s] = radius;
+                    curve.parameters[s] = t;
+                    curve.maxRadius = Mathf.Max(curve.maxRadius, radius);
+                    if (s > 0) curve.length += Vector3.Distance(curve.points[s - 1], p);
                 }
-                if (detail == TreeDetail.Lod2 && limb.level == 1 && limb.r0 < 0.11f) continue;
-                Tube(mesh, tree, limb, sides, segments, detail == TreeDetail.Lod0);
+
+                float flare = limb.level == 0 ? 1.85f : 1.1f;
+                float expansion = curve.maxRadius * flare + cellSize * 2.5f;
+                for (int s = 0; s <= curveSteps; s++)
+                {
+                    Vector3 p = curve.points[s];
+                    boundsMin = new Vector3(Mathf.Min(boundsMin.x, p.x - expansion),
+                        Mathf.Min(boundsMin.y, p.y - expansion), Mathf.Min(boundsMin.z, p.z - expansion));
+                    boundsMax = new Vector3(Mathf.Max(boundsMax.x, p.x + expansion),
+                        Mathf.Max(boundsMax.y, p.y + expansion), Mathf.Max(boundsMax.z, p.z + expansion));
+                }
+                curves.Add(curve);
+            }
+
+            if (curves.Count == 0) return;
+
+            Vector3 origin = boundsMin;
+            int nx = Mathf.Max(2, Mathf.CeilToInt((boundsMax.x - boundsMin.x) / cellSize) + 1);
+            int ny = Mathf.Max(2, Mathf.CeilToInt((boundsMax.y - boundsMin.y) / cellSize) + 1);
+            int nz = Mathf.Max(2, Mathf.CeilToInt((boundsMax.z - boundsMin.z) / cellSize) + 1);
+            long nodeCountLong = (long)nx * ny * nz;
+            long cellCountLong = (long)(nx - 1) * (ny - 1) * (nz - 1);
+            if (nodeCountLong > 8000000L || cellCountLong > 8000000L)
+                throw new System.InvalidOperationException("Tree bark field exceeded its safe bake-grid limit.");
+
+            int nodeCount = (int)nodeCountLong;
+            int cellsX = nx - 1, cellsY = ny - 1, cellsZ = nz - 1;
+            var active = new bool[(int)cellCountLong];
+            var activeCells = new List<int>(Mathf.Min((int)cellCountLong, 32768));
+
+            // Mark only cells close to a curve segment. The sparse band keeps bake cost low
+            // even for tall trees with a large empty bounding box.
+            foreach (CurveData curve in curves)
+            {
+                float flare = curve.limb.level == 0 ? 1.85f : 1.1f;
+                for (int s = 0; s < curve.points.Length - 1; s++)
+                {
+                    Vector3 a = curve.points[s], b = curve.points[s + 1];
+                    float pad = Mathf.Max(curve.radii[s], curve.radii[s + 1]) * flare + cellSize * 2.1f;
+                    int minX = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(a.x, b.x) - pad - origin.x) / cellSize), 0, cellsX - 1);
+                    int maxX = Mathf.Clamp(Mathf.CeilToInt((Mathf.Max(a.x, b.x) + pad - origin.x) / cellSize), 0, cellsX - 1);
+                    int minY = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(a.y, b.y) - pad - origin.y) / cellSize), 0, cellsY - 1);
+                    int maxY = Mathf.Clamp(Mathf.CeilToInt((Mathf.Max(a.y, b.y) + pad - origin.y) / cellSize), 0, cellsY - 1);
+                    int minZ = Mathf.Clamp(Mathf.FloorToInt((Mathf.Min(a.z, b.z) - pad - origin.z) / cellSize), 0, cellsZ - 1);
+                    int maxZ = Mathf.Clamp(Mathf.CeilToInt((Mathf.Max(a.z, b.z) + pad - origin.z) / cellSize), 0, cellsZ - 1);
+
+                    for (int z = minZ; z <= maxZ; z++)
+                        for (int y = minY; y <= maxY; y++)
+                            for (int x = minX; x <= maxX; x++)
+                            {
+                                int cell = (z * cellsY + y) * cellsX + x;
+                                if (!active[cell])
+                                {
+                                    active[cell] = true;
+                                    activeCells.Add(cell);
+                                }
+                            }
+                }
+            }
+
+            var field = new float[nodeCount];
+            var sampled = new bool[nodeCount];
+            var edgeVertices = new Dictionary<long, int>(Mathf.Min(activeCells.Count * 2, 65536));
+            var vertexInfo = new List<SurfaceInfo>(8192);
+            int[,] corner = { { 0, 0, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 0, 1, 0 },
+                              { 0, 0, 1 }, { 1, 0, 1 }, { 1, 1, 1 }, { 0, 1, 1 } };
+            int[] cubeNodes = new int[8];
+            float[] cubeValues = new float[8];
+
+            foreach (int cell in activeCells)
+            {
+                int x = cell % cellsX;
+                int y = (cell / cellsX) % cellsY;
+                int z = cell / (cellsX * cellsY);
+                bool hasInside = false, hasOutside = false;
+
+                for (int c = 0; c < 8; c++)
+                {
+                    int ix = x + corner[c, 0], iy = y + corner[c, 1], iz = z + corner[c, 2];
+                    int id = (iz * ny + iy) * nx + ix;
+                    cubeNodes[c] = id;
+                    if (!sampled[id])
+                    {
+                        Vector3 p = origin + new Vector3(ix * cellSize, iy * cellSize, iz * cellSize);
+                        field[id] = EvaluateField(p, curves);
+                        sampled[id] = true;
+                    }
+                    cubeValues[c] = field[id];
+                    if (field[id] < 0f) hasInside = true;
+                    else hasOutside = true;
+                }
+
+                if (!hasInside || !hasOutside) continue;
+
+                for (int t = 0; t < 6; t++)
+                {
+                    int a = cubeNodes[Tetrahedra[t, 0]];
+                    int b = cubeNodes[Tetrahedra[t, 1]];
+                    int c = cubeNodes[Tetrahedra[t, 2]];
+                    int d = cubeNodes[Tetrahedra[t, 3]];
+                    float va = cubeValues[Tetrahedra[t, 0]];
+                    float vb = cubeValues[Tetrahedra[t, 1]];
+                    float vc = cubeValues[Tetrahedra[t, 2]];
+                    float vd = cubeValues[Tetrahedra[t, 3]];
+                    PolygoniseTetra(mesh, vertexInfo, edgeVertices, a, b, c, d, va, vb, vc, vd,
+                        origin, cellSize, nx, ny, curves, tree, detail);
+                }
+            }
+
+            // The implicit field creates rounded, closed ends for the standing tree's trunk
+            // and terminal limbs. These are not the cut faces used by the chopping system.
+        }
+
+        private static void PolygoniseTetra(TreeMeshData mesh, List<SurfaceInfo> info,
+            Dictionary<long, int> edgeVertices, int a, int b, int c, int d,
+            float va, float vb, float vc, float vd, Vector3 origin, float cellSize,
+            int nx, int ny, List<CurveData> curves, TreeShape tree, TreeDetail detail)
+        {
+            int inside = (va < 0f ? 1 : 0) + (vb < 0f ? 1 : 0) +
+                         (vc < 0f ? 1 : 0) + (vd < 0f ? 1 : 0);
+            if (inside == 0 || inside == 4) return;
+
+            if (inside == 1)
+            {
+                int i = va < 0f ? a : vb < 0f ? b : vc < 0f ? c : d;
+                int o0 = va >= 0f ? a : vb >= 0f ? b : vc >= 0f ? c : d;
+                int o1 = va >= 0f ? b : vb >= 0f ? a : vc >= 0f ? a : a;
+                int o2 = -1;
+                // Resolve the three outside vertices without relying on tetrahedron ordering.
+                int[] ids = { a, b, c, d };
+                int found = 0;
+                for (int k = 0; k < 4; k++)
+                    if (ids[k] != i)
+                    {
+                        if (found == 0) o0 = ids[k];
+                        else if (found == 1) o1 = ids[k];
+                        else o2 = ids[k];
+                        found++;
+                    }
+                float fi = i == a ? va : i == b ? vb : i == c ? vc : vd;
+                float f0 = o0 == a ? va : o0 == b ? vb : o0 == c ? vc : vd;
+                float f1 = o1 == a ? va : o1 == b ? vb : o1 == c ? vc : vd;
+                float f2 = o2 == a ? va : o2 == b ? vb : o2 == c ? vc : vd;
+                int p0 = EdgeVertex(mesh, info, edgeVertices, i, o0, fi, f0, origin, cellSize, nx, ny, curves, tree);
+                int p1 = EdgeVertex(mesh, info, edgeVertices, i, o1, fi, f1, origin, cellSize, nx, ny, curves, tree);
+                int p2 = EdgeVertex(mesh, info, edgeVertices, i, o2, fi, f2, origin, cellSize, nx, ny, curves, tree);
+                AddTriangle(mesh, info, p0, p1, p2);
+                return;
+            }
+
+            if (inside == 3)
+            {
+                int o = va >= 0f ? a : vb >= 0f ? b : vc >= 0f ? c : d;
+                int i0 = -1, i1 = -1, i2 = -1, found = 0;
+                int[] ids = { a, b, c, d };
+                for (int k = 0; k < 4; k++)
+                    if (ids[k] != o)
+                    {
+                        if (found == 0) i0 = ids[k];
+                        else if (found == 1) i1 = ids[k];
+                        else i2 = ids[k];
+                        found++;
+                    }
+                float fo = o == a ? va : o == b ? vb : o == c ? vc : vd;
+                float f0 = i0 == a ? va : i0 == b ? vb : i0 == c ? vc : vd;
+                float f1 = i1 == a ? va : i1 == b ? vb : i1 == c ? vc : vd;
+                float f2 = i2 == a ? va : i2 == b ? vb : i2 == c ? vc : vd;
+                int p0 = EdgeVertex(mesh, info, edgeVertices, o, i0, fo, f0, origin, cellSize, nx, ny, curves, tree);
+                int p1 = EdgeVertex(mesh, info, edgeVertices, o, i1, fo, f1, origin, cellSize, nx, ny, curves, tree);
+                int p2 = EdgeVertex(mesh, info, edgeVertices, o, i2, fo, f2, origin, cellSize, nx, ny, curves, tree);
+                AddTriangle(mesh, info, p0, p1, p2);
+                return;
+            }
+
+            int[] all = { a, b, c, d };
+            float[] values = { va, vb, vc, vd };
+            int in0 = -1, in1 = -1, out0 = -1, out1 = -1;
+            float fin0 = 0f, fin1 = 0f, fout0 = 0f, fout1 = 0f;
+            for (int k = 0; k < 4; k++)
+            {
+                if (values[k] < 0f)
+                {
+                    if (in0 < 0) { in0 = all[k]; fin0 = values[k]; }
+                    else { in1 = all[k]; fin1 = values[k]; }
+                }
+                else
+                {
+                    if (out0 < 0) { out0 = all[k]; fout0 = values[k]; }
+                    else { out1 = all[k]; fout1 = values[k]; }
+                }
+            }
+
+            int q0 = EdgeVertex(mesh, info, edgeVertices, in0, out0, fin0, fout0, origin, cellSize, nx, ny, curves, tree);
+            int q1 = EdgeVertex(mesh, info, edgeVertices, in0, out1, fin0, fout1, origin, cellSize, nx, ny, curves, tree);
+            int q2 = EdgeVertex(mesh, info, edgeVertices, in1, out0, fin1, fout0, origin, cellSize, nx, ny, curves, tree);
+            int q3 = EdgeVertex(mesh, info, edgeVertices, in1, out1, fin1, fout1, origin, cellSize, nx, ny, curves, tree);
+            AddTriangle(mesh, info, q0, q1, q2);
+            AddTriangle(mesh, info, q1, q3, q2);
+        }
+
+        private static int EdgeVertex(TreeMeshData mesh, List<SurfaceInfo> info,
+            Dictionary<long, int> edgeVertices, int a, int b, float va, float vb,
+            Vector3 origin, float cellSize, int nx, int ny, List<CurveData> curves, TreeShape tree)
+        {
+            int lo = Mathf.Min(a, b), hi = Mathf.Max(a, b);
+            long key = ((long)lo << 32) | (uint)hi;
+            if (edgeVertices.TryGetValue(key, out int existing)) return existing;
+
+            float t = Mathf.Clamp01(va / (va - vb));
+            Vector3 pa = NodePosition(a, origin, cellSize, nx, ny);
+            Vector3 pb = NodePosition(b, origin, cellSize, nx, ny);
+            Vector3 p = Vector3.Lerp(pa, pb, t);
+            int index = AddSurfaceVertex(mesh, info, p, cellSize, curves, tree);
+            edgeVertices.Add(key, index);
+            return index;
+        }
+
+        private static Vector3 NodePosition(int id, Vector3 origin, float cellSize, int nx, int ny)
+        {
+            int x = id % nx;
+            int y = (id / nx) % ny;
+            int z = id / (nx * ny);
+            return origin + new Vector3(x * cellSize, y * cellSize, z * cellSize);
+        }
+
+        private static int AddSurfaceVertex(TreeMeshData mesh, List<SurfaceInfo> info,
+            Vector3 p, float cellSize, List<CurveData> curves, TreeShape tree)
+        {
+            EvaluateField(p, curves, out int nearest, out float t, out Vector3 centre, out float radius);
+            CurveData curve = curves[nearest];
+            Limb limb = curve.limb;
+            float epsilon = Mathf.Max(0.01f, cellSize * 0.25f);
+            Vector3 dx = Vector3.right * epsilon, dy = Vector3.up * epsilon, dz = Vector3.forward * epsilon;
+            Vector3 normal = new Vector3(
+                EvaluateField(p + dx, curves) - EvaluateField(p - dx, curves),
+                EvaluateField(p + dy, curves) - EvaluateField(p - dy, curves),
+                EvaluateField(p + dz, curves) - EvaluateField(p - dz, curves)).normalized;
+            if (normal.sqrMagnitude < 0.5f) normal = (p - centre).normalized;
+            if (normal.sqrMagnitude < 0.5f) normal = Vector3.up;
+
+            float t0 = Mathf.Max(0f, t - 0.02f), t1 = Mathf.Min(1f, t + 0.02f);
+            Vector3 tangent = (limb.Point(t1) - limb.Point(t0)).normalized;
+            if (tangent.sqrMagnitude < 0.5f) tangent = Vector3.up;
+            Vector3 frameNormal = TreeMath.Perpendicular(tangent);
+            Vector3 binormal = Vector3.Cross(frameNormal, tangent).normalized;
+            Vector3 radial = p - centre;
+            radial = (radial - tangent * Vector3.Dot(radial, tangent)).normalized;
+            if (radial.sqrMagnitude < 0.5f) radial = frameNormal;
+            float angle = Mathf.Atan2(Vector3.Dot(radial, binormal), Vector3.Dot(radial, frameNormal));
+
+            float circumference = Mathf.PI * 2f * limb.r0;
+            float wraps = Mathf.Max(1, Mathf.RoundToInt(circumference / BarkSurfaces.Tile));
+            float stretch = limb.level == 0 ? 1f :
+                Mathf.Clamp(wraps * BarkSurfaces.Tile / Mathf.Max(0.01f, circumference), 1f, 2.5f);
+            float v = curve.length * t * stretch / BarkSurfaces.Tile;
+            float u = (angle + Mathf.PI) / (Mathf.PI * 2f) * wraps;
+
+            float inside = tree.settings.species == TreeSpecies.Palm
+                ? Mathf.Clamp01((p.y - limb.d.y + 1.4f) / 1.4f)
+                : Mathf.Clamp01((p.y - tree.crownBottom + 0.6f) / 1.8f);
+            float ground = limb.level == 0 ? Mathf.Lerp(0.82f, 1f, Mathf.Clamp01(p.y / 0.8f)) : 1f;
+            Color colour = tree.settings.barkTint * ground;
+            float ao = Mathf.Lerp(1f, 0.45f, inside);
+            float sway = Mathf.Pow(Mathf.Clamp01(p.y / Mathf.Max(0.1f, tree.height)), 1.8f);
+            Vector4 wind = new Vector4(sway, limb.Bend(t), limb.phase, 0f);
+            Vector3 around = binormal * Mathf.Cos(angle) - frameNormal * Mathf.Sin(angle);
+            int index = mesh.Add(p, normal,
+                new Color(Mathf.Clamp01(colour.r), Mathf.Clamp01(colour.g), Mathf.Clamp01(colour.b), ao),
+                new Vector4(u, v, 0f, 0f), wind,
+                new Vector4(around.x, around.y, around.z, -1f - (int)tree.settings.species));
+            info.Add(new SurfaceInfo { limbIndex = curve.index, u = u, wraps = wraps });
+            return index;
+        }
+
+        private static void AddTriangle(TreeMeshData mesh, List<SurfaceInfo> info, int a, int b, int c)
+        {
+            // UV seams must split vertices, but positions remain coincident and the physical
+            // surface remains closed. The CPU topology audit welds these seam positions.
+            if (info[a].limbIndex == info[b].limbIndex && info[b].limbIndex == info[c].limbIndex)
+            {
+                float wraps = info[a].wraps;
+                float min = Mathf.Min(info[a].u, Mathf.Min(info[b].u, info[c].u));
+                float max = Mathf.Max(info[a].u, Mathf.Max(info[b].u, info[c].u));
+                if (max - min > wraps * 0.5f)
+                {
+                    if (info[a].u < wraps * 0.5f) a = ShiftU(mesh, info, a, wraps);
+                    if (info[b].u < wraps * 0.5f) b = ShiftU(mesh, info, b, wraps);
+                    if (info[c].u < wraps * 0.5f) c = ShiftU(mesh, info, c, wraps);
+                }
+            }
+
+            Vector3 face = Vector3.Cross(mesh.positions[b] - mesh.positions[a], mesh.positions[c] - mesh.positions[a]);
+            Vector3 average = mesh.normals[a] + mesh.normals[b] + mesh.normals[c];
+            if (Vector3.Dot(face, average) < 0f) { int swap = b; b = c; c = swap; }
+            if (face.sqrMagnitude <= 1e-12f) return;
+            mesh.barkTriangles.Add(a); mesh.barkTriangles.Add(b); mesh.barkTriangles.Add(c);
+        }
+
+        private static int ShiftU(TreeMeshData mesh, List<SurfaceInfo> info, int source, float offset)
+        {
+            Vector4 uv = mesh.uv0[source];
+            uv.x += offset;
+            int clone = mesh.Add(mesh.positions[source], mesh.normals[source], mesh.colors[source],
+                uv, mesh.uv1[source], mesh.tangents[source], mesh.uv2[source]);
+            SurfaceInfo old = info[source];
+            info.Add(new SurfaceInfo { limbIndex = old.limbIndex, u = old.u + offset, wraps = old.wraps });
+            return clone;
+        }
+
+        private static float EvaluateField(Vector3 p, List<CurveData> curves)
+        {
+            EvaluateField(p, curves, out int nearest, out float t, out Vector3 centre, out float radius);
+            return nearest < 0 ? 100000f : EvaluateFieldValue(p, curves);
+        }
+
+        private static float EvaluateFieldValue(Vector3 p, List<CurveData> curves)
+        {
+            float field = float.MaxValue;
+            float fieldRadius = 0f;
+            for (int i = 0; i < curves.Count; i++)
+            {
+                float distance = CurveDistance(p, curves[i], out float t, out Vector3 centre, out float radius);
+                if (field == float.MaxValue) field = distance;
+                else
+                {
+                    float blend = Mathf.Clamp(Mathf.Min(fieldRadius, radius) * 0.8f, 0.025f, 0.18f);
+                    field = SmoothMin(field, distance, blend);
+                }
+                if (distance < field + 0.0001f) fieldRadius = radius;
+            }
+            return field;
+        }
+
+        private static void EvaluateField(Vector3 p, List<CurveData> curves,
+            out int nearest, out float nearestT, out Vector3 nearestCentre, out float nearestRadius)
+        {
+            nearest = -1;
+            nearestT = 0f;
+            nearestCentre = Vector3.zero;
+            nearestRadius = 0f;
+            float nearestDistance = float.MaxValue;
+            for (int i = 0; i < curves.Count; i++)
+            {
+                float distance = CurveDistance(p, curves[i], out float t, out Vector3 centre, out float radius);
+                if (distance < nearestDistance)
+                {
+                    nearestDistance = distance;
+                    nearest = i;
+                    nearestT = t;
+                    nearestCentre = centre;
+                    nearestRadius = radius;
+                }
             }
         }
 
+        private static float CurveDistance(Vector3 p, CurveData curve,
+            out float nearestT, out Vector3 nearestCentre, out float nearestRadius)
+        {
+            float best = float.MaxValue;
+            nearestT = 0f;
+            nearestCentre = curve.points[0];
+            nearestRadius = curve.radii[0];
+            for (int i = 0; i < curve.points.Length - 1; i++)
+            {
+                Vector3 a = curve.points[i], axis = curve.points[i + 1] - a;
+                float lengthSq = axis.sqrMagnitude;
+                float along = lengthSq > 1e-12f ? Mathf.Clamp01(Vector3.Dot(p - a, axis) / lengthSq) : 0f;
+                Vector3 centre = a + axis * along;
+                float t = Mathf.Lerp(curve.parameters[i], curve.parameters[i + 1], along);
+                float radius = Mathf.Lerp(curve.radii[i], curve.radii[i + 1], along);
+                if (curve.limb.level == 0)
+                {
+                    float foot = Mathf.Clamp01(1f - Mathf.Max(0f, centre.y) / (curve.limb.r0 * 2.6f));
+                    foot *= foot;
+                    radius *= 1f + foot * 0.75f;
+                }
+                float distance = Vector3.Distance(p, centre) - radius;
+                if (distance < best)
+                {
+                    best = distance;
+                    nearestT = t;
+                    nearestCentre = centre;
+                    nearestRadius = radius;
+                }
+            }
+            return best;
+        }
+
+        private static float SmoothMin(float a, float b, float k)
+        {
+            float h = Mathf.Clamp01(0.5f + 0.5f * (b - a) / k);
+            return Mathf.Lerp(b, a, h) - k * h * (1f - h);
+        }
         /// <summary>
         /// The rings of the close-up trunk, continued along the most upright limb that leaves its top.
         /// </summary>
