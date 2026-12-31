@@ -160,9 +160,9 @@ public static class Program
             PointKey a = new PointKey(mesh.positions[mesh.barkTriangles[i]]);
             PointKey b = new PointKey(mesh.positions[mesh.barkTriangles[i + 1]]);
             PointKey c = new PointKey(mesh.positions[mesh.barkTriangles[i + 2]]);
-            AddEdge(edges, a, b);
-            AddEdge(edges, b, c);
-            AddEdge(edges, c, a);
+            AddEdge(edges, orientation, a, b);
+            AddEdge(edges, orientation, b, c);
+            AddEdge(edges, orientation, c, a);
         }
 
         foreach (var edge in edges)
@@ -171,7 +171,8 @@ public static class Program
         return edges.Count > 0;
     }
 
-    private static void AddEdge(System.Collections.Generic.Dictionary<EdgeKey, int> edges, PointKey a, PointKey b)
+    private static void AddEdge(System.Collections.Generic.Dictionary<EdgeKey, int> edges,
+        System.Collections.Generic.Dictionary<EdgeKey, int> orientation, PointKey a, PointKey b)
     {
         var key = new EdgeKey(a, b);
         edges.TryGetValue(key, out int count);
