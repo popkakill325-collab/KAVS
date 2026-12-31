@@ -858,6 +858,7 @@ namespace KAVS.World.Trees.Editor
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         librarySearch = EditorGUILayout.TextField(
+                            new GUIContent(IsRussian ? "Поиск" : "Search"),
                             librarySearch, EditorStyles.toolbarSearchField,
                             GUILayout.MinWidth(190f), GUILayout.ExpandWidth(true),
                             GUILayout.Height(24f));
@@ -1178,6 +1179,7 @@ namespace KAVS.World.Trees.Editor
             {
                 bool wasSelected = selected;
                 selectedLibraryId = entry.id;
+                if (!wasSelected) newTagName = string.Empty;
                 libraryInspectorScroll = Vector2.zero;
                 if (wasSelected && currentEvent.clickCount >= 2)
                     OpenLibraryEntryInPreview(entry);
