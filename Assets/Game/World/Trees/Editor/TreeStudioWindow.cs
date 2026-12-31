@@ -274,11 +274,9 @@ namespace KAVS.World.Trees.Editor
                 { "Rename collection", "Переименовать коллекцию" },
                 { "Rename selected collection", "Переименовать выбранную коллекцию" },
                 { "Variant details", "Сведения о варианте" },
-                { "Saved ", "Сохранено: " },
                 { " to the external Workshop Library.", " — во внешнюю библиотеку мастерской." },
                 { "A collection with this name already exists.", "Коллекция с таким названием уже существует." },
                 { "The variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Вариант назначен в слот активного набора. Перед удалением замените его в Active Set." },
-                { "This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Вариант назначен в слот активного набора. Перед удалением замените его в Active Set." }
             };
 
         private static string Tr(string value)
