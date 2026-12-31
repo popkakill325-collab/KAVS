@@ -2247,9 +2247,6 @@ namespace KAVS.World.Trees.Editor
             cards.SetTexture("_BarkAlbedo", barkAlbedo);
             cards.SetTexture("_BarkSurface", barkSurface);
             cards.SetFloat("_UseAuthoredBark", 1f);
-            cards.SetFloat("_LeafPBR", 0.18f);
-            cards.SetFloat("_LeafSmoothness", 0.10f);
-            cards.SetFloat("_LeafWrap", 0.24f);
             cards.SetFloat("_ShadowStrength", 0.72f);
             cards.SetFloat("_Translucency", 0.12f);
             cards.SetFloat("_VolumeShading", 0.98f);
