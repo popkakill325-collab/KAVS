@@ -232,6 +232,10 @@ namespace KAVS.World.Trees.Editor
         /// Builds into an isolated version folder first. The live Resources Kit is updated only after
         /// all prefabs, meshes, materials and four LOD levels have passed validation.
         /// </summary>
+        /// <summary>
+        /// Generates and validates a complete versioned Kit in GeneratedRoot.
+        /// This method never reads, creates, or modifies the stable Resources import asset.
+        /// </summary>
         public static TreeKit BuildActiveSet(IList<TreeSettings> variants, int activeSpeciesMask, string fingerprint)
         {
             int required = ForestLayout.VariantCount;
@@ -268,16 +272,10 @@ namespace KAVS.World.Trees.Editor
             string buildId = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + "_" +
                              Guid.NewGuid().ToString("N").Substring(0, 8);
             string outputFolder = GeneratedRoot + "/Build_" + buildId;
-            string kitDirectory = DefaultFolder + "/ForestKit";
-            TreeKit activeKit = null;
-            TreeKit rollback = null;
-            bool createdActiveKit = false;
-            bool activated = false;
 
             try
             {
                 Directory.CreateDirectory(GeneratedRoot);
-                Directory.CreateDirectory(kitDirectory);
                 AssetDatabase.Refresh();
 
                 TreeKit stagedKit = BuildInternal(variants, outputFolder, false);
@@ -290,7 +288,65 @@ namespace KAVS.World.Trees.Editor
                 EditorUtility.SetDirty(stagedKit);
                 AssetDatabase.SaveAssets();
 
-                activeKit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
+                Debug.Log("[KAVS Trees] Generated and validated isolated Kit: " + outputFolder +
+                          ". The world import asset was not changed.");
+                return stagedKit;
+            }
+            catch (Exception exception)
+            {
+                if (AssetDatabase.IsValidFolder(outputFolder))
+                    AssetDatabase.DeleteAsset(outputFolder);
+
+                Debug.LogError("[KAVS Trees] Isolated Tree Kit generation failed. The world import asset was not touched.");
+                Debug.LogException(exception);
+                return null;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+                AssetDatabase.Refresh();
+            }
+        }
+
+        /// <summary>
+        /// Explicitly publishes a validated generated Kit to the one stable Resources path consumed by world import.
+        /// No generator or preview operation calls this method implicitly.
+        /// </summary>
+        public static TreeKit PublishStagedKit(TreeKit stagedKit)
+        {
+            if (Application.isPlaying)
+            {
+                Debug.LogError("[KAVS Trees] Stop Play Mode before importing a generated Kit into the world.");
+                return null;
+            }
+
+            if (stagedKit == null)
+            {
+                Debug.LogError("[KAVS Trees] No generated Kit is selected for world import.");
+                return null;
+            }
+
+            string stagedPath = NormalizePath(AssetDatabase.GetAssetPath(stagedKit));
+            string generatedPrefix = GeneratedRoot + "/Build_";
+            if (string.IsNullOrEmpty(stagedPath) ||
+                !stagedPath.StartsWith(generatedPrefix, StringComparison.Ordinal) ||
+                !string.Equals(Path.GetFileName(stagedPath), "Kit.asset", StringComparison.Ordinal) ||
+                !string.Equals(NormalizePath(stagedKit.GeneratedRoot),
+                    NormalizePath(Path.GetDirectoryName(stagedPath)), StringComparison.Ordinal))
+            {
+                Debug.LogError("[KAVS Trees] Import rejected: selected Kit is not a managed generated build.");
+                return null;
+            }
+
+            try
+            {
+                ValidateBakedKit(stagedKit, ForestLayout.VariantCount);
+                Directory.CreateDirectory(DefaultFolder + "/ForestKit");
+                AssetDatabase.Refresh();
+
+                TreeKit activeKit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
+                bool createdActiveKit = false;
+                TreeKit rollback = null;
                 if (activeKit == null)
                 {
                     activeKit = ScriptableObject.CreateInstance<TreeKit>();
@@ -304,66 +360,75 @@ namespace KAVS.World.Trees.Editor
                     rollback.hideFlags = HideFlags.HideAndDontSave;
                 }
 
-                // Preserve the stable Kit.asset GUID so Resources.Load and existing references stay valid.
-                EditorUtility.CopySerialized(stagedKit, activeKit);
-                activeKit.name = "Kit";
-                activeKit.SetBuildState(activeSpeciesMask, buildId, outputFolder, fingerprint,
-                    DateTime.UtcNow.ToString("O"));
-                EditorUtility.SetDirty(activeKit);
-                AssetDatabase.SaveAssets();
-                activated = true;
-
-                if (rollback != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(rollback);
-                    rollback = null;
-                }
-
-                // The staged Kit was only a build result container. Runtime now points at the stable Kit.asset.
-                // Its deletion is housekeeping: after activation, a cleanup hiccup must not invalidate the live Kit.
                 try
                 {
-                    if (!AssetDatabase.DeleteAsset(outputFolder + "/Kit.asset"))
-                        Debug.LogWarning("[KAVS Trees] Active Set is live, but the staged Kit wrapper could not be removed.");
+                    // Preserve the stable GUID consumed by Resources.Load and existing serialized references.
+                    EditorUtility.CopySerialized(stagedKit, activeKit);
+                    activeKit.name = "Kit";
+                    EditorUtility.SetDirty(activeKit);
                     AssetDatabase.SaveAssets();
+                    Debug.Log("[KAVS Trees] Generated Kit imported into world at " + ActiveKitPath +
+                              " (build " + stagedKit.BuildId + ").");
+                    return activeKit;
                 }
-                catch (Exception cleanupException)
+                catch
                 {
-                    Debug.LogWarning("[KAVS Trees] Active Set is live, but staged Kit wrapper cleanup failed: " +
-                                     cleanupException.Message);
+                    if (createdActiveKit)
+                        AssetDatabase.DeleteAsset(ActiveKitPath);
+                    else if (rollback != null)
+                    {
+                        EditorUtility.CopySerialized(rollback, activeKit);
+                        EditorUtility.SetDirty(activeKit);
+                        AssetDatabase.SaveAssets();
+                    }
+                    throw;
                 }
-
-                Debug.Log("[KAVS Trees] Active Set built and validated: " + variants.Count +
-                          " variants, build " + buildId + ". Previous generated assets were left untouched for review.");
-                return activeKit;
+                finally
+                {
+                    if (rollback != null)
+                        UnityEngine.Object.DestroyImmediate(rollback);
+                }
             }
             catch (Exception exception)
             {
-                if (!activated && activeKit != null && rollback != null)
-                {
-                    EditorUtility.CopySerialized(rollback, activeKit);
-                    EditorUtility.SetDirty(activeKit);
-                    AssetDatabase.SaveAssets();
-                }
-                else if (!activated && createdActiveKit && AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(ActiveKitPath) != null)
-                {
-                    AssetDatabase.DeleteAsset(ActiveKitPath);
-                }
-
-                if (rollback != null)
-                    UnityEngine.Object.DestroyImmediate(rollback);
-                if (!activated && AssetDatabase.IsValidFolder(outputFolder))
-                    AssetDatabase.DeleteAsset(outputFolder);
-
-                Debug.LogError("[KAVS Trees] Active Set build failed. The previous runtime Kit was preserved.");
+                Debug.LogError("[KAVS Trees] World import failed. The previous stable Kit was preserved.");
                 Debug.LogException(exception);
                 return null;
             }
             finally
             {
-                EditorUtility.ClearProgressBar();
                 AssetDatabase.Refresh();
             }
+        }
+
+        public static TreeKit FindLatestStagedKit()
+        {
+            if (!AssetDatabase.IsValidFolder(GeneratedRoot))
+                return null;
+
+            string[] guids = AssetDatabase.FindAssets("t:TreeKit", new[] { GeneratedRoot });
+            TreeKit latest = null;
+            string latestPath = string.Empty;
+            foreach (string guid in guids)
+            {
+                string path = NormalizePath(AssetDatabase.GUIDToAssetPath(guid));
+                if (!path.StartsWith(GeneratedRoot + "/Build_", StringComparison.Ordinal) ||
+                    !string.Equals(Path.GetFileName(path), "Kit.asset", StringComparison.Ordinal))
+                    continue;
+
+                TreeKit candidate = AssetDatabase.LoadAssetAtPath<TreeKit>(path);
+                if (candidate == null || string.IsNullOrEmpty(candidate.BuildId) ||
+                    !string.Equals(NormalizePath(candidate.GeneratedRoot),
+                        NormalizePath(Path.GetDirectoryName(path)), StringComparison.Ordinal))
+                    continue;
+
+                if (string.CompareOrdinal(path, latestPath) > 0)
+                {
+                    latest = candidate;
+                    latestPath = path;
+                }
+            }
+            return latest;
         }
 
         private static void ValidateBakedKit(TreeKit kit, int expectedEntries)
@@ -748,7 +813,7 @@ namespace KAVS.World.Trees.Editor
             if (count > 0) Debug.Log("KAVS Trees: updated " + count + " trees in the open scenes.");
         }
 
-        /// <summary>Creates the asset, or overwrites it in place so existing references survive a rebuild.</summary>
+        /// <summary>Creates a generated asset, or overwrites it in place within its isolated generation.</summary>
         private static T Save<T>(T asset, string path) where T : UnityEngine.Object
         {
             var existing = AssetDatabase.LoadAssetAtPath<T>(path);
