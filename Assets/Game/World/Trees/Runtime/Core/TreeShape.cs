@@ -11,6 +11,10 @@ namespace KAVS.World.Trees
         public float bend0, bend1;   // wind weight at both ends
         public float phase;
         public int level;            // 0 trunk, 1 main limb, 2 branch
+        /// <summary>Index of the limb this one grows from; -1 for the trunk.</summary>
+        public int parentIndex = -1;
+        /// <summary>Attachment position on the parent Bezier curve, in the range 0..1.</summary>
+        public float parentT;
 
         public Vector3 Point(float t) => TreeMath.Bezier(a, b, c, d, t);
         public float Radius(float t) => Mathf.Lerp(r0, r1, t);
