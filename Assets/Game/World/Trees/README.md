@@ -15,21 +15,24 @@
 
 **Tree Studio не запекает и не сохраняет Kit.** Окно напрямую вызывает `ShapeBuilder.Build` и `GameTreeGenerator.Build`, создаёт временные Mesh/Material для `PreviewRenderUtility` и удаляет их при закрытии. Это первый шаг визуальной итерации; он не изменяет игровые префабы или файлы в `Resources`.
 
-### 2. Пересборка игровых ресурсов — только после принятия preview
+### 2. Генерация и отдельный импорт в игровой мир
 
-Когда геометрия и шейдинг прошли визуальную проверку, откройте **Active Set** в Tree Studio и нажмите **BAKE & APPLY ACTIVE SET**.
+После принятия preview откройте **Active Set** в Tree Studio.
 
-Сборка создаёт отдельную версию в `Assets/Game/World/Trees/Generated/TreeKits/Build_*`: восемь prefab-вариантов, три mesh-LOD, LOD4 impostor, общие материалы/атласы и данные рубки. Стабильный runtime-ресурс остаётся в:
+1. Нажмите **BAKE TO ISOLATED GENERATION**. Восемь prefab-вариантов, три mesh-LOD, LOD4 impostor, общие материалы/атласы и данные рубки создаются в отдельной версии `Assets/Game/World/Trees/Generated/TreeKits/Build_*`. На этом шаге стабильный игровой импорт не меняется.
+2. Проверьте сгенерированный Kit. Только когда вы готовы заменить набор, нажмите **IMPORT GENERATED KIT INTO WORLD**.
+3. Импортёр принимает только Kit из управляемой папки `Generated/TreeKits/Build_*` и копирует его данные в стабильный ресурс:
 
 `Assets/Game/World/Trees/Resources/KAVSTreeKit/ForestKit/Kit.asset`
 
-Важные последствия:
+Важные границы:
 
-- Runtime не строит дерево из C# на каждом запуске. `InfiniteTerrain.Setup()` один раз загружает `TreeKit.LoadDefault()`, который читает `Resources/KAVSTreeKit/ForestKit/Kit.asset`; чанки затем инстанцируют prefab из этого Kit.
-- Поэтому изменения генератора видны в Tree Studio сразу после компиляции, но в игровом мире появятся только после пересборки Kit и повторной загрузки мира/перезапуска Play Mode.
-- Новый набор сначала собирается и проверяется в отдельной версии. Только после успешной проверки стабильный `Kit.asset` переключается на новую генерацию; прежняя генерация остаётся для проверки и безопасной очистки.
-- Старый 14-entry Kit остаётся читаемым до первой сборки нового 8-entry Active Set: обычные породы разрешаются через прежний первый вариант, обе пальмы сохраняются. После bake runtime использует компактную схему напрямую.
-- **Не запускайте Chopping profile/material bake для каждой итерации кроны.** Команды `Chopping → 1. Create Profile Assets` и `Chopping → 4. Bake PBR Materials` относятся к отдельному pipeline профилей рубки/древесины. Они нужны только при изменениях самих chopping profiles или их PBR-материалов.
+- Preview и BAKE не читают и не изменяют стабильный runtime Kit и не модифицируют открытые сцены.
+- Только явная команда IMPORT записывает стабильный Kit. Она сохраняет GUID существующего файла; при ошибке прежний Kit восстанавливается.
+- Runtime не строит дерево из C# на каждом запуске. `InfiniteTerrain.Setup()` загружает `TreeKit.LoadDefault()`, который читает `Resources/KAVSTreeKit/ForestKit/Kit.asset`; чанки затем используют prefab-ссылки из Kit.
+- После импорта перезапустите Play Mode/мир, чтобы `InfiniteTerrain` загрузил новый Kit.
+- Cleanup рассматривает только целые поколения в `Generated/TreeKits/Build_*`. Стабильная папка импорта не сканируется и не удаляется.
+- **Не запускайте Chopping profile/material bake для каждой итерации кроны.** Команды `Chopping → 1. Create Profile Assets` и `Chopping → 4. Bake PBR Materials` относятся к отдельному pipeline профилей рубки/древесины.
 
 **Add Test Forest To Scene** — отдельный тестовый лес для сцены, не источник деревьев в `InfiniteTerrain`. **Save this tree as prefab** в Tree Studio сохраняет одиночный вариант в отдельной папке и тоже не заменяет основной runtime Kit.
 
@@ -84,7 +87,7 @@
 - Статическая проверка исходников генератора, связки vertex attributes (UV0–UV2) и shader semantics.
 - GitHub Actions выполняет Unity 6000.7.0f1 Linux Player build и KAVS Harness. Harness не проверяет визуальный рендер деревьев.
 - Сначала проверить временные генерации через **Tree Studio**: Compare All Species, LOD0, Under canopy и All LODs. На этом этапе bake не нужен.
-- После принятия preview открыть Active Set, нажать **BAKE & APPLY ACTIVE SET**, затем перезапустить Play Mode/мир, чтобы `InfiniteTerrain` загрузил новый `Kit.asset`.
+- После принятия preview открыть Active Set, нажать **BAKE TO ISOLATED GENERATION**, проверить результат, затем отдельно нажать **IMPORT GENERATED KIT INTO WORLD** и перезапустить Play Mode/мир.
 - После пересборки runtime Kit проверить игровые префабы, тени, ветер, LOD cross-fade и профайлер.
 - Пока эти Editor/visual checks не выполнены, нельзя считать внешний вид, отсутствие шейдерных артефактов и итоговую производительность подтверждёнными.
 
@@ -134,7 +137,7 @@ Active Set сохраняет стабильный GUID файла `ForestKit/Ki
 
 Уже сохранённые ресурсы `Kit.asset` и `Build_*` содержат старые LOD4-меши. Изменение кода не переписывает их автоматически. После получения этой ветки требуется:
 
-1. Открыть Tree Studio → Active Set и выполнить **BAKE & APPLY ACTIVE SET**. Убедиться, что проверка LOD4 проходит для всех восьми вариантов.
+1. Открыть Tree Studio → Active Set и выполнить **BAKE TO ISOLATED GENERATION**, проверить LOD4 для всех восьми вариантов и только затем отдельно выполнить **IMPORT GENERATED KIT INTO WORLD**.
 2. Перезапустить Play Mode/мир, чтобы InfiniteTerrain загрузил новый runtime Kit.
 3. На одном и том же дереве сравнить near LOD4 и LOD2 в зоне реального игрока, затем far batch вне interaction zone через F2. Проверить основание дерева относительно Terrain, а не только верх/силуэт кроны.
 4. Повторить переход в обе стороны через границы 180/190 м и убедиться, что нет зависшего старого batch, двойного дерева или скачка основания.
