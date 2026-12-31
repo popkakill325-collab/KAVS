@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace KAVS.World.Trees.Chopping
 {
-    /// <summary>Plain buffers. Sub meshes of wood: 0 bark, 1 end grain, 2 split grain.</summary>
+    /// <summary>Plain buffers. Wood: 0 bark, 1 end grain, 2 split grain. Leafy branches: 0 bark/stem, 1 foliage, 2 end grain.</summary>
     public sealed class MeshData
     {
         public readonly List<Vector3> v = new List<Vector3>(256);
