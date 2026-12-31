@@ -1712,12 +1712,16 @@ namespace KAVS.World.Trees.Editor
                     string legacyJson = File.ReadAllText(LegacyLibraryFullPath);
                     LibraryFile legacyData = string.IsNullOrWhiteSpace(legacyJson)
                         ? null : JsonUtility.FromJson<LibraryFile>(legacyJson);
+                    string migrationError = string.Empty;
                     if (legacyData == null || legacyData.version < 1 || legacyData.version > 4 ||
-                        !ValidateLibraryPayload(legacyData, out string migrationError))
+                        !ValidateLibraryPayload(legacyData, out migrationError))
                     {
+                        string reason = legacyData == null ? "The file is empty or invalid." :
+                            legacyData.version < 1 || legacyData.version > 4
+                                ? "The schema version is unsupported."
+                                : migrationError;
                         BlockLibraryLoad("The legacy Tree Studio Library could not be safely migrated. " +
-                                         (legacyData == null ? "The file is empty or invalid." : migrationError) +
-                                         " The original ProjectSettings file was left untouched.");
+                                         reason + " The original ProjectSettings file was left untouched.");
                         return;
                     }
 
