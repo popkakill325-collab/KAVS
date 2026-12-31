@@ -46,6 +46,7 @@ namespace UnityEngine
         public static int Abs(int v) => Math.Abs(v);
         public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
         public static bool Approximately(float a, float b) => Math.Abs(a - b) < 1e-6f;
+        public static float Atan2(float y, float x) => (float)Math.Atan2(y, x);
         public static float Sin(float v) => (float)Math.Sin(v);
         public static float Cos(float v) => (float)Math.Cos(v);
         public static float LinearToGammaSpace(float v) => (float)Math.Pow(v, 1 / 2.2);
