@@ -970,9 +970,14 @@ namespace KAVS.World.Trees.Editor
                     LabelField(selectedCount.ToString(), EditorStyles.largeLabel);
                     GUILayout.FlexibleSpace();
                     using (new EditorGUI.DisabledScope(Application.isPlaying || selectedCount == 0))
+                    {
+                        Color previousButtonColor = GUI.backgroundColor;
+                        GUI.backgroundColor = new Color(0.88f, 0.49f, 0.20f, 1f);
                         if (Button(IsRussian ? "Добавить выбранные в набор" : "Add selected to Active Set",
-                                GUILayout.Height(25f)))
+                                EditorStyles.toolbarButton, GUILayout.Height(25f)))
                             AssignSelectedLibraryEntriesToActiveSet();
+                        GUI.backgroundColor = previousButtonColor;
+                    }
                     using (new EditorGUI.DisabledScope(selectedCount == 0))
                         if (Button(IsRussian ? "Снять выделение" : "Clear selection",
                                 EditorStyles.miniButton))
@@ -1031,13 +1036,13 @@ namespace KAVS.World.Trees.Editor
             bool selected = string.Equals(selectedLibraryId, entry.id, StringComparison.Ordinal);
             bool checkedForBatch = libraryBatchSelection.Contains(entry.id);
             Color oldBackground = GUI.backgroundColor;
-            GUI.backgroundColor = selected
-                ? new Color(1f, 0.76f, 0.48f, 1f)
-                : new Color(0.88f, 0.91f, 0.95f, 1f);
+            if (selected)
+                GUI.backgroundColor = new Color(1f, 0.78f, 0.54f, 1f);
 
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox,
                        GUILayout.Width(cardWidth), GUILayout.MinHeight(236f)))
             {
+                GUI.backgroundColor = oldBackground;
                 Rect previewRect = GUILayoutUtility.GetRect(100f, 136f, GUILayout.ExpandWidth(true));
                 DrawLibraryThumbnail(previewRect, entry);
                 GUI.Label(new Rect(previewRect.x + 7f, previewRect.y + 7f, 104f, 22f),
@@ -1051,7 +1056,7 @@ namespace KAVS.World.Trees.Editor
                     else libraryBatchSelection.Remove(entry.id);
                 }
                 if (active)
-                    GUI.Label(new Rect(previewRect.x + 7f, previewRect.yMax - 27f, 112f, 20f),
+                    GUI.Label(new Rect(previewRect.x + 7f, previewRect.yMax - 27f, 154f, 20f),
                         IsRussian ? "В АКТИВНОМ НАБОРЕ" : "IN ACTIVE SET", EditorStyles.miniButton);
                 if (selected)
                     EditorGUI.DrawRect(new Rect(previewRect.x, previewRect.yMax - 3f,
