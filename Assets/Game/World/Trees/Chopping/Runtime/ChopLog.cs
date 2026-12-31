@@ -78,7 +78,11 @@ namespace KAVS.World.Trees.Chopping
             var set = ChopAssets.Surfaces(profile);
             var leaf = set.Leaf;
             bool frond = profile.foliage == FoliageKind.Fronds;
-            ChopAssets.AddMesh(_branch, ChopAssets.Branch(profile.foliage), frond ? leaf : set.bark, leaf);
+            Mesh branchMesh = ChopAssets.Branch(profile.foliage);
+            if (frond)
+                ChopAssets.AddMesh(_branch, branchMesh, leaf, leaf);
+            else
+                ChopAssets.AddMesh(_branch, branchMesh, set.bark, leaf, set.end);
         }
 
         public void Ignore(Collider other)
