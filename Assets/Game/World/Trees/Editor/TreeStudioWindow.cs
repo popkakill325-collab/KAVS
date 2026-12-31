@@ -59,6 +59,7 @@ namespace KAVS.World.Trees.Editor
         }
 
 
+        private const float LibraryInspectorWidth = 320f;
         private const string LanguagePreferenceKey = "KAVS.TreeStudio.Language";
         private enum UiLanguage { Russian = 0, English = 1 }
         private static UiLanguage CurrentLanguage =>
@@ -420,6 +421,7 @@ namespace KAVS.World.Trees.Editor
         [SerializeField] private int selectedActiveSlot = -1;
         [SerializeField] private Vector2 panelScroll;
         [SerializeField] private Vector2 libraryScroll;
+        [SerializeField] private Vector2 libraryInspectorScroll;
         [SerializeField] private string libraryTagFilter = string.Empty;
         private bool libraryDetailsExpanded = true;
         private readonly HashSet<string> libraryBatchSelection = new HashSet<string>(StringComparer.Ordinal);
@@ -457,7 +459,7 @@ namespace KAVS.World.Trees.Editor
         {
             TreeStudioWindow window = GetWindow<TreeStudioWindow>(Tr("Tree Studio"));
             window.titleContent = new GUIContent(Tr("Tree Studio"));
-            window.minSize = new Vector2(900f, 560f);
+            window.minSize = new Vector2(1160f, 640f);
         }
 
         private void OnEnable()
@@ -841,8 +843,8 @@ namespace KAVS.World.Trees.Editor
                         LabelField(IsRussian ? "Библиотека деревьев" : "Tree Variant Library",
                             EditorStyles.largeLabel);
                         LabelField(IsRussian
-                            ? "Выбирайте варианты по настоящему 3D-превью, отмечайте нужные и собирайте активный набор."
-                            : "Choose variants from real 3D previews, select several entries and build the Active Set.",
+                            ? "Каталог вариантов слева, свойства и назначение выбранного дерева справа."
+                            : "Browse tree variants on the left; inspect and edit the selected tree on the right.",
                             EditorStyles.wordWrappedMiniLabel);
                     }
                     GUILayout.FlexibleSpace();
@@ -989,55 +991,155 @@ namespace KAVS.World.Trees.Editor
                             libraryBatchSelection.Clear();
                 }
 
-                using (new EditorGUILayout.HorizontalScope())
+                using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
                 {
-                    LabelField(IsRussian ? "Каталог вариантов" : "Variant catalog", EditorStyles.boldLabel);
-                    GUILayout.FlexibleSpace();
-                    LabelField(visibleEntries.Count + " / " + library.entries.Count, EditorStyles.miniBoldLabel);
-                }
-
-                libraryScroll = EditorGUILayout.BeginScrollView(libraryScroll, GUILayout.ExpandHeight(true));
-                if (visibleEntries.Count == 0)
-                {
-                    HelpBox(IsRussian
-                        ? "Подходящих вариантов нет. Измените фильтры или сохраните текущий дизайн."
-                        : "No variants match these filters. Change the filters or save the current design.",
-                        MessageType.Info);
-                }
-                else
-                {
-                    const int columns = 4;
-                    const float cardGap = 12f;
-                    const float horizontalInset = 36f;
-                    float usableWidth = Mathf.Max(4f * 150f + cardGap * 3f,
-                        position.width - horizontalInset);
-                    float cardWidth = (usableWidth - cardGap * (columns - 1)) / columns;
-                    for (int i = 0; i < visibleEntries.Count; i += columns)
+                    using (new EditorGUILayout.VerticalScope(
+                               GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)))
                     {
                         using (new EditorGUILayout.HorizontalScope())
                         {
-                            int end = Mathf.Min(i + columns, visibleEntries.Count);
-                            for (int j = i; j < end; j++)
-                            {
-                                if (j > i) GUILayout.Space(cardGap);
-                                DrawLibraryCard(visibleEntries[j], cardWidth);
-                            }
-                            if (end - i < columns)
-                                GUILayout.Space((columns - (end - i)) * (cardWidth + cardGap));
+                            LabelField(IsRussian ? "Каталог вариантов" : "Variant catalog",
+                                EditorStyles.boldLabel);
+                            GUILayout.FlexibleSpace();
+                            LabelField(visibleEntries.Count + " / " + library.entries.Count,
+                                EditorStyles.miniBoldLabel);
                         }
-                        EditorGUILayout.Space(7f);
+
+                        libraryScroll = EditorGUILayout.BeginScrollView(
+                            libraryScroll, GUILayout.ExpandHeight(true));
+                        if (visibleEntries.Count == 0)
+                        {
+                            HelpBox(IsRussian
+                                ? "Подходящих вариантов нет. Измените фильтры или сохраните текущий дизайн."
+                                : "No variants match these filters. Change the filters or save the current design.",
+                                MessageType.Info);
+                        }
+                        else
+                        {
+                            const int columns = 4;
+                            const float cardGap = 12f;
+                            const float inspectorGap = 12f;
+                            const float horizontalInset = 36f;
+                            const float minimumCardWidth = 140f;
+                            float catalogWidth = Mathf.Max(
+                                columns * minimumCardWidth + cardGap * (columns - 1),
+                                position.width - LibraryInspectorWidth - inspectorGap - horizontalInset);
+                            float cardWidth = (catalogWidth - cardGap * (columns - 1)) / columns;
+
+                            for (int i = 0; i < visibleEntries.Count; i += columns)
+                            {
+                                using (new EditorGUILayout.HorizontalScope())
+                                {
+                                    int rowEnd = Mathf.Min(i + columns, visibleEntries.Count);
+                                    for (int j = i; j < rowEnd; j++)
+                                    {
+                                        if (j > i) GUILayout.Space(cardGap);
+                                        DrawLibraryCard(visibleEntries[j], cardWidth);
+                                    }
+                                    if (rowEnd - i < columns)
+                                        GUILayout.Space((columns - (rowEnd - i)) * (cardWidth + cardGap));
+                                }
+                                EditorGUILayout.Space(7f);
+                            }
+                        }
+
+                        EditorGUILayout.SelectableLabel(LibraryFullPath, EditorStyles.miniLabel,
+                            GUILayout.Height(18f));
+                        EditorGUILayout.EndScrollView();
+                    }
+
+                    GUILayout.Space(12f);
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox,
+                               GUILayout.Width(LibraryInspectorWidth), GUILayout.ExpandHeight(true)))
+                    {
+                        libraryInspectorScroll = EditorGUILayout.BeginScrollView(
+                            libraryInspectorScroll, GUILayout.ExpandHeight(true));
+                        DrawLibraryInspector();
+                        EditorGUILayout.EndScrollView();
                     }
                 }
-
-                DrawSelectedLibraryDetails(FindLibraryEntry(selectedLibraryId));
-                EditorGUILayout.Space(4f);
-                EditorGUILayout.SelectableLabel(LibraryFullPath, EditorStyles.miniLabel,
-                    GUILayout.Height(18f));
-                EditorGUILayout.EndScrollView();
 
                 if (!string.IsNullOrEmpty(statusMessage))
                     HelpBox(statusMessage, MessageType.None);
             }
+        }
+
+        private void DrawLibraryInspector()
+        {
+            LabelField(IsRussian ? "Инспектор выбранного дерева" : "Selected tree inspector",
+                EditorStyles.boldLabel);
+            EditorGUILayout.Space(5f);
+
+            LibraryEntry selectedEntry = FindLibraryEntry(selectedLibraryId);
+            if (selectedEntry == null || selectedEntry.settings == null)
+            {
+                HelpBox(IsRussian
+                    ? "Выберите карточку в каталоге, чтобы просмотреть дерево и его свойства."
+                    : "Select a catalog card to preview the tree and inspect its properties.",
+                    MessageType.Info);
+                return;
+            }
+
+            const float previewAspect = 260f / 140f;
+            float previewWidth = LibraryInspectorWidth - 36f;
+            float previewHeight = previewWidth / previewAspect;
+            Rect previewRect = GUILayoutUtility.GetRect(
+                previewWidth, previewHeight,
+                GUILayout.Width(previewWidth), GUILayout.Height(previewHeight));
+            DrawLibraryThumbnail(previewRect, selectedEntry);
+
+            string title = string.IsNullOrWhiteSpace(selectedEntry.title)
+                ? SpeciesLabel(selectedEntry.settings.species) + " · #" + selectedEntry.settings.seed
+                : selectedEntry.title;
+            LabelField(title, EditorStyles.boldLabel);
+            LabelField(SpeciesLabel(selectedEntry.settings.species) + "  ·  " +
+                (IsRussian ? "Сид " : "Seed ") + selectedEntry.settings.seed,
+                EditorStyles.miniLabel);
+            LabelField("ID: " + selectedEntry.id, EditorStyles.miniLabel);
+
+            var assignedSlots = new List<string>();
+            if (library.activeIds != null)
+            {
+                for (int i = 0; i < library.activeIds.Count; i++)
+                    if (string.Equals(library.activeIds[i], selectedEntry.id, StringComparison.Ordinal))
+                        assignedSlots.Add("#" + (i + 1));
+            }
+            LabelField(assignedSlots.Count > 0
+                ? (IsRussian ? "Слоты активного набора: " : "Active Set slots: ") +
+                  string.Join(", ", assignedSlots.ToArray())
+                : (IsRussian ? "Не назначено в Active Set" : "Not assigned to Active Set"),
+                EditorStyles.miniLabel);
+
+            if (libraryThumbnailTriangleCounts.TryGetValue(selectedEntry.id, out int triangles))
+                LabelField("LOD0  ·  " + triangles.ToString("N0") + " tris",
+                    EditorStyles.miniLabel);
+
+            if (!string.IsNullOrWhiteSpace(selectedEntry.description))
+            {
+                EditorGUILayout.Space(3f);
+                LabelField(selectedEntry.description, EditorStyles.wordWrappedMiniLabel);
+            }
+
+            EditorGUILayout.Space(5f);
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                using (new EditorGUI.DisabledScope(Application.isPlaying))
+                {
+                    if (Button(IsRussian ? "Открыть в Preview" : "Open in Preview",
+                            EditorStyles.miniButton, GUILayout.ExpandWidth(true)))
+                    {
+                        selectedActiveSlot = -1;
+                        settings = selectedEntry.settings.Clone();
+                        compare = Compare.Single;
+                        view = View.Lod0;
+                        dirty = true;
+                        workspace = Workspace.Preview;
+                        GUI.FocusControl(null);
+                    }
+                }
+            }
+
+            DrawSelectedLibraryDetails(selectedEntry);
         }
 
         private void DrawLibraryCard(LibraryEntry entry, float cardWidth)
