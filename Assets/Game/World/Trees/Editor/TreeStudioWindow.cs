@@ -1759,6 +1759,7 @@ namespace KAVS.World.Trees.Editor
 
             if (!File.Exists(LibraryFullPath) && File.Exists(LegacyLibraryFullPath))
             {
+                string migrationTemp = LibraryFullPath + ".migration.tmp";
                 try
                 {
                     string legacyJson = File.ReadAllText(LegacyLibraryFullPath);
@@ -1779,13 +1780,23 @@ namespace KAVS.World.Trees.Editor
 
                     string externalDirectory = Path.GetDirectoryName(LibraryFullPath);
                     Directory.CreateDirectory(externalDirectory);
-                    string migrationTemp = LibraryFullPath + ".migration.tmp";
                     if (File.Exists(migrationTemp)) File.Delete(migrationTemp);
                     File.WriteAllText(migrationTemp, legacyJson);
                     File.Move(migrationTemp, LibraryFullPath);
                 }
                 catch (Exception exception)
                 {
+                    try
+                    {
+                        if (File.Exists(migrationTemp))
+                            File.Delete(migrationTemp);
+                    }
+                    catch (Exception cleanupException)
+                    {
+                        Debug.LogWarning("[KAVS Tree Studio] Could not remove migration temporary file: " +
+                                         cleanupException.Message);
+                    }
+
                     BlockLibraryLoad("Could not migrate the legacy Tree Studio Library outside the project. " +
                                      "The original file was left untouched. " + exception.Message);
                     return;
