@@ -32,6 +32,7 @@ namespace KAVS.World.Trees
             public Vector3[] points;
             public float[] radii;
             public float[] parameters;
+            public float[] arcLengths;
             public float maxRadius;
             public float length;
         }
@@ -75,7 +76,8 @@ namespace KAVS.World.Trees
                     index = i,
                     points = new Vector3[curveSteps + 1],
                     radii = new float[curveSteps + 1],
-                    parameters = new float[curveSteps + 1]
+                    parameters = new float[curveSteps + 1],
+                    arcLengths = new float[curveSteps + 1]
                 };
 
                 for (int s = 0; s <= curveSteps; s++)
@@ -88,6 +90,7 @@ namespace KAVS.World.Trees
                     curve.parameters[s] = t;
                     curve.maxRadius = Mathf.Max(curve.maxRadius, radius);
                     if (s > 0) curve.length += Vector3.Distance(curve.points[s - 1], p);
+                    curve.arcLengths[s] = curve.length;
                 }
 
                 float flare = limb.level == 0 ? 2.2f : 1.1f;
@@ -321,7 +324,7 @@ namespace KAVS.World.Trees
             float wraps = Mathf.Max(1, Mathf.RoundToInt(circumference / BarkSurfaces.Tile));
             float stretch = limb.level == 0 ? 1f :
                 Mathf.Clamp(wraps * BarkSurfaces.Tile / Mathf.Max(0.01f, circumference), 1f, 2.5f);
-            float v = curve.length * t * stretch / BarkSurfaces.Tile;
+            float v = CurveArcLength(curve, t) * stretch / BarkSurfaces.Tile;
             float u = (angle + Mathf.PI) / (Mathf.PI * 2f) * wraps;
 
             float inside = tree.settings.species == TreeSpecies.Palm
@@ -331,7 +334,14 @@ namespace KAVS.World.Trees
             Color colour = tree.settings.barkTint * ground;
             float ao = Mathf.Lerp(1f, 0.45f, inside);
             float sway = Mathf.Pow(Mathf.Clamp01(p.y / Mathf.Max(0.1f, tree.height)), 1.8f);
-            Vector4 wind = new Vector4(sway, limb.Bend(t), limb.phase, 0f);
+            float phase = limb.phase;
+            if (limb.level == 1 && limb.parentIndex >= 0 && limb.parentIndex < tree.limbs.Count)
+            {
+                float phaseBlend = Mathf.Clamp01(t / 0.22f);
+                phaseBlend *= phaseBlend * (3f - 2f * phaseBlend);
+                phase = Mathf.Lerp(tree.limbs[limb.parentIndex].phase, limb.phase, phaseBlend);
+            }
+            Vector4 wind = new Vector4(sway, limb.Bend(t), phase, 0f);
             Vector3 around = binormal * Mathf.Cos(angle) - frameNormal * Mathf.Sin(angle);
             int index = mesh.Add(p, normal,
                 new Color(Mathf.Clamp01(colour.r), Mathf.Clamp01(colour.g), Mathf.Clamp01(colour.b), ao),
@@ -460,6 +470,13 @@ namespace KAVS.World.Trees
                 }
             }
             return best;
+        }
+
+        private static float CurveArcLength(CurveData curve, float t)
+        {
+            float sample = Mathf.Clamp01(t) * (curve.arcLengths.Length - 1);
+            int index = Mathf.Min(curve.arcLengths.Length - 2, Mathf.FloorToInt(sample));
+            return Mathf.Lerp(curve.arcLengths[index], curve.arcLengths[index + 1], sample - index);
         }
 
         private static float SmoothMin(float a, float b, float k)
