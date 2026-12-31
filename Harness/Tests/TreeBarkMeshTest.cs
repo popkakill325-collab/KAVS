@@ -44,10 +44,10 @@ public static class Program
                     try
                     {
                         BarkMesher.Build(mesh, shape, (TreeDetail)lod);
-                        if (!Validate(mesh))
+                        if (!Validate(mesh, out string reason))
                         {
                             failures++;
-                            Console.WriteLine("FAIL bark mesh " + species + " seed=" + seed + " LOD" + lod);
+                            Console.WriteLine("FAIL bark mesh " + species + " seed=" + seed + " LOD" + lod + " " + reason);
                         }
                         else
                         {
@@ -81,11 +81,12 @@ public static class Program
         Environment.Exit(failures == 0 ? 0 : 1);
     }
 
-    private static bool Validate(TreeMeshData mesh)
+    private static bool Validate(TreeMeshData mesh, out string reason)
     {
+        reason = string.Empty;
         if (mesh == null || mesh.VertexCount == 0 || mesh.barkTriangles.Count == 0 ||
             mesh.barkTriangles.Count % 3 != 0)
-            return false;
+        { reason = "empty or malformed mesh buffers"; return false; }
 
         int count = mesh.VertexCount;
         if (mesh.normals.Count != count || mesh.colors.Count != count ||
@@ -100,21 +101,24 @@ public static class Program
                 !Finite(n.x) || !Finite(n.y) || !Finite(n.z) ||
                 !Finite(mesh.uv0[i]) || !Finite(mesh.uv1[i]) ||
                 !Finite(mesh.uv2[i]) || !Finite(mesh.tangents[i]))
-                return false;
-            if (n.sqrMagnitude < 0.9f || n.sqrMagnitude > 1.1f) return false;
+            { reason = "non-finite vertex attribute at " + i; return false; }
+            if (n.sqrMagnitude < 0.9f || n.sqrMagnitude > 1.1f)
+            { reason = "invalid normal length at " + i + " len2=" + n.sqrMagnitude; return false; }
         }
 
         for (int i = 0; i < mesh.barkTriangles.Count; i += 3)
         {
             int a = mesh.barkTriangles[i], b = mesh.barkTriangles[i + 1], c = mesh.barkTriangles[i + 2];
             if (a < 0 || b < 0 || c < 0 || a >= count || b >= count || c >= count)
-                return false;
+            { reason = "triangle index out of range at triangle " + (i / 3); return false; }
             Vector3 face = Vector3.Cross(mesh.positions[b] - mesh.positions[a], mesh.positions[c] - mesh.positions[a]);
-            if (face.sqrMagnitude <= 1e-12f) return false;
+            if (face.sqrMagnitude <= 1e-12f)
+            { reason = "degenerate triangle " + (i / 3); return false; }
             Vector3 averageNormal = mesh.normals[a] + mesh.normals[b] + mesh.normals[c];
-            if (Vector3.Dot(face, averageNormal) < -1e-6f) return false;
+            if (Vector3.Dot(face, averageNormal) < -1e-6f)
+            { reason = "triangle winding disagrees with vertex normals at " + (i / 3); return false; }
         }
-        return ValidateClosedSurface(mesh);
+        return ValidateClosedSurface(mesh, out reason);
     }
 
     private readonly struct PointKey : IEquatable<PointKey>
@@ -151,8 +155,9 @@ public static class Program
         public override int GetHashCode() => unchecked(a.GetHashCode() * 397 ^ b.GetHashCode());
     }
 
-    private static bool ValidateClosedSurface(TreeMeshData mesh)
+    private static bool ValidateClosedSurface(TreeMeshData mesh, out string reason)
     {
+        reason = string.Empty;
         var edges = new System.Collections.Generic.Dictionary<EdgeKey, int>(mesh.barkTriangles.Count);
         var orientation = new System.Collections.Generic.Dictionary<EdgeKey, int>(mesh.barkTriangles.Count);
         for (int i = 0; i < mesh.barkTriangles.Count; i += 3)
@@ -165,10 +170,20 @@ public static class Program
             AddEdge(edges, orientation, c, a);
         }
 
+        int open = 0, overused = 0, inconsistent = 0;
         foreach (var edge in edges)
-            if (edge.Value != 2 || orientation[edge.Key] != 0)
-                return false;
-        return edges.Count > 0;
+        {
+            if (edge.Value < 2) open++;
+            else if (edge.Value > 2) overused++;
+            if (orientation[edge.Key] != 0) inconsistent++;
+        }
+        if (open != 0 || overused != 0 || inconsistent != 0 || edges.Count == 0)
+        {
+            reason = "topology open=" + open + " overused=" + overused +
+                " inconsistent winding=" + inconsistent + " edges=" + edges.Count;
+            return false;
+        }
+        return true;
     }
 
     private static void AddEdge(System.Collections.Generic.Dictionary<EdgeKey, int> edges,
