@@ -90,7 +90,7 @@ namespace KAVS.World.Trees
                     if (s > 0) curve.length += Vector3.Distance(curve.points[s - 1], p);
                 }
 
-                float flare = limb.level == 0 ? 1.85f : 1.1f;
+                float flare = limb.level == 0 ? 2.2f : 1.1f;
                 float expansion = curve.maxRadius * flare + cellSize * 2.5f;
                 for (int s = 0; s <= curveSteps; s++)
                 {
@@ -123,7 +123,7 @@ namespace KAVS.World.Trees
             // even for tall trees with a large empty bounding box.
             foreach (CurveData curve in curves)
             {
-                float flare = curve.limb.level == 0 ? 1.85f : 1.1f;
+                float flare = curve.limb.level == 0 ? 2.2f : 1.1f;
                 for (int s = 0; s < curve.points.Length - 1; s++)
                 {
                     Vector3 a = curve.points[s], b = curve.points[s + 1];
@@ -398,11 +398,8 @@ namespace KAVS.World.Trees
             return clone;
         }
 
-        private static float EvaluateField(Vector3 p, List<CurveData> curves)
-        {
-            EvaluateField(p, curves, out int nearest, out float t, out Vector3 centre, out float radius);
-            return nearest < 0 ? 100000f : EvaluateFieldValue(p, curves);
-        }
+        private static float EvaluateField(Vector3 p, List<CurveData> curves) =>
+            EvaluateFieldValue(p, curves);
 
         private static float EvaluateFieldValue(Vector3 p, List<CurveData> curves)
         {
@@ -411,13 +408,18 @@ namespace KAVS.World.Trees
             for (int i = 0; i < curves.Count; i++)
             {
                 float distance = CurveDistance(p, curves[i], out float t, out Vector3 centre, out float radius);
-                if (field == float.MaxValue) field = distance;
+                if (field == float.MaxValue)
+                {
+                    field = distance;
+                    fieldRadius = radius;
+                }
                 else
                 {
+                    float previous = field;
                     float blend = Mathf.Clamp(Mathf.Min(fieldRadius, radius) * 0.8f, 0.025f, 0.18f);
                     field = SmoothMin(field, distance, blend);
+                    if (distance < previous) fieldRadius = radius;
                 }
-                if (distance < field + 0.0001f) fieldRadius = radius;
             }
             return field;
         }
@@ -463,7 +465,12 @@ namespace KAVS.World.Trees
                 {
                     float foot = Mathf.Clamp01(1f - Mathf.Max(0f, centre.y) / (curve.limb.r0 * 2.6f));
                     foot *= foot;
-                    radius *= 1f + foot * 0.75f;
+                    Vector3 direction = axis.normalized;
+                    Vector3 frame = TreeMath.Perpendicular(direction);
+                    Vector3 around = Vector3.Cross(frame, direction).normalized;
+                    Vector3 radial = (p - centre).normalized;
+                    float angle = Mathf.Atan2(Vector3.Dot(radial, around), Vector3.Dot(radial, frame));
+                    radius *= 1f + foot * (0.75f + 0.4f * Mathf.Max(0f, Mathf.Sin(angle * 4f)));
                 }
                 float distance = Vector3.Distance(p, centre) - radius;
                 if (distance < best)
