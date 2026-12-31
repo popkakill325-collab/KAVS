@@ -21,13 +21,29 @@ namespace KAVS.World.Trees.Editor
         {
             public string id;
             public TreeSettings settings;
+            public string title;
+            public string description;
+            public string category;
+            public List<string> tags = new List<string>();
+            public List<string> collectionIds = new List<string>();
+            public bool favorite;
+            public long createdUtcTicks;
+            public long updatedUtcTicks;
+        }
+
+        [Serializable]
+        private sealed class LibraryCollection
+        {
+            public string id;
+            public string name;
         }
 
         [Serializable]
         private sealed class LibraryFile
         {
-            public int version = 3;
+            public int version = 4;
             public List<LibraryEntry> entries = new List<LibraryEntry>();
+            public List<LibraryCollection> collections = new List<LibraryCollection>();
             public List<string> activeIds = new List<string>();
             public int activeSpeciesMask = TreeKit.FullSpeciesMask;
         }
@@ -339,14 +355,17 @@ namespace KAVS.World.Trees.Editor
             Repaint();
         }
 
-        private const string LibraryPath = "ProjectSettings/KAVSTreeStudioLibrary.json";
-        private static string LibraryFullPath
+        private const string LibraryPath = "TreeStudio/Library.json";
+        private static string LibraryFullPath =>
+            Path.Combine(Application.persistentDataPath, "TreeStudio", "Library.json");
+
+        private static string LegacyLibraryFullPath
         {
             get
             {
                 DirectoryInfo projectRoot = Directory.GetParent(Application.dataPath);
                 string root = projectRoot != null ? projectRoot.FullName : Environment.CurrentDirectory;
-                return Path.Combine(root, LibraryPath);
+                return Path.Combine(root, "ProjectSettings", "KAVSTreeStudioLibrary.json");
             }
         }
 
@@ -368,6 +387,10 @@ namespace KAVS.World.Trees.Editor
         [SerializeField] private string librarySearch = string.Empty;
         [SerializeField] private int librarySpeciesFilter;
         [SerializeField] private int libraryStateFilter;
+        [SerializeField] private bool libraryFavoritesOnly;
+        [SerializeField] private int libraryCollectionFilter;
+        [SerializeField] private string newCollectionName = string.Empty;
+        [SerializeField] private string renameCollectionName = string.Empty;
         [SerializeField] private int selectedActiveSlot = -1;
         [SerializeField] private Vector2 panelScroll;
         [SerializeField] private Vector2 libraryScroll;
@@ -727,15 +750,37 @@ namespace KAVS.World.Trees.Editor
 
         private void DrawLibraryPanel()
         {
-            LabelField("Variant Library", EditorStyles.boldLabel);
-            LabelField(IsRussian ? "Сохранено вариантов: " + library.entries.Count : library.entries.Count + " saved variants", EditorStyles.miniLabel);
-            librarySearch = TextField("Search", librarySearch);
+            LabelField("Workshop Library", EditorStyles.boldLabel);
+            LabelField(IsRussian ? "Всего вариантов: " + library.entries.Count : library.entries.Count + " variants", EditorStyles.miniLabel);
+            librarySearch = TextField("Search title, tags, purpose, species, seed or ID", librarySearch);
             librarySpeciesFilter = Mathf.Clamp(
                 Popup("Species", librarySpeciesFilter, SpeciesFilterNames),
                 0, SpeciesFilterNames.Length - 1);
             libraryStateFilter = Mathf.Clamp(
                 Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
                 0, AssignmentFilterNames.Length - 1);
+            libraryFavoritesOnly = EditorGUILayout.ToggleLeft("Favourites only", libraryFavoritesOnly);
+
+            var collectionOptions = new string[(library.collections != null ? library.collections.Count : 0) + 1];
+            collectionOptions[0] = "All collections";
+            if (library.collections != null)
+                for (int i = 0; i < library.collections.Count; i++)
+                    collectionOptions[i + 1] = library.collections[i].name;
+            libraryCollectionFilter = Mathf.Clamp(
+                EditorGUILayout.Popup("Collection", libraryCollectionFilter, collectionOptions),
+                0, collectionOptions.Length - 1);
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (Button("Open Library Folder"))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(LibraryFullPath));
+                    EditorUtility.RevealInFinder(Path.GetDirectoryName(LibraryFullPath));
+                }
+                GUILayout.FlexibleSpace();
+                LabelField("Local user data", EditorStyles.miniLabel);
+            }
+            EditorGUILayout.SelectableLabel(LibraryFullPath, EditorStyles.miniLabel, GUILayout.Height(30f));
 
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
@@ -752,37 +797,124 @@ namespace KAVS.World.Trees.Editor
                     continue;
 
                 visible++;
-                string label = FormatEntry(entry);
                 bool selected = string.Equals(selectedLibraryId, entry.id, StringComparison.Ordinal);
-                if (GUILayout.Toggle(selected, label, "Button", GUILayout.Height(26f)) && !selected)
+                using (new EditorGUILayout.HorizontalScope())
                 {
-                    selectedLibraryId = entry.id;
-                    selectedActiveSlot = -1;
-                    settings = entry.settings.Clone();
-                    compare = Compare.Single;
-                    view = View.Lod0;
-                    dirty = true;
+                    if (GUILayout.Toggle(selected, FormatEntry(entry), "Button", GUILayout.Height(27f)) && !selected)
+                    {
+                        selectedLibraryId = entry.id;
+                        selectedActiveSlot = -1;
+                        settings = entry.settings.Clone();
+                        compare = Compare.Single;
+                        view = View.Lod0;
+                        dirty = true;
+                    }
+                    bool favourite = GUILayout.Toggle(entry.favorite, "★", EditorStyles.miniButton, GUILayout.Width(28f));
+                    if (favourite != entry.favorite && !Application.isPlaying)
+                    {
+                        entry.favorite = favourite;
+                        entry.updatedUtcTicks = DateTime.UtcNow.Ticks;
+                        SaveLibrary();
+                    }
                 }
+                if (!string.IsNullOrWhiteSpace(entry.category))
+                    LabelField(entry.category + (entry.tags != null && entry.tags.Count > 0
+                        ? "  ·  " + string.Join(", ", entry.tags.ToArray()) : string.Empty), EditorStyles.miniLabel);
             }
 
             if (visible == 0)
-                HelpBox("No variants match this search. Change the filter or save the current preview design.", MessageType.Info);
+                HelpBox("No variants match this search. Change the filters or save the current preview design.", MessageType.Info);
             EditorGUILayout.EndScrollView();
 
             LibraryEntry selectedEntry = FindLibraryEntry(selectedLibraryId);
             if (selectedEntry != null)
             {
-                EditorGUILayout.Space(4f);
-                LabelField("Selected variant", EditorStyles.boldLabel);
+                EditorGUILayout.Space(6f);
+                LabelField("Variant details", EditorStyles.boldLabel);
                 LabelField(SpeciesLabel(selectedEntry.settings.species) + "  ·  " + Tr("seed") + " " + selectedEntry.settings.seed);
-                LabelField("Library ID", selectedEntry.id, EditorStyles.miniLabel);
-                using (new EditorGUI.DisabledScope(Application.isPlaying || IsActiveLibraryEntry(selectedEntry.id)))
+                LabelField("Library ID: " + selectedEntry.id, EditorStyles.miniLabel);
+
+                using (new EditorGUI.DisabledScope(Application.isPlaying))
                 {
-                    if (Button("Remove from Library"))
+                    EditorGUI.BeginChangeCheck();
+                    selectedEntry.title = EditorGUILayout.TextField("Title", selectedEntry.title ?? string.Empty);
+                    selectedEntry.category = EditorGUILayout.TextField("Category / purpose", selectedEntry.category ?? string.Empty);
+                    selectedEntry.description = EditorGUILayout.TextArea(selectedEntry.description ?? string.Empty, GUILayout.MinHeight(48f));
+                    string tagsText = EditorGUILayout.TextField("Tags (comma-separated)",
+                        selectedEntry.tags != null ? string.Join(", ", selectedEntry.tags.ToArray()) : string.Empty);
+                    selectedEntry.favorite = EditorGUILayout.ToggleLeft("Favourite", selectedEntry.favorite);
+                    if (EditorGUI.EndChangeCheck())
                     {
-                        library.entries.Remove(selectedEntry);
-                        selectedLibraryId = null;
+                        selectedEntry.tags = ParseTags(tagsText);
+                        selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
                         SaveLibrary();
+                    }
+
+                    EditorGUILayout.Space(3f);
+                    LabelField("Collections", EditorStyles.boldLabel);
+                    if (library.collections != null)
+                    {
+                        foreach (LibraryCollection collection in library.collections)
+                        {
+                            if (collection == null) continue;
+                            bool contains = selectedEntry.collectionIds != null &&
+                                            selectedEntry.collectionIds.Contains(collection.id);
+                            bool next = EditorGUILayout.ToggleLeft(collection.name, contains);
+                            if (next != contains)
+                            {
+                                if (selectedEntry.collectionIds == null)
+                                    selectedEntry.collectionIds = new List<string>();
+                                if (next && !selectedEntry.collectionIds.Contains(collection.id))
+                                    selectedEntry.collectionIds.Add(collection.id);
+                                else if (!next)
+                                    selectedEntry.collectionIds.Remove(collection.id);
+                                selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
+                                SaveLibrary();
+                            }
+                        }
+                    }
+
+                    newCollectionName = EditorGUILayout.TextField("New collection", newCollectionName);
+                    if (Button("Create collection") && !string.IsNullOrWhiteSpace(newCollectionName))
+                    {
+                        string name = newCollectionName.Trim();
+                        bool exists = library.collections.Exists(c => c != null &&
+                            string.Equals(c.name, name, StringComparison.OrdinalIgnoreCase));
+                        if (!exists)
+                        {
+                            string id = "collection_" + Guid.NewGuid().ToString("N");
+                            library.collections.Add(new LibraryCollection { id = id, name = name });
+                            if (selectedEntry.collectionIds == null)
+                                selectedEntry.collectionIds = new List<string>();
+                            selectedEntry.collectionIds.Add(id);
+                            newCollectionName = string.Empty;
+                            SaveLibrary();
+                        }
+                        else statusMessage = "A collection with this name already exists.";
+                    }
+
+                    if (libraryCollectionFilter > 0 &&
+                        libraryCollectionFilter <= library.collections.Count)
+                    {
+                        LibraryCollection collection = library.collections[libraryCollectionFilter - 1];
+                        renameCollectionName = EditorGUILayout.TextField("Rename collection", renameCollectionName);
+                        if (Button("Rename selected collection") && collection != null &&
+                            !string.IsNullOrWhiteSpace(renameCollectionName))
+                        {
+                            collection.name = renameCollectionName.Trim();
+                            renameCollectionName = string.Empty;
+                            SaveLibrary();
+                        }
+                    }
+
+                    using (new EditorGUI.DisabledScope(IsActiveLibraryEntry(selectedEntry.id)))
+                    {
+                        if (Button("Remove from Library"))
+                        {
+                            library.entries.Remove(selectedEntry);
+                            selectedLibraryId = null;
+                            SaveLibrary();
+                        }
                     }
                 }
                 if (IsActiveLibraryEntry(selectedEntry.id))
@@ -791,6 +923,24 @@ namespace KAVS.World.Trees.Editor
 
             if (!string.IsNullOrEmpty(statusMessage))
                 HelpBox(statusMessage, MessageType.None);
+        }
+
+        private static List<string> ParseTags(string value)
+        {
+            var result = new List<string>();
+            if (string.IsNullOrWhiteSpace(value))
+                return result;
+
+            string[] parts = value.Split(',');
+            foreach (string part in parts)
+            {
+                string tag = part.Trim();
+                if (tag.Length == 0) continue;
+                bool duplicate = result.Exists(existing =>
+                    string.Equals(existing, tag, StringComparison.OrdinalIgnoreCase));
+                if (!duplicate) result.Add(tag);
+            }
+            return result;
         }
 
         private bool MatchesLibraryFilter(LibraryEntry entry)
@@ -803,15 +953,34 @@ namespace KAVS.World.Trees.Editor
                 return false;
             if (libraryStateFilter == 2 && active)
                 return false;
+            if (libraryFavoritesOnly && !entry.favorite)
+                return false;
+            if (libraryCollectionFilter > 0)
+            {
+                if (library.collections == null || libraryCollectionFilter > library.collections.Count ||
+                    entry.collectionIds == null ||
+                    !entry.collectionIds.Contains(library.collections[libraryCollectionFilter - 1].id))
+                    return false;
+            }
 
             if (string.IsNullOrWhiteSpace(librarySearch))
                 return true;
 
             string query = librarySearch.Trim();
-            return (entry.settings.species.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   SpeciesLabel(entry.settings.species).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) ||
-                   entry.settings.seed.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   (entry.id ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            if ((entry.title ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (entry.description ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (entry.category ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                entry.settings.species.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                SpeciesLabel(entry.settings.species).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                entry.settings.seed.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (entry.id ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                return true;
+
+            if (entry.tags != null)
+                foreach (string tag in entry.tags)
+                    if ((tag ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+            return false;
         }
 
         private void DrawActiveSetPanel()
@@ -1536,6 +1705,37 @@ namespace KAVS.World.Trees.Editor
             libraryLoadBlocked = false;
             libraryLoadError = string.Empty;
 
+            if (!File.Exists(LibraryFullPath) && File.Exists(LegacyLibraryFullPath))
+            {
+                try
+                {
+                    string legacyJson = File.ReadAllText(LegacyLibraryFullPath);
+                    LibraryFile legacyData = string.IsNullOrWhiteSpace(legacyJson)
+                        ? null : JsonUtility.FromJson<LibraryFile>(legacyJson);
+                    if (legacyData == null || legacyData.version < 1 || legacyData.version > 4 ||
+                        !ValidateLibraryPayload(legacyData, out string migrationError))
+                    {
+                        BlockLibraryLoad("The legacy Tree Studio Library could not be safely migrated. " +
+                                         (legacyData == null ? "The file is empty or invalid." : migrationError) +
+                                         " The original ProjectSettings file was left untouched.");
+                        return;
+                    }
+
+                    string externalDirectory = Path.GetDirectoryName(LibraryFullPath);
+                    Directory.CreateDirectory(externalDirectory);
+                    string migrationTemp = LibraryFullPath + ".migration.tmp";
+                    if (File.Exists(migrationTemp)) File.Delete(migrationTemp);
+                    File.WriteAllText(migrationTemp, legacyJson);
+                    File.Move(migrationTemp, LibraryFullPath);
+                }
+                catch (Exception exception)
+                {
+                    BlockLibraryLoad("Could not migrate the legacy Tree Studio Library outside the project. " +
+                                     "The original file was left untouched. " + exception.Message);
+                    return;
+                }
+            }
+
             bool hasExistingFile = File.Exists(LibraryFullPath);
             if (hasExistingFile)
             {
@@ -1569,7 +1769,7 @@ namespace KAVS.World.Trees.Editor
                     return;
                 }
 
-                if (library.version > 3)
+                if (library.version > 4)
                 {
                     BlockLibraryLoad("This Tree Studio Library was written by a newer version (v" +
                                      library.version + "). Update KAVS before editing it. The original file was left untouched.");
@@ -1588,11 +1788,12 @@ namespace KAVS.World.Trees.Editor
             }
 
             if (library.entries == null) library.entries = new List<LibraryEntry>();
+            if (library.collections == null) library.collections = new List<LibraryCollection>();
             if (library.activeIds == null) library.activeIds = new List<string>();
 
-            bool compactLegacyLibrary = library.version < 3 ||
-                                        library.activeIds.Count == ForestLayout.LegacyVariantCount;
-            if (hasExistingFile && compactLegacyLibrary)
+            bool legacySlotLayout = library.activeIds.Count == ForestLayout.LegacyVariantCount;
+            bool requiresLegacyBackup = library.version < 3 || legacySlotLayout;
+            if (hasExistingFile && requiresLegacyBackup)
             {
                 // Version migration can intentionally discard unassigned legacy variants.
                 // Keep the exact pre-migration file so this conversion is reversible.
@@ -1673,22 +1874,22 @@ namespace KAVS.World.Trees.Editor
                 library.activeIds.RemoveRange(ForestLayout.VariantCount,
                     library.activeIds.Count - ForestLayout.VariantCount);
 
-            if (compactLegacyLibrary)
+            // The Workshop catalogue is intentionally not compacted to runtime slots.
+            // Every valid unassigned variant remains available for later use.
+            foreach (LibraryEntry entry in library.entries)
             {
-                // The compact design library keeps only the currently assigned canonical entries:
-                // one for each regular species and both Palm choices. Old generated Kit assets are untouched.
-                var canonicalEntries = new List<LibraryEntry>(ForestLayout.VariantCount);
-                var retainedIds = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string activeId in library.activeIds)
-                {
-                    LibraryEntry entry = FindLibraryEntry(activeId);
-                    if (entry != null && retainedIds.Add(entry.id))
-                        canonicalEntries.Add(entry);
-                }
-                library.entries = canonicalEntries;
+                if (entry == null || entry.settings == null) continue;
+                if (string.IsNullOrWhiteSpace(entry.title))
+                    entry.title = entry.settings.species + " " + entry.settings.seed;
+                if (string.IsNullOrWhiteSpace(entry.category))
+                    entry.category = "Forest";
+                if (entry.tags == null) entry.tags = new List<string>();
+                if (entry.collectionIds == null) entry.collectionIds = new List<string>();
+                if (entry.createdUtcTicks <= 0) entry.createdUtcTicks = DateTime.UtcNow.Ticks;
+                if (entry.updatedUtcTicks <= 0) entry.updatedUtcTicks = entry.createdUtcTicks;
             }
 
-            library.version = 3;
+            library.version = 4;
             library.activeSpeciesMask &= TreeKit.FullSpeciesMask;
             SaveLibrary();
             if (FindLibraryEntry(selectedLibraryId) == null && library.entries.Count > 0)
@@ -1701,7 +1902,7 @@ namespace KAVS.World.Trees.Editor
 
         private static bool ValidateLibraryPayload(LibraryFile data, out string error)
         {
-            bool legacyLibrary = data.version < 3;
+            bool legacyLibrary = data.version < 4;
             if (!legacyLibrary && (data.entries == null || data.activeIds == null))
             {
                 error = "The version 3 Tree Studio Library is missing its entries or Active Set data.";
@@ -1847,7 +2048,7 @@ namespace KAVS.World.Trees.Editor
             if (library == null || libraryLoadBlocked || Application.isPlaying)
                 return;
 
-            library.version = 3;
+            library.version = 4;
             string temporaryPath = LibraryFullPath + ".tmp";
             try
             {
@@ -1885,17 +2086,25 @@ namespace KAVS.World.Trees.Editor
             if (candidate == null)
                 return null;
 
-            int limit = ForestLayout.VariantCountForSpecies(candidate.species);
-            if (GetLibraryVariants(candidate.species).Count >= limit)
-                return null;
-
             string stem = candidate.species.ToString().ToLowerInvariant() + "_" + candidate.seed;
             string id = stem;
             int suffix = 2;
             while (FindLibraryEntry(id) != null)
                 id = stem + "_" + suffix++;
 
-            var entry = new LibraryEntry { id = id, settings = candidate.Clone() };
+            long now = DateTime.UtcNow.Ticks;
+            var entry = new LibraryEntry
+            {
+                id = id,
+                settings = candidate.Clone(),
+                title = candidate.species + " " + candidate.seed,
+                category = "Forest",
+                description = string.Empty,
+                tags = new List<string>(),
+                collectionIds = new List<string>(),
+                createdUtcTicks = now,
+                updatedUtcTicks = now
+            };
             library.entries.Add(entry);
             return entry;
         }
@@ -1924,6 +2133,7 @@ namespace KAVS.World.Trees.Editor
                 return;
 
             selected.settings = settings.Clone();
+            selected.updatedUtcTicks = DateTime.UtcNow.Ticks;
             selectedActiveSlot = -1;
             SaveLibrary();
             dirty = true;
@@ -1949,18 +2159,12 @@ namespace KAVS.World.Trees.Editor
                 }
             }
 
-            if (GetLibraryVariants(settings.species).Count >= ForestLayout.VariantCountForSpecies(settings.species))
-            {
-                statusMessage = "The canonical Library slot is already occupied. Update the existing variant instead of adding another.";
-                return;
-            }
-
             LibraryEntry added = AddLibraryEntry(settings);
             selectedLibraryId = added != null ? added.id : null;
             selectedActiveSlot = -1;
             SaveLibrary();
             statusMessage = added != null
-                ? "Saved " + FormatEntry(added) + " to the project Library."
+                ? "Saved " + FormatEntry(added) + " to the external Workshop Library."
                 : "Could not add the preview design to the Library.";
         }
 
@@ -2002,7 +2206,10 @@ namespace KAVS.World.Trees.Editor
 
         private string FormatEntry(LibraryEntry entry)
         {
-            return SpeciesLabel(entry.settings.species) + "  ·  " + Tr("seed") + " " + entry.settings.seed + "  ·  " + entry.id +
+            string title = string.IsNullOrWhiteSpace(entry.title)
+                ? SpeciesLabel(entry.settings.species) + " " + entry.settings.seed
+                : entry.title;
+            return title + "  ·  " + SpeciesLabel(entry.settings.species) + "  ·  " + Tr("seed") + " " + entry.settings.seed +
                    (IsActiveLibraryEntry(entry.id) ? "  ·  ACTIVE" : string.Empty);
         }
     }
