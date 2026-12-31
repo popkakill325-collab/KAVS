@@ -1184,8 +1184,11 @@ namespace KAVS.World.Trees.Editor
             using (new EditorGUI.DisabledScope(Application.isPlaying))
             {
                 bool changed = false;
+                int columns = Mathf.Clamp(Mathf.FloorToInt(position.width / 360f), 1, 3);
                 for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
                 {
+                    if (speciesIndex % columns == 0)
+                        EditorGUILayout.BeginHorizontal();
                     TreeSpecies species = (TreeSpecies)speciesIndex;
                     List<LibraryEntry> variants = GetLibraryVariants(species);
 
@@ -1274,6 +1277,9 @@ namespace KAVS.World.Trees.Editor
                         if ((library.activeSpeciesMask & (1 << speciesIndex)) == 0)
                             LabelField("Excluded from world placement", EditorStyles.miniLabel);
                     }
+                    if (speciesIndex % columns == columns - 1 ||
+                        speciesIndex == TreeSettings.SpeciesCount - 1)
+                        EditorGUILayout.EndHorizontal();
                 }
 
                 if (changed)
