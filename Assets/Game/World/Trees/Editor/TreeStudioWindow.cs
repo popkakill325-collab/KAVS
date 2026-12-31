@@ -67,7 +67,7 @@ namespace KAVS.World.Trees.Editor
                 { "Cleanup", "Очистка" },
                 { "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.", "Собирайте варианты деревьев в общей библиотеке проекта. Эскиз можно сохранить здесь без создания игровых ассетов." },
                 { "Choose one canonical variant per regular species and two Palm variants; enable or exclude complete species from world placement.", "Назначьте по одному основному варианту обычным породам и два варианта пальмы; ненужные породы можно отключить в генерации мира." },
-                { "Bake the selected set into a new isolated generation. Validation runs before the stable runtime Kit reference is switched.", "Соберите выбранный набор в отдельную новую папку. Проверка завершится до переключения стабильной ссылки игрового набора." },
+                { "Bake the selected set into an isolated generation. The world import remains unchanged until the separate import action.", "Соберите выбранный набор отдельно. Игровой импорт не изменится до отдельной команды импорта." },
                 { "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.", "В режиме игры отображается именно тот TreeKit, который каждый InfiniteTerrain получил при Setup. В редакторе показан набор для следующего запуска." },
                 { "Audit old generated tree assets. Only files with no external asset dependencies can be deleted.", "Проверьте старые сгенерированные ассеты деревьев. Удалять можно только файлы, на которые нет внешних ссылок." },
                 { "Open library", "Открыть библиотеку" },
@@ -148,7 +148,9 @@ namespace KAVS.World.Trees.Editor
                 { "Using ", "Используется: " },
                 { "Excluded from world placement", "Исключён из генерации мира" },
                 { "Build validation", "Проверка перед сборкой" },
-                { "BAKE & APPLY ACTIVE SET", "СОБРАТЬ И ПРИМЕНИТЬ АКТИВНЫЙ НАБОР" },
+                { "BAKE TO ISOLATED GENERATION", "СОБРАТЬ В ИЗОЛИРОВАННУЮ ПАПКУ" },
+                { "IMPORT GENERATED KIT INTO WORLD", "ИМПОРТИРОВАТЬ НАБОР В ИГРОВОЙ МИР" },
+                { "World import path remains unchanged until explicit import.", "Игровой импорт не меняется до отдельной команды импорта." },
                 { "Runtime Tree Kit", "Игровой набор деревьев" },
                 { "NEXT PLAY MODE · stable Resources reference", "СЛЕДУЮЩИЙ ЗАПУСК · стабильная ссылка Resources" },
                 { "No active Kit.asset exists yet. Configure the Active Set and bake it from Tree Studio.", "Активный Kit.asset ещё не создан. Настройте активный набор и соберите его в Студии деревьев." },
@@ -544,7 +546,7 @@ namespace KAVS.World.Trees.Editor
             {
                 "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.",
                 "Choose one canonical variant per regular species and two Palm variants; enable or exclude complete species from world placement.",
-                "Bake the selected set into a new isolated generation. Validation runs before the stable runtime Kit reference is switched.",
+                "Bake the selected set into an isolated generation. The world import remains unchanged until the separate import action.",
                 "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.",
                 "Audit old generated tree assets. Only files with no external asset dependencies can be deleted."
             };
