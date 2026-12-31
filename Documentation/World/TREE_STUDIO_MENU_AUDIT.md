@@ -100,7 +100,7 @@ Library построена как отдельный каталог по ком�
 
 Каталог хранится вне проекта по пути `Application.persistentDataPath/TreeStudio/Library.json`. При первом запуске legacy `ProjectSettings/KAVSTreeStudioLibrary.json` валидируется и копируется наружу; исходник остаётся на месте. Число вариантов одной породы не ограничено, runtime Active Set по-прежнему содержит восемь упорядоченных слотов.
 
-**Проверка:** структура исходника проверена статически. GitHub Actions run `52963182445`: Fast KAVS CPU Harness (.NET 8) — Passed; Full Unity 6000.7.0f1 Linux Player build and Harness — Skipped, поскольку не найден matching successful Unity build artifact. Это не подтверждает компиляцию Editor-кода. Unity Editor compilation, фактическое отображение статичных Texture2D-превью, качество света/камеры и проверка UI в самом редакторе пока не подтверждены.
+**Проверка 3.1:** статически проверены структура C# (баланс скобок и директив), наличие четырёх колонок, единого тулбара, выбора карточки, двойного клика для перехода в Preview, назначения тегов/коллекций и удаления старых элементов пакетного UI. GitHub Actions run #837: Fast KAVS CPU Harness (.NET 8) — Passed. Full Unity 6000.7.0f1 Linux Player build and Harness — Skipped, поскольку matching successful Unity build artifact отсутствует. Fast Harness не компилирует EditorWindow и не подтверждает работу IMGUI. Компиляция TreeStudioWindow в Unity Editor и визуальная проверка взаимодействий 3.1 ещё требуются.
 ## 5. Вкладка Active Set — состав деревьев игрового мира
 
 Породы отображаются адаптивной сеткой карточек. Каждая карточка содержит:
