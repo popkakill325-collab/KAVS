@@ -32,6 +32,8 @@ namespace KAVS.World.Trees.Editor
             public int activeSpeciesMask = TreeKit.FullSpeciesMask;
         }
 
+        [SerializeField] private TreeKit stagedKit;
+
         private sealed class PreviewItem
         {
             public Mesh mesh;
@@ -922,8 +924,22 @@ namespace KAVS.World.Trees.Editor
             HelpBox(validation, valid ? MessageType.Info : MessageType.Error);
             using (new EditorGUI.DisabledScope(!valid || Application.isPlaying))
             {
-                if (Button("BAKE & APPLY ACTIVE SET", GUILayout.Height(34f)))
+                if (Button("BAKE TO ISOLATED GENERATION", GUILayout.Height(34f)))
                     BakeActiveSet();
+            }
+
+            if (stagedKit == null)
+                stagedKit = TreeKitBuilder.FindLatestStagedKit();
+
+            if (stagedKit != null)
+            {
+                LabelField("Generated build · " + stagedKit.BuildId, EditorStyles.miniLabel);
+                LabelField("World import path remains unchanged until explicit import.", EditorStyles.miniLabel);
+                using (new EditorGUI.DisabledScope(Application.isPlaying))
+                {
+                    if (Button("IMPORT GENERATED KIT INTO WORLD", GUILayout.Height(30f)))
+                        PublishStagedKit();
+                }
             }
 
             if (!string.IsNullOrEmpty(statusMessage))
@@ -1205,7 +1221,7 @@ namespace KAVS.World.Trees.Editor
         {
             if (Application.isPlaying)
             {
-                statusMessage = "Stop Play Mode before baking or changing the active runtime Kit.";
+                statusMessage = "Stop Play Mode before generating tree assets.";
                 return;
             }
 
@@ -1216,17 +1232,40 @@ namespace KAVS.World.Trees.Editor
             }
 
             string fingerprint = CalculateActiveFingerprint();
-            TreeKit built = TreeKitBuilder.BuildActiveSet(variants, library.activeSpeciesMask, fingerprint);
-            if (built == null)
+            stagedKit = TreeKitBuilder.BuildActiveSet(variants, library.activeSpeciesMask, fingerprint);
+            if (stagedKit == null)
             {
-                statusMessage = "Build failed. The previous active runtime Kit was preserved; inspect the Unity Console.";
+                statusMessage = "Generation failed. The world import Kit was not touched; inspect the Unity Console.";
                 return;
             }
 
-            statusMessage = "Active Set built and validated. It will be loaded by the next InfiniteTerrain.Setup().";
+            statusMessage = "Generated and validated in isolation. The world import is unchanged until you explicitly import this build.";
             cleanupReport = null;
             cleanupCompleted = false;
-            EditorGUIUtility.PingObject(built);
+            EditorGUIUtility.PingObject(stagedKit);
+            Repaint();
+        }
+
+        private void PublishStagedKit()
+        {
+            if (Application.isPlaying)
+            {
+                statusMessage = "Stop Play Mode before importing a generated Kit into the world.";
+                return;
+            }
+
+            if (stagedKit == null)
+                stagedKit = TreeKitBuilder.FindLatestStagedKit();
+
+            TreeKit imported = TreeKitBuilder.PublishStagedKit(stagedKit);
+            if (imported == null)
+            {
+                statusMessage = "World import failed. The previous import Kit was preserved; inspect the Unity Console.";
+                return;
+            }
+
+            statusMessage = "Generated Kit imported to the stable world path. Restart Play Mode to load it.";
+            EditorGUIUtility.PingObject(imported);
             Repaint();
         }
 
