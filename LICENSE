@@ -1,121 +1,43 @@
-KAVS — RESTRICTED TESTING AND EVALUATION LICENSE
-Version 1.1
-Copyright (c) 2026 KAVS project rights holder(s). All rights reserved.
+# KAVS — ЛИЦЕНЗИЯ С ОГРАНИЧЕННЫМ ПРОСМОТРОМ
 
-IMPORTANT
-This is a custom, restrictive license. It is not an open-source license.
-Unless a separate written agreement signed by the rights holder says otherwise,
-all rights in the KAVS project and its original materials are reserved.
+**Версия 2.0**
 
-1. LIMITED PERMISSION
+Авторское право © 2026 popkakill325-collab. Все права защищены.
 
-The rights holder grants you a personal, non-exclusive, non-transferable,
-revocable, limited permission to access and use the publicly available
-KAVS repository solely for the following purposes:
+## 1. ПРАВО СОБСТВЕННОСТИ
 
-- reviewing the project to understand its current state;
-- running or performing tests strictly for evaluation and quality assurance;
-- identifying, reproducing, documenting, and reporting defects, regressions,
-  compatibility problems, and other technical issues;
-- submitting bug reports and improvement suggestions to the original
-  KAVS repository.
+KAVS, включая исходный код, документацию, игровые ресурсы, дизайн и другие оригинальные материалы, созданные автором, является его интеллектуальной собственностью и охраняется законом. Права на сторонние материалы принадлежат их соответствующим правообладателям.
 
-Testing is an evaluation activity only. It does not grant permission to use
-KAVS, its original code, original assets, designs, tools, or other original
-materials as the basis for another project or product.
+## 2. РАЗРЕШЁННЫЕ ДЕЙСТВИЯ
 
-2. NO OTHER RIGHTS GRANTED
+Разрешается только просматривать общедоступные материалы KAVS, знакомиться с ними и оценивать проект. Это разрешение не предоставляет права использовать материалы в каких-либо иных целях.
 
-Except for the limited permission in Section 1, you may not, without prior
-written permission from the rights holder:
+## 3. ОГРАНИЧЕНИЯ
 
-- copy, reproduce, republish, distribute, sublicense, sell, rent, or otherwise
-  make the project or any part of it available to others;
-- incorporate any KAVS-owned material into another project, product,
-  repository, package, service, or commercial or non-commercial work;
-- modify, adapt, translate, port, or create derivative works from
-  KAVS-owned material;
-- use KAVS-owned code, assets, designs, documentation, or other materials
-  outside the permitted testing and evaluation purpose;
-- remove, obscure, or alter copyright notices, attribution, or license terms.
+Без предварительного письменного разрешения автора запрещается:
 
-3. FORKS AND MIRRORS
+- Копировать, воспроизводить, извлекать, изменять, адаптировать или распространять материалы KAVS.
+- Использовать исходный код, игровые ресурсы, документацию, дизайн или другие оригинальные материалы KAVS в сторонних проектах и продуктах.
+- Создавать, публиковать или распространять производные работы на основе материалов KAVS.
+- Использовать любую часть KAVS в коммерческих или некоммерческих целях.
+- Продавать, сдавать в аренду, передавать по лицензии или сублицензии либо иным способом получать выгоду от материалов KAVS.
 
-Forking, mirroring, cloning for redistribution, republishing, or maintaining
-a separate public or private copy of the KAVS project is not authorized by
-this license. No fork is approved, endorsed, supported, or recognized as an
-official continuation of KAVS.
+## 4. ОБРАТНАЯ СВЯЗЬ
 
-The presence of a Git hosting feature that technically permits a fork does
-not constitute permission from the rights holder. Any fork or mirror must
-not be represented as official or authorized. This section does not override
-the terms or technical requirements of the hosting platform.
+Разрешается направлять автору сообщения об ошибках и предложения по улучшению проекта. Все решения о разработке, архитектуре, содержании и выпуске KAVS принимает исключительно автор. Отправка обратной связи не предоставляет отправителю прав на проект, полномочий по управлению разработкой или права требовать реализации предложений.
 
-4. TESTING AND FEEDBACK
+## 5. СТОРОННИЕ МАТЕРИАЛЫ
 
-The permitted role of a tester is limited to evaluating the project and
-helping identify problems. Reports should describe the issue, reproduction
-steps, expected behavior, actual behavior, and relevant environment details.
+Настоящая Лицензия распространяется только на оригинальные материалы KAVS, принадлежащие автору. Сторонние компоненты и материалы регулируются собственными лицензиями и условиями правообладателей. Настоящая Лицензия не предоставляет и не ограничивает права на такие материалы.
 
-Bug reports and suggestions are guidance for the rights holder's own
-engineering decisions. They do not grant the reporter authority over the
-project, its roadmap, architecture, implementation, or release decisions.
-The rights holder is under no obligation to accept, implement, or respond to
-any report or suggestion.
+## 6. СОХРАНЕНИЕ ПРАВ
 
-Submitting a report does not transfer ownership of the project to the
-reporter and does not grant the reporter any license beyond Section 1.
-Any code contribution, patch, or other submitted material is subject to a
-separate written agreement or an explicit contribution policy.
+Все права, прямо не предоставленные настоящей Лицензией, сохраняются за автором. Никакие дополнительные права не подразумеваются и не возникают в силу молчания или отсутствия запрета.
 
-5. EXCLUDED THIRD-PARTY MATERIALS
+## 7. ОТКАЗ ОТ ГАРАНТИЙ
 
-Third-party materials are expressly outside the scope of this KAVS license.
-This includes, without limitation, third-party software, open-source
-dependencies, plugins, packages, libraries, fonts, models, meshes, textures,
-images, animations, audio, music, and other assets that are not owned by
-the KAVS rights holder, even when they are stored in, bundled with, or
-distributed alongside the KAVS repository.
+KAVS предоставляется «КАК ЕСТЬ», без каких-либо гарантий, в максимально допустимой применимым законодательством степени. Ничто в настоящем разделе не исключает ответственность, которую нельзя ограничить или исключить по закону.
 
-Those materials are governed exclusively by their respective copyright
-notices, license agreements, and terms supplied by their actual rights
-holders. This KAVS license neither grants, limits, nor replaces any rights
-or permissions under those separate licenses. You must review and comply
-with the applicable terms for each third-party item.
+Ограничения настоящей Лицензии применяются в пределах, допускаемых обязательными нормами применимого законодательства.
 
-The restrictions in this document apply only to original materials owned
-by the KAVS rights holder. They must not be interpreted as a claim of
-ownership over third-party materials or as an attempt to relicense them.
-
-6. NO WARRANTY
-
-KAVS is provided for testing and evaluation "AS IS", to the maximum extent
-permitted by applicable law. The rights holder makes no warranty that the
-project is complete, fit for a particular purpose, uninterrupted, or free
-from defects. Nothing in this section excludes liability that cannot
-lawfully be excluded.
-
-7. TERMINATION
-
-The limited permission ends automatically if you breach this license.
-Upon termination, you must stop using KAVS-owned materials and delete copies
-of those materials in your possession or control, except where retention is
-required by applicable law or by the applicable license governing
-third-party materials. The rights holder may also revoke the permission by
-written notice.
-
-8. RESERVATION OF RIGHTS
-
-All rights in original materials owned by the KAVS rights holder that are
-not expressly granted in Section 1 are reserved. No rights are granted by
-implication, estoppel, exhaustion, or otherwise. This reservation does not
-extend to third-party materials excluded under Section 5.
-
-9. GOVERNING LAW
-
-This license is subject to applicable mandatory law. Any governing-law or
-jurisdiction provision must be interpreted subject to mandatory consumer,
-copyright, and other protections that cannot lawfully be waived.
-
-For permissions beyond testing and evaluation, contact the KAVS rights holder
-through the official repository.
+**KAVS — ВСЕ ПРАВА ЗАЩИЩЕНЫ.**
