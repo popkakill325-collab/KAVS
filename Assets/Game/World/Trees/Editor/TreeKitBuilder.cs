@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -71,9 +70,9 @@ namespace KAVS.World.Trees.Editor
         }
 
         public static TreeKit Build(IList<TreeSettings> variants, string folder) =>
-            BuildInternal(variants, folder, true);
+            BuildInternal(variants, folder);
 
-        private static TreeKit BuildInternal(IList<TreeSettings> variants, string folder, bool upgradePlacedTrees)
+        private static TreeKit BuildInternal(IList<TreeSettings> variants, string folder)
         {
             var cardShader = Shader.Find("KAVS/World/Trees/Cards");
             var impostorShader = Shader.Find("KAVS/World/Trees/Impostor");
@@ -217,8 +216,6 @@ namespace KAVS.World.Trees.Editor
                 kit.entries = entries;
                 kit = Save(kit, folder + "/Kit.asset");
                 AssetDatabase.SaveAssets();
-                if (upgradePlacedTrees)
-                    UpgradePlacedTrees(kit);
                 return kit;
             }
             finally
@@ -278,7 +275,7 @@ namespace KAVS.World.Trees.Editor
                 Directory.CreateDirectory(GeneratedRoot);
                 AssetDatabase.Refresh();
 
-                TreeKit stagedKit = BuildInternal(variants, outputFolder, false);
+                TreeKit stagedKit = BuildInternal(variants, outputFolder);
                 if (stagedKit == null)
                     throw new InvalidOperationException("The staged Tree Kit builder returned no asset.");
 
