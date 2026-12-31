@@ -439,21 +439,20 @@ namespace KAVS.World.Trees
         private static float EvaluateFieldValue(Vector3 p, List<CurveData> curves)
         {
             float field = float.MaxValue;
-            float fieldRadius = 0f;
             for (int i = 0; i < curves.Count; i++)
             {
                 float distance = CurveDistance(p, curves[i], out float t, out Vector3 centre, out float radius);
                 if (field == float.MaxValue)
                 {
                     field = distance;
-                    fieldRadius = radius;
                 }
                 else
                 {
-                    float previous = field;
-                    float blend = Mathf.Clamp(Mathf.Min(fieldRadius, radius) * 0.8f, 0.025f, 0.18f);
+                    // The blend width belongs to this curve, not to whichever segment happens
+                    // to be nearest at this sample. A spatially changing k would make the field
+                    // discontinuous where the nearest branch changes.
+                    float blend = Mathf.Clamp(curves[i].maxRadius * 0.8f, 0.025f, 0.14f);
                     field = SmoothMin(field, distance, blend);
-                    if (distance < previous) fieldRadius = radius;
                 }
             }
             return field;
@@ -500,11 +499,8 @@ namespace KAVS.World.Trees
                 {
                     float foot = Mathf.Clamp01(1f - Mathf.Max(0f, centre.y) / (curve.limb.r0 * 2.6f));
                     foot *= foot;
-                    Vector3 direction = axis.normalized;
-                    Vector3 frame = TreeMath.Perpendicular(direction);
-                    Vector3 around = Vector3.Cross(frame, direction).normalized;
-                    Vector3 radial = (p - centre).normalized;
-                    float angle = Mathf.Atan2(Vector3.Dot(radial, around), Vector3.Dot(radial, frame));
+                    Vector3 radial = new Vector3(p.x - centre.x, 0f, p.z - centre.z).normalized;
+                    float angle = Mathf.Atan2(radial.x, radial.z);
                     radius *= 1f + foot * (0.75f + 0.4f * Mathf.Max(0f, Mathf.Sin(angle * 4f)));
                 }
                 float distance = Vector3.Distance(p, centre) - radius;
