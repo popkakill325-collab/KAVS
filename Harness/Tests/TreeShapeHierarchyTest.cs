@@ -11,7 +11,7 @@ public static class Program
         int cases = 0;
         int limbs = 0;
         int links = 0;
-        int seeds[] = { -1337, -1, 0, 1, 7, 42, 1337, 516633, 20261231, 2147483, 73, 991 };
+        int[] seeds = { -1337, -1, 0, 1, 7, 42, 1337, 516633, 20261231, 2147483, 73, 991 };
 
         for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
         {
