@@ -176,7 +176,11 @@ namespace KAVS.World.Trees
                     if (!sampled[id])
                     {
                         Vector3 p = origin + new Vector3(ix * cellSize, iy * cellSize, iz * cellSize);
-                        field[id] = EvaluateField(p, curves);
+                        float value = EvaluateField(p, curves);
+                        // Keep lattice vertices off the exact zero set. Otherwise several
+                        // tetrahedron edges can collapse onto a shared grid node.
+                        if (Mathf.Abs(value) < 1e-7f) value = 1e-7f;
+                        field[id] = value;
                         sampled[id] = true;
                     }
                     cubeValues[c] = field[id];
@@ -210,6 +214,17 @@ namespace KAVS.World.Trees
             float va, float vb, float vc, float vd, Vector3 origin, float cellSize,
             int nx, int ny, List<CurveData> curves, TreeShape tree, TreeDetail detail)
         {
+            Vector3 pa = NodePosition(a, origin, cellSize, nx, ny);
+            Vector3 pb = NodePosition(b, origin, cellSize, nx, ny);
+            Vector3 pc = NodePosition(c, origin, cellSize, nx, ny);
+            Vector3 pd = NodePosition(d, origin, cellSize, nx, ny);
+            Vector3 e1 = pb - pa, e2 = pc - pa, e3 = pd - pa;
+            float determinant = Vector3.Dot(e1, Vector3.Cross(e2, e3));
+            Vector3 outward = Vector3.Cross(e2, e3) * (vb - va) +
+                              Vector3.Cross(e3, e1) * (vc - va) +
+                              Vector3.Cross(e1, e2) * (vd - va);
+            if (determinant < 0f) outward = -outward;
+
             int inside = (va < 0f ? 1 : 0) + (vb < 0f ? 1 : 0) +
                          (vc < 0f ? 1 : 0) + (vd < 0f ? 1 : 0);
             if (inside == 0 || inside == 4) return;
@@ -229,7 +244,7 @@ namespace KAVS.World.Trees
                 int p0 = EdgeVertex(mesh, info, edgeVertices, i, o0, fi, f0, origin, cellSize, nx, ny, curves, tree);
                 int p1 = EdgeVertex(mesh, info, edgeVertices, i, o1, fi, f1, origin, cellSize, nx, ny, curves, tree);
                 int p2 = EdgeVertex(mesh, info, edgeVertices, i, o2, fi, f2, origin, cellSize, nx, ny, curves, tree);
-                AddTriangle(mesh, info, p0, p1, p2);
+                AddTriangle(mesh, info, p0, p1, p2, outward);
                 return;
             }
 
@@ -248,7 +263,7 @@ namespace KAVS.World.Trees
                 int p0 = EdgeVertex(mesh, info, edgeVertices, o, i0, fo, f0, origin, cellSize, nx, ny, curves, tree);
                 int p1 = EdgeVertex(mesh, info, edgeVertices, o, i1, fo, f1, origin, cellSize, nx, ny, curves, tree);
                 int p2 = EdgeVertex(mesh, info, edgeVertices, o, i2, fo, f2, origin, cellSize, nx, ny, curves, tree);
-                AddTriangle(mesh, info, p0, p1, p2);
+                AddTriangle(mesh, info, p0, p1, p2, outward);
                 return;
             }
 
@@ -266,8 +281,8 @@ namespace KAVS.World.Trees
             int q1 = EdgeVertex(mesh, info, edgeVertices, in0, out1, fin0, fout1, origin, cellSize, nx, ny, curves, tree);
             int q2 = EdgeVertex(mesh, info, edgeVertices, in1, out0, fin1, fout0, origin, cellSize, nx, ny, curves, tree);
             int q3 = EdgeVertex(mesh, info, edgeVertices, in1, out1, fin1, fout1, origin, cellSize, nx, ny, curves, tree);
-            AddTriangle(mesh, info, q0, q1, q2);
-            AddTriangle(mesh, info, q1, q3, q2);
+            AddTriangle(mesh, info, q0, q1, q2, outward);
+            AddTriangle(mesh, info, q1, q3, q2, outward);
         }
 
         private static int EdgeVertex(TreeMeshData mesh, List<SurfaceInfo> info,
@@ -351,7 +366,8 @@ namespace KAVS.World.Trees
             return index;
         }
 
-        private static void AddTriangle(TreeMeshData mesh, List<SurfaceInfo> info, int a, int b, int c)
+        private static void AddTriangle(TreeMeshData mesh, List<SurfaceInfo> info,
+            int a, int b, int c, Vector3 outward)
         {
             // UV seams must split vertices, but positions remain coincident and the physical
             // surface remains closed. The CPU topology audit welds these seam positions.
@@ -369,9 +385,8 @@ namespace KAVS.World.Trees
             }
 
             Vector3 face = Vector3.Cross(mesh.positions[b] - mesh.positions[a], mesh.positions[c] - mesh.positions[a]);
-            Vector3 average = mesh.normals[a] + mesh.normals[b] + mesh.normals[c];
-            if (Vector3.Dot(face, average) < 0f) { int swap = b; b = c; c = swap; }
             if (face.sqrMagnitude <= 1e-12f) return;
+            if (Vector3.Dot(face, outward) < 0f) { int swap = b; b = c; c = swap; }
             mesh.barkTriangles.Add(a); mesh.barkTriangles.Add(b); mesh.barkTriangles.Add(c);
         }
 
