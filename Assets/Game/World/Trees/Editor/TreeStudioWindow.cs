@@ -1259,6 +1259,20 @@ namespace KAVS.World.Trees.Editor
             if (stagedKit == null)
                 stagedKit = TreeKitBuilder.FindLatestStagedKit();
 
+            if (stagedKit == null)
+            {
+                statusMessage = "No generated Kit is available to import.";
+                return;
+            }
+
+            string currentFingerprint = CalculateActiveFingerprint();
+            if (string.IsNullOrEmpty(currentFingerprint) ||
+                !string.Equals(stagedKit.SourceFingerprint, currentFingerprint, StringComparison.Ordinal))
+            {
+                statusMessage = "The generated Kit does not match the current Active Set. Bake a fresh isolated generation before importing.";
+                return;
+            }
+
             TreeKit imported = TreeKitBuilder.PublishStagedKit(stagedKit);
             if (imported == null)
             {
