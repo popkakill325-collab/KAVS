@@ -1,0 +1,106 @@
+KAVS — RESTRICTED TESTING AND EVALUATION LICENSE
+Version 1.0
+Copyright (c) 2026 KAVS project rights holder(s). All rights reserved.
+
+IMPORTANT
+This is a custom, restrictive license. It is not an open-source license.
+Unless a separate written agreement signed by the rights holder says otherwise,
+all rights in the KAVS project and its original materials are reserved.
+
+1. LIMITED PERMISSION
+
+The rights holder grants you a personal, non-exclusive, non-transferable,
+revocable, limited permission to access and use the publicly available
+KAVS repository solely for the following purposes:
+
+- reviewing the project to understand its current state;
+- running or performing tests strictly for evaluation and quality assurance;
+- identifying, reproducing, documenting, and reporting defects, regressions,
+  compatibility problems, and other technical issues;
+- submitting bug reports and improvement suggestions to the original
+  KAVS repository.
+
+Testing is an evaluation activity only. It does not grant permission to use
+KAVS, its code, assets, designs, tools, or other materials as the basis for
+another project or product.
+
+2. NO OTHER RIGHTS GRANTED
+
+Except for the limited permission in Section 1, you may not, without prior
+written permission from the rights holder:
+
+- copy, reproduce, republish, distribute, sublicense, sell, rent, or otherwise
+  make the project or any part of it available to others;
+- incorporate any part of the project into another project, product,
+  repository, package, service, or commercial or non-commercial work;
+- modify, adapt, translate, port, or create derivative works from the project;
+- use project code, assets, designs, documentation, or other materials
+  outside the permitted testing and evaluation purpose;
+- remove, obscure, or alter copyright notices, attribution, or license terms.
+
+3. FORKS AND MIRRORS
+
+Forking, mirroring, cloning for redistribution, republishing, or maintaining
+a separate public or private copy of the KAVS project is not authorized by
+this license. No fork is approved, endorsed, supported, or recognized as an
+official continuation of KAVS.
+
+The presence of a Git hosting feature that technically permits a fork does
+not constitute permission from the rights holder. Any fork or mirror must
+not be represented as official or authorized. This section does not override
+the terms or technical requirements of the hosting platform.
+
+4. TESTING AND FEEDBACK
+
+The permitted role of a tester is limited to evaluating the project and
+helping identify problems. Reports should describe the issue, reproduction
+steps, expected behavior, actual behavior, and relevant environment details.
+
+Bug reports and suggestions are guidance for the rights holder's own
+engineering decisions. They do not grant the reporter authority over the
+project, its roadmap, architecture, implementation, or release decisions.
+The rights holder is under no obligation to accept, implement, or respond to
+any report or suggestion.
+
+Submitting a report does not transfer ownership of the project to the
+reporter and does not grant the reporter any license beyond Section 1.
+Any code contribution, patch, or other submitted material is subject to a
+separate written agreement or an explicit contribution policy.
+
+5. THIRD-PARTY MATERIALS
+
+This license applies only to materials owned by the KAVS rights holder.
+Third-party software, packages, fonts, models, textures, audio, and other
+materials remain subject to their own copyright notices and license terms.
+Nothing in this license grants rights to third-party materials or replaces
+their original licenses. Where a third-party license conflicts with this
+document, the applicable third-party license governs that material.
+
+6. NO WARRANTY
+
+KAVS is provided for testing and evaluation "AS IS", to the maximum extent
+permitted by applicable law. The rights holder makes no warranty that the
+project is complete, fit for a particular purpose, uninterrupted, or free
+from defects. Nothing in this section excludes liability that cannot
+lawfully be excluded.
+
+7. TERMINATION
+
+The limited permission ends automatically if you breach this license.
+Upon termination, you must stop using the project and delete copies in your
+possession or control, except where retention is required by applicable law.
+The rights holder may also revoke the permission by written notice.
+
+8. RESERVATION OF RIGHTS
+
+All rights not expressly granted in Section 1 are reserved. No rights are
+granted by implication, estoppel, exhaustion, or otherwise.
+
+9. GOVERNING LAW
+
+This license is subject to applicable mandatory law. Any governing-law or
+jurisdiction provision must be interpreted subject to mandatory consumer,
+copyright, and other protections that cannot lawfully be waived.
+
+For permissions beyond testing and evaluation, contact the KAVS rights holder
+through the official repository.
