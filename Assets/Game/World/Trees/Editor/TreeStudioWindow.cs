@@ -423,7 +423,7 @@ namespace KAVS.World.Trees.Editor
         [SerializeField] private string libraryTagFilter = string.Empty;
         private bool libraryDetailsExpanded = true;
         private readonly HashSet<string> libraryBatchSelection = new HashSet<string>(StringComparer.Ordinal);
-        private readonly Dictionary<string, RenderTexture> libraryThumbnailTextures = new Dictionary<string, RenderTexture>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Texture2D> libraryThumbnailTextures = new Dictionary<string, RenderTexture>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> libraryThumbnailSignatures = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> libraryThumbnailTriangleCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<string, double> libraryThumbnailLastUse = new Dictionary<string, double>(StringComparer.Ordinal);
@@ -1131,7 +1131,7 @@ namespace KAVS.World.Trees.Editor
 
             string id = entry.id ?? string.Empty;
             string signature = JsonUtility.ToJson(entry.settings);
-            if (libraryThumbnailTextures.TryGetValue(id, out RenderTexture cached) && cached != null &&
+            if (libraryThumbnailTextures.TryGetValue(id, out Texture2D cached) && cached != null &&
                 libraryThumbnailSignatures.TryGetValue(id, out string oldSignature) &&
                 string.Equals(signature, oldSignature, StringComparison.Ordinal))
             {
@@ -1151,15 +1151,8 @@ namespace KAVS.World.Trees.Editor
 
             const int thumbnailWidth = 260;
             const int thumbnailHeight = 140;
-            var thumbnail = new RenderTexture(thumbnailWidth, thumbnailHeight, 24,
-                RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
-            {
-                name = "TreeStudio_LibraryPreview_" + id,
-                hideFlags = HideFlags.HideAndDontSave
-            };
-            thumbnail.Create();
             Mesh mesh = null;
-            bool previewBegun = false;
+            bool staticPreviewBegun = false;
             try
             {
                 TreeShape shape = ShapeBuilder.Build(entry.settings);
@@ -1167,8 +1160,8 @@ namespace KAVS.World.Trees.Editor
                     GameTreeGenerator.Build(shape, TreeDetail.Lod0), "LibraryPreview");
                 Bounds bounds = mesh.bounds;
 
-                preview.BeginPreview(new Rect(0f, 0f, thumbnailWidth, thumbnailHeight), GUIStyle.none);
-                previewBegun = true;
+                preview.BeginStaticPreview(new Rect(0f, 0f, thumbnailWidth, thumbnailHeight));
+                staticPreviewBegun = true;
                 Camera camera = preview.camera;
                 camera.fieldOfView = 27f;
                 camera.aspect = thumbnailWidth / (float)thumbnailHeight;
@@ -1190,11 +1183,12 @@ namespace KAVS.World.Trees.Editor
                 preview.DrawMesh(mesh, Matrix4x4.identity, CardMaterial(), 0);
                 preview.Render(true);
 
-                Texture rendered = preview.EndPreview();
-                previewBegun = false;
-                if (rendered == null)
-                    throw new InvalidOperationException("PreviewRenderUtility returned no texture.");
-                Graphics.Blit(rendered, thumbnail);
+                Texture2D thumbnail = preview.EndStaticPreview();
+                staticPreviewBegun = false;
+                if (thumbnail == null)
+                    throw new InvalidOperationException("PreviewRenderUtility returned no static texture.");
+                thumbnail.name = "TreeStudio_LibraryPreview_" + id;
+                thumbnail.hideFlags = HideFlags.HideAndDontSave;
                 libraryThumbnailTextures[id] = thumbnail;
                 libraryThumbnailSignatures[id] = signature;
                 libraryThumbnailTriangleCounts[id] = mesh.triangles.Length / 3;
@@ -1204,9 +1198,11 @@ namespace KAVS.World.Trees.Editor
             }
             catch (Exception exception)
             {
-                if (previewBegun) preview.EndPreview();
-                thumbnail.Release();
-                DestroyImmediate(thumbnail);
+                if (staticPreviewBegun)
+                {
+                    Texture2D discarded = preview.EndStaticPreview();
+                    if (discarded != null) DestroyImmediate(discarded);
+                }
                 EditorGUI.DrawRect(rect, new Color(0.16f, 0.20f, 0.25f, 1f));
                 GUI.Label(rect, IsRussian ? "Ошибка 3D-превью" : "3D preview failed",
                     EditorStyles.centeredGreyMiniLabel);
@@ -1239,13 +1235,9 @@ namespace KAVS.World.Trees.Editor
 
         private void ReleaseLibraryThumbnail(string id)
         {
-            if (libraryThumbnailTextures.TryGetValue(id, out RenderTexture texture))
+            if (libraryThumbnailTextures.TryGetValue(id, out Texture2D texture))
             {
-                if (texture != null)
-                {
-                    texture.Release();
-                    DestroyImmediate(texture);
-                }
+                if (texture != null) DestroyImmediate(texture);
                 libraryThumbnailTextures.Remove(id);
             }
             libraryThumbnailSignatures.Remove(id);
