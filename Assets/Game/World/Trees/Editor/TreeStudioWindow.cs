@@ -423,7 +423,7 @@ namespace KAVS.World.Trees.Editor
         [SerializeField] private string libraryTagFilter = string.Empty;
         private bool libraryDetailsExpanded = true;
         private readonly HashSet<string> libraryBatchSelection = new HashSet<string>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Texture2D> libraryThumbnailTextures = new Dictionary<string, RenderTexture>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Texture2D> libraryThumbnailTextures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         private readonly Dictionary<string, string> libraryThumbnailSignatures = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, int> libraryThumbnailTriangleCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         private readonly Dictionary<string, double> libraryThumbnailLastUse = new Dictionary<string, double>(StringComparer.Ordinal);
