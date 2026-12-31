@@ -7,8 +7,9 @@ This work is based on `REFRESH-TREE-0.2`. The objective is to replace the visibl
 ## Current pipeline
 
 - `ShapeBuilder` creates a deterministic Bezier skeleton.
-- `BarkMesher` currently emits each limb as an independent tapered tube.
-- Independent tubes intersect at branch roots. Closing their ends alone does not create a continuous junction.
+- `BarkMesher` now emits six non-palm species as one implicit bark surface. Each tapered Bezier limb contributes a signed-distance field; a polynomial smooth minimum merges intersecting parent/child volumes, and marching tetrahedra extracts the resulting surface.
+- Palm keeps its authored ringed trunk path and now closes both tube ends.
+- The unified field closes terminal wood ends as rounded surfaces. The chopping system retains its separate flat end-grain material; detached branch mesh bases and terminal ends now receive end-grain caps.
 - `GameTreeGenerator` builds three geometry LODs with whole-tree triangle targets of 5,600 / 2,500 / 700, each with a ±5% range.
 - Palm fronds are stored separately from woody limbs; the palm trunk must retain its authored ring treatment.
 
@@ -33,7 +34,7 @@ Each `Limb` now records:
 
 ## Implementation direction
 
-Use the recorded skeleton hierarchy to build local junction transitions from the parent and child surfaces. The transition must replace the intersecting region rather than simply cover it with another tube. Geometry should be generated during Tree Kit baking.
+The current implementation evaluates the complete woody skeleton as a smooth-union field during Tree Kit baking. It does not overlay a decorative collar or keep intersecting tube shells underneath the junction. The field uses the authored Bezier centre-lines, radius taper, and trunk-foot flare; mesh extraction is offline and deterministic.
 
 A global voxel remesh is not the default solution: it risks unnecessary triangle growth, bark UV discontinuities, loss of the authored trunk profile, and expensive bake times. Any implicit or polygonal transition must be measured against the existing mesh budgets and material/wind contracts before adoption.
 
@@ -50,9 +51,11 @@ A global voxel remesh is not the default solution: it risks unnecessary triangle
 
 - [x] Record parent limb index and attachment parameter.
 - [x] Validate the generated limb hierarchy before mesh generation.
-- [ ] Implement continuous parent-child junction surfaces.
+- [x] Replace intersecting tube shells with a continuous smooth-union surface for six non-palm species.
 - [x] Add CPU hierarchy regression coverage: all seven species across twelve seeds (84 generated cases; 492 limbs / 408 parent links in the current run).
-- [x] Add CPU bark-buffer regression: all seven species, twelve seeds, and three LODs (252 mesh cases; 75,416 vertices / 118,568 triangles in the current run).
-- [ ] Add welded-edge topology and geometric-intersection checks for all species and LODs.
-- [ ] Verify chopping, detached branches, and cut surfaces.
-- [ ] Unity compile and visual review.
+- [x] Add CPU bark-buffer regression for all seven species, twelve seeds, and three LODs (252 mesh cases).
+- [x] Add welded-by-position edge-incidence validation for closed bark surfaces in the CPU Harness (execution pending).
+- [ ] Add independent geometric self-intersection validation; edge-incidence alone cannot detect intersecting shells.
+- [x] Add end-grain caps to detached branch base and terminal wood ends; add hidden palm trunk end caps.
+- [ ] Verify chopping and cut surfaces in Unity.
+- [ ] Unity compile, LOD triangle-budget review, and visual inspection.
