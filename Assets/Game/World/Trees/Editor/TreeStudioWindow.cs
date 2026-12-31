@@ -277,7 +277,8 @@ namespace KAVS.World.Trees.Editor
                 { "Saved ", "Сохранено: " },
                 { " to the external Workshop Library.", " — во внешнюю библиотеку мастерской." },
                 { "A collection with this name already exists.", "Коллекция с таким названием уже существует." },
-                { "The variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Вариант назначен в слот активного набора. Перед удалением замените его в Active Set." }
+                { "The variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Вариант назначен в слот активного набора. Перед удалением замените его в Active Set." },
+                { "This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Вариант назначен в слот активного набора. Перед удалением замените его в Active Set." }
             };
 
         private static string Tr(string value)
@@ -306,6 +307,8 @@ namespace KAVS.World.Trees.Editor
             if (value.StartsWith(deletePrefix, StringComparison.Ordinal))
                 return "Удалить выбранные сборки (" + value.Substring(deletePrefix.Length);
             if (value.StartsWith("Removed ", StringComparison.Ordinal)) return "Удалено " + value.Substring(8);
+            if (value.StartsWith("Saved ", StringComparison.Ordinal) && value.EndsWith(" to the external Workshop Library.", StringComparison.Ordinal))
+                return "Сохранено: " + value.Substring(6, value.Length - 6 - " to the external Workshop Library.".Length) + " — во внешнюю библиотеку мастерской.";
             if (value.StartsWith("Saved ", StringComparison.Ordinal) && value.EndsWith(" to the project Library.", StringComparison.Ordinal))
                 return "Сохранено: " + value.Substring(6, value.Length - 6 - 24) + " — в библиотеку проекта.";
             if (value.EndsWith(" levels", StringComparison.Ordinal))
@@ -792,7 +795,7 @@ namespace KAVS.World.Trees.Editor
                 librarySortMode, new[] { "Recently added", "Recently updated", "Title A–Z" }), 0, 2);
 
             var collectionOptions = new string[(library.collections != null ? library.collections.Count : 0) + 1];
-            collectionOptions[0] = "All collections";
+            collectionOptions[0] = Tr("All collections");
             if (library.collections != null)
                 for (int i = 0; i < library.collections.Count; i++)
                     collectionOptions[i + 1] = library.collections[i] != null
