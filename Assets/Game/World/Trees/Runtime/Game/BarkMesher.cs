@@ -177,9 +177,12 @@ namespace KAVS.World.Trees
                     {
                         Vector3 p = origin + new Vector3(ix * cellSize, iy * cellSize, iz * cellSize);
                         float value = EvaluateField(p, curves);
-                        // Keep lattice vertices off the exact zero set. Otherwise several
-                        // tetrahedron edges can collapse onto a shared grid node.
-                        if (Mathf.Abs(value) < 1e-7f) value = 1e-7f;
+                        // Keep the zero crossing away from lattice corners. A node value
+                        // inside this narrow band can otherwise create near-zero triangles
+                        // that the mesh builder must discard, opening tiny holes.
+                        float zeroBand = cellSize * 0.025f;
+                        if (Mathf.Abs(value) < zeroBand)
+                            value = value < 0f ? -zeroBand : zeroBand;
                         field[id] = value;
                         sampled[id] = true;
                     }
