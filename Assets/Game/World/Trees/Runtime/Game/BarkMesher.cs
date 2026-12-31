@@ -58,8 +58,8 @@ namespace KAVS.World.Trees
         private static void BuildUnifiedWood(TreeMeshData mesh, TreeShape tree, TreeDetail detail)
         {
             int curveSteps = detail == TreeDetail.Lod0 ? 18 : detail == TreeDetail.Lod1 ? 12 : 8;
-            float cellSize = detail == TreeDetail.Lod0 ? 0.16f :
-                             detail == TreeDetail.Lod1 ? 0.26f : 0.42f;
+            float cellSize = detail == TreeDetail.Lod0 ? 0.25f :
+                             detail == TreeDetail.Lod1 ? 0.37f : 0.62f;
             var curves = new List<CurveData>(tree.limbs.Count);
             Vector3 boundsMin = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
             Vector3 boundsMax = new Vector3(float.MinValue, float.MinValue, float.MinValue);
