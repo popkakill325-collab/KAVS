@@ -1001,18 +1001,23 @@ namespace KAVS.World.Trees.Editor
                 }
                 else
                 {
-                    float usableWidth = Mathf.Max(320f, position.width - 36f);
-                    int columns = Mathf.Clamp(Mathf.FloorToInt((usableWidth + 10f) / 250f), 1, 4);
-                    float cardWidth = Mathf.Max(190f,
-                        (usableWidth - (columns - 1) * 10f) / columns);
+                    const float cardWidth = 280f;
+                    const float cardGap = 10f;
+                    float usableWidth = Mathf.Max(cardWidth, position.width - 36f);
+                    int columns = Mathf.Clamp(
+                        Mathf.FloorToInt((usableWidth + cardGap) / (cardWidth + cardGap)), 1, 4);
                     for (int i = 0; i < visibleEntries.Count; i += columns)
                     {
                         using (new EditorGUILayout.HorizontalScope())
                         {
+                            GUILayout.FlexibleSpace();
                             int end = Mathf.Min(i + columns, visibleEntries.Count);
                             for (int j = i; j < end; j++)
+                            {
+                                if (j > i) GUILayout.Space(cardGap);
                                 DrawLibraryCard(visibleEntries[j], cardWidth);
-                            if (end - i < columns) GUILayout.FlexibleSpace();
+                            }
+                            GUILayout.FlexibleSpace();
                         }
                         EditorGUILayout.Space(7f);
                     }
@@ -1043,7 +1048,9 @@ namespace KAVS.World.Trees.Editor
                        GUILayout.Width(cardWidth), GUILayout.MinHeight(236f)))
             {
                 GUI.backgroundColor = oldBackground;
-                Rect previewRect = GUILayoutUtility.GetRect(100f, 136f, GUILayout.ExpandWidth(true));
+                const float thumbnailWidth = 264f;
+                const float thumbnailHeight = thumbnailWidth * (140f / 260f);
+                Rect previewRect = GUILayoutUtility.GetRect(thumbnailWidth, thumbnailHeight);
                 DrawLibraryThumbnail(previewRect, entry);
                 GUI.Label(new Rect(previewRect.x + 7f, previewRect.y + 7f, 104f, 22f),
                     SpeciesLabel(entry.settings.species), EditorStyles.miniButton);
@@ -1142,7 +1149,9 @@ namespace KAVS.World.Trees.Editor
                 return;
             }
 
-            var thumbnail = new RenderTexture(256, 144, 24,
+            const int thumbnailWidth = 260;
+            const int thumbnailHeight = 140;
+            var thumbnail = new RenderTexture(thumbnailWidth, thumbnailHeight, 24,
                 RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
             {
                 name = "TreeStudio_LibraryPreview_" + id,
@@ -1158,11 +1167,11 @@ namespace KAVS.World.Trees.Editor
                     GameTreeGenerator.Build(shape, TreeDetail.Lod0), "LibraryPreview");
                 Bounds bounds = mesh.bounds;
 
-                preview.BeginPreview(new Rect(0f, 0f, 256f, 144f), GUIStyle.none);
+                preview.BeginPreview(new Rect(0f, 0f, thumbnailWidth, thumbnailHeight), GUIStyle.none);
                 previewBegun = true;
                 Camera camera = preview.camera;
                 camera.fieldOfView = 27f;
-                camera.aspect = 256f / 144f;
+                camera.aspect = thumbnailWidth / (float)thumbnailHeight;
                 camera.nearClipPlane = 0.05f;
                 camera.farClipPlane = 500f;
                 Quaternion rotation = Quaternion.Euler(10f, 32f, 0f);
