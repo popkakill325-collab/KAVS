@@ -126,7 +126,11 @@ if [[ ! -f "$CSC" || ! -d "$REF" ]]; then
 fi
 
 mkdir -p "$(dirname "$OUT")"
-mapfile -t SOURCES < <(find "$SCRIPT_DIR/Stubs" -type f -name '*.cs' | sort)
+if [[ "$TEST" == *TreeShapeHierarchyTest.cs ]]; then
+    mapfile -t SOURCES < <(find "$SCRIPT_DIR/Stubs" -type f -name '*.cs' ! -name 'TreeRuntime.cs' | sort)
+else
+    mapfile -t SOURCES < <(find "$SCRIPT_DIR/Stubs" -type f -name '*.cs' | sort)
+fi
 
 if [[ -n "$MATH_DLL" ]]; then
     :
