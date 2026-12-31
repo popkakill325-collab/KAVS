@@ -389,6 +389,7 @@ namespace KAVS.World.Trees.Editor
         [SerializeField] private int libraryStateFilter;
         [SerializeField] private bool libraryFavoritesOnly;
         [SerializeField] private int libraryCollectionFilter;
+        [SerializeField] private int librarySortMode;
         [SerializeField] private string newCollectionName = string.Empty;
         [SerializeField] private string renameCollectionName = string.Empty;
         [SerializeField] private int selectedActiveSlot = -1;
@@ -763,6 +764,8 @@ namespace KAVS.World.Trees.Editor
                 Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
                 0, AssignmentFilterNames.Length - 1);
             libraryFavoritesOnly = EditorGUILayout.ToggleLeft("Favourites only", libraryFavoritesOnly);
+            librarySortMode = Mathf.Clamp(EditorGUILayout.Popup("Sort",
+                librarySortMode, new[] { "Recently added", "Recently updated", "Title A–Z" }), 0, 2);
 
             var collectionOptions = new string[(library.collections != null ? library.collections.Count : 0) + 1];
             collectionOptions[0] = "All collections";
@@ -795,12 +798,23 @@ namespace KAVS.World.Trees.Editor
 
             EditorGUILayout.Space(4f);
             libraryScroll = EditorGUILayout.BeginScrollView(libraryScroll, GUILayout.MinHeight(180f));
-            int visible = 0;
+            var visibleEntries = new List<LibraryEntry>();
             foreach (LibraryEntry entry in library.entries)
-            {
-                if (entry == null || entry.settings == null || !MatchesLibraryFilter(entry))
-                    continue;
+                if (entry != null && entry.settings != null && MatchesLibraryFilter(entry))
+                    visibleEntries.Add(entry);
 
+            visibleEntries.Sort((left, right) =>
+            {
+                if (librarySortMode == 0)
+                    return right.createdUtcTicks.CompareTo(left.createdUtcTicks);
+                if (librarySortMode == 1)
+                    return right.updatedUtcTicks.CompareTo(left.updatedUtcTicks);
+                return string.Compare(left.title, right.title, StringComparison.OrdinalIgnoreCase);
+            });
+
+            int visible = 0;
+            foreach (LibraryEntry entry in visibleEntries)
+            {
                 visible++;
                 bool selected = string.Equals(selectedLibraryId, entry.id, StringComparison.Ordinal);
                 using (new EditorGUILayout.HorizontalScope())
@@ -907,9 +921,16 @@ namespace KAVS.World.Trees.Editor
                         if (Button("Rename selected collection") && collection != null &&
                             !string.IsNullOrWhiteSpace(renameCollectionName))
                         {
-                            collection.name = renameCollectionName.Trim();
-                            renameCollectionName = string.Empty;
-                            SaveLibrary();
+                            string nextName = renameCollectionName.Trim();
+                            bool duplicate = library.collections.Exists(c => c != null && c != collection &&
+                                string.Equals(c.name, nextName, StringComparison.OrdinalIgnoreCase));
+                            if (!duplicate)
+                            {
+                                collection.name = nextName;
+                                renameCollectionName = string.Empty;
+                                SaveLibrary();
+                            }
+                            else statusMessage = "A collection with this name already exists.";
                         }
                     }
 
@@ -1801,6 +1822,15 @@ namespace KAVS.World.Trees.Editor
             if (library.collections == null) library.collections = new List<LibraryCollection>();
             if (library.activeIds == null) library.activeIds = new List<string>();
 
+            var validCollectionIds = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = library.collections.Count - 1; i >= 0; i--)
+            {
+                LibraryCollection collection = library.collections[i];
+                if (collection == null || string.IsNullOrWhiteSpace(collection.id) ||
+                    string.IsNullOrWhiteSpace(collection.name) || !validCollectionIds.Add(collection.id))
+                    library.collections.RemoveAt(i);
+            }
+
             bool legacySlotLayout = library.activeIds.Count == ForestLayout.LegacyVariantCount;
             bool requiresLegacyBackup = library.version < 3 || legacySlotLayout;
             if (hasExistingFile && requiresLegacyBackup)
@@ -1894,6 +1924,7 @@ namespace KAVS.World.Trees.Editor
                     entry.category = "Forest";
                 if (entry.tags == null) entry.tags = new List<string>();
                 if (entry.collectionIds == null) entry.collectionIds = new List<string>();
+                else entry.collectionIds.RemoveAll(id => !validCollectionIds.Contains(id));
                 if (entry.createdUtcTicks <= 0) entry.createdUtcTicks = DateTime.UtcNow.Ticks;
                 if (entry.updatedUtcTicks <= 0) entry.updatedUtcTicks = entry.createdUtcTicks;
             }
