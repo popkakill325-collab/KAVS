@@ -1044,7 +1044,7 @@ namespace KAVS.World.Trees.Editor
                     SpeciesLabel(entry.settings.species), EditorStyles.miniButton);
                 bool nextChecked = GUI.Toggle(
                     new Rect(previewRect.xMax - 29f, previewRect.y + 7f, 22f, 22f),
-                    checkedForBatch, GUIContent.none);
+                    checkedForBatch, GUIContent.none, EditorStyles.toggle);
                 if (nextChecked != checkedForBatch)
                 {
                     if (nextChecked) libraryBatchSelection.Add(entry.id);
