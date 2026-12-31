@@ -529,66 +529,104 @@ namespace KAVS.World.Trees.Editor
             DrawHeader();
             if (libraryLoadBlocked)
             {
-                EditorGUILayout.HelpBox(libraryLoadError, MessageType.Error);
-                using (new EditorGUILayout.HorizontalScope())
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
-                    if (GUILayout.Button(IsRussian ? "Показать папку библиотеки" : "Reveal library folder"))
+                    HelpBox(libraryLoadError, MessageType.Error);
+                    using (new EditorGUILayout.HorizontalScope())
                     {
-                        Directory.CreateDirectory(Path.GetDirectoryName(LibraryFullPath));
-                        EditorUtility.RevealInFinder(Path.GetDirectoryName(LibraryFullPath));
-                    }
-                    if (GUILayout.Button(IsRussian ? "Повторить чтение" : "Retry loading"))
-                    {
-                        library = null;
-                        libraryLoadBlocked = false;
-                        libraryLoadError = string.Empty;
-                        LoadLibrary();
+                        if (Button(IsRussian ? "Показать папку библиотеки" : "Reveal library folder"))
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(LibraryFullPath));
+                            EditorUtility.RevealInFinder(Path.GetDirectoryName(LibraryFullPath));
+                        }
+                        if (Button(IsRussian ? "Повторить чтение" : "Retry loading"))
+                        {
+                            library = null;
+                            libraryLoadBlocked = false;
+                            libraryLoadError = string.Empty;
+                            LoadLibrary();
+                        }
                     }
                 }
                 return;
             }
-            DrawWorkflowGuide();
-            workspace = (Workspace)GUILayout.Toolbar((int)workspace,
-                TrAll("Preview", "Library", "Active Set", "Runtime & Cleanup"));
 
-            EditorGUILayout.Space(3f);
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+            {
+                int nextWorkspace = GUILayout.Toolbar((int)workspace,
+                    TrAll("Preview", "Library", "Active Set", "Build"),
+                    EditorStyles.toolbarButton, GUILayout.Height(28f));
+                if (nextWorkspace != (int)workspace)
+                {
+                    workspace = (Workspace)nextWorkspace;
+                    GUI.FocusControl(null);
+                    Repaint();
+                }
+                GUILayout.FlexibleSpace();
+                LabelField(IsRussian ? "Вариантов: " + library.entries.Count : "Variants: " + library.entries.Count,
+                    EditorStyles.miniLabel);
+            }
+
+            EditorGUILayout.Space(4f);
+            switch (workspace)
+            {
+                case Workspace.Library:
+                    DrawLibraryPanel();
+                    break;
+                case Workspace.ActiveSet:
+                    DrawActiveSetPanel();
+                    break;
+                case Workspace.Runtime:
+                    DrawRuntimePanel();
+                    break;
+                default:
+                    DrawPreviewWorkspace();
+                    break;
+            }
+        }
+
+        private void DrawPreviewWorkspace()
+        {
             using (new EditorGUILayout.HorizontalScope())
             {
-                using (new EditorGUILayout.VerticalScope(GUILayout.Width(350f)))
+                using (new EditorGUILayout.VerticalScope(GUILayout.Width(330f)))
                 {
                     panelScroll = EditorGUILayout.BeginScrollView(panelScroll);
-                    switch (workspace)
-                    {
-                        case Workspace.Library: DrawLibraryPanel(); break;
-                        case Workspace.ActiveSet: DrawActiveSetPanel(); break;
-                        case Workspace.Runtime: DrawRuntimePanel(); break;
-                        default: DrawPreviewControls(); break;
-                    }
+                    DrawPreviewControls();
                     EditorGUILayout.EndScrollView();
                 }
 
-                Rect rect = GUILayoutUtility.GetRect(100f, 10000f, 100f, 10000f);
-                if (dirty && Event.current.type == EventType.Layout)
-                    Regenerate();
-                DrawPreview(rect);
+                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)))
+                {
+                    using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
+                    {
+                        LabelField(IsRussian ? "3D предпросмотр" : "3D Preview", EditorStyles.boldLabel);
+                        GUILayout.FlexibleSpace();
+                        LabelField(view.ToString().ToUpperInvariant(), EditorStyles.miniBoldLabel);
+                    }
+
+                    Rect rect = GUILayoutUtility.GetRect(100f, 10000f, 240f, 10000f,
+                        GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                    if (dirty && Event.current.type == EventType.Layout)
+                        Regenerate();
+                    DrawPreview(rect);
+                }
             }
         }
 
         private void DrawHeader()
         {
-            using (new EditorGUILayout.HorizontalScope())
+            using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
                 LabelField("KAVS  /  TREE STUDIO", EditorStyles.boldLabel);
                 GUILayout.FlexibleSpace();
-                if (Button(IsRussian ? "Язык: Русский  ▾" : "Language: English  ▾",
-                        EditorStyles.toolbarDropDown, GUILayout.Width(142f)))
+                LabelField(Application.isPlaying
+                    ? "PLAY MODE · LIVE RUNTIME"
+                    : "EDIT MODE · NEXT PLAY MODE", EditorStyles.miniBoldLabel);
+                if (Button(IsRussian ? "Язык: Русский ▾" : "Language: English ▾",
+                        EditorStyles.toolbarDropDown, GUILayout.Width(132f)))
                     ShowLanguageMenu();
-                LabelField(Application.isPlaying ? "PLAY MODE · LIVE RUNTIME" : "EDIT MODE · NEXT PLAY MODE",
-                    EditorStyles.miniBoldLabel, GUILayout.Width(220f));
             }
-            LabelField(
-                "One pipeline for tree variants, the active world set, baking, runtime verification and safe cleanup.",
-                EditorStyles.wordWrappedMiniLabel);
         }
 
         private void DrawWorkflowGuide()
@@ -779,203 +817,303 @@ namespace KAVS.World.Trees.Editor
 
         private void DrawLibraryPanel()
         {
-            LabelField("Workshop Library", EditorStyles.boldLabel);
-            LabelField(IsRussian ? "Всего вариантов: " + library.entries.Count : library.entries.Count + " variants", EditorStyles.miniLabel);
-            librarySearch = TextField("Search title, tags, purpose, species, seed or ID", librarySearch);
-            librarySpeciesFilter = Mathf.Clamp(
-                Popup("Species", librarySpeciesFilter, SpeciesFilterNames),
-                0, SpeciesFilterNames.Length - 1);
-            libraryStateFilter = Mathf.Clamp(
-                Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
-                0, AssignmentFilterNames.Length - 1);
-            libraryFavoritesOnly = ToggleLeft("Favourites only", libraryFavoritesOnly);
-            librarySortMode = Mathf.Clamp(Popup("Sort",
-                librarySortMode, new[] { "Recently added", "Recently updated", "Title A–Z" }), 0, 2);
-
-            var collectionOptions = new string[(library.collections != null ? library.collections.Count : 0) + 1];
-            collectionOptions[0] = Tr("All collections");
-            if (library.collections != null)
-                for (int i = 0; i < library.collections.Count; i++)
-                    collectionOptions[i + 1] = library.collections[i] != null
-                        ? library.collections[i].name ?? "Unnamed collection"
-                        : "Invalid collection";
-            libraryCollectionFilter = Mathf.Clamp(
-                EditorGUILayout.Popup(Tr("Collection"), libraryCollectionFilter, collectionOptions),
-                0, collectionOptions.Length - 1);
-
-            using (new EditorGUILayout.HorizontalScope())
+            using (new EditorGUILayout.VerticalScope())
             {
-                if (Button("Open Library Folder"))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(LibraryFullPath));
-                    EditorUtility.RevealInFinder(Path.GetDirectoryName(LibraryFullPath));
-                }
-                GUILayout.FlexibleSpace();
-                LabelField("Local user data", EditorStyles.miniLabel);
-            }
-            EditorGUILayout.SelectableLabel(LibraryFullPath, EditorStyles.miniLabel, GUILayout.Height(30f));
-
-            using (new EditorGUI.DisabledScope(Application.isPlaying))
-            {
-                if (Button("＋  Save current preview design to Library", GUILayout.Height(28f)))
-                    AddCurrentDesignToLibrary();
-            }
-
-            EditorGUILayout.Space(4f);
-            libraryScroll = EditorGUILayout.BeginScrollView(libraryScroll, GUILayout.MinHeight(180f));
-            var visibleEntries = new List<LibraryEntry>();
-            foreach (LibraryEntry entry in library.entries)
-                if (entry != null && entry.settings != null && MatchesLibraryFilter(entry))
-                    visibleEntries.Add(entry);
-
-            visibleEntries.Sort((left, right) =>
-            {
-                if (librarySortMode == 0)
-                    return right.createdUtcTicks.CompareTo(left.createdUtcTicks);
-                if (librarySortMode == 1)
-                    return right.updatedUtcTicks.CompareTo(left.updatedUtcTicks);
-                return string.Compare(left.title, right.title, StringComparison.OrdinalIgnoreCase);
-            });
-
-            int visible = 0;
-            foreach (LibraryEntry entry in visibleEntries)
-            {
-                visible++;
-                bool selected = string.Equals(selectedLibraryId, entry.id, StringComparison.Ordinal);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Toggle(selected, FormatEntry(entry), "Button", GUILayout.Height(27f)) && !selected)
+                    LabelField("Workshop Library", EditorStyles.largeLabel);
+                    GUILayout.FlexibleSpace();
+                    LabelField(IsRussian
+                        ? "Всего вариантов: " + library.entries.Count
+                        : library.entries.Count + " variants", EditorStyles.miniLabel);
+                    if (Button(IsRussian ? "Открыть папку" : "Open folder"))
                     {
-                        selectedLibraryId = entry.id;
-                        selectedActiveSlot = -1;
-                        settings = entry.settings.Clone();
-                        compare = Compare.Single;
-                        view = View.Lod0;
-                        dirty = true;
-                    }
-                    bool favourite = GUILayout.Toggle(entry.favorite, "★", EditorStyles.miniButton, GUILayout.Width(28f));
-                    if (favourite != entry.favorite && !Application.isPlaying)
-                    {
-                        entry.favorite = favourite;
-                        entry.updatedUtcTicks = DateTime.UtcNow.Ticks;
-                        SaveLibrary();
+                        Directory.CreateDirectory(Path.GetDirectoryName(LibraryFullPath));
+                        EditorUtility.RevealInFinder(Path.GetDirectoryName(LibraryFullPath));
                     }
                 }
-                if (!string.IsNullOrWhiteSpace(entry.category))
-                    LabelField(entry.category + (entry.tags != null && entry.tags.Count > 0
-                        ? "  ·  " + string.Join(", ", entry.tags.ToArray()) : string.Empty), EditorStyles.miniLabel);
-            }
 
-            if (visible == 0)
-                HelpBox("No variants match this search. Change the filters or save the current preview design.", MessageType.Info);
-            EditorGUILayout.EndScrollView();
-
-            LibraryEntry selectedEntry = FindLibraryEntry(selectedLibraryId);
-            if (selectedEntry != null)
-            {
-                EditorGUILayout.Space(6f);
-                LabelField("Variant details", EditorStyles.boldLabel);
-                LabelField(SpeciesLabel(selectedEntry.settings.species) + "  ·  " + Tr("seed") + " " + selectedEntry.settings.seed);
-                LabelField("Library ID: " + selectedEntry.id, EditorStyles.miniLabel);
-
-                using (new EditorGUI.DisabledScope(Application.isPlaying))
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
                 {
-                    EditorGUI.BeginChangeCheck();
-                    selectedEntry.title = TextField("Title", selectedEntry.title ?? string.Empty);
-                    selectedEntry.category = TextField("Category / purpose", selectedEntry.category ?? string.Empty);
-                    LabelField("Description", EditorStyles.miniLabel);
-                    selectedEntry.description = EditorGUILayout.TextArea(selectedEntry.description ?? string.Empty, GUILayout.MinHeight(48f));
-                    string tagsText = TextField("Tags (comma-separated)",
-                        selectedEntry.tags != null ? string.Join(", ", selectedEntry.tags.ToArray()) : string.Empty);
-                    selectedEntry.favorite = ToggleLeft("Favourite", selectedEntry.favorite);
-                    if (EditorGUI.EndChangeCheck())
-                    {
-                        selectedEntry.tags = ParseTags(tagsText);
-                        selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
-                        SaveLibrary();
-                    }
+                    librarySearch = EditorGUILayout.TextField(
+                        GUIContent.none, librarySearch, EditorStyles.toolbarSearchField,
+                        GUILayout.MinWidth(180f), GUILayout.ExpandWidth(true));
+                    if (Button(IsRussian ? "Очистить" : "Clear", EditorStyles.toolbarButton, GUILayout.Width(62f)))
+                        librarySearch = string.Empty;
+                    libraryFavoritesOnly = GUILayout.Toggle(libraryFavoritesOnly,
+                        IsRussian ? "★ Избранное" : "★ Favourites", EditorStyles.toolbarButton);
+                }
 
-                    EditorGUILayout.Space(3f);
-                    LabelField("Collections", EditorStyles.boldLabel);
-                    if (library.collections != null)
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    librarySpeciesFilter = Mathf.Clamp(
+                        Popup("Species", librarySpeciesFilter, SpeciesFilterNames),
+                        0, SpeciesFilterNames.Length - 1);
+                    libraryStateFilter = Mathf.Clamp(
+                        Popup("Assignment", libraryStateFilter, AssignmentFilterNames),
+                        0, AssignmentFilterNames.Length - 1);
+                    librarySortMode = Mathf.Clamp(Popup("Sort", librarySortMode,
+                        new[] { "Recently added", "Recently updated", "Title A–Z" }), 0, 2);
+                }
+
+                var collectionOptions = new string[(library.collections != null ? library.collections.Count : 0) + 1];
+                collectionOptions[0] = Tr("All collections");
+                if (library.collections != null)
+                    for (int i = 0; i < library.collections.Count; i++)
+                        collectionOptions[i + 1] = library.collections[i] != null
+                            ? library.collections[i].name ?? "Unnamed collection"
+                            : "Invalid collection";
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    libraryCollectionFilter = Mathf.Clamp(
+                        EditorGUILayout.Popup(Tr("Collection"), libraryCollectionFilter, collectionOptions),
+                        0, collectionOptions.Length - 1);
+                    GUILayout.FlexibleSpace();
+                    using (new EditorGUI.DisabledScope(Application.isPlaying))
                     {
-                        foreach (LibraryCollection collection in library.collections)
+                        if (Button(IsRussian ? "＋ Сохранить текущий вариант" : "＋ Save current design",
+                                GUILayout.Height(24f)))
+                            AddCurrentDesignToLibrary();
+                    }
+                }
+
+                EditorGUILayout.Space(4f);
+                var visibleEntries = new List<LibraryEntry>();
+                foreach (LibraryEntry entry in library.entries)
+                    if (entry != null && entry.settings != null && MatchesLibraryFilter(entry))
+                        visibleEntries.Add(entry);
+
+                visibleEntries.Sort((left, right) =>
+                {
+                    if (librarySortMode == 0) return right.createdUtcTicks.CompareTo(left.createdUtcTicks);
+                    if (librarySortMode == 1) return right.updatedUtcTicks.CompareTo(left.updatedUtcTicks);
+                    return string.Compare(left.title, right.title, StringComparison.OrdinalIgnoreCase);
+                });
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    using (new EditorGUILayout.VerticalScope(GUILayout.Width(position.width * 0.56f)))
+                    {
+                        using (new EditorGUILayout.HorizontalScope())
                         {
-                            if (collection == null) continue;
-                            bool contains = selectedEntry.collectionIds != null &&
-                                            selectedEntry.collectionIds.Contains(collection.id);
-                            bool next = EditorGUILayout.ToggleLeft(collection.name, contains);
-                            if (next != contains)
+                            LabelField(IsRussian ? "Варианты" : "Variants", EditorStyles.boldLabel);
+                            GUILayout.FlexibleSpace();
+                            LabelField(visibleEntries.Count + " / " + library.entries.Count, EditorStyles.miniLabel);
+                        }
+
+                        libraryScroll = EditorGUILayout.BeginScrollView(libraryScroll, GUILayout.MinHeight(300f));
+                        foreach (LibraryEntry entry in visibleEntries)
+                        {
+                            bool selected = string.Equals(selectedLibraryId, entry.id, StringComparison.Ordinal);
+                            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                             {
-                                if (selectedEntry.collectionIds == null)
-                                    selectedEntry.collectionIds = new List<string>();
-                                if (next && !selectedEntry.collectionIds.Contains(collection.id))
-                                    selectedEntry.collectionIds.Add(collection.id);
-                                else if (!next)
-                                    selectedEntry.collectionIds.Remove(collection.id);
-                                selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
-                                SaveLibrary();
+                                using (new EditorGUILayout.HorizontalScope())
+                                {
+                                    GUIStyle cardButton = new GUIStyle(EditorStyles.label)
+                                    {
+                                        fontStyle = FontStyle.Bold,
+                                        alignment = TextAnchor.MiddleLeft,
+                                        wordWrap = false
+                                    };
+                                    if (GUILayout.Button(FormatEntry(entry), cardButton, GUILayout.Height(24f)))
+                                    {
+                                        selectedLibraryId = entry.id;
+                                        selectedActiveSlot = -1;
+                                        settings = entry.settings.Clone();
+                                        compare = Compare.Single;
+                                        view = View.Lod0;
+                                        dirty = true;
+                                    }
+
+                                    bool favourite = GUILayout.Toggle(entry.favorite, "★",
+                                        EditorStyles.miniButton, GUILayout.Width(28f), GUILayout.Height(22f));
+                                    if (favourite != entry.favorite && !Application.isPlaying)
+                                    {
+                                        entry.favorite = favourite;
+                                        entry.updatedUtcTicks = DateTime.UtcNow.Ticks;
+                                        SaveLibrary();
+                                    }
+                                }
+
+                                using (new EditorGUILayout.HorizontalScope())
+                                {
+                                    LabelField(SpeciesLabel(entry.settings.species) + "  ·  " +
+                                        Tr("seed") + " " + entry.settings.seed, EditorStyles.miniLabel);
+                                    GUILayout.FlexibleSpace();
+                                    if (IsActiveLibraryEntry(entry.id))
+                                        LabelField(IsRussian ? "В АКТИВНОМ НАБОРЕ" : "IN ACTIVE SET",
+                                            EditorStyles.miniBoldLabel);
+                                }
+
+                                string metadata = (entry.category ?? string.Empty);
+                                if (entry.tags != null && entry.tags.Count > 0)
+                                    metadata += (metadata.Length > 0 ? "   ·   " : string.Empty) +
+                                                string.Join("  ·  ", entry.tags.ToArray());
+                                if (!string.IsNullOrEmpty(metadata))
+                                    LabelField(metadata, EditorStyles.miniLabel);
+
+                                using (new EditorGUILayout.HorizontalScope())
+                                {
+                                    GUILayout.FlexibleSpace();
+                                    if (Button(IsRussian ? "Открыть в конструкторе" : "Open in constructor",
+                                            EditorStyles.miniButton, GUILayout.Width(150f)))
+                                    {
+                                        selectedLibraryId = entry.id;
+                                        settings = entry.settings.Clone();
+                                        selectedActiveSlot = -1;
+                                        compare = Compare.Single;
+                                        view = View.Lod0;
+                                        dirty = true;
+                                        workspace = Workspace.Preview;
+                                    }
+                                    using (new EditorGUI.DisabledScope(Application.isPlaying))
+                                    {
+                                        if (Button(IsRussian ? "Назначить в набор" : "Assign to set",
+                                                EditorStyles.miniButton, GUILayout.Width(112f)))
+                                        {
+                                            int slot = ForestLayout.GetVariantIndex(entry.settings.species, 0);
+                                            if (slot >= 0 && slot < library.activeIds.Count)
+                                            {
+                                                library.activeIds[slot] = entry.id;
+                                                SaveLibrary();
+                                                statusMessage = IsRussian
+                                                    ? "Вариант назначен в первый слот породы."
+                                                    : "Variant assigned to the first slot for this species.";
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
+
+                        if (visibleEntries.Count == 0)
+                            HelpBox("No variants match this search. Change the filters or save the current preview design.", MessageType.Info);
+                        EditorGUILayout.EndScrollView();
                     }
 
-                    newCollectionName = TextField("New collection", newCollectionName);
-                    if (Button("Create collection") && !string.IsNullOrWhiteSpace(newCollectionName))
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox, GUILayout.ExpandWidth(true)))
                     {
-                        string name = newCollectionName.Trim();
-                        bool exists = library.collections.Exists(c => c != null &&
-                            string.Equals(c.name, name, StringComparison.OrdinalIgnoreCase));
-                        if (!exists)
+                        LibraryEntry selectedEntry = FindLibraryEntry(selectedLibraryId);
+                        if (selectedEntry == null)
                         {
-                            string id = "collection_" + Guid.NewGuid().ToString("N");
-                            library.collections.Add(new LibraryCollection { id = id, name = name });
-                            if (selectedEntry.collectionIds == null)
-                                selectedEntry.collectionIds = new List<string>();
-                            selectedEntry.collectionIds.Add(id);
-                            selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
-                            newCollectionName = string.Empty;
-                            SaveLibrary();
+                            LabelField(IsRussian ? "Выберите вариант" : "Select a variant", EditorStyles.boldLabel);
+                            HelpBox(IsRussian
+                                ? "Выберите карточку слева, чтобы открыть параметры, назначение и коллекции."
+                                : "Select a card to edit its metadata, assignment and collections.", MessageType.Info);
                         }
-                        else statusMessage = "A collection with this name already exists.";
-                    }
-
-                    if (libraryCollectionFilter > 0 &&
-                        libraryCollectionFilter <= library.collections.Count)
-                    {
-                        LibraryCollection collection = library.collections[libraryCollectionFilter - 1];
-                        renameCollectionName = TextField("Rename collection", renameCollectionName);
-                        if (Button("Rename selected collection") && collection != null &&
-                            !string.IsNullOrWhiteSpace(renameCollectionName))
+                        else
                         {
-                            string nextName = renameCollectionName.Trim();
-                            bool duplicate = library.collections.Exists(c => c != null && c != collection &&
-                                string.Equals(c.name, nextName, StringComparison.OrdinalIgnoreCase));
-                            if (!duplicate)
+                            LabelField(IsRussian ? "Сведения о варианте" : "Variant details", EditorStyles.largeLabel);
+                            LabelField(SpeciesLabel(selectedEntry.settings.species) + "  ·  " +
+                                Tr("seed") + " " + selectedEntry.settings.seed, EditorStyles.miniLabel);
+                            LabelField("ID: " + selectedEntry.id, EditorStyles.miniLabel);
+                            EditorGUILayout.Space(4f);
+
+                            using (new EditorGUI.DisabledScope(Application.isPlaying))
                             {
-                                collection.name = nextName;
-                                renameCollectionName = string.Empty;
-                                SaveLibrary();
-                            }
-                            else statusMessage = "A collection with this name already exists.";
-                        }
-                    }
+                                EditorGUI.BeginChangeCheck();
+                                selectedEntry.title = TextField("Title", selectedEntry.title ?? string.Empty);
+                                selectedEntry.category = TextField("Category / purpose", selectedEntry.category ?? string.Empty);
+                                LabelField("Description", EditorStyles.miniLabel);
+                                selectedEntry.description = EditorGUILayout.TextArea(
+                                    selectedEntry.description ?? string.Empty, GUILayout.MinHeight(58f));
+                                string tagsText = TextField("Tags (comma-separated)",
+                                    selectedEntry.tags != null ? string.Join(", ", selectedEntry.tags.ToArray()) : string.Empty);
+                                selectedEntry.favorite = ToggleLeft("Favourite", selectedEntry.favorite);
+                                if (EditorGUI.EndChangeCheck())
+                                {
+                                    selectedEntry.tags = ParseTags(tagsText);
+                                    selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
+                                    SaveLibrary();
+                                }
 
-                    using (new EditorGUI.DisabledScope(IsActiveLibraryEntry(selectedEntry.id)))
-                    {
-                        if (Button("Remove from Library"))
-                        {
-                            library.entries.Remove(selectedEntry);
-                            selectedLibraryId = null;
-                            SaveLibrary();
+                                EditorGUILayout.Space(6f);
+                                LabelField("Collections", EditorStyles.boldLabel);
+                                if (library.collections != null)
+                                {
+                                    foreach (LibraryCollection collection in library.collections)
+                                    {
+                                        if (collection == null) continue;
+                                        bool contains = selectedEntry.collectionIds != null &&
+                                                        selectedEntry.collectionIds.Contains(collection.id);
+                                        bool next = EditorGUILayout.ToggleLeft(collection.name, contains);
+                                        if (next != contains)
+                                        {
+                                            if (selectedEntry.collectionIds == null)
+                                                selectedEntry.collectionIds = new List<string>();
+                                            if (next && !selectedEntry.collectionIds.Contains(collection.id))
+                                                selectedEntry.collectionIds.Add(collection.id);
+                                            else if (!next)
+                                                selectedEntry.collectionIds.Remove(collection.id);
+                                            selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
+                                            SaveLibrary();
+                                        }
+                                    }
+                                }
+
+                                newCollectionName = TextField("New collection", newCollectionName);
+                                if (Button("Create collection") && !string.IsNullOrWhiteSpace(newCollectionName))
+                                {
+                                    string name = newCollectionName.Trim();
+                                    bool exists = library.collections.Exists(c => c != null &&
+                                        string.Equals(c.name, name, StringComparison.OrdinalIgnoreCase));
+                                    if (!exists)
+                                    {
+                                        string id = "collection_" + Guid.NewGuid().ToString("N");
+                                        library.collections.Add(new LibraryCollection { id = id, name = name });
+                                        if (selectedEntry.collectionIds == null)
+                                            selectedEntry.collectionIds = new List<string>();
+                                        selectedEntry.collectionIds.Add(id);
+                                        selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
+                                        newCollectionName = string.Empty;
+                                        SaveLibrary();
+                                    }
+                                    else statusMessage = "A collection with this name already exists.";
+                                }
+
+                                if (libraryCollectionFilter > 0 &&
+                                    libraryCollectionFilter <= library.collections.Count)
+                                {
+                                    LibraryCollection collection = library.collections[libraryCollectionFilter - 1];
+                                    renameCollectionName = TextField("Rename collection", renameCollectionName);
+                                    if (Button("Rename selected collection") && collection != null &&
+                                        !string.IsNullOrWhiteSpace(renameCollectionName))
+                                    {
+                                        string nextName = renameCollectionName.Trim();
+                                        bool duplicate = library.collections.Exists(c => c != null && c != collection &&
+                                            string.Equals(c.name, nextName, StringComparison.OrdinalIgnoreCase));
+                                        if (!duplicate)
+                                        {
+                                            collection.name = nextName;
+                                            renameCollectionName = string.Empty;
+                                            SaveLibrary();
+                                        }
+                                        else statusMessage = "A collection with this name already exists.";
+                                    }
+                                }
+
+                                using (new EditorGUI.DisabledScope(IsActiveLibraryEntry(selectedEntry.id)))
+                                {
+                                    if (Button("Remove from Library"))
+                                    {
+                                        library.entries.Remove(selectedEntry);
+                                        selectedLibraryId = null;
+                                        SaveLibrary();
+                                    }
+                                }
+                            }
+
+                            if (IsActiveLibraryEntry(selectedEntry.id))
+                                HelpBox("This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", MessageType.None);
                         }
                     }
                 }
-                if (IsActiveLibraryEntry(selectedEntry.id))
-                    HelpBox("This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", MessageType.None);
-            }
 
-            if (!string.IsNullOrEmpty(statusMessage))
-                HelpBox(statusMessage, MessageType.None);
+                if (!string.IsNullOrEmpty(statusMessage))
+                    HelpBox(statusMessage, MessageType.None);
+                EditorGUILayout.Space(3f);
+                EditorGUILayout.SelectableLabel(LibraryFullPath, EditorStyles.miniLabel, GUILayout.Height(18f));
+            }
         }
 
         private static List<string> ParseTags(string value)
@@ -1142,36 +1280,41 @@ namespace KAVS.World.Trees.Editor
                     SaveLibrary();
             }
 
-            EditorGUILayout.Space(5f);
-            LabelField("Build validation", EditorStyles.boldLabel);
-            bool valid = TryGetActiveVariants(out _, out string validation);
-            HelpBox(validation, valid ? MessageType.Info : MessageType.Error);
-            using (new EditorGUI.DisabledScope(!valid || Application.isPlaying))
-            {
-                if (Button("BAKE TO ISOLATED GENERATION", GUILayout.Height(34f)))
-                    BakeActiveSet();
-            }
-
-            if (stagedKit == null)
-                stagedKit = TreeKitBuilder.FindLatestStagedKit();
-
-            if (stagedKit != null)
-            {
-                LabelField("Generated build · " + stagedKit.BuildId, EditorStyles.miniLabel);
-                LabelField("World import path remains unchanged until explicit import.", EditorStyles.miniLabel);
-                using (new EditorGUI.DisabledScope(Application.isPlaying))
-                {
-                    if (Button("IMPORT GENERATED KIT INTO WORLD", GUILayout.Height(30f)))
-                        PublishStagedKit();
-                }
-            }
-
             if (!string.IsNullOrEmpty(statusMessage))
                 HelpBox(statusMessage, MessageType.None);
         }
 
         private void DrawRuntimePanel()
         {
+            LabelField(IsRussian ? "Сборка и проверка" : "Build and verification", EditorStyles.largeLabel);
+            bool valid = TryGetActiveVariants(out _, out string validation);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                LabelField(IsRussian ? "Проверка активного набора" : "Active Set validation", EditorStyles.boldLabel);
+                HelpBox(validation, valid ? MessageType.Info : MessageType.Error);
+                using (new EditorGUI.DisabledScope(!valid || Application.isPlaying))
+                {
+                    if (Button(IsRussian ? "Собрать изолированное поколение" : "Bake isolated generation",
+                            GUILayout.Height(32f)))
+                        BakeActiveSet();
+                }
+
+                if (stagedKit == null)
+                    stagedKit = TreeKitBuilder.FindLatestStagedKit();
+                if (stagedKit != null)
+                {
+                    LabelField("Generated build · " + stagedKit.BuildId, EditorStyles.miniLabel);
+                    LabelField("World import path remains unchanged until explicit import.", EditorStyles.miniLabel);
+                    using (new EditorGUI.DisabledScope(Application.isPlaying))
+                    {
+                        if (Button(IsRussian ? "Импортировать набор в игровой мир" : "Import generated Kit into world",
+                                GUILayout.Height(30f)))
+                            PublishStagedKit();
+                    }
+                }
+            }
+
+            EditorGUILayout.Space(8f);
             LabelField("Runtime Tree Kit", EditorStyles.boldLabel);
             TreeKit nextKit = LoadNextRunKit();
             string currentFingerprint = CalculateActiveFingerprint();
