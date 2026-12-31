@@ -53,10 +53,8 @@ namespace KAVS.World.Trees
             foreach (var limb in tree.limbs)
             {
                 if (limb.level != 1) continue;
-                bool continuesTrunk = limb.parentIndex >= 0
-                    ? limb.parentIndex == 0 && Mathf.Abs(limb.parentT - 1f) <= 0.01f
-                    : Vector3.Distance(limb.a, trunk.d) <= 0.05f;
-                if (!continuesTrunk) continue;
+                if (limb.parentIndex >= 0 && limb.parentIndex != 0) continue;
+                if (Vector3.Distance(limb.a, trunk.d) > 0.05f) continue;
                 float upright = (limb.d - limb.a).normalized.y;
                 if (upright > best) { best = upright; leader = limb; }
             }
