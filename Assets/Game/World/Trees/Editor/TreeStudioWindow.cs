@@ -1187,7 +1187,8 @@ namespace KAVS.World.Trees.Editor
                 Quaternion inverseRotation = Quaternion.Inverse(rotation);
                 Vector3 extents = bounds.extents;
                 float projectedHalfWidth = 0f;
-                float projectedHalfHeight = 0f;
+                float projectedMinY = float.MaxValue;
+                float projectedMaxY = float.MinValue;
 
                 // Fit the rotated bounds, not a guessed perspective distance.
                 for (int corner = 0; corner < 8; corner++)
@@ -1198,17 +1199,23 @@ namespace KAVS.World.Trees.Editor
                         (corner & 4) == 0 ? -extents.z : extents.z);
                     Vector3 projected = inverseRotation * localCorner;
                     projectedHalfWidth = Mathf.Max(projectedHalfWidth, Mathf.Abs(projected.x));
-                    projectedHalfHeight = Mathf.Max(projectedHalfHeight, Mathf.Abs(projected.y));
+                    projectedMinY = Mathf.Min(projectedMinY, projected.y);
+                    projectedMaxY = Mathf.Max(projectedMaxY, projected.y);
                 }
 
+                float projectedHalfHeight = Mathf.Max(
+                    Mathf.Abs(projectedMinY), Mathf.Abs(projectedMaxY));
                 const float frameFill = 0.92f;
                 float halfHeight = Mathf.Max(
                     projectedHalfHeight,
                     projectedHalfWidth / camera.aspect) / frameFill;
                 camera.orthographicSize = Mathf.Max(0.01f, halfHeight);
 
+                // Keep every tree's projected base on the same lower frame line.
+                Vector3 target = bounds.center +
+                    rotation * new Vector3(0f, projectedMinY + halfHeight * frameFill, 0f);
                 float cameraDistance = Mathf.Max(10f, bounds.extents.magnitude * 3f);
-                camera.transform.position = bounds.center -
+                camera.transform.position = target -
                     rotation * Vector3.forward * cameraDistance;
                 camera.transform.rotation = rotation;
                 camera.clearFlags = CameraClearFlags.SolidColor;
