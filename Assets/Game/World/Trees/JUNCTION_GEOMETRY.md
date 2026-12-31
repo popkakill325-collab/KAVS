@@ -9,8 +9,8 @@ This work is based on `REFRESH-TREE-0.2`. The objective is to replace the visibl
 - `ShapeBuilder` creates a deterministic Bezier skeleton.
 - `BarkMesher` now emits six non-palm species as one implicit bark surface. Each tapered Bezier limb contributes a signed-distance field; a polynomial smooth minimum merges intersecting parent/child volumes, and marching tetrahedra extracts the resulting surface.
 - Palm keeps its authored ringed trunk path and now closes both tube ends.
-- The unified field closes terminal wood ends as rounded surfaces. The chopping system retains its separate flat end-grain material; detached branch mesh bases and terminal ends now receive end-grain caps.
-- `GameTreeGenerator` builds three geometry LODs with whole-tree triangle targets of 5,600 / 2,500 / 700, each with a ±5% range.
+- The unified field closes terminal wood ends as rounded surfaces. The chopping system retains its separate flat end-grain material; detached branch bases and terminal ends receive caps in a dedicated submesh with the end-grain material.
+- `GameTreeGenerator` builds three geometry LODs with whole-tree triangle targets of 5,600 / 2,500 / 700, each with a ±5% range. The bark field uses 0.25 m / 0.37 m sampling for LOD0/LOD1; LOD2 uses 0.62 m except Birch and Spruce, which use 0.42 m to retain their slimmer trunks.
 - Palm fronds are stored separately from woody limbs; the palm trunk must retain its authored ring treatment.
 
 ## Skeleton relationship data
@@ -54,8 +54,8 @@ A global voxel remesh is not the default solution: it risks unnecessary triangle
 - [x] Replace intersecting tube shells with a continuous smooth-union surface for six non-palm species.
 - [x] Add CPU hierarchy regression coverage: all seven species across twelve seeds (84 generated cases; 492 limbs / 408 parent links in the current run).
 - [x] Add CPU bark-buffer regression for all seven species, twelve seeds, and three LODs (252 mesh cases).
-- [x] Add welded-by-position edge-incidence validation for closed bark surfaces in the CPU Harness (execution pending).
+- [x] Pass welded-by-position edge-incidence and orientation validation for all 252 bark mesh cases (all seven species × twelve seeds × three LODs).
 - [ ] Add independent geometric self-intersection validation; edge-incidence alone cannot detect intersecting shells.
 - [x] Add end-grain caps to detached branch base and terminal wood ends; add hidden palm trunk end caps.
 - [ ] Verify chopping and cut surfaces in Unity.
-- [ ] Unity compile, LOD triangle-budget review, and visual inspection.
+- [ ] Unity Editor compile and Tree Kit bake; inspect close-up junctions, trunk silhouettes, bark shading/UVs/wind, and chopped branch end-grain in Play Mode.
