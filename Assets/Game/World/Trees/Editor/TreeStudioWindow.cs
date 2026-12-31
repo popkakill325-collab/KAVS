@@ -909,12 +909,7 @@ namespace KAVS.World.Trees.Editor
                             {
                                 using (new EditorGUILayout.HorizontalScope())
                                 {
-                                    GUIStyle cardButton = new GUIStyle(EditorStyles.label)
-                                    {
-                                        fontStyle = FontStyle.Bold,
-                                        alignment = TextAnchor.MiddleLeft,
-                                        wordWrap = false
-                                    };
+                                    GUIStyle cardButton = selected ? EditorStyles.toolbarButton : EditorStyles.boldLabel;
                                     if (GUILayout.Button(FormatEntry(entry), cardButton, GUILayout.Height(24f)))
                                     {
                                         selectedLibraryId = entry.id;
