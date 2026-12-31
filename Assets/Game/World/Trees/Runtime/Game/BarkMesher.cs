@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace KAVS.World.Trees
 {
-    /// <summary>Smooth tapered tubes with a flared foot. Resolution depends on the detail level.</summary>
+    /// <summary>Unified implicit bark surface with authored taper, root flare, and species-specific LOD.</summary>
     internal static class BarkMesher
     {
         public static void Build(TreeMeshData mesh, TreeShape tree, TreeDetail detail)
@@ -213,22 +213,13 @@ namespace KAVS.World.Trees
 
             if (inside == 1)
             {
-                int i = va < 0f ? a : vb < 0f ? b : vc < 0f ? c : d;
-                int o0 = va >= 0f ? a : vb >= 0f ? b : vc >= 0f ? c : d;
-                int o1 = va >= 0f ? b : vb >= 0f ? a : vc >= 0f ? a : a;
-                int o2 = -1;
-                // Resolve the three outside vertices without relying on tetrahedron ordering.
-                int[] ids = { a, b, c, d };
-                int found = 0;
-                for (int k = 0; k < 4; k++)
-                    if (ids[k] != i)
-                    {
-                        if (found == 0) o0 = ids[k];
-                        else if (found == 1) o1 = ids[k];
-                        else o2 = ids[k];
-                        found++;
-                    }
-                float fi = i == a ? va : i == b ? vb : i == c ? vc : vd;
+                int i;
+                int o0, o1, o2;
+                float fi;
+                if (va < 0f) { i = a; o0 = b; o1 = c; o2 = d; fi = va; }
+                else if (vb < 0f) { i = b; o0 = a; o1 = c; o2 = d; fi = vb; }
+                else if (vc < 0f) { i = c; o0 = a; o1 = b; o2 = d; fi = vc; }
+                else { i = d; o0 = a; o1 = b; o2 = c; fi = vd; }
                 float f0 = o0 == a ? va : o0 == b ? vb : o0 == c ? vc : vd;
                 float f1 = o1 == a ? va : o1 == b ? vb : o1 == c ? vc : vd;
                 float f2 = o2 == a ? va : o2 == b ? vb : o2 == c ? vc : vd;
@@ -241,18 +232,13 @@ namespace KAVS.World.Trees
 
             if (inside == 3)
             {
-                int o = va >= 0f ? a : vb >= 0f ? b : vc >= 0f ? c : d;
-                int i0 = -1, i1 = -1, i2 = -1, found = 0;
-                int[] ids = { a, b, c, d };
-                for (int k = 0; k < 4; k++)
-                    if (ids[k] != o)
-                    {
-                        if (found == 0) i0 = ids[k];
-                        else if (found == 1) i1 = ids[k];
-                        else i2 = ids[k];
-                        found++;
-                    }
-                float fo = o == a ? va : o == b ? vb : o == c ? vc : vd;
+                int o;
+                int i0, i1, i2;
+                float fo;
+                if (va >= 0f) { o = a; i0 = b; i1 = c; i2 = d; fo = va; }
+                else if (vb >= 0f) { o = b; i0 = a; i1 = c; i2 = d; fo = vb; }
+                else if (vc >= 0f) { o = c; i0 = a; i1 = b; i2 = d; fo = vc; }
+                else { o = d; i0 = a; i1 = b; i2 = c; fo = vd; }
                 float f0 = i0 == a ? va : i0 == b ? vb : i0 == c ? vc : vd;
                 float f1 = i1 == a ? va : i1 == b ? vb : i1 == c ? vc : vd;
                 float f2 = i2 == a ? va : i2 == b ? vb : i2 == c ? vc : vd;
@@ -263,23 +249,15 @@ namespace KAVS.World.Trees
                 return;
             }
 
-            int[] all = { a, b, c, d };
-            float[] values = { va, vb, vc, vd };
             int in0 = -1, in1 = -1, out0 = -1, out1 = -1;
             float fin0 = 0f, fin1 = 0f, fout0 = 0f, fout1 = 0f;
-            for (int k = 0; k < 4; k++)
-            {
-                if (values[k] < 0f)
-                {
-                    if (in0 < 0) { in0 = all[k]; fin0 = values[k]; }
-                    else { in1 = all[k]; fin1 = values[k]; }
-                }
-                else
-                {
-                    if (out0 < 0) { out0 = all[k]; fout0 = values[k]; }
-                    else { out1 = all[k]; fout1 = values[k]; }
-                }
-            }
+            if (va < 0f) { in0 = a; fin0 = va; } else { out0 = a; fout0 = va; }
+            if (vb < 0f) { if (in0 < 0) { in0 = b; fin0 = vb; } else { in1 = b; fin1 = vb; } }
+            else { if (out0 < 0) { out0 = b; fout0 = vb; } else { out1 = b; fout1 = vb; } }
+            if (vc < 0f) { if (in0 < 0) { in0 = c; fin0 = vc; } else { in1 = c; fin1 = vc; } }
+            else { if (out0 < 0) { out0 = c; fout0 = vc; } else { out1 = c; fout1 = vc; } }
+            if (vd < 0f) { if (in0 < 0) { in0 = d; fin0 = vd; } else { in1 = d; fin1 = vd; } }
+            else { if (out0 < 0) { out0 = d; fout0 = vd; } else { out1 = d; fout1 = vd; } }
 
             int q0 = EdgeVertex(mesh, info, edgeVertices, in0, out0, fin0, fout0, origin, cellSize, nx, ny, curves, tree);
             int q1 = EdgeVertex(mesh, info, edgeVertices, in0, out1, fin0, fout1, origin, cellSize, nx, ny, curves, tree);
