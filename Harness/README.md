@@ -37,7 +37,7 @@ dotnet Harness/out/integration.dll
 ./Harness/build.sh Assets/Game/World/Trees/Runtime/Core Harness/Tests/TreeShapeHierarchyTest.cs Harness/out/tree-shape.dll
 dotnet Harness/out/tree-shape.dll
 
-# Standing-tree bark mesh buffer regression (all species and three LODs)
+# Standing-tree bark mesh topology and LOD-budget regression (all species and three LODs)
 ./Harness/build.sh Assets/Game/World/Trees/Runtime/Core Harness/Tests/TreeBarkMeshTest.cs Harness/out/tree-bark.dll
 dotnet Harness/out/tree-bark.dll
 
@@ -60,7 +60,7 @@ Relative arguments are resolved from the directory where the command is run. Gen
 - CoreTest.cs: world-grid alignment, Terrain heightmap edge continuity and normalization, five-layer palette weights, material blending, all six user presets, and near/far tree render-mode generation.
 - IntegrationTest.cs: PC Terrain streaming, generated heightmaps, incremental 32-row/five-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, preload radius, radius cap, and job cleanup.
 - TreeShapeHierarchyTest.cs: compiles the actual pure-CPU tree skeleton generator sources and checks parent links, attachment positions, hierarchy levels, and deterministic output across all seven species and twelve seeds. It does not test bark mesh topology or Unity rendering.
-- TreeBarkMeshTest.cs: compiles the actual BarkMesher and checks vertex-channel lengths, finite attributes, triangle indices, face degeneracy, normal orientation, and welded-by-position edge incidence for closed bark surfaces across all seven species, twelve seeds, and three LODs. It does not replace geometric self-intersection checks, chopping Play Mode validation, LOD budget review, or Unity visual validation.
+- TreeBarkMeshTest.cs: compiles the actual BarkMesher and checks vertex-channel lengths, finite attributes, triangle indices, face degeneracy, normalized normals, welded-by-position edge incidence/orientation, and per-case bark triangle limits across all seven species, twelve seeds, and three LODs (252 mesh cases). The latest run reports all cases passing. This does not replace geometric self-intersection checks, chopping Play Mode validation, or Unity visual validation.
 
 ## Scope and limitations
 
