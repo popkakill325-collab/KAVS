@@ -177,6 +177,9 @@ jobs:
           ./Harness/build.sh Assets/Game/World/Trees/Runtime/Core Harness/Tests/TreeShapeHierarchyTest.cs Harness/out/tree-shape.dll
           dotnet Harness/out/tree-shape.dll
 
+          ./Harness/build.sh Assets/Game/World/Trees/Runtime/Core Harness/Tests/TreeBarkMeshTest.cs Harness/out/tree-bark.dll
+          dotnet Harness/out/tree-bark.dll
+
           ./Harness/build.sh Assets/Game/World/Terrain/Runtime Harness/Tests/IntegrationTest.cs Harness/out/integration.dll
           dotnet Harness/out/integration.dll
 
