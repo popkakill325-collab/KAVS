@@ -52,6 +52,7 @@ A global voxel remesh is not the default solution: it risks unnecessary triangle
 - [x] Validate the generated limb hierarchy before mesh generation.
 - [ ] Implement continuous parent-child junction surfaces.
 - [x] Add CPU hierarchy regression coverage: all seven species across twelve seeds (84 generated cases; 492 limbs / 408 parent links in the current run).
-- [ ] Add bark mesh topology and geometric-intersection checks for all species and LODs.
+- [x] Add CPU bark-buffer regression: all seven species, twelve seeds, and three LODs (252 mesh cases; 75,416 vertices / 118,568 triangles in the current run).
+- [ ] Add welded-edge topology and geometric-intersection checks for all species and LODs.
 - [ ] Verify chopping, detached branches, and cut surfaces.
 - [ ] Unity compile and visual review.
