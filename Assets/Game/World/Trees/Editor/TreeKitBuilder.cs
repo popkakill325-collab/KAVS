@@ -21,7 +21,6 @@ namespace KAVS.World.Trees.Editor
         // r13: rebuild all impostor atlases and LOD4 meshes with a level, upright billboard projection.
         // r14: serialize the zero per-prefab pivot required by TEXCOORD2 in KAVSTreeImpostor.shader.
         public const string BuildRevision = "2026-12-30-r15-watercolor-bark";
-        private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
         public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
         private const int ImpostorLodIndex = 3;
@@ -549,8 +548,6 @@ namespace KAVS.World.Trees.Editor
             }
 
             var candidateRoots = new List<string>();
-            if (AssetDatabase.IsValidFolder(LegacyForestKitFolder))
-                candidateRoots.Add(LegacyForestKitFolder);
             if (Directory.Exists(GeneratedRoot))
             {
                 foreach (string directory in Directory.GetDirectories(GeneratedRoot))
@@ -669,14 +666,8 @@ namespace KAVS.World.Trees.Editor
                 if (!reviewedRoots.Contains(root) || !selectedRoots.Contains(root))
                     continue;
 
-                if (string.Equals(root, LegacyForestKitFolder, StringComparison.Ordinal))
-                {
-                    foreach (string path in fresh.safePaths)
-                        if (IsInside(path, root) && AssetDatabase.DeleteAsset(path))
-                            deleted++;
-                }
-                else if (root.StartsWith(GeneratedRoot + "/Build_", StringComparison.Ordinal) &&
-                         AssetDatabase.IsValidFolder(root))
+                if (root.StartsWith(GeneratedRoot + "/Build_", StringComparison.Ordinal) &&
+                    AssetDatabase.IsValidFolder(root))
                 {
                     // A generated version folder is our own complete output unit.
                     if (AssetDatabase.DeleteAsset(root))
@@ -688,9 +679,6 @@ namespace KAVS.World.Trees.Editor
             AssetDatabase.Refresh();
             return deleted;
         }
-
-        private static bool IsInside(string path, string root) =>
-            !string.IsNullOrEmpty(path) && path.StartsWith(root + "/", StringComparison.Ordinal);
 
         private static string NormalizePath(string path) => string.IsNullOrEmpty(path)
             ? string.Empty
