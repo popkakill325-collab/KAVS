@@ -203,6 +203,8 @@ jobs:
           {
             echo '## KAVS fast CPU Harness'
             echo '- Core terrain algorithm checks'
+            echo '- Tree skeleton hierarchy and deterministic generation checks (all species)'
+            echo '- Standing-tree bark mesh buffer checks (all species and three LODs)'
             echo '- Terrain streaming integration checks'
             echo '- ShoreLine water noise checks'
             echo '- KAVS water stamp CPU formula parity checks'
