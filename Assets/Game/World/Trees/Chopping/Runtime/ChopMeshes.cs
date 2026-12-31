@@ -339,7 +339,7 @@ namespace KAVS.World.Trees.Chopping
                 Vector3 p1 = centre + (axisU * Mathf.Cos(a1) + axisV * Mathf.Sin(a1)) * radius;
                 Vector2 uv0 = new Vector2(0.5f + Mathf.Cos(a0) * 0.5f, 0.5f + Mathf.Sin(a0) * 0.5f);
                 Vector2 uv1 = new Vector2(0.5f + Mathf.Cos(a1) * 0.5f, 0.5f + Mathf.Sin(a1) * 0.5f);
-                m.FlatTri(centre, p0, p1, outward, Color.white, 1, centreUv, uv0, uv1);
+                m.FlatTri(centre, p0, p1, outward, Color.white, 2, centreUv, uv0, uv1);
             }
         }
 
