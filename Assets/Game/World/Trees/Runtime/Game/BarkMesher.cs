@@ -583,6 +583,51 @@ namespace KAVS.World.Trees
                     tris.Add(a); tris.Add(d); tris.Add(c);
                     tris.Add(c); tris.Add(d); tris.Add(e);
                 }
+
+            if (palm)
+            {
+                CapTubeEnd(mesh, tree, limb, start, sides, false);
+                CapTubeEnd(mesh, tree, limb, start + segments * ring, sides, true);
+            }
+        }
+
+        /// <summary>Closes a palm tube end; the bark cap is hidden at the soil or crown junction.</summary>
+        private static void CapTubeEnd(TreeMeshData mesh, TreeShape tree, Limb limb,
+            int ringStart, int sides, bool end)
+        {
+            float t = end ? 1f : 0f;
+            Vector3 center = limb.Point(t);
+            float ta = Mathf.Max(0f, t - 0.02f), tb = Mathf.Min(1f, t + 0.02f);
+            Vector3 tangent = (limb.Point(tb) - limb.Point(ta)).normalized;
+            Vector3 normal = end ? tangent : -tangent;
+            Vector3 axisU = TreeMath.Perpendicular(normal);
+            Vector3 axisV = Vector3.Cross(normal, axisU).normalized;
+            float radius = Mathf.Max(0.01f, limb.Radius(t));
+            float sway = Mathf.Pow(Mathf.Clamp01(center.y / Mathf.Max(0.1f, tree.height)), 1.8f);
+            Vector4 wind = new Vector4(sway, limb.Bend(t), limb.phase, 0f);
+            Color32 colour = tree.settings.barkTint;
+            float layer = (int)tree.settings.species;
+            int middle = mesh.Add(center, normal, colour, new Vector4(0.5f, 0.5f, 0f, 0f),
+                wind, new Vector4(axisU.x, axisU.y, axisU.z, -1f - layer));
+            int first = mesh.VertexCount;
+            for (int j = 0; j < sides; j++)
+            {
+                Vector3 p = mesh.positions[ringStart + j];
+                Vector3 delta = p - center;
+                Vector4 uv = new Vector4(0.5f + Vector3.Dot(delta, axisU) / (radius * 2f),
+                    0.5f + Vector3.Dot(delta, axisV) / (radius * 2f), 0f, 0f);
+                mesh.Add(p, normal, colour, uv, wind,
+                    new Vector4(axisU.x, axisU.y, axisU.z, -1f - layer));
+            }
+            List<int> triangles = mesh.barkTriangles;
+            for (int j = 0; j < sides; j++)
+            {
+                int a = middle, b = first + j, c = first + (j + 1) % sides;
+                Vector3 face = Vector3.Cross(mesh.positions[b] - mesh.positions[a],
+                    mesh.positions[c] - mesh.positions[a]);
+                if (Vector3.Dot(face, normal) < 0f) { int swap = b; b = c; c = swap; }
+                triangles.Add(a); triangles.Add(b); triangles.Add(c);
+            }
         }
     }
 }
