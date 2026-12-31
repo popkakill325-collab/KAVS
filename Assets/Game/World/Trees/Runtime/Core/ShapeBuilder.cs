@@ -73,6 +73,10 @@ namespace KAVS.World.Trees
                     bend0 = parent.Bend(t), bend1 = 0.35f + 0.35f * Mathf.Clamp01(flat.magnitude / W),
                     phase = level == 1 ? to.phase : parent.phase, level = level
                 };
+                limb.parentIndex = tree.limbs.IndexOf(parent);
+                limb.parentT = Mathf.Clamp01(t);
+                if (limb.parentIndex < 0)
+                    throw new InvalidOperationException("A child limb must reference a parent already present in the tree skeleton.");
                 tree.limbs.Add(limb);
                 return limb;
             }
@@ -99,9 +103,29 @@ namespace KAVS.World.Trees
                 case TreeSpecies.Palm: Palm(g); break;
                 default: throw new ArgumentOutOfRangeException(nameof(settings), settings.species, "Unknown species");
             }
+            ValidateLimbHierarchy(g.tree);
             if (settings.species == TreeSpecies.Palm) MeasurePalm(g.tree, g);
             else Measure(g.tree, g);
             return g.tree;
+        }
+
+        /// <summary>Rejects broken skeleton links before any mesh builder consumes the shape.</summary>
+        private static void ValidateLimbHierarchy(TreeShape tree)
+        {
+            if (tree.limbs.Count == 0 || tree.limbs[0] == null || tree.limbs[0].level != 0 || tree.limbs[0].parentIndex != -1)
+                throw new InvalidOperationException("Tree skeleton must begin with one unparented trunk.");
+
+            for (int i = 1; i < tree.limbs.Count; i++)
+            {
+                Limb limb = tree.limbs[i];
+                if (limb == null || limb.parentIndex < 0 || limb.parentIndex >= i)
+                    throw new InvalidOperationException("Tree limb " + i + " has an invalid or forward parent reference.");
+                if (limb.parentT < 0f || limb.parentT > 1f || float.IsNaN(limb.parentT) || float.IsInfinity(limb.parentT))
+                    throw new InvalidOperationException("Tree limb " + i + " has an invalid parent attachment parameter.");
+                Vector3 expected = tree.limbs[limb.parentIndex].Point(limb.parentT);
+                if ((limb.a - expected).sqrMagnitude > 0.000001f)
+                    throw new InvalidOperationException("Tree limb " + i + " does not start at its recorded parent attachment.");
+            }
         }
 
         private static void Size(Grow g, float height, float width, float trunk)
