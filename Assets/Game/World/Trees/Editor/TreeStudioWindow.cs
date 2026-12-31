@@ -1183,7 +1183,7 @@ namespace KAVS.World.Trees.Editor
                 camera.nearClipPlane = 0.05f;
                 camera.farClipPlane = 500f;
 
-                Quaternion rotation = Quaternion.Euler(10f, 32f, 0f);
+                Quaternion rotation = Quaternion.Euler(0f, 32f, 0f);
                 Quaternion inverseRotation = Quaternion.Inverse(rotation);
                 Vector3 extents = bounds.extents;
                 float projectedHalfWidth = 0f;
