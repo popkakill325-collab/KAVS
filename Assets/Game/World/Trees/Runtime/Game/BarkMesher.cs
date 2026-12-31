@@ -207,6 +207,35 @@ namespace KAVS.World.Trees
 
             // The implicit field creates rounded, closed ends for the standing tree's trunk
             // and terminal limbs. These are not the cut faces used by the chopping system.
+            RecalculateUnifiedNormals(mesh);
+        }
+
+        /// <summary>
+        /// Rebuild smooth normals from the oriented extracted surface. Vertices duplicated only
+        /// for a bark UV seam share one normal, so the seam cannot produce a lighting discontinuity.
+        /// </summary>
+        private static void RecalculateUnifiedNormals(TreeMeshData mesh)
+        {
+            var sums = new Dictionary<Vector3, Vector3>(mesh.VertexCount);
+            for (int i = 0; i < mesh.barkTriangles.Count; i += 3)
+            {
+                int a = mesh.barkTriangles[i], b = mesh.barkTriangles[i + 1], c = mesh.barkTriangles[i + 2];
+                Vector3 face = Vector3.Cross(mesh.positions[b] - mesh.positions[a],
+                    mesh.positions[c] - mesh.positions[a]);
+                AddNormal(sums, mesh.positions[a], face);
+                AddNormal(sums, mesh.positions[b], face);
+                AddNormal(sums, mesh.positions[c], face);
+            }
+
+            for (int i = 0; i < mesh.VertexCount; i++)
+                if (sums.TryGetValue(mesh.positions[i], out Vector3 normal) && normal.sqrMagnitude > 1e-12f)
+                    mesh.normals[i] = normal.normalized;
+        }
+
+        private static void AddNormal(Dictionary<Vector3, Vector3> sums, Vector3 position, Vector3 normal)
+        {
+            if (sums.TryGetValue(position, out Vector3 sum)) sums[position] = sum + normal;
+            else sums.Add(position, normal);
         }
 
         private static void PolygoniseTetra(TreeMeshData mesh, List<SurfaceInfo> info,
