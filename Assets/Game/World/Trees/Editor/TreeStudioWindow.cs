@@ -765,7 +765,9 @@ namespace KAVS.World.Trees.Editor
             collectionOptions[0] = "All collections";
             if (library.collections != null)
                 for (int i = 0; i < library.collections.Count; i++)
-                    collectionOptions[i + 1] = library.collections[i].name;
+                    collectionOptions[i + 1] = library.collections[i] != null
+                        ? library.collections[i].name ?? "Unnamed collection"
+                        : "Invalid collection";
             libraryCollectionFilter = Mathf.Clamp(
                 EditorGUILayout.Popup("Collection", libraryCollectionFilter, collectionOptions),
                 0, collectionOptions.Length - 1);
@@ -839,6 +841,7 @@ namespace KAVS.World.Trees.Editor
                     EditorGUI.BeginChangeCheck();
                     selectedEntry.title = EditorGUILayout.TextField("Title", selectedEntry.title ?? string.Empty);
                     selectedEntry.category = EditorGUILayout.TextField("Category / purpose", selectedEntry.category ?? string.Empty);
+                    LabelField("Description", EditorStyles.miniLabel);
                     selectedEntry.description = EditorGUILayout.TextArea(selectedEntry.description ?? string.Empty, GUILayout.MinHeight(48f));
                     string tagsText = EditorGUILayout.TextField("Tags (comma-separated)",
                         selectedEntry.tags != null ? string.Join(", ", selectedEntry.tags.ToArray()) : string.Empty);
@@ -1799,8 +1802,7 @@ namespace KAVS.World.Trees.Editor
             bool requiresLegacyBackup = library.version < 3 || legacySlotLayout;
             if (hasExistingFile && requiresLegacyBackup)
             {
-                // Version migration can intentionally discard unassigned legacy variants.
-                // Keep the exact pre-migration file so this conversion is reversible.
+                // Preserve the exact pre-migration payload before converting legacy Active Set slots.
                 string backupPath = LibraryFullPath + ".pre-v3.bak";
                 if (!File.Exists(backupPath))
                 {
@@ -1909,7 +1911,7 @@ namespace KAVS.World.Trees.Editor
             bool legacyLibrary = data.version < 4;
             if (!legacyLibrary && (data.entries == null || data.activeIds == null))
             {
-                error = "The version 3 Tree Studio Library is missing its entries or Active Set data.";
+                error = "The version 4 Tree Studio Library is missing its entries or Active Set data.";
                 return false;
             }
 
