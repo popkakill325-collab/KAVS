@@ -506,8 +506,11 @@ namespace KAVS.World.Trees.Editor
                 EditorGUILayout.HelpBox(libraryLoadError, MessageType.Error);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button(IsRussian ? "Показать исходный файл" : "Reveal original file"))
-                        EditorUtility.RevealInFinder(LibraryFullPath);
+                    if (GUILayout.Button(IsRussian ? "Показать папку библиотеки" : "Reveal library folder"))
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(LibraryFullPath));
+                        EditorUtility.RevealInFinder(Path.GetDirectoryName(LibraryFullPath));
+                    }
                     if (GUILayout.Button(IsRussian ? "Повторить чтение" : "Retry loading"))
                     {
                         library = null;
