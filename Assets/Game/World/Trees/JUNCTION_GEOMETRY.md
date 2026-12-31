@@ -1,0 +1,56 @@
+# Tree Branch Junction Geometry
+
+## Scope
+
+This work is based on `REFRESH-TREE-0.2`. The objective is to replace the visible intersecting-tube appearance at woody branch roots with a continuous, smooth organic surface. A decorative collar, a larger overlapping tube, or a cap hidden inside the parent limb is not an acceptable final solution.
+
+## Current pipeline
+
+- `ShapeBuilder` creates a deterministic Bezier skeleton.
+- `BarkMesher` currently emits each limb as an independent tapered tube.
+- Independent tubes intersect at branch roots. Closing their ends alone does not create a continuous junction.
+- `GameTreeGenerator` builds three geometry LODs with whole-tree triangle targets of 5,600 / 2,500 / 700, each with a ±5% range.
+- Palm fronds are stored separately from woody limbs; the palm trunk must retain its authored ring treatment.
+
+## Skeleton relationship data
+
+Each `Limb` now records:
+
+- `parentIndex`: index of the limb it grows from; the trunk uses -1.
+- `parentT`: attachment parameter on the parent's Bezier curve.
+
+`ShapeBuilder.Build` validates that every non-trunk limb references an earlier valid parent and that its start point matches the recorded attachment. This is structural metadata only; it does not itself smooth the mesh.
+
+## Geometry requirements
+
+1. Produce one visually continuous bark surface at every parent-child junction.
+2. Avoid exposed internal caps, z-fighting, intersecting tube silhouettes, and visible collars.
+3. Keep branch taper, authored Bezier curvature, trunk flare, and species identity.
+4. Preserve bark UV tiling, tangent-space normal mapping, vertex tint/AO, and wind channels.
+5. Keep all generated meshes deterministic for identical settings and seeds.
+6. Respect the existing LOD triangle budgets and avoid runtime mesh generation.
+7. Keep the palm trunk/frond pipeline intact unless a separately validated change is required.
+
+## Implementation direction
+
+Use the recorded skeleton hierarchy to build local junction transitions from the parent and child surfaces. The transition must replace the intersecting region rather than simply cover it with another tube. Geometry should be generated during Tree Kit baking.
+
+A global voxel remesh is not the default solution: it risks unnecessary triangle growth, bark UV discontinuities, loss of the authored trunk profile, and expensive bake times. Any implicit or polygonal transition must be measured against the existing mesh budgets and material/wind contracts before adoption.
+
+## Validation gates
+
+- Structural hierarchy validation for every generated species and seed.
+- Mesh topology checks for invalid indices, non-finite channels, degenerate faces, inconsistent winding, boundary edges, and non-manifold edges.
+- Separate checks for geometric self-intersections; edge-incidence checks alone cannot detect intersecting closed shells.
+- Bake all three LODs and verify their triangle counts remain within the existing limits.
+- Inspect close-up branch roots, trunk forks, detached/cut branch ends, and all species in Unity.
+- Do not call the junction work complete until Unity compilation and visual inspection pass.
+
+## Status
+
+- [x] Record parent limb index and attachment parameter.
+- [x] Validate the generated limb hierarchy before mesh generation.
+- [ ] Implement continuous parent-child junction surfaces.
+- [ ] Add automated topology and regression checks for all species and LODs.
+- [ ] Verify chopping, detached branches, and cut surfaces.
+- [ ] Unity compile and visual review.
