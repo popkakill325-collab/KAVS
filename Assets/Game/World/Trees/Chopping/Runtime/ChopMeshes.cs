@@ -299,7 +299,7 @@ namespace KAVS.World.Trees.Chopping
 
         // ------------------------------------------------------------------ branches
 
-        private static void Stick(MeshData m, Vector3 a, Vector3 b, float r0, float r1)
+        private static void Stick(MeshData m, Vector3 a, Vector3 b, float r0, float r1, bool capStart = false, bool capEnd = false)
         {
             Vector3 axis = (b - a).normalized;
             Vector3 x = Vector3.Cross(axis, Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
@@ -320,6 +320,26 @@ namespace KAVS.World.Trees.Chopping
                 int p = start + j * 2, q = p + 2;
                 m.Tri(p, q, p + 1);
                 m.Tri(q, q + 1, p + 1);
+            }
+            if (capStart) EndGrain(m, a, -axis, x, r0);
+            if (capEnd) EndGrain(m, b, axis, x, r1);
+        }
+
+        /// <summary>Closed sawn face for a detached branch end, stored in the end-grain submesh.</summary>
+        private static void EndGrain(MeshData m, Vector3 centre, Vector3 outward, Vector3 axisU, float radius)
+        {
+            const int sides = 8;
+            Vector3 axisV = Vector3.Cross(outward, axisU).normalized;
+            Vector2 centreUv = new Vector2(0.5f, 0.5f);
+            for (int j = 0; j < sides; j++)
+            {
+                float a0 = j * Tau / sides;
+                float a1 = (j + 1) * Tau / sides;
+                Vector3 p0 = centre + (axisU * Mathf.Cos(a0) + axisV * Mathf.Sin(a0)) * radius;
+                Vector3 p1 = centre + (axisU * Mathf.Cos(a1) + axisV * Mathf.Sin(a1)) * radius;
+                Vector2 uv0 = new Vector2(0.5f + Mathf.Cos(a0) * 0.5f, 0.5f + Mathf.Sin(a0) * 0.5f);
+                Vector2 uv1 = new Vector2(0.5f + Mathf.Cos(a1) * 0.5f, 0.5f + Mathf.Sin(a1) * 0.5f);
+                m.FlatTri(centre, p0, p1, outward, Color.white, 1, centreUv, uv0, uv1);
             }
         }
 
@@ -384,10 +404,10 @@ namespace KAVS.World.Trees.Chopping
             var twig = Sprig(kind);
             Vector3 a = Vector3.zero, b = new Vector3(0.06f, 0.6f, 0f), c = new Vector3(-0.02f, 1.15f, 0.06f);
             Vector3 left = new Vector3(-0.42f, 0.86f, -0.08f), right = new Vector3(0.45f, 1.08f, 0.12f);
-            Stick(m, a, b, 0.095f, 0.068f);
-            Stick(m, b, c, 0.068f, 0.035f);
-            Stick(m, Vector3.Lerp(a, b, 0.75f), left, 0.045f, 0.022f);
-            Stick(m, Vector3.Lerp(b, c, 0.3f), right, 0.042f, 0.022f);
+            Stick(m, a, b, 0.095f, 0.068f, true, false);
+            Stick(m, b, c, 0.068f, 0.035f, false, true);
+            Stick(m, Vector3.Lerp(a, b, 0.75f), left, 0.045f, 0.022f, false, true);
+            Stick(m, Vector3.Lerp(b, c, 0.3f), right, 0.042f, 0.022f, false, true);
             Append(m, twig, c, c - b, 0.8f);
             Append(m, twig, left, left - a, 0.7f);
             Append(m, twig, right, right - b, 0.7f);
