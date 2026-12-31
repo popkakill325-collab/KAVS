@@ -225,10 +225,6 @@ namespace KAVS.World.Trees.Editor
 
 
         /// <summary>
-        /// Builds into an isolated version folder first. The live Resources Kit is updated only after
-        /// all prefabs, meshes, materials and four LOD levels have passed validation.
-        /// </summary>
-        /// <summary>
         /// Generates and validates a complete versioned Kit in GeneratedRoot.
         /// This method never reads, creates, or modifies the stable Resources import asset.
         /// </summary>
