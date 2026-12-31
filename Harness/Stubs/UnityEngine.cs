@@ -41,6 +41,7 @@ namespace UnityEngine
         public static int CeilToInt(float v) => (int)Math.Ceiling(v);
         public static float Floor(float v) => (float)Math.Floor(v);
         public static float Sqrt(float v) => (float)Math.Sqrt(v);
+        public static float Pow(float a, float b) => (float)Math.Pow(a, b);
         public static float Abs(float v) => Math.Abs(v);
         public static int Abs(int v) => Math.Abs(v);
         public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
@@ -79,6 +80,8 @@ namespace UnityEngine
         public static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
         public static Vector3 Cross(Vector3 a, Vector3 b) =>
             new Vector3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+        public static Vector3 Lerp(Vector3 a, Vector3 b, float t) =>
+            a + (b - a) * Mathf.Clamp01(t);
         public static Vector3 operator -(Vector3 a) => new Vector3(-a.x, -a.y, -a.z);
         public static Vector3 operator /(Vector3 a, float s) => new Vector3(a.x / s, a.y / s, a.z / s);
     }
@@ -118,12 +121,18 @@ namespace UnityEngine
         public Color(float r, float g, float b, float a = 1f) { this.r = r; this.g = g; this.b = b; this.a = a; }
         public Color linear => new Color((float)Math.Pow(r, 2.2), (float)Math.Pow(g, 2.2), (float)Math.Pow(b, 2.2), a);
         public static Color white => new Color(1, 1, 1, 1);
+        public static Color operator *(Color c, float s) => new Color(c.r * s, c.g * s, c.b * s, c.a * s);
     }
 
     public struct Color32
     {
         public byte r, g, b, a;
         public Color32(byte r, byte g, byte b, byte a) { this.r = r; this.g = g; this.b = b; this.a = a; }
+        public static implicit operator Color32(Color c) => new Color32(
+            (byte)Math.Round(Mathf.Clamp01(c.r) * 255f),
+            (byte)Math.Round(Mathf.Clamp01(c.g) * 255f),
+            (byte)Math.Round(Mathf.Clamp01(c.b) * 255f),
+            (byte)Math.Round(Mathf.Clamp01(c.a) * 255f));
     }
 
     public enum ColorSpace { Gamma, Linear }
