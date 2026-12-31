@@ -139,13 +139,25 @@ else
     SOURCES+=("${MATH_SOURCES[@]}")
 fi
 
-while IFS= read -r file; do
-    case "$file" in
-        *TerrainRuntimePanel.cs|*FlyCamera.cs) continue ;;
-    esac
-    if [[ -n "${EXCL:-}" && "$file" =~ ${EXCL} ]]; then continue; fi
-    SOURCES+=("$file")
-done < <(find "$SRC" -maxdepth 1 -type f -name '*.cs' | sort)
+if [[ "$TEST" == *TreeShapeHierarchyTest.cs ]]; then
+    TREE_CORE="$PROJECT_ROOT/Assets/Game/World/Trees/Runtime/Core"
+    for file in ShapeBuilder.cs TreeShape.cs TreeMath.cs TreeSettings.cs TreeRandom.cs; do
+        source="$TREE_CORE/$file"
+        if [[ ! -f "$source" ]]; then
+            echo "Tree shape runtime source is missing: $source" >&2
+            exit 1
+        fi
+        SOURCES+=("$source")
+    done
+else
+    while IFS= read -r file; do
+        case "$file" in
+            *TerrainRuntimePanel.cs|*FlyCamera.cs) continue ;;
+        esac
+        if [[ -n "${EXCL:-}" && "$file" =~ ${EXCL} ]]; then continue; fi
+        SOURCES+=("$file")
+    done < <(find "$SRC" -maxdepth 1 -type f -name '*.cs' | sort)
+fi
 
 SOURCES+=("$TEST")
 mapfile -t REFERENCES < <(find "$REF" -maxdepth 1 -type f -name '*.dll' | sort)
