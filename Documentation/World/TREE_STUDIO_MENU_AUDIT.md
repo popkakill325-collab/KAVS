@@ -21,7 +21,7 @@
 Пять кнопок этапов:
 1. **Library** — перейти на вкладку Library.
 2. **Active Set** — перейти на вкладку Active Set.
-3. **Build** — выполнить BAKE & APPLY ACTIVE SET и перейти в Runtime.
+3. **Build** — создать изолированное поколение; импортировать его в мир можно отдельной командой.
 4. **Runtime** — открыть Runtime & Cleanup.
 5. **Cleanup** — открыть Runtime & Cleanup и запустить анализ старых ассетов.
 
@@ -96,9 +96,10 @@
 
 Ниже:
 - **Build validation** — проверка состава и корректности выбранных записей.
-- **BAKE & APPLY ACTIVE SET** — основная сборка. Создаёт новую изолированную генерацию в `Generated/TreeKits/Build_*`, строит prefab/LOD/impostor/материалы/атласы и chopping data, проверяет результат и только после успешной валидации обновляет стабильный runtime Kit по адресу `Resources/KAVSTreeKit/ForestKit/Kit.asset`.
+- **BAKE TO ISOLATED GENERATION** — создаёт новую генерацию в `Generated/TreeKits/Build_*`, строит prefab/LOD/impostor/материалы/атласы и chopping data, проверяет результат. Стабильный runtime Kit не меняется.
+- **IMPORT GENERATED KIT INTO WORLD** — отдельная публикация проверенного Kit по адресу `Resources/KAVSTreeKit/ForestKit/Kit.asset`.
 
-Важно: изменения Preview или Library сами по себе не попадают в игру. Для публикации нужно назначить вариант в Active Set, выполнить Bake & Apply, затем перезапустить Play Mode/мир, чтобы InfiniteTerrain загрузил обновлённый Kit.
+Важно: Preview, Library и Bake не меняют игровой импорт. Для публикации нужно назначить вариант в Active Set, выполнить Bake to Isolated Generation, затем отдельно Import Generated Kit into World и перезапустить Play Mode/мир.
 
 ## 6. Вкладка Runtime & Cleanup
 
@@ -121,7 +122,7 @@
 В Edit Mode этот блок не подтверждает runtime-загрузку: он показывает только набор для следующего запуска.
 
 ### Legacy asset cleanup
-- **Analyze obsolete generated assets** — анализ старых генераций в ограниченных папках KAVS Tree Kit и старой KAVS ForestKit. Это не сканирование всех ассетов проекта.
+- **Analyze obsolete generated assets** — анализ старых поколений только внутри `Generated/TreeKits/Build_*`. Стабильная папка `Resources/KAVSTreeKit/ForestKit` не сканируется.
 - **Select all safe** — отметить все поколения, признанные безопасными для удаления.
 - **Clear selection** — снять отметки.
 - Чекбоксы поколений — выбрать отдельные безопасные поколения.
