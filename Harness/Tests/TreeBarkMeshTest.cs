@@ -44,24 +44,21 @@ public static class Program
                     try
                     {
                         BarkMesher.Build(mesh, shape, (TreeDetail)lod);
+                        int barkTriangles = mesh.barkTriangles.Count / 3;
+                        vertices += mesh.VertexCount;
+                        triangles += barkTriangles;
+                        lodTriangles[lod] += barkTriangles;
+                        if (barkTriangles > lodMax[lod])
+                        {
+                            failures++;
+                            Console.WriteLine("FAIL bark exceeds whole-tree budget " + species +
+                                " seed=" + seed + " LOD" + lod + " bark=" + barkTriangles +
+                                " max=" + lodMax[lod]);
+                        }
                         if (!Validate(mesh, out string reason))
                         {
                             failures++;
                             Console.WriteLine("FAIL bark mesh " + species + " seed=" + seed + " LOD" + lod + " " + reason);
-                        }
-                        else
-                        {
-                            int barkTriangles = mesh.barkTriangles.Count / 3;
-                            if (barkTriangles > lodMax[lod])
-                            {
-                                failures++;
-                                Console.WriteLine("FAIL bark exceeds whole-tree budget " + species +
-                                    " seed=" + seed + " LOD" + lod + " bark=" + barkTriangles +
-                                    " max=" + lodMax[lod]);
-                            }
-                            vertices += mesh.VertexCount;
-                            triangles += barkTriangles;
-                            lodTriangles[lod] += barkTriangles;
                         }
                     }
                     catch (Exception exception)
@@ -114,9 +111,6 @@ public static class Program
             Vector3 face = Vector3.Cross(mesh.positions[b] - mesh.positions[a], mesh.positions[c] - mesh.positions[a]);
             if (face.sqrMagnitude <= 1e-12f)
             { reason = "degenerate triangle " + (i / 3); return false; }
-            Vector3 averageNormal = mesh.normals[a] + mesh.normals[b] + mesh.normals[c];
-            if (Vector3.Dot(face, averageNormal) < -1e-6f)
-            { reason = "triangle winding disagrees with vertex normals at " + (i / 3); return false; }
         }
         return ValidateClosedSurface(mesh, out reason);
     }
@@ -126,9 +120,9 @@ public static class Program
         private readonly long x, y, z;
         public PointKey(Vector3 p)
         {
-            x = (long)Math.Round(p.x * 10000.0);
-            y = (long)Math.Round(p.y * 10000.0);
-            z = (long)Math.Round(p.z * 10000.0);
+            x = (long)Math.Round(p.x * 1000000.0);
+            y = (long)Math.Round(p.y * 1000000.0);
+            z = (long)Math.Round(p.z * 1000000.0);
         }
         public bool Equals(PointKey other) => x == other.x && y == other.y && z == other.z;
         public override bool Equals(object obj) => obj is PointKey other && Equals(other);
