@@ -932,6 +932,7 @@ namespace KAVS.World.Trees.Editor
                             if (selectedEntry.collectionIds == null)
                                 selectedEntry.collectionIds = new List<string>();
                             selectedEntry.collectionIds.Add(id);
+                            selectedEntry.updatedUtcTicks = DateTime.UtcNow.Ticks;
                             newCollectionName = string.Empty;
                             SaveLibrary();
                         }
