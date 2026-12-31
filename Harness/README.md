@@ -33,6 +33,10 @@ dotnet Harness/out/core.dll
 ./Harness/build.sh Assets/Game/World/Terrain/Runtime Harness/Tests/IntegrationTest.cs Harness/out/integration.dll
 dotnet Harness/out/integration.dll
 
+# Tree skeleton hierarchy and deterministic generation
+./Harness/build.sh Assets/Game/World/Trees/Runtime/Core Harness/Tests/TreeShapeHierarchyTest.cs Harness/out/tree-shape.dll
+dotnet Harness/out/tree-shape.dll
+
 # Water stamp CPU/GPU formula parity (Unity API stubs; no Editor/URP render test)
 EXCL='(KAVSWaterFx|KAVSWaterInteractor|KAVSCalmWaterBody|KAVSBuoyancyBody|KAVSUnderwaterController)' \
   ./Harness/build.sh Assets/Game/World/Water/Runtime Harness/Tests/WaterStampParityTest.cs Harness/out/water-stamps.dll
@@ -51,6 +55,7 @@ Relative arguments are resolved from the directory where the command is run. Gen
 
 - CoreTest.cs: world-grid alignment, Terrain heightmap edge continuity and normalization, five-layer palette weights, material blending, all six user presets, and near/far tree render-mode generation.
 - IntegrationTest.cs: PC Terrain streaming, generated heightmaps, incremental 32-row/five-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, preload radius, radius cap, and job cleanup.
+- TreeShapeHierarchyTest.cs: compiles the actual pure-CPU tree skeleton generator sources and checks parent links, attachment positions, hierarchy levels, and deterministic output across all seven species and twelve seeds. It does not test bark mesh topology or Unity rendering.
 
 ## Scope and limitations
 
