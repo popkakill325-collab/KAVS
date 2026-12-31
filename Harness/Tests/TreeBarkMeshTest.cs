@@ -16,6 +16,8 @@ public static class Program
         int cases = 0;
         int vertices = 0;
         int triangles = 0;
+        int[] lodTriangles = new int[3];
+        int[] lodMax = { 5600, 2500, 700 };
         int[] seeds = { -1337, -1, 0, 1, 7, 42, 1337, 516633, 20261231, 2147483, 73, 991 };
 
         for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
@@ -49,8 +51,17 @@ public static class Program
                         }
                         else
                         {
+                            int barkTriangles = mesh.barkTriangles.Count / 3;
+                            if (barkTriangles > lodMax[lod])
+                            {
+                                failures++;
+                                Console.WriteLine("FAIL bark exceeds whole-tree budget " + species +
+                                    " seed=" + seed + " LOD" + lod + " bark=" + barkTriangles +
+                                    " max=" + lodMax[lod]);
+                            }
                             vertices += mesh.VertexCount;
-                            triangles += mesh.barkTriangles.Count / 3;
+                            triangles += barkTriangles;
+                            lodTriangles[lod] += barkTriangles;
                         }
                     }
                     catch (Exception exception)
@@ -63,6 +74,9 @@ public static class Program
         }
 
         Console.WriteLine("Bark mesh cases=" + cases + " vertices=" + vertices + " triangles=" + triangles);
+        for (int lod = 0; lod < 3; lod++)
+            Console.WriteLine("LOD" + lod + " bark triangles total=" + lodTriangles[lod] +
+                " average=" + (lodTriangles[lod] / (TreeSettings.SpeciesCount * seeds.Length)));
         Console.WriteLine(failures == 0 ? "ALL OK" : "FAILED: " + failures);
         Environment.Exit(failures == 0 ? 0 : 1);
     }
@@ -140,6 +154,7 @@ public static class Program
     private static bool ValidateClosedSurface(TreeMeshData mesh)
     {
         var edges = new System.Collections.Generic.Dictionary<EdgeKey, int>(mesh.barkTriangles.Count);
+        var orientation = new System.Collections.Generic.Dictionary<EdgeKey, int>(mesh.barkTriangles.Count);
         for (int i = 0; i < mesh.barkTriangles.Count; i += 3)
         {
             PointKey a = new PointKey(mesh.positions[mesh.barkTriangles[i]]);
@@ -151,7 +166,7 @@ public static class Program
         }
 
         foreach (var edge in edges)
-            if (edge.Value != 2)
+            if (edge.Value != 2 || orientation[edge.Key] != 0)
                 return false;
         return edges.Count > 0;
     }
@@ -161,6 +176,8 @@ public static class Program
         var key = new EdgeKey(a, b);
         edges.TryGetValue(key, out int count);
         edges[key] = count + 1;
+        orientation.TryGetValue(key, out int balance);
+        orientation[key] = balance + (a.CompareTo(b) < 0 ? 1 : -1);
     }
 
     private static bool Finite(Vector4 v) =>
