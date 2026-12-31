@@ -120,6 +120,8 @@ namespace KAVS.World.Trees
                 Limb limb = tree.limbs[i];
                 if (limb == null || limb.parentIndex < 0 || limb.parentIndex >= i)
                     throw new InvalidOperationException("Tree limb " + i + " has an invalid or forward parent reference.");
+                if (limb.level != tree.limbs[limb.parentIndex].level + 1)
+                    throw new InvalidOperationException("Tree limb " + i + " does not follow its parent's skeleton level.");
                 if (limb.parentT < 0f || limb.parentT > 1f || float.IsNaN(limb.parentT) || float.IsInfinity(limb.parentT))
                     throw new InvalidOperationException("Tree limb " + i + " has an invalid parent attachment parameter.");
                 Vector3 expected = tree.limbs[limb.parentIndex].Point(limb.parentT);
