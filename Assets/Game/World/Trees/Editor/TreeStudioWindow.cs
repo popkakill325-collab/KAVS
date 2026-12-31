@@ -429,6 +429,7 @@ namespace KAVS.World.Trees.Editor
         private readonly Dictionary<string, double> libraryThumbnailLastUse = new Dictionary<string, double>(StringComparer.Ordinal);
 
         private PreviewRenderUtility preview;
+        private PreviewRenderUtility libraryPreview;
         private readonly List<PreviewItem> items = new List<PreviewItem>();
         private readonly List<UnityEngine.Object> temporary = new List<UnityEngine.Object>();
         private Material cards;
@@ -463,6 +464,8 @@ namespace KAVS.World.Trees.Editor
         {
             titleContent = new GUIContent(Tr("Tree Studio"));
             preview = new PreviewRenderUtility();
+            libraryPreview = new PreviewRenderUtility();
+            libraryPreview.camera.fieldOfView = 27f;
             preview.camera.fieldOfView = 25f;
             preview.camera.nearClipPlane = 0.3f;
             preview.camera.farClipPlane = 500f;
@@ -488,6 +491,8 @@ namespace KAVS.World.Trees.Editor
                 DestroyImmediate(cards);
             }
             ClearLibraryThumbnailCache();
+            libraryPreview?.Cleanup();
+            libraryPreview = null;
             preview?.Cleanup();
             preview = null;
             barkTextureData = null;
@@ -1141,7 +1146,7 @@ namespace KAVS.World.Trees.Editor
             }
 
             ReleaseLibraryThumbnail(id);
-            if (preview == null)
+            if (libraryPreview == null)
             {
                 EditorGUI.DrawRect(rect, new Color(0.16f, 0.20f, 0.25f, 1f));
                 GUI.Label(rect, IsRussian ? "Предпросмотр недоступен" : "Preview unavailable",
@@ -1160,9 +1165,9 @@ namespace KAVS.World.Trees.Editor
                     GameTreeGenerator.Build(shape, TreeDetail.Lod0), "LibraryPreview");
                 Bounds bounds = mesh.bounds;
 
-                preview.BeginStaticPreview(new Rect(0f, 0f, thumbnailWidth, thumbnailHeight));
+                libraryPreview.BeginStaticPreview(new Rect(0f, 0f, thumbnailWidth, thumbnailHeight));
                 staticPreviewBegun = true;
-                Camera camera = preview.camera;
+                Camera camera = libraryPreview.camera;
                 camera.fieldOfView = 27f;
                 camera.aspect = thumbnailWidth / (float)thumbnailHeight;
                 camera.nearClipPlane = 0.05f;
@@ -1176,14 +1181,14 @@ namespace KAVS.World.Trees.Editor
                 camera.transform.rotation = rotation;
                 camera.clearFlags = CameraClearFlags.SolidColor;
                 camera.backgroundColor = new Color(0.28f, 0.37f, 0.46f, 1f);
-                preview.lights[0].intensity = 1.5f;
-                preview.lights[0].color = new Color(1f, 0.94f, 0.82f);
-                preview.lights[0].transform.rotation = Quaternion.Euler(45f, 40f, 0f);
-                preview.lights[1].intensity = 0.15f;
-                preview.DrawMesh(mesh, Matrix4x4.identity, CardMaterial(), 0);
-                preview.Render(true);
+                libraryPreview.lights[0].intensity = 1.5f;
+                libraryPreview.lights[0].color = new Color(1f, 0.94f, 0.82f);
+                libraryPreview.lights[0].transform.rotation = Quaternion.Euler(45f, 40f, 0f);
+                libraryPreview.lights[1].intensity = 0.15f;
+                libraryPreview.DrawMesh(mesh, Matrix4x4.identity, CardMaterial(), 0);
+                libraryPreview.Render(true);
 
-                Texture2D thumbnail = preview.EndStaticPreview();
+                Texture2D thumbnail = libraryPreview.EndStaticPreview();
                 staticPreviewBegun = false;
                 if (thumbnail == null)
                     throw new InvalidOperationException("PreviewRenderUtility returned no static texture.");
@@ -1200,7 +1205,7 @@ namespace KAVS.World.Trees.Editor
             {
                 if (staticPreviewBegun)
                 {
-                    Texture2D discarded = preview.EndStaticPreview();
+                    Texture2D discarded = libraryPreview.EndStaticPreview();
                     if (discarded != null) DestroyImmediate(discarded);
                 }
                 EditorGUI.DrawRect(rect, new Color(0.16f, 0.20f, 0.25f, 1f));
