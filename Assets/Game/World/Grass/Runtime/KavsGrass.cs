@@ -100,7 +100,7 @@ namespace KAVS.World
 
         void OnDisable()
         {
-            Clear();
+            Clear(true);
             DestroyPlayerDisplacer();
             ReleaseTextureCopies();
             ReleaseRuntimeMaterials();
@@ -304,10 +304,12 @@ namespace KAVS.World
 
         void LateUpdate()
         {
+            PumpTileReleases();
+
             if (terrain == null || !terrain.isActiveAndEnabled || !terrain.IsGrassSourceReady)
             {
-                if (tiles.Count > 0 || pending.Count > 0)
-                    Clear();
+                if (tiles.Count > 0 || pending.Count > 0 || pendingRelease.Count > 0)
+                    Clear(false);
                 return;
             }
 
@@ -320,7 +322,6 @@ namespace KAVS.World
                 return;
 
             Unload(camera.transform.position, PresetRadius[graphicsPreset]);
-            PumpTileReleases();
             UpdateTileLod(camera.transform.position, PresetRadius[graphicsPreset]);
         }
 
@@ -334,7 +335,7 @@ namespace KAVS.World
                 matrix == worldMatrix)
                 return;
 
-            Clear();
+            Clear(false);
             ReleaseTextureCopies();
 
             worldVersion = terrain.WorldVersion;
@@ -766,20 +767,32 @@ namespace KAVS.World
             return Vector2.Distance(p, nearest);
         }
 
-        void Clear()
+        void Clear(bool immediate)
         {
             foreach (Pending item in pending.Values)
                 DisposePending(item);
             pending.Clear();
 
             foreach (Tile tile in tiles.Values)
-                DestroyTile(tile);
+            {
+                if (immediate)
+                    DestroyTile(tile);
+                else
+                {
+                    if (tile.renderer != null)
+                        tile.renderer.SetPointLODFactor(0f);
+                    pendingRelease.Enqueue(tile);
+                }
+            }
             tiles.Clear();
 
-            // A world/preset reset is a controlled lifecycle boundary; release retained
-            // inactive renderers too rather than carrying buffers into the new generation.
-            while (pendingRelease.Count > 0)
-                DestroyTile(pendingRelease.Dequeue());
+            if (immediate)
+            {
+                // Component teardown releases everything synchronously; normal streaming
+                // and world rebuilds drain this queue one renderer per frame.
+                while (pendingRelease.Count > 0)
+                    DestroyTile(pendingRelease.Dequeue());
+            }
 
             scratch.Clear();
         }
