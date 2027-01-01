@@ -42,7 +42,8 @@ KAVS job пишет исходную раскладку vendor `PointGrassCommon
 - `PGDemo_MeshBlades.mat`.
 
 Начальные параметры взяты из sample scene Point Grass Renderer:
-- 10 кандидатов на квадратный метр до маски покрытия;
+- целевая плотность 10 точек/м² на полностью покрытой горизонтальной поверхности;
+- candidate buffer рассчитывается с запасом `1 / minimumUpDot`, а вероятность приёма компенсирует уклон — это приближает распределение по реальной площади, как в Terrain path vendor-пака;
 - density cutoff 0.25;
 - минимальный dot нормали к Up 0.70;
 - length mapping 0.3104456–1.0;
@@ -52,7 +53,7 @@ KAVS job пишет исходную раскладку vendor `PointGrassCommon
 
 ## Streaming и LOD
 
-Один активный Terrain chunk (64 × 64 м по текущей конфигурации мира) получает свой PointGrassRenderer child. Job строит точки в локальных координатах chunk и публикует только готовый результат, если TerrainData всё ещё соответствует тому же chunk.
+Один активный Terrain chunk (64 × 64 м по текущей конфигурации мира) получает свой PointGrassRenderer child. Job строит точки в локальных координатах chunk и публикует только готовый результат, если TerrainData всё ещё соответствует тому же chunk. При двух mesh variants активный chunk обычно создаёт до двух instanced draw submissions — по одному на mesh buffer; это заметно меньше старой схемы с 16 отдельными 16-метровыми blade tiles на каждый Terrain chunk, но фактическое количество в кадре зависит от видимых/загруженных чанков.
 
 Graphics preset задаёт радиус 28 / 40 / 55 / 75 м и density multiplier 0.5 / 0.7 / 1.0 / 1.15. По мере удаления KAVS снижает `pointLODFactor` renderer с 1.0 до 0.18, затем удаляет чанк за пределами unload hysteresis.
 
