@@ -144,13 +144,24 @@ namespace KAVS.World
             float weightSum = 0f;
             for (int i = 0; i < count; i++)
             {
-                if (profile.bladeMeshes[i] == null || profile.bladeMaterials[i] == null)
+                Mesh mesh = profile.bladeMeshes[i];
+                Material material = profile.bladeMaterials[i];
+                float weight = profile.meshDensityWeights[i];
+
+                if (mesh == null || material == null || material.shader == null ||
+                    mesh.subMeshCount < 1 || !material.shader.isSupported)
                 {
-                    Debug.LogError("[KAVS Point Grass] A blade mesh or material reference is missing at index " + i + ".", this);
+                    Debug.LogError("[KAVS Point Grass] Blade mesh or supported material shader is missing at index " + i + ".", this);
                     return false;
                 }
 
-                weightSum += Mathf.Max(0f, profile.meshDensityWeights[i]);
+                if (!IsFinite(weight) || weight < 0f)
+                {
+                    Debug.LogError("[KAVS Point Grass] Mesh density weight is invalid at index " + i + ".", this);
+                    return false;
+                }
+
+                weightSum += weight;
             }
 
             if (weightSum <= 0f ||
@@ -158,7 +169,9 @@ namespace KAVS.World
                 !IsFinite(profile.densityCutoff) || profile.densityCutoff < 0f || profile.densityCutoff >= 1f ||
                 !IsFinite(profile.minimumUpDot) || profile.minimumUpDot < 0.5f || profile.minimumUpDot > 1f ||
                 !IsFinite(profile.lengthMapping.x) || !IsFinite(profile.lengthMapping.y) ||
-                profile.lengthMapping.x <= 0f || profile.lengthMapping.y < profile.lengthMapping.x)
+                profile.lengthMapping.x <= 0f || profile.lengthMapping.y < profile.lengthMapping.x ||
+                !IsFinite(profile.maximumBladeHeight) || profile.maximumBladeHeight <= 0f ||
+                !IsFinite(profile.windBoundsPadding) || profile.windBoundsPadding < 0.5f)
             {
                 Debug.LogError("[KAVS Point Grass] Profile density, slope or length settings are invalid.", this);
                 return false;
