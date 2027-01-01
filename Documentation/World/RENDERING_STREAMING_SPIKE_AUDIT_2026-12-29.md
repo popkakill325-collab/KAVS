@@ -2,7 +2,7 @@
 **Date:** 2026-12-29  
 **Branch:** `work/tree-lods-2026-12-29`  
 **Source baseline:** `97c2c763ec16760e3a1f925292c1f075966ba53b` plus the current branch's tree LOD and chopping fixes.  
-**Status:** Source audit and one allocation fix committed; Unity capture still required for final root-cause attribution.
+**Status:** Historical source audit and one allocation fix committed; Unity capture was still required for final root-cause attribution. The grass backend was later replaced by Point Grass Renderer in `work/point-grass-renderer-integration-2027-01-02`; its counts and costs below describe the previous KAVS grass renderer, not the current branch.
 
 ## User-observed baseline
 
