@@ -27,6 +27,8 @@ namespace KAVS.World.Trees.Editor
             public List<string> tags = new List<string>();
             public List<string> collectionIds = new List<string>();
             public bool favorite;
+            public string modelAssetPath;
+            public string modelAssetGuid;
             public long createdUtcTicks;
             public long updatedUtcTicks;
         }
@@ -41,7 +43,7 @@ namespace KAVS.World.Trees.Editor
         [Serializable]
         private sealed class LibraryFile
         {
-            public int version = 4;
+            public int version = 5;
             public List<LibraryEntry> entries = new List<LibraryEntry>();
             public List<LibraryCollection> collections = new List<LibraryCollection>();
             public List<string> activeIds = new List<string>();
@@ -154,6 +156,28 @@ namespace KAVS.World.Trees.Editor
                 { "Selected variant", "Выбранный вариант" },
                 { "Library ID", "ID записи" },
                 { "Remove from Library", "Удалить из библиотеки" },
+                { "Saved model", "Сохранённая модель" },
+                { "This Library entry is a procedural preset. Build a standalone prefab to save its model and LOD assets in the project.", "Эта запись библиотеки является процедурным пресетом. Создайте отдельный prefab, чтобы сохранить модель и LOD-ассеты в проекте." },
+                { "Create model from preset", "Создать модель из пресета" },
+                { "Rebuild model", "Пересобрать модель" },
+                { "Delete model asset", "Удалить модель" },
+                { "Saved prefab", "Сохранённый prefab" },
+                { "No model asset has been generated for this variant yet.", "Для этого варианта ещё не создан модельный ассет." },
+                { "Model asset saved.", "Модельный ассет сохранён." },
+                { "Model asset deleted.", "Модельный ассет удалён." },
+                { "Model asset could not be saved: ", "Не удалось сохранить модельный ассет: " },
+                { "The preset was removed, but its model is still referenced and was kept: ", "Пресет удалён, но модель используется внешними ассетами и сохранена: " },
+                { "Build selection", "Состав сборки" },
+                { "Build input is the same eight-slot selection as Active Set. Choose each source variant here or in Active Set; both views stay synchronized.", "Сборка использует те же восемь слотов, что и Active Set. Выбирайте исходные варианты здесь или в Active Set — оба раздела синхронизированы." },
+                { "Build slot ", "Слот сборки " },
+                { "Build selection saved.", "Состав сборки сохранён." },
+                { "Build will bake these eight selected source variants.", "Сборка создаст модели из этих восьми выбранных исходных вариантов." },
+                { "Preset and standalone model saved.", "Пресет и отдельная модель сохранены." },
+                { "Preset saved; model generation failed: ", "Пресет сохранён; генерация модели завершилась ошибкой: " },
+                { "Library could not be saved. No model asset was generated.", "Не удалось сохранить библиотеку. Модельный ассет не создавался." },
+                { "Remove this preset and its generated model? Referenced model assets will be preserved.", "Удалить этот пресет и его модель? Модели, используемые другими ассетами, будут сохранены." },
+                { "Remove preset", "Удалить пресет" },
+                { "Cleanup also checks obsolete standalone Library models. Current Library models and externally referenced assets are protected.", "Очистка также проверяет старые отдельные модели библиотеки. Текущие модели и ассеты с внешними ссылками защищены." },
                 { "This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", "Этот вариант назначен в активном наборе. Сначала замените его в слоте, затем удаляйте из библиотеки." },
                 { "Runtime Active Set", "Активный игровой набор" },
                 { "The world generator uses eight stable slots: one for each regular species and two for Palm. Change the selected source variant without duplicating ordinary species.", "Генератор мира использует восемь фиксированных слотов: по одному для обычных пород и два для пальмы. Обычные породы не дублируются." },
@@ -1450,6 +1474,172 @@ namespace KAVS.World.Trees.Editor
             foreach (string id in ids) ReleaseLibraryThumbnail(id);
         }
 
+        private void DrawLibraryModelAssetControls(LibraryEntry entry)
+        {
+            LabelField("Saved model", EditorStyles.boldLabel);
+            string modelPath = ResolveLibraryModelAssetPath(entry);
+            GameObject prefab = string.IsNullOrEmpty(modelPath)
+                ? null
+                : AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+
+            if (prefab == null)
+            {
+                HelpBox("This Library entry is a procedural preset. Build a standalone prefab to save its model and LOD assets in the project.",
+                    MessageType.Info);
+                HelpBox("No model asset has been generated for this variant yet.", MessageType.Warning);
+            }
+            else
+            {
+                ObjectField("Saved prefab", prefab, typeof(GameObject), false);
+                LabelField("Asset path", modelPath, EditorStyles.miniLabel);
+                if (Button(IsRussian ? "Выбрать prefab в Project" : "Ping prefab"))
+                {
+                    EditorGUIUtility.PingObject(prefab);
+                    Selection.activeObject = prefab;
+                }
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (Button(prefab == null ? "Create model from preset" : "Rebuild model",
+                        GUILayout.Height(24f)))
+                {
+                    if (RebuildLibraryModelAsset(entry, entry.settings, out string error))
+                        statusMessage = "Model asset saved.";
+                    else
+                        statusMessage = "Model asset could not be saved: " + error;
+                }
+
+                using (new EditorGUI.DisabledScope(prefab == null))
+                {
+                    if (Button("Delete model asset", GUILayout.Height(24f)))
+                    {
+                        if (DisplayDialog("Delete saved model?",
+                                "Delete the standalone prefab and all generated LOD/material assets for this variant? External references are checked first.",
+                                "Delete model", "Cancel"))
+                        {
+                            string previousPath = entry.modelAssetPath;
+                            string previousGuid = entry.modelAssetGuid;
+                            entry.modelAssetPath = string.Empty;
+                            entry.modelAssetGuid = string.Empty;
+                            if (!SaveLibrary())
+                            {
+                                entry.modelAssetPath = previousPath;
+                                entry.modelAssetGuid = previousGuid;
+                                statusMessage = "Library save failed. The model asset was not deleted.";
+                            }
+                            else if (!TreeKitBuilder.DeleteLibraryModelAsset(modelPath, out string deleteMessage))
+                            {
+                                entry.modelAssetPath = previousPath;
+                                entry.modelAssetGuid = previousGuid;
+                                SaveLibrary();
+                                statusMessage = deleteMessage;
+                            }
+                            else
+                            {
+                                statusMessage = "Model asset deleted.";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static string ResolveLibraryModelAssetPath(LibraryEntry entry)
+        {
+            if (entry == null)
+                return string.Empty;
+
+            if (!string.IsNullOrEmpty(entry.modelAssetGuid))
+            {
+                string guidPath = AssetDatabase.GUIDToAssetPath(entry.modelAssetGuid);
+                if (!string.IsNullOrEmpty(guidPath))
+                    return guidPath.Replace('\\', '/');
+            }
+
+            return string.IsNullOrEmpty(entry.modelAssetPath)
+                ? string.Empty
+                : entry.modelAssetPath.Replace('\\', '/');
+        }
+
+        private List<string> GetLibraryModelPaths()
+        {
+            var paths = new List<string>();
+            if (library == null || library.entries == null)
+                return paths;
+
+            foreach (LibraryEntry entry in library.entries)
+            {
+                string path = ResolveLibraryModelAssetPath(entry);
+                if (!string.IsNullOrEmpty(path) &&
+                    AssetDatabase.LoadAssetAtPath<GameObject>(path) != null)
+                    paths.Add(path);
+            }
+            return paths;
+        }
+
+        private static bool TryBuildLibraryModelAsset(
+            TreeSettings sourceSettings, string entryId,
+            out string prefabPath, out string prefabGuid, out string error)
+        {
+            prefabPath = string.Empty;
+            prefabGuid = string.Empty;
+            GameObject prefab = TreeKitBuilder.BuildLibraryVariant(
+                sourceSettings, entryId, out prefabPath, out error);
+            if (prefab == null)
+                return false;
+
+            prefabPath = AssetDatabase.GetAssetPath(prefab);
+            prefabGuid = AssetDatabase.AssetPathToGUID(prefabPath);
+            if (string.IsNullOrEmpty(prefabPath) || string.IsNullOrEmpty(prefabGuid))
+            {
+                error = "Unity did not return a stable asset path and GUID for the generated prefab.";
+                if (!string.IsNullOrEmpty(prefabPath))
+                    TreeKitBuilder.DeleteLibraryModelAsset(prefabPath, out _);
+                prefabPath = string.Empty;
+                prefabGuid = string.Empty;
+                return false;
+            }
+            return true;
+        }
+
+        private bool RebuildLibraryModelAsset(
+            LibraryEntry entry, TreeSettings sourceSettings, out string error)
+        {
+            error = string.Empty;
+            if (entry == null || entry.settings == null || sourceSettings == null)
+            {
+                error = "The Library entry or its settings are missing.";
+                return false;
+            }
+
+            if (!TryBuildLibraryModelAsset(sourceSettings, entry.id,
+                    out string nextPath, out string nextGuid, out error))
+                return false;
+
+            TreeSettings previousSettings = entry.settings.Clone();
+            string previousPath = entry.modelAssetPath;
+            string previousGuid = entry.modelAssetGuid;
+            long previousUpdated = entry.updatedUtcTicks;
+
+            entry.settings = sourceSettings.Clone();
+            entry.modelAssetPath = nextPath;
+            entry.modelAssetGuid = nextGuid;
+            entry.updatedUtcTicks = DateTime.UtcNow.Ticks;
+            if (!SaveLibrary())
+            {
+                entry.settings = previousSettings;
+                entry.modelAssetPath = previousPath;
+                entry.modelAssetGuid = previousGuid;
+                entry.updatedUtcTicks = previousUpdated;
+                TreeKitBuilder.DeleteLibraryModelAsset(nextPath, out _);
+                error = "The Library file could not be updated; the previous preset and model reference were restored.";
+                return false;
+            }
+
+            return true;
+        }
+
         private void DrawSelectedLibraryDetails(LibraryEntry selectedEntry)
         {
             LabelField(IsRussian ? "СВОЙСТВА ВАРИАНТА" : "VARIANT PROPERTIES",
@@ -1485,6 +1675,9 @@ namespace KAVS.World.Trees.Editor
                 DrawSelectedEntryTagAssignments(selectedEntry);
                 DrawSelectedEntryCollectionAssignments(selectedEntry);
 
+                EditorGUILayout.Space(10f);
+                DrawLibraryModelAssetControls(selectedEntry);
+
                 EditorGUILayout.Space(14f);
                 EditorGUILayout.LabelField(GUIContent.none, GUI.skin.horizontalSlider,
                     GUILayout.Height(1f));
@@ -1518,10 +1711,26 @@ namespace KAVS.World.Trees.Editor
                             IsRussian ? "Отмена" : "Cancel");
                         if (confirmed)
                         {
+                            int entryIndex = library.entries.IndexOf(selectedEntry);
+                            string modelPath = ResolveLibraryModelAssetPath(selectedEntry);
                             ReleaseLibraryThumbnail(selectedEntry.id);
-                            library.entries.Remove(selectedEntry);
+                            library.entries.RemoveAt(entryIndex);
                             selectedLibraryId = null;
-                            SaveLibrary();
+                            if (!SaveLibrary())
+                            {
+                                library.entries.Insert(entryIndex, selectedEntry);
+                                selectedLibraryId = selectedEntry.id;
+                                statusMessage = "Library save failed. The preset and its model reference were restored.";
+                            }
+                            else if (!string.IsNullOrEmpty(modelPath) &&
+                                     !TreeKitBuilder.DeleteLibraryModelAsset(modelPath, out string deleteMessage))
+                            {
+                                statusMessage = "The preset was removed, but its model is still referenced and was kept: " + deleteMessage;
+                            }
+                            else
+                            {
+                                statusMessage = "Preset removed from Library.";
+                            }
                         }
                     }
                     GUI.backgroundColor = previousBackground;
@@ -1720,14 +1929,38 @@ namespace KAVS.World.Trees.Editor
                             HelpBox("This species has no library entries.", MessageType.Warning);
                             if (Button("Create default variant"))
                             {
+                                var addedEntries = new List<LibraryEntry>();
+                                List<string> previousActiveIds = new List<string>(library.activeIds);
                                 for (int slot = 0; slot < slotsForSpecies; slot++)
                                 {
                                     int seed = slot == 0 ? 3 : 11;
                                     LibraryEntry added = AddLibraryEntry(TreeSettings.Default(species, seed));
                                     int activeIndex = ForestLayout.GetVariantIndex(species, slot);
                                     if (added != null && activeIndex >= 0 && activeIndex < library.activeIds.Count)
+                                    {
                                         library.activeIds[activeIndex] = added.id;
+                                        addedEntries.Add(added);
+                                    }
                                 }
+
+                                if (!SaveLibrary())
+                                {
+                                    foreach (LibraryEntry added in addedEntries)
+                                        library.entries.Remove(added);
+                                    library.activeIds = previousActiveIds;
+                                    statusMessage = "Library could not be saved. Default variants were rolled back.";
+                                }
+                                else
+                                {
+                                    int failedModels = 0;
+                                    foreach (LibraryEntry added in addedEntries)
+                                        if (!RebuildLibraryModelAsset(added, added.settings, out _))
+                                            failedModels++;
+                                    statusMessage = failedModels == 0
+                                        ? "Preset and standalone model saved."
+                                        : "Default presets were saved, but " + failedModels + " model asset(s) failed to generate.";
+                                }
+
                                 variants = GetLibraryVariants(species);
                                 changed = true;
                             }
@@ -1797,9 +2030,86 @@ namespace KAVS.World.Trees.Editor
                 HelpBox(statusMessage, MessageType.None);
         }
 
+        private void DrawBuildSelectionPanel()
+        {
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                LabelField("Build selection", EditorStyles.boldLabel);
+                HelpBox("Build input is the same eight-slot selection as Active Set. Choose each source variant here or in Active Set; both views stay synchronized.",
+                    MessageType.Info);
+
+                if (library == null || library.activeIds == null ||
+                    library.activeIds.Count != ForestLayout.VariantCount)
+                {
+                    HelpBox("Active Set must contain exactly " + ForestLayout.VariantCount +
+                        " ordered slots before Build selection can be edited.", MessageType.Warning);
+                    return;
+                }
+
+                bool changed = false;
+                bool saveFailed = false;
+                using (new EditorGUI.DisabledScope(Application.isPlaying))
+                {
+                    for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
+                    {
+                        TreeSpecies species = (TreeSpecies)speciesIndex;
+                        List<LibraryEntry> variants = GetLibraryVariants(species);
+                        int slotsForSpecies = ForestLayout.VariantCountForSpecies(species);
+                        for (int slot = 0; slot < slotsForSpecies; slot++)
+                        {
+                            int activeIndex = ForestLayout.GetVariantIndex(species, slot);
+                            using (new EditorGUILayout.HorizontalScope())
+                            {
+                                EditorGUILayout.LabelField(Tr("Build slot ") + (activeIndex + 1) + " · " +
+                                    SpeciesLabel(species), EditorStyles.miniBoldLabel, GUILayout.Width(190f));
+
+                                if (variants.Count == 0)
+                                {
+                                    EditorGUILayout.LabelField(IsRussian ? "Нет вариантов" : "No variants");
+                                    continue;
+                                }
+
+                                string activeId = library.activeIds[activeIndex];
+                                int selected = FindVariantIndex(variants, activeId);
+                                var labels = new string[variants.Count];
+                                for (int i = 0; i < variants.Count; i++)
+                                    labels[i] = FormatEntry(variants[i]);
+
+                                int next = EditorGUILayout.Popup(Mathf.Max(0, selected), labels);
+                                if (next != selected && next >= 0 && next < variants.Count)
+                                {
+                                    string previousId = library.activeIds[activeIndex];
+                                    library.activeIds[activeIndex] = variants[next].id;
+                                    if (SaveLibrary())
+                                    {
+                                        selectedLibraryId = variants[next].id;
+                                        changed = true;
+                                    }
+                                    else
+                                    {
+                                        library.activeIds[activeIndex] = previousId;
+                                        saveFailed = true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (saveFailed)
+                    HelpBox("Library save failed. The previous Build selection was restored.", MessageType.Error);
+                else if (changed)
+                    statusMessage = "Build selection saved.";
+
+                HelpBox("Build will bake these eight selected source variants.", MessageType.None);
+            }
+        }
+
         private void DrawRuntimePanel()
         {
             LabelField(IsRussian ? "Сборка и проверка" : "Build and verification", EditorStyles.largeLabel);
+            DrawBuildSelectionPanel();
+            EditorGUILayout.Space(5f);
             bool valid = TryGetActiveVariants(out _, out string validation);
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
@@ -1905,7 +2215,7 @@ namespace KAVS.World.Trees.Editor
             EditorGUILayout.Space(7f);
             LabelField("Legacy asset cleanup", EditorStyles.boldLabel);
             HelpBox(
-                "The audit is restricted to the old KAVS ForestKit folder and obsolete versioned KAVS Tree Kit builds. Other project folders and external reference packages are not scanned for deletion.",
+                "The audit scans obsolete versioned runtime builds and standalone Library model generations. Current Library model references and any generation used by an external asset are protected.",
                 MessageType.None);
 
             using (new EditorGUI.DisabledScope(Application.isPlaying))
@@ -1985,7 +2295,8 @@ namespace KAVS.World.Trees.Editor
                                     "Delete selected", "Cancel");
                                 if (confirm)
                                 {
-                                    int deleted = TreeKitBuilder.DeleteSafeGroups(cleanupReport, cleanupSelection);
+                                    int deleted = TreeKitBuilder.DeleteSafeGroups(
+                                        cleanupReport, cleanupSelection, GetLibraryModelPaths());
                                     cleanupSelection.Clear();
                                     statusMessage = Tr("Removed ") + deleted + " " + Tr("assets from selected obsolete generations.");
                                     AnalyzeCleanup();
@@ -2086,7 +2397,7 @@ namespace KAVS.World.Trees.Editor
 
         private void AnalyzeCleanup()
         {
-            cleanupReport = TreeKitBuilder.AnalyzeCleanup();
+            cleanupReport = TreeKitBuilder.AnalyzeCleanup(GetLibraryModelPaths());
             cleanupSelection.Clear();
             cleanupCompleted = string.IsNullOrEmpty(cleanupReport.blockingMessage) &&
                                cleanupReport.safeGroups.Count == 0;
@@ -2490,7 +2801,7 @@ namespace KAVS.World.Trees.Editor
                     return;
                 }
 
-                if (library.version > 4)
+                if (library.version > 5)
                 {
                     BlockLibraryLoad("This Tree Studio Library was written by a newer version (v" +
                                      library.version + "). Update KAVS before editing it. The original file was left untouched.");
@@ -2619,7 +2930,7 @@ namespace KAVS.World.Trees.Editor
                 if (entry.updatedUtcTicks <= 0) entry.updatedUtcTicks = entry.createdUtcTicks;
             }
 
-            library.version = 4;
+            library.version = 5;
             library.activeSpeciesMask &= TreeKit.FullSpeciesMask;
             SaveLibrary();
             if (FindLibraryEntry(selectedLibraryId) == null && library.entries.Count > 0)
@@ -2773,12 +3084,12 @@ namespace KAVS.World.Trees.Editor
             Debug.LogError("[KAVS Tree Studio] " + reason);
         }
 
-        private void SaveLibrary()
+        private bool SaveLibrary()
         {
             if (library == null || libraryLoadBlocked || Application.isPlaying)
-                return;
+                return false;
 
-            library.version = 4;
+            library.version = 5;
             string temporaryPath = LibraryFullPath + ".tmp";
             try
             {
@@ -2793,6 +3104,7 @@ namespace KAVS.World.Trees.Editor
                     File.Replace(temporaryPath, LibraryFullPath, null);
                 else
                     File.Move(temporaryPath, LibraryFullPath);
+                return true;
             }
             catch (Exception exception)
             {
@@ -2808,6 +3120,7 @@ namespace KAVS.World.Trees.Editor
 
                 Debug.LogError("[KAVS Tree Studio] Failed to save " + LibraryPath + ".\n" + exception);
                 statusMessage = "Library save failed. The previous Library file was kept when possible. Check file permissions and the Unity Console.";
+                return false;
             }
         }
 
@@ -2856,25 +3169,28 @@ namespace KAVS.World.Trees.Editor
 
             bool active = IsActiveLibraryEntry(selected.id);
             string warning = active
-                ? "This variant is assigned to the Active Set. The saved design changes immediately in the Library, but the game will continue using the baked Kit until you build again."
-                : "This updates the saved Library variant in place. Existing baked runtime assets are unchanged until you build the Active Set.";
+                ? "This variant is assigned to the Active Set. Its Library preset and standalone prefab will be updated; the runtime Kit changes only after you bake and import again."
+                : "This updates the Library preset and its standalone prefab. Existing runtime generations remain unchanged.";
             if (!DisplayDialog("Update " + FormatEntry(selected) + "?", warning,
                     "Update Library variant", "Cancel"))
                 return;
 
-            selected.settings = settings.Clone();
-            selected.updatedUtcTicks = DateTime.UtcNow.Ticks;
+            if (!RebuildLibraryModelAsset(selected, settings.Clone(), out string error))
+            {
+                statusMessage = "Library variant was not updated: " + error;
+                return;
+            }
+
             selectedActiveSlot = -1;
-            SaveLibrary();
             dirty = true;
             statusMessage = active
-                ? "Library variant updated. Rebuild the Active Set to publish this change to the next Play Mode."
-                : "Library variant updated in place.";
+                ? "Library preset and model updated. Bake and import the Active Set to publish it to the next Play Mode."
+                : "Library preset and standalone model updated.";
         }
 
         private void AddCurrentDesignToLibrary()
         {
-            if (Application.isPlaying)
+            if (Application.isPlaying || library == null)
                 return;
 
             foreach (LibraryEntry existing in library.entries)
@@ -2884,18 +3200,44 @@ namespace KAVS.World.Trees.Editor
                 if (JsonUtility.ToJson(existing.settings) == JsonUtility.ToJson(settings))
                 {
                     selectedLibraryId = existing.id;
-                    statusMessage = "This exact design already exists in the Library.";
+                    string existingPath = ResolveLibraryModelAssetPath(existing);
+                    if (string.IsNullOrEmpty(existingPath) ||
+                        AssetDatabase.LoadAssetAtPath<GameObject>(existingPath) == null)
+                    {
+                        if (RebuildLibraryModelAsset(existing, existing.settings, out string rebuildError))
+                            statusMessage = "Model asset saved.";
+                        else
+                            statusMessage = "Model asset could not be saved: " + rebuildError;
+                    }
+                    else
+                    {
+                        statusMessage = "This exact preset and its model already exist in the Library.";
+                    }
                     return;
                 }
             }
 
             LibraryEntry added = AddLibraryEntry(settings);
-            selectedLibraryId = added != null ? added.id : null;
+            if (added == null)
+            {
+                statusMessage = "Could not add the preview design to the Library.";
+                return;
+            }
+
+            selectedLibraryId = added.id;
             selectedActiveSlot = -1;
-            SaveLibrary();
-            statusMessage = added != null
-                ? "Saved " + FormatEntry(added) + " to the external Workshop Library."
-                : "Could not add the preview design to the Library.";
+            if (!SaveLibrary())
+            {
+                library.entries.Remove(added);
+                selectedLibraryId = null;
+                statusMessage = "Library could not be saved. No model asset was generated.";
+                return;
+            }
+
+            if (RebuildLibraryModelAsset(added, added.settings, out string modelError))
+                statusMessage = "Preset and standalone model saved.";
+            else
+                statusMessage = "Preset saved; model generation failed: " + modelError;
         }
 
         private LibraryEntry FindLibraryEntry(string id)
