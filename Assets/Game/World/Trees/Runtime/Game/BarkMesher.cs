@@ -30,6 +30,8 @@ namespace KAVS.World.Trees
             public Limb limb;
             public int index;
             public Vector3[] points;
+            public Vector3[] tangents;
+            public Vector3[] frameNormals;
             public float[] radii;
             public float[] parameters;
             public float[] arcLengths;
@@ -79,6 +81,8 @@ namespace KAVS.World.Trees
                     limb = limb,
                     index = i,
                     points = new Vector3[curveSteps + 1],
+                    tangents = new Vector3[curveSteps + 1],
+                    frameNormals = new Vector3[curveSteps + 1],
                     radii = new float[curveSteps + 1],
                     parameters = new float[curveSteps + 1],
                     arcLengths = new float[curveSteps + 1]
@@ -96,6 +100,7 @@ namespace KAVS.World.Trees
                     if (s > 0) curve.length += Vector3.Distance(curve.points[s - 1], p);
                     curve.arcLengths[s] = curve.length;
                 }
+                BuildCurveFrames(curve);
 
                 float flare = limb.level == 0 ? 2.2f : 1.1f;
                 float expansion = curve.maxRadius * flare + cellSize * 2.5f;
@@ -361,11 +366,7 @@ namespace KAVS.World.Trees
             if (normal.sqrMagnitude < 0.5f) normal = (p - centre).normalized;
             if (normal.sqrMagnitude < 0.5f) normal = Vector3.up;
 
-            float t0 = Mathf.Max(0f, t - 0.02f), t1 = Mathf.Min(1f, t + 0.02f);
-            Vector3 tangent = (limb.Point(t1) - limb.Point(t0)).normalized;
-            if (tangent.sqrMagnitude < 0.5f) tangent = Vector3.up;
-            Vector3 frameNormal = TreeMath.Perpendicular(tangent);
-            Vector3 binormal = Vector3.Cross(frameNormal, tangent).normalized;
+            CurveFrame(curve, t, out Vector3 tangent, out Vector3 frameNormal, out Vector3 binormal);
             Vector3 radial = p - centre;
             radial = (radial - tangent * Vector3.Dot(radial, tangent)).normalized;
             if (radial.sqrMagnitude < 0.5f) radial = frameNormal;
@@ -517,6 +518,63 @@ namespace KAVS.World.Trees
                 }
             }
             return best;
+        }
+
+        /// <summary>
+        /// Build a rotation-minimising frame along the sampled Bezier. Recomputing a
+        /// perpendicular from world-up at every point introduces a hard basis switch when
+        /// the tangent crosses the near-vertical threshold; bark UVs and normal-map tangents
+        /// then appear to spin around an otherwise smooth branch.
+        /// </summary>
+        private static void BuildCurveFrames(CurveData curve)
+        {
+            int count = curve.points.Length;
+            for (int i = 0; i < count; i++)
+            {
+                int before = Mathf.Max(0, i - 1);
+                int after = Mathf.Min(count - 1, i + 1);
+                Vector3 tangent = (curve.points[after] - curve.points[before]).normalized;
+                if (tangent.sqrMagnitude < 0.5f)
+                    tangent = i > 0 ? curve.tangents[i - 1] : Vector3.up;
+                curve.tangents[i] = tangent;
+            }
+
+            curve.frameNormals[0] = TreeMath.Perpendicular(curve.tangents[0]);
+            for (int i = 1; i < count; i++)
+            {
+                Vector3 previousTangent = curve.tangents[i - 1];
+                Vector3 tangent = curve.tangents[i];
+                Vector3 normal = curve.frameNormals[i - 1];
+                Vector3 axis = Vector3.Cross(previousTangent, tangent);
+                float sin = axis.magnitude;
+                float cos = Mathf.Clamp(Vector3.Dot(previousTangent, tangent), -1f, 1f);
+
+                if (sin > 1e-5f)
+                {
+                    axis /= sin;
+                    normal = normal * cos + Vector3.Cross(axis, normal) * sin +
+                             axis * Vector3.Dot(axis, normal) * (1f - cos);
+                }
+
+                normal = (normal - tangent * Vector3.Dot(normal, tangent)).normalized;
+                if (normal.sqrMagnitude < 0.5f)
+                    normal = TreeMath.Perpendicular(tangent);
+                curve.frameNormals[i] = normal;
+            }
+        }
+
+        private static void CurveFrame(CurveData curve, float t,
+            out Vector3 tangent, out Vector3 normal, out Vector3 binormal)
+        {
+            float sample = Mathf.Clamp01(t) * (curve.tangents.Length - 1);
+            int index = Mathf.Min(curve.tangents.Length - 2, Mathf.FloorToInt(sample));
+            float blend = sample - index;
+            tangent = Vector3.Lerp(curve.tangents[index], curve.tangents[index + 1], blend).normalized;
+            normal = Vector3.Lerp(curve.frameNormals[index], curve.frameNormals[index + 1], blend);
+            normal = (normal - tangent * Vector3.Dot(normal, tangent)).normalized;
+            if (normal.sqrMagnitude < 0.5f)
+                normal = TreeMath.Perpendicular(tangent);
+            binormal = Vector3.Cross(normal, tangent).normalized;
         }
 
         private static float CurveArcLength(CurveData curve, float t)
