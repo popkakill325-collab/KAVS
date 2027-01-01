@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 
 using UnityEngine;
 
@@ -77,8 +76,14 @@ namespace MicahW.PointGrass {
         }
         
         // Public method to add the displacement buffer to the point grass shader
-        public void UpdatePropertyBlock(ref MaterialPropertyBlock block) {
-            // Set buffer data here
+        public void UpdatePropertyBlock(ref MaterialPropertyBlock block)
+        {
+            if (objectsBuffer == null)
+            {
+                block.SetInt(ID_ObjCount, 0);
+                return;
+            }
+
             block.SetBuffer(ID_ObjBuff, objectsBuffer);
             block.SetInt(ID_ObjCount, DisplacerCount);
         }
