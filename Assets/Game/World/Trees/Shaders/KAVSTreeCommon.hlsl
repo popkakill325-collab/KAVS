@@ -37,7 +37,13 @@ float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
     // Leaves look up their shadow well toward the sun: a crown shades itself as masses, not card by card.
     float3 shadowPos = positionWS + lightDirection * (leaf ? 0.35 : 0.1);
     Light sun = GetMainLight(TransformWorldToShadowCoord(shadowPos), positionWS, half4(1, 1, 1, 1));
-    float shadow = lerp(1.0, sun.shadowAttenuation, leaf ? shadowStrength : 0.85);
+    // Leaf cards are a dense volume. Fade their real-time shadow reception with distance,
+    // where shadow-map resolution and LOD blending otherwise create dark, disconnected patches.
+    // Bark keeps its previous shadow response.
+    float foliageDistance = distance(GetCameraPositionWS(), positionWS);
+    float foliageDistanceFade = 1.0 - smoothstep(42.0, 120.0, foliageDistance);
+    float foliageShadowWeight = shadowStrength * lerp(0.35, 1.0, foliageDistanceFade);
+    float shadow = lerp(1.0, sun.shadowAttenuation, leaf ? foliageShadowWeight : 0.85);
 
     // strong suns are capped so colours do not burn out; dim and tinted suns still work
     float3 tint = sun.color / max(1.0, max(sun.color.r, max(sun.color.g, sun.color.b)));
@@ -45,9 +51,12 @@ float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
 
     float ndl = dot(n, sun.direction);
     float lit = smoothstep(leaf ? -0.5 : -0.15, leaf ? 0.75 : 0.35, ndl) * shadow;
-    float3 color = albedo * lerp(float3(0.6, 0.68, 0.84), float3(1.08, 1.08, 1.08), lit) * tint;
-    color += albedo * max(SampleSH(n), 0.0) * 0.12;
-    color *= lerp(0.72, 1.0, ao);
+    // Foliage keeps a higher cool-shade floor and gentler AO than bark. This prevents
+    // lower/overlapping cards from collapsing into near-black layers under the watercolor grade.
+    float3 shadeBase = leaf ? float3(0.72, 0.78, 0.88) : float3(0.6, 0.68, 0.84);
+    float3 color = albedo * lerp(shadeBase, float3(1.08, 1.08, 1.08), lit) * tint;
+    color += albedo * max(SampleSH(n), 0.0) * (leaf ? 0.16 : 0.12);
+    color *= leaf ? lerp(0.84, 1.0, ao) : lerp(0.72, 1.0, ao);
 
     if (leaf)
     {
