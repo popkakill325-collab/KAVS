@@ -64,6 +64,7 @@ namespace KAVS.World
 
         readonly Dictionary<int2, Tile> tiles = new Dictionary<int2, Tile>();
         readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
+        readonly Queue<Tile> pendingRelease = new Queue<Tile>();
         readonly List<int2> scratch = new List<int2>();
         readonly Dictionary<int, Texture2D> textureCopies = new Dictionary<int, Texture2D>();
 
@@ -319,6 +320,7 @@ namespace KAVS.World
                 return;
 
             Unload(camera.transform.position, PresetRadius[graphicsPreset]);
+            PumpTileReleases();
             UpdateTileLod(camera.transform.position, PresetRadius[graphicsPreset]);
         }
 
@@ -722,8 +724,20 @@ namespace KAVS.World
                     continue;
 
                 tiles.Remove(scratch[i]);
-                DestroyTile(tile);
+                // Remove draw submissions immediately; release the vendor ComputeBuffers
+                // one renderer per frame to bound chunk-transition cleanup cost.
+                if (tile.renderer != null)
+                    tile.renderer.SetPointLODFactor(0f);
+                pendingRelease.Enqueue(tile);
             }
+        }
+
+        void PumpTileReleases()
+        {
+            if (pendingRelease.Count == 0)
+                return;
+
+            DestroyTile(pendingRelease.Dequeue());
         }
 
         void UpdateTileLod(Vector3 eye, float radius)
@@ -761,6 +775,12 @@ namespace KAVS.World
             foreach (Tile tile in tiles.Values)
                 DestroyTile(tile);
             tiles.Clear();
+
+            // A world/preset reset is a controlled lifecycle boundary; release retained
+            // inactive renderers too rather than carrying buffers into the new generation.
+            while (pendingRelease.Count > 0)
+                DestroyTile(pendingRelease.Dequeue());
+
             scratch.Clear();
         }
 
