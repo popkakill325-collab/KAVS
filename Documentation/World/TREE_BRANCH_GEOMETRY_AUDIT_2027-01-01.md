@@ -52,6 +52,19 @@ The spruce generator created a trunk mast and seven tiers of foliage masses, but
 - The tiered foliage silhouette and central mass generation remain intact.
 - The hierarchy regression now enforces minimum woody branch counts per species: Oak 7, Birch 5, Pine 7, Spruce 14, Acacia 9, Sakura 6. Palm remains on its separate frond pipeline and is excluded from woody branch count.
 
+### TREE-BRANCH-003 — Bark UV/tangent frame could rotate abruptly on near-vertical curves
+
+**Root cause**
+
+The implicit bark vertex mapper called `TreeMath.Perpendicular(tangent)` independently for every surface vertex. That helper switches its reference axis from world-up to world-right when the tangent crosses the near-vertical threshold. The bark geometry itself is not rotated by this operation, but the circumferential UV coordinate and normal-map tangent basis can jump around the limb, which can read as a twisted bark pattern.
+
+**Correction**
+
+- Each sampled Bezier curve now builds a rotation-minimising frame by parallel transport from one sample to the next.
+- Surface vertices interpolate that stable frame instead of independently selecting a world reference axis.
+- The extracted surface and authored centre-lines are unchanged; this corrects the bark UV/tangent orientation, not the physical branch trajectory.
+- The bark Harness additionally checks that every generated tangent remains finite and unit length.
+
 ## LOD follow-up after the spruce branch addition
 
 The first post-change CI run passed the 84 hierarchy cases, then correctly failed six spruce LOD2 cases: bark alone reached 752–840 triangles against the 700-triangle target. This happened because the newly added lower-tier branch roots were retained by the LOD2 branch filter, increasing the extracted bark surface. The regression was not hidden by changing the test limit. The spruce LOD2 sampling step was changed from 0.42 m to the existing 0.62 m far-grid value; Birch retains 0.42 m because its slim mast previously produced empty far meshes at the coarser step. LOD0/LOD1 resolution is unchanged. The adjustment passed CI run #917: 252 bark mesh cases, no topology/empty-mesh failures, and no LOD2 budget overages. Average bark-only counts are 2,770 / 1,080 / 326 triangles for LOD0/LOD1/LOD2. This is the CPU result only; the updated tangent-frame change is validated by a later run.
