@@ -65,6 +65,28 @@ public static class Program
                 limb.parentT < 0f || limb.parentT > 1f) return false;
             if (Vector3.Distance(limb.a, tree.limbs[limb.parentIndex].Point(limb.parentT)) > 0.001f)
                 return false;
+            if (!Finite(limb.r0) || !Finite(limb.r1) || limb.r0 <= 0f ||
+                limb.r1 <= 0f || limb.r1 > limb.r0)
+                return false;
+
+            // Every child curve must advance along its own start-to-end chord. Lateral
+            // curvature is allowed, but a branch must not reverse along the chord and hook
+            // back toward its attachment (the previous rise-clamped handles did this for
+            // branches whose target mass sat below the attachment).
+            Vector3 chord = limb.d - limb.a;
+            float chordLengthSq = chord.sqrMagnitude;
+            if (chordLengthSq > 1e-8f)
+            {
+                float previous = 0f;
+                for (int sample = 1; sample <= 20; sample++)
+                {
+                    float t = sample / 20f;
+                    float progress = Vector3.Dot(limb.Point(t) - limb.a, chord) / chordLengthSq;
+                    if (progress + 1e-4f < previous || progress < -1e-4f || progress > 1.0001f)
+                        return false;
+                    previous = progress;
+                }
+            }
         }
         return true;
     }
@@ -86,6 +108,7 @@ public static class Program
         return true;
     }
 
+    private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
     private static bool Near(float a, float b) => Math.Abs(a - b) <= 1e-6f;
     private static bool Near(Vector3 a, Vector3 b) => (a - b).sqrMagnitude <= 1e-12f;
 }
