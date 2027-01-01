@@ -46,10 +46,10 @@ Material:
     - _CutHeight: -1000
     - _Cutoff: 0.5
     - _ShadeScale: 1.25
-    - _ShadowStrength: 0.72
+    - _ShadowStrength: 0.36
     - _Translucency: 0.12
     - _UseAuthoredBark: 1
-    - _VolumeShading: 0.98
+    - _VolumeShading: 0.6
     - _WindAmount: 1
     m_Colors: []
   m_BuildTextureStacks: []
