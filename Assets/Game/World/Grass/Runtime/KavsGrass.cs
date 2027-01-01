@@ -593,6 +593,8 @@ namespace KAVS.World
             using var sample = ApplyMarker.Auto();
             pending.Remove(ready.key);
 
+            GameObject go = null;
+            bool published = false;
             try
             {
                 ready.handle.Complete();
@@ -611,7 +613,7 @@ namespace KAVS.World
                     PresetRadius[graphicsPreset] + terrain.chunkSize)
                     return true;
 
-                var go = new GameObject("Point Grass " + ready.key.x + " " + ready.key.y);
+                go = new GameObject("Point Grass " + ready.key.x + " " + ready.key.y);
                 go.layer = gameObject.layer;
                 go.transform.position = ready.terrainPosition;
                 go.transform.rotation = Quaternion.identity;
@@ -630,10 +632,7 @@ namespace KAVS.World
                     ready.localBounds);
 
                 if (!configured)
-                {
-                    Destroy(go);
                     return true;
-                }
 
                 renderer.SetBoundingBoxOffset(new Bounds(
                     Vector3.zero,
@@ -643,14 +642,15 @@ namespace KAVS.World
                         profile.windBoundsPadding * 2f)));
 
                 go.SetActive(true);
-                tiles[ready.key] = new Tile
+                tiles.Add(ready.key, new Tile
                 {
                     key = ready.key,
                     source = ready.source,
                     terrainPosition = ready.terrainPosition,
                     gameObject = go,
                     renderer = renderer
-                };
+                });
+                published = true;
             }
             catch (Exception exception)
             {
@@ -661,6 +661,12 @@ namespace KAVS.World
             }
             finally
             {
+                if (!published && go != null)
+                {
+                    go.SetActive(false);
+                    Destroy(go);
+                }
+
                 if (ready.points.IsCreated) ready.points.Dispose();
                 if (ready.outputCount.IsCreated) ready.outputCount.Dispose();
             }
