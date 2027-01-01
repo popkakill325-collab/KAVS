@@ -67,6 +67,9 @@ namespace KAVS.World
         readonly Queue<Tile> pendingRelease = new Queue<Tile>();
         readonly List<int2> scratch = new List<int2>();
         readonly Dictionary<int, Texture2D> textureCopies = new Dictionary<int, Texture2D>();
+        readonly Texture2D[] groundTextureSamples = new Texture2D[TerrainColor.LayerCount];
+        readonly Vector2[] groundLayerTileSizes = new Vector2[TerrainColor.LayerCount];
+        readonly Vector2[] groundLayerOffsets = new Vector2[TerrainColor.LayerCount];
 
         int worldVersion = -1;
         int graphicsPreset = -1;
@@ -511,19 +514,18 @@ namespace KAVS.World
             int alphaResolution,
             NativeArray<float4> destination)
         {
-            int layerCount = Mathf.Min(data.alphamapLayers, layers != null ? layers.Length : 0);
-            var samples = new Texture2D[layerCount];
-            var tileSizes = new Vector2[layerCount];
-            var offsets = new Vector2[layerCount];
+            int layerCount = Mathf.Min(
+                TerrainColor.LayerCount,
+                Mathf.Min(data.alphamapLayers, layers != null ? layers.Length : 0));
 
             for (int i = 0; i < layerCount; i++)
             {
                 TerrainLayer layer = layers[i];
-                samples[i] = layer != null ? GetTextureCopy(layer.diffuseTexture) : null;
-                tileSizes[i] = layer != null
+                groundTextureSamples[i] = layer != null ? GetTextureCopy(layer.diffuseTexture) : null;
+                groundLayerTileSizes[i] = layer != null
                     ? new Vector2(Mathf.Max(0.001f, layer.tileSize.x), Mathf.Max(0.001f, layer.tileSize.y))
                     : Vector2.one;
-                offsets[i] = layer != null ? layer.tileOffset : Vector2.zero;
+                groundLayerOffsets[i] = layer != null ? layer.tileOffset : Vector2.zero;
             }
 
             for (int z = 0; z < heightResolution; z++)
@@ -541,7 +543,7 @@ namespace KAVS.World
 
                     for (int layerIndex = 0; layerIndex < layerCount; layerIndex++)
                     {
-                        Texture2D texture = samples[layerIndex];
+                        Texture2D texture = groundTextureSamples[layerIndex];
                         if (texture == null)
                             continue;
 
@@ -550,8 +552,8 @@ namespace KAVS.World
                             continue;
 
                         Vector2 uv = new Vector2(
-                            localX / tileSizes[layerIndex].x + offsets[layerIndex].x,
-                            localZ / tileSizes[layerIndex].y + offsets[layerIndex].y);
+                            localX / groundLayerTileSizes[layerIndex].x + groundLayerOffsets[layerIndex].x,
+                            localZ / groundLayerTileSizes[layerIndex].y + groundLayerOffsets[layerIndex].y);
                         blended += texture.GetPixelBilinear(uv.x, uv.y) * weight;
                     }
 
