@@ -49,13 +49,13 @@ namespace KAVS.World
 
                 // The vendor distributes points against actual surface area. Candidates are
                 // pre-sized by 1/minimumUpDot, so this bounded probability restores that area ratio.
-                float density = math.saturate((cover - densityCutoff) / math.max(1f - densityCutoff, 0.001f));
-                density *= minimumUpDot / math.max(normal.y, minimumUpDot);
+                float bladeMask = math.saturate((cover - densityCutoff) / math.max(1f - densityCutoff, 0.001f));
+                float density = bladeMask * minimumUpDot / math.max(normal.y, minimumUpDot);
                 if (random.NextFloat() > density)
                     continue;
 
                 // Match the vendor Terrain path: blade length uses the cutoff-normalized grass mask.
-                float bladeLength = math.lerp(lengthMapping.x, lengthMapping.y, density / math.max(minimumUpDot / math.max(normal.y, minimumUpDot), 0.001f));
+                float bladeLength = math.lerp(lengthMapping.x, lengthMapping.y, bladeMask);
                 var point = new PointGrassCommon.MeshPoint(
                     new UnityEngine.Vector3(position.x, position.y, position.z),
                     new UnityEngine.Vector3(normal.x, normal.y, normal.z),
