@@ -15,7 +15,7 @@ namespace KAVS.Water
 
 namespace KAVS.World
 {
-    // InfiniteTerrain coordinates grass work, but grass rendering/jobs are outside this Harness.
+    // Terrain keeps its scheduling contract; the Point Grass Renderer / Burst / GPU path is not executed here.
     public sealed class KavsGrass : UnityEngine.MonoBehaviour
     {
         public int PendingJobCount => 0;
