@@ -629,7 +629,7 @@ namespace KAVS.World
             {
                 ready.handle.Complete();
 
-                if (ready.worldVersion != worldVersion || ready.outputCount[0] <= 0)
+                if (ready.worldVersion != worldVersion)
                     return true;
 
                 TerrainData current = terrain.GetGrassTerrainData(ready.key, out Vector3 currentPosition);
@@ -642,6 +642,20 @@ namespace KAVS.World
                     NearestDistance(ready.terrainPosition, ready.source.size, camera.transform.position) >
                     PresetRadius[graphicsPreset] + ChunkUnloadHysteresis)
                     return true;
+
+                // Cache empty chunks as resident too; otherwise a fully non-grass chunk would
+                // be scheduled again every frame and repeatedly read the same TerrainData.
+                if (ready.outputCount[0] <= 0)
+                {
+                    tiles.Add(ready.key, new Tile
+                    {
+                        key = ready.key,
+                        source = ready.source,
+                        terrainPosition = ready.terrainPosition
+                    });
+                    published = true;
+                    return true;
+                }
 
                 go = new GameObject("Point Grass " + ready.key.x + " " + ready.key.y);
                 go.layer = gameObject.layer;
