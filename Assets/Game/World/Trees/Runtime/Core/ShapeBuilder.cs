@@ -60,6 +60,7 @@ namespace KAVS.World.Trees
                 Vector3 start = parent.Point(t);
                 Vector3 end = to.center - new Vector3(0f, to.radii.y * 0.2f, 0f);
                 Vector3 delta = end - start;
+                float horizontalReach = new Vector3(delta.x, 0f, delta.z).magnitude;
                 float distance = delta.magnitude;
                 Vector3 direction = distance > 0.0001f ? delta / distance : Vector3.up;
 
@@ -80,7 +81,7 @@ namespace KAVS.World.Trees
                     b = start + delta * 0.34f + kink,
                     c = end - delta * 0.22f - kink * 0.45f,
                     d = end, r0 = r0, r1 = Mathf.Max(0.03f, r0 * 0.35f),
-                    bend0 = parent.Bend(t), bend1 = 0.35f + 0.35f * Mathf.Clamp01(flat.magnitude / W),
+                    bend0 = parent.Bend(t), bend1 = 0.35f + 0.35f * Mathf.Clamp01(horizontalReach / W),
                     phase = level == 1 ? to.phase : parent.phase, level = level
                 };
                 limb.parentIndex = tree.limbs.IndexOf(parent);
