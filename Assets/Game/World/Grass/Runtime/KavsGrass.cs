@@ -235,6 +235,12 @@ namespace KAVS.World
             if (displacementManager != null)
                 return;
 
+            // A disabled manager has already released its buffer and cannot be revived
+            // by toggling enabled (its allocation is performed in Awake).
+            PointGrassDisplacementManager stale = GetComponent<PointGrassDisplacementManager>();
+            if (stale != null)
+                Destroy(stale);
+
             displacementManager = gameObject.AddComponent<PointGrassDisplacementManager>();
             ownsDisplacementManager = displacementManager != null;
         }
@@ -246,6 +252,10 @@ namespace KAVS.World
             {
                 pointWind = gameObject.AddComponent<PointGrassWind>();
                 ownsPointWind = true;
+            }
+            else if (!pointWind.enabled)
+            {
+                pointWind.enabled = true;
             }
 
             pointWind.windScale = profile.windScale;
