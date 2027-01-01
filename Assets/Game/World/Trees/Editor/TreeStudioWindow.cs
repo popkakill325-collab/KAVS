@@ -1432,9 +1432,9 @@ namespace KAVS.World.Trees.Editor
             cards.SetFloat("_LeafPBR", 0.18f);
             cards.SetFloat("_LeafSmoothness", 0.10f);
             cards.SetFloat("_LeafWrap", 0.24f);
-            cards.SetFloat("_ShadowStrength", 0.72f);
+            cards.SetFloat("_ShadowStrength", ImpostorBaker.LeafShadowStrength);
             cards.SetFloat("_Translucency", 0.12f);
-            cards.SetFloat("_VolumeShading", 0.98f);
+            cards.SetFloat("_VolumeShading", ImpostorBaker.CanopyVolumeShading);
             cards.SetFloat("_WindAmount", 0f);
             return cards;
         }
@@ -1458,6 +1458,7 @@ namespace KAVS.World.Trees.Editor
                 Material material = Temp(new Material(Shader.Find("KAVS/World/Trees/Impostor")));
                 material.SetTexture("_AlbedoMap", albedo);
                 material.SetTexture("_NormalMap", normal);
+                material.SetFloat("_ShadowStrength", ImpostorBaker.LeafShadowStrength);
                 material.SetFloat("_WindAmount", 0f);
                 item.mesh = Temp(TreeMeshUtility.ImpostorMesh(image.frame, 0, 1, "impostor"));
                 item.material = material;
