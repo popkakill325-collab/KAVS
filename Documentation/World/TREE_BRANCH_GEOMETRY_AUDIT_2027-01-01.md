@@ -86,6 +86,7 @@ These checks are structural and mathematical. They do not measure perceived bran
 - [x] Correct the 3D branch handle construction.
 - [x] Add real woody branches to the spruce tiers.
 - [x] Add branch-trajectory, taper and per-species branch-count regression checks.
+- [x] Fix the first CI compile error: the revised handle code had removed the local `flat` vector but one wind-bend calculation still referenced it. The compiler reported CS0103 at `ShapeBuilder.cs(83,83)`; the calculation now uses the explicitly retained horizontal reach.
 - [ ] Confirm the updated CPU tests in CI.
 - [ ] Confirm Unity Editor compilation and Tree Studio preview.
 - [ ] Confirm visual branch thickness, species silhouette, wind response and LOD transitions.
