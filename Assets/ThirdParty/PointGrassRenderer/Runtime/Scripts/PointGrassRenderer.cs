@@ -575,29 +575,21 @@ namespace MicahW.PointGrass {
         /// <summary>Transforms the bounding box based on the bounding box's corners</summary>
         /// <param name="localBounds">The bounding box in local space</param>
         /// <returns><c>Bounds</c> - The bounding box transformed from the renderer's local space to world space</returns>
-        private Bounds TransformBounds(Bounds localBounds) {
-            // Get the min and max points
-            Vector3 min = localBounds.min;
-            Vector3 max = localBounds.max;
-            // Get all the corner points
-            Vector3[] points = new Vector3[] {
-                min, max,
+        private Bounds TransformBounds(Bounds localBounds)
+        {
+            // Transform the AABB analytically. The absolute linear matrix terms produce
+            // the same world-space enclosure as transforming all eight corners, without
+            // allocating a temporary Vector3[8] on every renderer LateUpdate.
+            Matrix4x4 matrix = transform.localToWorldMatrix;
+            Vector3 center = matrix.MultiplyPoint3x4(localBounds.center);
+            Vector3 extents = localBounds.extents;
 
-                new Vector3(max.x, min.y, min.z),
-                new Vector3(min.x, max.y, min.z),
-                new Vector3(min.x, min.y, max.z),
+            Vector3 worldExtents = new Vector3(
+                Mathf.Abs(matrix.m00) * extents.x + Mathf.Abs(matrix.m01) * extents.y + Mathf.Abs(matrix.m02) * extents.z,
+                Mathf.Abs(matrix.m10) * extents.x + Mathf.Abs(matrix.m11) * extents.y + Mathf.Abs(matrix.m12) * extents.z,
+                Mathf.Abs(matrix.m20) * extents.x + Mathf.Abs(matrix.m21) * extents.y + Mathf.Abs(matrix.m22) * extents.z);
 
-                new Vector3(min.x, max.y, max.z),
-                new Vector3(max.x, min.y, max.z),
-                new Vector3(max.x, max.y, min.z),
-            };
-            // Transform all the points
-            for (int i = 0; i < points.Length; i++) { points[i] = transform.TransformPoint(points[i]); }
-            // Create the new bounds
-            localBounds = new Bounds(points[0], Vector3.zero);
-            for (int i = 1; i < points.Length; i++) { localBounds.Encapsulate(points[i]); }
-            // Return the bounding box
-            return localBounds;
+            return new Bounds(center, worldExtents * 2f);
         }
         /// <summary>Applys <c>boundingBoxOffset</c> to the input bounding box</summary>
         /// <param name="worldSpaceBounds">The input bounding box</param>
