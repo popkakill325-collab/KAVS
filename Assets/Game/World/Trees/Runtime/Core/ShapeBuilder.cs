@@ -356,7 +356,7 @@ namespace KAVS.World.Trees
         {
             Size(g, 10.8f, 2.9f, 0.3f);
             float H = g.H, W = g.W;
-            g.Trunk(new Vector3(0f, H * 0.86f, 0f), Vector3.zero, 0.2f, 0.04f);
+            var trunk = g.Trunk(new Vector3(0f, H * 0.86f, 0f), Vector3.zero, 0.2f, 0.04f);
             int tiers = 7;
             float spacing = H * 0.65f / (tiers - 1);
             for (int t = 0; t < tiers; t++)
@@ -364,14 +364,27 @@ namespace KAVS.World.Trees
                 float k = t / (float)(tiers - 1);
                 float reach = Mathf.Lerp(W, W * 0.24f, k);
                 int count = t < 3 ? 6 : t < 5 ? 5 : 3;
+                float tierY = H * Mathf.Lerp(0.2f, 0.85f, k);
                 for (int i = 0; i < count; i++)
                 {
                     float a = g.side + t * 0.7f + i * (6.2832f / count) + g.rng.Signed(0.18f);
-                    float y = H * Mathf.Lerp(0.2f, 0.85f, k) + g.rng.Signed(H * 0.012f);
+                    float y = tierY + g.rng.Signed(H * 0.012f);
                     float radius = reach * g.rng.Range(0.46f, 0.54f);
-                    g.Mass(TreeMath.Horizontal(a) * (reach * 0.6f) + new Vector3(0f, y, 0f), radius, Mathf.Max(0.56f, spacing * 0.6f / radius));
+                    var mass = g.Mass(TreeMath.Horizontal(a) * (reach * 0.6f) + new Vector3(0f, y, 0f),
+                        radius, Mathf.Max(0.56f, spacing * 0.6f / radius));
+
+                    // The previous spruce was only a mast surrounded by foliage masses:
+                    // it had no woody branch limbs at all. Add a restrained set of radial
+                    // branches so each tier has a visible structural connection to the trunk.
+                    bool carriesBranch = count <= 3 ? i % 2 == 0 : i % 3 == 0;
+                    if (carriesBranch)
+                    {
+                        float attach = Mathf.Clamp01(Mathf.Lerp(0.16f, 0.84f, k) + g.rng.Signed(0.018f));
+                        g.Reach(trunk, attach, mass, 0.72f, 1);
+                    }
                 }
-                g.Mass(new Vector3(0f, H * Mathf.Lerp(0.23f, 0.87f, k), 0f), reach * 0.55f, Mathf.Max(0.75f, spacing * 0.85f / (reach * 0.55f)));
+                g.Mass(new Vector3(0f, H * Mathf.Lerp(0.23f, 0.87f, k), 0f), reach * 0.55f,
+                    Mathf.Max(0.75f, spacing * 0.85f / (reach * 0.55f)));
             }
             g.Mass(new Vector3(0f, H * 0.93f, 0f), W * 0.17f, 1.9f);
         }
