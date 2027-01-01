@@ -56,6 +56,7 @@ namespace KAVS.World
         PointGrassWind pointWind;
         bool ownsPointWind;
         Material[] runtimeMaterials;
+        Texture boundGroundTexture;
 
         readonly Dictionary<int2, Tile> tiles = new Dictionary<int2, Tile>();
         readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
@@ -173,6 +174,20 @@ namespace KAVS.World
                     Destroy(runtimeMaterials[i]);
 
             runtimeMaterials = null;
+            boundGroundTexture = null;
+        }
+
+        void SyncGroundMaterial()
+        {
+            Texture ground = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
+            if (ground == null || ground == boundGroundTexture || runtimeMaterials == null)
+                return;
+
+            for (int i = 0; i < runtimeMaterials.Length; i++)
+                if (runtimeMaterials[i] != null && runtimeMaterials[i].HasProperty("_GroundTex"))
+                    runtimeMaterials[i].SetTexture("_GroundTex", ground);
+
+            boundGroundTexture = ground;
         }
 
         void ConfigureVendorWind()
@@ -201,6 +216,7 @@ namespace KAVS.World
             }
 
             SyncWorld();
+            SyncGroundMaterial();
 
             Camera camera = ViewCamera();
             if (camera == null)
