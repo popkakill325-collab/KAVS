@@ -20,7 +20,7 @@ Turn the existing Tree Studio Library into a local Workshop-style catalogue of r
 ## Approaches
 1. Keep the JSON in ProjectSettings and add metadata. Rejected: the catalogue remains inside the project and is coupled to Git/project copies.
 2. Store the catalogue under the user's local application data and retain the current editor/runtime boundary. Selected: no package dependency, survives project cleanup, and requires only a focused Editor-side storage change.
-3. Store every variant as Unity assets. Rejected: pollutes Assets, creates import/GUID churn, and confuses editable source variants with baked runtime assets.
+3. Store each editable preset as a Unity ScriptableObject. Rejected: the catalogue remains a compact user-level settings file. A derived standalone prefab may be generated under `Assets/Game/World/Trees/LibraryModels`, but it is a baked model artifact, not the editable source of truth.
 
 ## Data and migration
 - Store library.json and backups under the user's local application data in KAVS/TreeStudio/Library, outside the repository.
@@ -52,3 +52,9 @@ Turn the existing Tree Studio Library into a local Workshop-style catalogue of r
 - Active Set can still select any variant of the correct species; Build/Publish uses the same eight runtime slots.
 - Invalid JSON, unsupported future schema, duplicate IDs, and failed writes do not destroy valid data.
 - No Runtime asmdef or runtime source gains an Editor dependency.
+
+## Implementation update — standalone model artifacts and Build inputs (2027-01-01)
+
+The catalogue remains settings-first, but each saved variant can now own a derived standalone prefab generation. The prefab and its generated dependencies are stored in the project under `LibraryModels`; the catalogue records its path and GUID. Rebuilds create a validated generation before switching the catalogue reference. Deletion is dependency-audited, and obsolete model generations are included in cleanup while current Library references and external references remain protected.
+
+The Build workspace exposes the same eight slot selectors as Active Set, making the exact input set visible and editable at the point of baking. Both panels intentionally share one persisted selection; there is no second divergent Build configuration.
