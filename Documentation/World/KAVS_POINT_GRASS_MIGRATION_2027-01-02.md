@@ -27,7 +27,7 @@
 - vertex deformation и wind;
 - объектным displacement через `PointGrassDisplacementManager` / `PointGrassDisplacer`.
 
-KAVS job пишет исходную раскладку vendor `PointGrassCommon.MeshPoint`: position, normal, color и extraData. Stride контракта — 56 байт. Вендорный shader graph не переписывается.
+KAVS job пишет исходную раскладку vendor `PointGrassCommon.MeshPoint`: position, normal, color и extraData. Stride контракта — 56 байт. Вендорный shader graph не переписывается. Vendor integration также устраняет per-frame LINQ/ToArray allocation в displacement manager и восьмиугольный temporary bounds array из каждого renderer LateUpdate.
 
 ## Активные ресурсы профиля
 
