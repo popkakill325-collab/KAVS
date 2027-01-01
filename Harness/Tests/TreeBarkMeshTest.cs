@@ -101,6 +101,10 @@ public static class Program
             { reason = "non-finite vertex attribute at " + i; return false; }
             if (n.sqrMagnitude < 0.9f || n.sqrMagnitude > 1.1f)
             { reason = "invalid normal length at " + i + " len2=" + n.sqrMagnitude; return false; }
+            Vector4 tangent = mesh.tangents[i];
+            float tangentLengthSq = tangent.x * tangent.x + tangent.y * tangent.y + tangent.z * tangent.z;
+            if (tangentLengthSq < 0.9f || tangentLengthSq > 1.1f)
+            { reason = "invalid bark tangent length at " + i + " len2=" + tangentLengthSq; return false; }
         }
 
         for (int i = 0; i < mesh.barkTriangles.Count; i += 3)
