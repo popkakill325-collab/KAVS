@@ -60,15 +60,25 @@ namespace KAVS.World.Trees
                 Vector3 start = parent.Point(t);
                 Vector3 end = to.center - new Vector3(0f, to.radii.y * 0.2f, 0f);
                 Vector3 delta = end - start;
-                var flat = new Vector3(delta.x, 0f, delta.z);
-                float rise = Mathf.Max(0.3f, delta.y);
-                Vector3 kink = TreeMath.Horizontal(rng.Value() * 6.2832f) * (delta.magnitude * 0.14f * s.gnarliness);
+                float distance = delta.magnitude;
+                Vector3 direction = distance > 0.0001f ? delta / distance : Vector3.up;
+
+                // Bend in a plane perpendicular to the actual start-to-end direction.
+                // The old horizontal-only handles forced every branch to rise, even when its
+                // target mass was lower than the attachment. That made downward branches
+                // reverse along their chord and form hooked/S-shaped stems.
+                Vector3 lateral = TreeMath.Horizontal(rng.Value() * 6.2832f);
+                lateral = (lateral - direction * Vector3.Dot(lateral, direction)).normalized;
+                if (lateral.sqrMagnitude < 0.5f)
+                    lateral = TreeMath.Perpendicular(direction);
+                Vector3 kink = lateral * (distance * 0.10f * s.gnarliness);
+
                 float r0 = Mathf.Max(0.05f, parent.Radius(t) * radiusScale);
                 var limb = new Limb
                 {
                     a = start,
-                    b = start + flat * 0.45f + new Vector3(0f, rise * 0.25f, 0f) + kink,
-                    c = end - flat * 0.12f - new Vector3(0f, rise * 0.35f, 0f) - kink * 0.5f,
+                    b = start + delta * 0.34f + kink,
+                    c = end - delta * 0.22f - kink * 0.45f,
                     d = end, r0 = r0, r1 = Mathf.Max(0.03f, r0 * 0.35f),
                     bend0 = parent.Bend(t), bend1 = 0.35f + 0.35f * Mathf.Clamp01(flat.magnitude / W),
                     phase = level == 1 ? to.phase : parent.phase, level = level
