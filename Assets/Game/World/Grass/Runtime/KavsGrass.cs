@@ -446,9 +446,17 @@ namespace KAVS.World
                 using (GroundColorMarker.Auto())
                     BuildGroundColorSamples(data, layers, alphamaps, heightResolution, alphaResolution, groundColors);
 
+                float minimumTerrainHeight = float.MaxValue;
+                float maximumTerrainHeight = float.MinValue;
                 for (int z = 0; z < heightResolution; z++)
                     for (int x = 0; x < heightResolution; x++)
-                        heights[z * heightResolution + x] = managedHeights[z, x];
+                    {
+                        float normalizedHeight = managedHeights[z, x];
+                        heights[z * heightResolution + x] = normalizedHeight;
+                        float localHeight = normalizedHeight * data.size.y;
+                        minimumTerrainHeight = Mathf.Min(minimumTerrainHeight, localHeight);
+                        maximumTerrainHeight = Mathf.Max(maximumTerrainHeight, localHeight);
+                    }
 
                 // Candidate capacity includes the steepest supported surface-area expansion.
                 // The job applies the corresponding bounded slope probability per accepted point.
@@ -459,7 +467,12 @@ namespace KAVS.World
                 points = new NativeArray<PointGrassCommon.MeshPoint>(candidateCount, Allocator.Persistent);
                 outputCount = new NativeArray<int>(1, Allocator.Persistent);
 
-                Bounds localBounds = new Bounds(data.size * 0.5f, data.size);
+                float boundsHeight = Mathf.Max(0.01f, maximumTerrainHeight - minimumTerrainHeight);
+                Bounds localBounds = new Bounds(
+                    new Vector3(data.size.x * 0.5f,
+                        (minimumTerrainHeight + maximumTerrainHeight) * 0.5f,
+                        data.size.z * 0.5f),
+                    new Vector3(data.size.x, boundsHeight, data.size.z));
                 uint seed = math.hash(new int3(key.x, key.y, terrain.seed)) | 1u;
 
                 handle = new BuildPointGrassTileJob
