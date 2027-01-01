@@ -18,7 +18,7 @@ namespace KAVS.World
     [RequireComponent(typeof(InfiniteTerrain))]
     public sealed class KavsGrass : MonoBehaviour
     {
-        const float ChunkUnloadHysteresis = 1f;
+        const float ChunkUnloadHysteresis = 16f;
         const int GroundTextureSampleSize = 32;
 
         static readonly float[] PresetRadius = { 28f, 40f, 55f, 75f };
@@ -637,7 +637,7 @@ namespace KAVS.World
                 Camera camera = ViewCamera();
                 if (camera == null ||
                     NearestDistance(ready.terrainPosition, ready.source.size, camera.transform.position) >
-                    PresetRadius[graphicsPreset] + terrain.chunkSize)
+                    PresetRadius[graphicsPreset] + ChunkUnloadHysteresis)
                     return true;
 
                 go = new GameObject("Point Grass " + ready.key.x + " " + ready.key.y);
@@ -712,7 +712,7 @@ namespace KAVS.World
                 TerrainData current = terrain.GetGrassTerrainData(tile.key, out Vector3 currentPosition);
                 if (current != tile.source ||
                     (currentPosition - tile.terrainPosition).sqrMagnitude > 0.0001f ||
-                    NearestDistance(tile.terrainPosition, tile.source.size, eye) > radius + terrain.chunkSize * ChunkUnloadHysteresis)
+                    NearestDistance(tile.terrainPosition, tile.source.size, eye) > radius + ChunkUnloadHysteresis)
                     scratch.Add(pair.Key);
             }
 
@@ -735,7 +735,7 @@ namespace KAVS.World
 
                 float distance = NearestDistance(tile.terrainPosition, tile.source.size, eye);
                 float fadeStart = radius * 0.55f;
-                float fadeEnd = radius + terrain.chunkSize * 0.35f;
+                float fadeEnd = radius + ChunkUnloadHysteresis;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(fadeStart, fadeEnd, distance));
                 tile.renderer.SetPointLODFactor(Mathf.Lerp(1f, 0.18f, t));
             }
