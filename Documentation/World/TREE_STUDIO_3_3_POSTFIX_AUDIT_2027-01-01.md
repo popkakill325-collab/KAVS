@@ -109,4 +109,4 @@ Record a project identity with model references, or maintain project-specific mo
 
 ## Audit disposition
 
-Keep the existing Tree Studio issue open until the Editor validation is completed. Track TS33-AUD-01 as a separate bug and fix it before treating batch cleanup as safe for all dependency layouts. The current Fast Harness success is useful for the Runtime areas it covers, but it does not close the Editor-code verification gap.
+Keep the existing Tree Studio issue open until the Editor validation is completed. Track TS33-AUD-01 as [GitHub issue #35](https://github.com/popkakill325-collab/KAVS/issues/35) and fix it before treating batch cleanup as safe for all dependency layouts. The current Fast Harness success is useful for the Runtime areas it covers, but it does not close the Editor-code verification gap.
