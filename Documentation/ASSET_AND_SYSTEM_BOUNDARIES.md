@@ -8,7 +8,7 @@
 - `Assets/KinematicCharacterController/` содержит KCC Core и используемый `ExampleCharacterController`; `Assets/Game/Input/KAVSKCCFirstPersonInput.cs` передаёт ему Player action map.
 - Локальный игрок использует `CapsuleCollider` + `KinematicCharacterMotor`. Rigidbody и Unity CharacterController на игроке нет.
 - `Assets/Game/World/Terrain/Runtime/` владеет Unity Terrain, WorldField/WorldNoise, heightmap/alphamap, Jobs/Burst, стримингом, Terrain colliders и размещением окружения.
-- `Assets/Game/World/Grass/Runtime/` владеет генерацией травы, NativeList/GraphicsBuffer, culling, cuts и отложенным освобождением тайлов.
+- `Assets/Game/World/Grass/Runtime/` — KAVS streaming adapter и Burst point generation; vendor `PointGrassRenderer` владеет blade meshes, Shader Graph, GPU instancing, wind и displacement.
 - `Assets/Game/World/Trees/Runtime/` содержит генератор, данные, kit и LOD-подготовку деревьев. `Trees/Chopping/Runtime/` содержит рубку, распад на брёвна/пень, debris и пул экземпляров. `InfiniteTerrain` передаёт деревьям deterministic spawn records и управляет жизненным циклом чанков.
 - `Assets/Game/World/Water/Runtime/` содержит KAVS water interaction, underwater camera effects, stamps, buoyancy и calm-water body. Базовые WaterSurface, Render Feature и wave infrastructure находятся в ShoreLine.
 - `Assets/Game/Audio/` содержит runtime audio library, пространственные emitters и Editor builder. Наземные шаги используют KCC grounding и Terrain alphamap; WaterInteractor передаёт шаги, wading и splash события в ту же библиотеку.
@@ -36,7 +36,7 @@ KCC — единственный владелец движения персон�
 
 ### Point Grass Renderer
 
-`Assets/ThirdParty/PointGrassRenderer/` — изолированный сторонний пакет для оценки. Он содержит собственные Runtime/Editor scripts, Shader Graph и Demo. Это не часть текущего KAVS grass runtime и не заменяет `Assets/Game/World/Grass/`. До Unity Editor compile, sample-scene проверки и GPU profiling пакет не подключать к `InfiniteTerrain` и не смешивать с KAVS Grass. Подробности и статус — `Documentation/ThirdParty/POINT_GRASS_RENDERER.md`.
+`Assets/ThirdParty/PointGrassRenderer/` — активный vendor rendering backend для травы. KAVS использует исходные meshes/materials/Shader Graph, PointGrassWind и displacement; `Assets/Game/World/Grass/Runtime/` содержит адаптер стриминга и Burst generation. Не переносить vendor code в KAVS namespace и не менять исходные GUID. Совместимость Unity 6 / URP 17.7, Play Mode и GPU performance требуют отдельной проверки. См. `Documentation/ThirdParty/POINT_GRASS_RENDERER.md`.
 
 ### Free Interactive Water - URP
 
