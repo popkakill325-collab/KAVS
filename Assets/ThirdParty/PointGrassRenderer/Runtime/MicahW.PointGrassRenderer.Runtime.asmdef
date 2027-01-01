@@ -1,7 +1,9 @@
 {
     "name": "MicahW.PointGrassRenderer.Runtime",
     "rootNamespace": "",
-    "references": [],
+    "references": [
+        "Unity.Collections"
+    ],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
