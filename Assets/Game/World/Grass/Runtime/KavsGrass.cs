@@ -737,7 +737,7 @@ namespace KAVS.World
                 float fadeStart = radius * 0.55f;
                 float fadeEnd = radius + ChunkUnloadHysteresis;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(fadeStart, fadeEnd, distance));
-                tile.renderer.SetPointLODFactor(Mathf.Lerp(1f, 0.18f, t));
+                tile.renderer.SetPointLODFactor(Mathf.Lerp(1f, 0f, t));
             }
         }
 
