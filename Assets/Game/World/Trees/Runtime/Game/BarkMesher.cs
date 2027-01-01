@@ -58,8 +58,10 @@ namespace KAVS.World.Trees
         private static void BuildUnifiedWood(TreeMeshData mesh, TreeShape tree, TreeDetail detail)
         {
             int curveSteps = detail == TreeDetail.Lod0 ? 18 : detail == TreeDetail.Lod1 ? 12 : 8;
-            float lod2CellSize = tree.settings.species == TreeSpecies.Birch ||
-                                 tree.settings.species == TreeSpecies.Spruce ? 0.42f : 0.62f;
+            // Birch retains the finer far-grid because its mast is very slim. Spruce
+            // now has real woody tier branches; its LOD2 grid must stay coarse enough
+            // that the retained lower limbs do not consume the foliage budget.
+            float lod2CellSize = tree.settings.species == TreeSpecies.Birch ? 0.42f : 0.62f;
             float cellSize = detail == TreeDetail.Lod0 ? 0.25f :
                              detail == TreeDetail.Lod1 ? 0.37f : lod2CellSize;
             var curves = new List<CurveData>(tree.limbs.Count);
