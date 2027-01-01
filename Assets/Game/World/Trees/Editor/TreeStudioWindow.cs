@@ -84,7 +84,7 @@ namespace KAVS.World.Trees.Editor
                 { "Build", "Сборка" },
                 { "Runtime", "В игре" },
                 { "Cleanup", "Очистка" },
-                { "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.", "Собирайте варианты деревьев в общей библиотеке проекта. Эскиз можно сохранить здесь без создания игровых ассетов." },
+                { "Collect tree variants in one project library. Saving a variant creates both a reusable preset and a standalone prefab; Bake creates the runtime kit.", "Собирайте варианты в общей библиотеке. Сохранение создаёт и пресет, и отдельный prefab; Bake формирует игровой набор." },
                 { "Choose one canonical variant per regular species and two Palm variants; enable or exclude complete species from world placement.", "Назначьте по одному основному варианту обычным породам и два варианта пальмы; ненужные породы можно отключить в генерации мира." },
                 { "Bake the selected set into an isolated generation. The world import remains unchanged until the separate import action.", "Соберите выбранный набор отдельно. Игровой импорт не изменится до отдельной команды импорта." },
                 { "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.", "В режиме игры отображается именно тот TreeKit, который каждый InfiniteTerrain получил при Setup. В редакторе показан набор для следующего запуска." },
@@ -161,6 +161,13 @@ namespace KAVS.World.Trees.Editor
                 { "Create model from preset", "Создать модель из пресета" },
                 { "Rebuild model", "Пересобрать модель" },
                 { "Delete model asset", "Удалить модель" },
+                { "Delete saved model?", "Удалить сохранённую модель?" },
+                { "Delete the standalone prefab and all generated LOD/material assets for this variant? External references are checked first.", "Удалить отдельный prefab и все созданные для него LOD/материалы? Перед удалением будут проверены внешние ссылки." },
+                { "Delete model", "Удалить модель" },
+                { "Library save failed. The model asset was not deleted.", "Не удалось сохранить библиотеку. Модель не удалена." },
+                { "Library save failed. The preset and its model reference were restored.", "Не удалось сохранить библиотеку. Пресет и ссылка на модель восстановлены." },
+                { "Preset removed from Library.", "Пресет удалён из библиотеки." },
+                { "Preset removed from Library. The model was kept because it is referenced by another asset.", "Пресет удалён. Модель сохранена, поскольку на неё ссылается другой ассет." },
                 { "Saved prefab", "Сохранённый prefab" },
                 { "No model asset has been generated for this variant yet.", "Для этого варианта ещё не создан модельный ассет." },
                 { "Model asset saved.", "Модельный ассет сохранён." },
@@ -671,7 +678,7 @@ namespace KAVS.World.Trees.Editor
             string[] names = { "Library", "Active Set", "Build", "Runtime", "Cleanup" };
             string[] descriptions =
             {
-                "Collect tree variants in one project library. The preview design can be saved here without generating runtime assets.",
+                "Collect tree variants in one project library. Saving a variant creates both a reusable preset and a standalone prefab; Bake creates the runtime kit.",
                 "Choose one canonical variant per regular species and two Palm variants; enable or exclude complete species from world placement.",
                 "Bake the selected set into an isolated generation. The world import remains unchanged until the separate import action.",
                 "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.",
@@ -1703,10 +1710,8 @@ namespace KAVS.World.Trees.Editor
                         bool confirmed = EditorUtility.DisplayDialog(
                             IsRussian ? "Удалить вариант?" : "Delete library variant?",
                             IsRussian
-                                ? "Вариант «" + (selectedEntry.title ?? string.Empty) +
-                                  "» будет удалён из библиотеки. Это действие нельзя отменить."
-                                : "Remove '" + (selectedEntry.title ?? string.Empty) +
-                                  "' from the Library? This cannot be undone.",
+                                ? "Пресет будет удалён из библиотеки. Отдельная модель удалится только если проверка подтвердит отсутствие внешних ссылок."
+                                : "Remove the preset? Its generated model is deleted only when the dependency audit confirms that no external assets reference it.",
                             IsRussian ? "Удалить" : "Delete",
                             IsRussian ? "Отмена" : "Cancel");
                         if (confirmed)
