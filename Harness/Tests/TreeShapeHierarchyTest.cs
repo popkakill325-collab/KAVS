@@ -11,6 +11,7 @@ public static class Program
         int cases = 0;
         int limbs = 0;
         int links = 0;
+        int[] minimumWoodyBranches = { 7, 5, 7, 14, 9, 6, 0 };
         int[] seeds = { -1337, -1, 0, 1, 7, 42, 1337, 516633, 20261231, 2147483, 73, 991 };
 
         for (int speciesIndex = 0; speciesIndex < TreeSettings.SpeciesCount; speciesIndex++)
@@ -24,7 +25,9 @@ public static class Program
                     var settings = TreeSettings.Default(species, seed);
                     TreeShape first = ShapeBuilder.Build(settings);
                     TreeShape second = ShapeBuilder.Build(settings);
-                    bool valid = Validate(first) && SameShape(first, second);
+                    bool valid = Validate(first) &&
+                                 first.limbs.Count - 1 >= minimumWoodyBranches[speciesIndex] &&
+                                 SameShape(first, second);
                     if (!valid)
                     {
                         failures++;
@@ -45,7 +48,8 @@ public static class Program
         }
 
         Console.WriteLine("Tree shape hierarchy cases=" + cases +
-                          " limbs=" + limbs + " parentLinks=" + links);
+                          " limbs=" + limbs + " parentLinks=" + links +
+                          " minimumWoodyBranches=[" + string.Join(",", minimumWoodyBranches) + "]");
         Console.WriteLine(failures == 0 ? "ALL OK" : "FAILED: " + failures);
         Environment.Exit(failures == 0 ? 0 : 1);
     }
