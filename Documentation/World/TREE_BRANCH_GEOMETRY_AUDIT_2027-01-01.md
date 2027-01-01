@@ -52,6 +52,10 @@ The spruce generator created a trunk mast and seven tiers of foliage masses, but
 - The tiered foliage silhouette and central mass generation remain intact.
 - The hierarchy regression now enforces minimum woody branch counts per species: Oak 7, Birch 5, Pine 7, Spruce 14, Acacia 9, Sakura 6. Palm remains on its separate frond pipeline and is excluded from woody branch count.
 
+## LOD follow-up after the spruce branch addition
+
+The first post-change CI run passed the 84 hierarchy cases, then correctly failed six spruce LOD2 cases: bark alone reached 752–840 triangles against the 700-triangle target. This happened because the newly added lower-tier branch roots were retained by the LOD2 branch filter, increasing the extracted bark surface. The regression was not hidden by changing the test limit. The spruce LOD2 sampling step was changed from 0.42 m to the existing 0.62 m far-grid value; Birch retains 0.42 m because its slim mast previously produced empty far meshes at the coarser step. LOD0/LOD1 resolution is unchanged. The updated 252-case run is required before accepting this adjustment.
+
 ## Regression coverage added
 
 `Harness/Tests/TreeShapeHierarchyTest.cs` now checks, across all seven species and twelve deterministic seeds:
