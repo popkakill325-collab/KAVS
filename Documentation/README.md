@@ -12,7 +12,8 @@
 - [Watercolor Lighting Setup](World/WATERCOLOR_LIGHTING_SETUP.md) — skybox, линейный туман, Directional Light, Bloom/ACES и отдельная задача по теням на деревьях.
 - [Вода](World/KAVS_WATER.md) — KAVS water integration и ShoreLine.
 
-- [Point Grass Renderer](ThirdParty/POINT_GRASS_RENDERER.md) — расположение vendor-пакета, структура, ownership и статус проверки Unity 6.
+- [Point Grass Renderer](ThirdParty/POINT_GRASS_RENDERER.md) — текущая runtime-интеграция vendor-пакета, ownership, mesh/shader/wind path и статус проверки Unity 6.
+- [Миграция травы KAVS на Point Grass Renderer](World/KAVS_POINT_GRASS_MIGRATION_2027-01-02.md) — архитектура адаптера, streaming, profile, известные ограничения и критерии приёмки.
 - [Free Interactive Water - URP](ThirdParty/FREE_INTERACTIVE_WATER_URP.md) — отдельное размещение, URP Render Graph requirements и статус проверки.
 - [Wind VFX - URP](ThirdParty/WIND_VFX_URP.md) — отдельный Vefects FX-пакет, Demo и SFX; не связан с Free Interactive Water и не заменяет KAVS wind/foliage runtime.
 
