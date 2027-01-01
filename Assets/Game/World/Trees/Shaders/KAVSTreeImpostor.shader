@@ -9,7 +9,7 @@ Shader "KAVS/World/Trees/Impostor"
         _AtlasScale ("Occupied atlas UV scale", Vector) = (1, 1, 0, 0)
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.45
         _WindAmount ("Wind amount", Range(0, 2)) = 1
-        _ShadowStrength ("Leaf shadow strength", Range(0, 1)) = 0.5
+        _ShadowStrength ("Leaf shadow strength", Range(0, 1)) = 0.36
         _Translucency ("Back light", Range(0, 1)) = 0.3
         _MaxViewDistance ("Maximum tree view distance", Float) = 250
         _BarkSmoothness ("Bark smoothness", Range(0, 1)) = 0.15

@@ -21,7 +21,8 @@ namespace KAVS.World.Trees.Editor
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
         // r13: rebuild all impostor atlases and LOD4 meshes with a level, upright billboard projection.
         // r14: serialize the zero per-prefab pivot required by TEXCOORD2 in KAVSTreeImpostor.shader.
-        public const string BuildRevision = "2026-12-30-r15-watercolor-bark";
+        // r16 keeps near-card and far-impostor canopy normals in the same lighting space.
+        public const string BuildRevision = "2027-01-02-r16-watercolor-canopy-lighting";
         private const string LegacyForestKitFolder = DefaultFolder + "/ForestKit";
         // LOD group order: three generated mesh levels followed by the baked LOD4 impostor.
         public static readonly string[] LevelNames = { "LOD0", "LOD1", "LOD2", "LOD4" };
@@ -101,9 +102,9 @@ namespace KAVS.World.Trees.Editor
                 card.SetTexture("_BarkSurface", barkSurface);
                 card.SetFloat("_UseAuthoredBark", 1f);
                 // Tree foliage uses one shared painted-toon lighting path in every LOD.
-                card.SetFloat("_ShadowStrength", 0.72f);
+                card.SetFloat("_ShadowStrength", ImpostorBaker.LeafShadowStrength);
                 card.SetFloat("_Translucency", 0.12f);
-                card.SetFloat("_VolumeShading", 0.98f);
+                card.SetFloat("_VolumeShading", ImpostorBaker.CanopyVolumeShading);
                 card = Save(card, folder + "/TreeCards.mat");
 
                 int cell = ImpostorCellSize(), rows = variants.Count, width = cell * ImpostorBaker.Views, height = cell * rows;
@@ -157,7 +158,7 @@ namespace KAVS.World.Trees.Editor
                 normalTexture = GpuOnly(Save(normalTexture, folder + "/ImpostorNormal.asset"));
                 var impostor = new Material(impostorShader) { name = "Impostor", enableInstancing = true };
                 impostor.SetFloat("_MaxViewDistance", TreeLODPolicy.ImpostorEnd);
-                impostor.SetFloat("_ShadowStrength", 0.72f);
+                impostor.SetFloat("_ShadowStrength", ImpostorBaker.LeafShadowStrength);
                 impostor.SetFloat("_Translucency", 0.12f);
                 impostor.SetTexture("_AlbedoMap", albedoTexture);
                 impostor.SetTexture("_NormalMap", normalTexture);

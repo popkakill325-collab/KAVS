@@ -495,25 +495,46 @@ namespace KAVS.World.Trees.Editor
             workspace = (Workspace)GUILayout.Toolbar((int)workspace,
                 TrAll("Preview", "Library", "Active Set", "Runtime & Cleanup"));
 
+            // Rebuild preview items before drawing controls that enumerate them. Changing the
+            // number of GUILayout controls between Layout and Repaint corrupts the IMGUI group.
+            if (dirty && Event.current.type == EventType.Layout)
+            {
+                try
+                {
+                    Regenerate();
+                }
+                catch (Exception exception)
+                {
+                    Release();
+                    dirty = false;
+                    statusMessage = "Tree preview generation failed: " + exception.Message;
+                    Debug.LogException(exception);
+                }
+            }
+
             EditorGUILayout.Space(3f);
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUILayout.VerticalScope(GUILayout.Width(350f)))
                 {
                     panelScroll = EditorGUILayout.BeginScrollView(panelScroll);
-                    switch (workspace)
+                    try
                     {
-                        case Workspace.Library: DrawLibraryPanel(); break;
-                        case Workspace.ActiveSet: DrawActiveSetPanel(); break;
-                        case Workspace.Runtime: DrawRuntimePanel(); break;
-                        default: DrawPreviewControls(); break;
+                        switch (workspace)
+                        {
+                            case Workspace.Library: DrawLibraryPanel(); break;
+                            case Workspace.ActiveSet: DrawActiveSetPanel(); break;
+                            case Workspace.Runtime: DrawRuntimePanel(); break;
+                            default: DrawPreviewControls(); break;
+                        }
                     }
-                    EditorGUILayout.EndScrollView();
+                    finally
+                    {
+                        EditorGUILayout.EndScrollView();
+                    }
                 }
 
                 Rect rect = GUILayoutUtility.GetRect(100f, 10000f, 100f, 10000f);
-                if (dirty && Event.current.type == EventType.Layout)
-                    Regenerate();
                 DrawPreview(rect);
             }
         }
@@ -1190,8 +1211,23 @@ namespace KAVS.World.Trees.Editor
 
         private void AnalyzeCleanup()
         {
-            cleanupReport = TreeKitBuilder.AnalyzeCleanup();
             cleanupSelection.Clear();
+            try
+            {
+                cleanupReport = TreeKitBuilder.AnalyzeCleanup();
+            }
+            catch (Exception exception)
+            {
+                // A failed dependency scan must never turn into a partially trusted deletion list.
+                cleanupReport = new TreeKitBuilder.CleanupReport
+                {
+                    blockingMessage = "Cleanup audit failed. No generated assets are eligible for deletion. " +
+                                      exception.Message
+                };
+                Debug.LogWarning("[KAVS Tree Studio] Cleanup audit failed closed; no assets were offered for deletion.\n" +
+                                 exception);
+            }
+
             cleanupCompleted = string.IsNullOrEmpty(cleanupReport.blockingMessage) &&
                                cleanupReport.safeGroups.Count == 0;
             statusMessage = !string.IsNullOrEmpty(cleanupReport.blockingMessage)
@@ -1432,9 +1468,9 @@ namespace KAVS.World.Trees.Editor
             cards.SetFloat("_LeafPBR", 0.18f);
             cards.SetFloat("_LeafSmoothness", 0.10f);
             cards.SetFloat("_LeafWrap", 0.24f);
-            cards.SetFloat("_ShadowStrength", 0.72f);
+            cards.SetFloat("_ShadowStrength", ImpostorBaker.LeafShadowStrength);
             cards.SetFloat("_Translucency", 0.12f);
-            cards.SetFloat("_VolumeShading", 0.98f);
+            cards.SetFloat("_VolumeShading", ImpostorBaker.CanopyVolumeShading);
             cards.SetFloat("_WindAmount", 0f);
             return cards;
         }
@@ -1458,6 +1494,8 @@ namespace KAVS.World.Trees.Editor
                 Material material = Temp(new Material(Shader.Find("KAVS/World/Trees/Impostor")));
                 material.SetTexture("_AlbedoMap", albedo);
                 material.SetTexture("_NormalMap", normal);
+                material.SetFloat("_ShadowStrength", ImpostorBaker.LeafShadowStrength);
+                material.SetFloat("_Translucency", 0.12f);
                 material.SetFloat("_WindAmount", 0f);
                 item.mesh = Temp(TreeMeshUtility.ImpostorMesh(image.frame, 0, 1, "impostor"));
                 item.material = material;
