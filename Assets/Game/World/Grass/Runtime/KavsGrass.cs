@@ -153,14 +153,21 @@ namespace KAVS.World
                 weightSum += Mathf.Max(0f, profile.meshDensityWeights[i]);
             }
 
-            if (weightSum <= 0f || profile.pointsPerSquareMetre <= 0f)
+            if (weightSum <= 0f ||
+                !IsFinite(profile.pointsPerSquareMetre) || profile.pointsPerSquareMetre < 1f ||
+                !IsFinite(profile.densityCutoff) || profile.densityCutoff < 0f || profile.densityCutoff >= 1f ||
+                !IsFinite(profile.minimumUpDot) || profile.minimumUpDot < 0.1f || profile.minimumUpDot > 1f ||
+                !IsFinite(profile.lengthMapping.x) || !IsFinite(profile.lengthMapping.y) ||
+                profile.lengthMapping.x <= 0f || profile.lengthMapping.y < profile.lengthMapping.x)
             {
-                Debug.LogError("[KAVS Point Grass] Profile density settings are invalid.", this);
+                Debug.LogError("[KAVS Point Grass] Profile density, slope or length settings are invalid.", this);
                 return false;
             }
 
             return true;
         }
+
+        static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         void CreateRuntimeMaterials()
         {
@@ -258,7 +265,11 @@ namespace KAVS.World
         void UpdatePlayerDisplacer()
         {
             if (terrain.target == null)
+            {
+                if (playerDisplacer != null)
+                    playerDisplacer.strength = 0f;
                 return;
+            }
 
             EnsurePlayerDisplacer();
 
@@ -408,8 +419,11 @@ namespace KAVS.World
                     for (int x = 0; x < heightResolution; x++)
                         heights[z * heightResolution + x] = managedHeights[z, x];
 
-                int candidateCount = Mathf.Max(1, Mathf.RoundToInt(
-                    data.size.x * data.size.z * profile.pointsPerSquareMetre * PresetDensity[graphicsPreset]));
+                // Candidate capacity includes the steepest supported surface-area expansion.
+                // The job applies the corresponding bounded slope probability per accepted point.
+                int candidateCount = Mathf.Max(1, Mathf.CeilToInt(
+                    data.size.x * data.size.z * profile.pointsPerSquareMetre *
+                    PresetDensity[graphicsPreset] / profile.minimumUpDot));
 
                 points = new NativeArray<PointGrassCommon.MeshPoint>(candidateCount, Allocator.Persistent);
                 outputCount = new NativeArray<int>(1, Allocator.Persistent);
