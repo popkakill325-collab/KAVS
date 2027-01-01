@@ -329,14 +329,16 @@ namespace KAVS.World
         {
             int currentPreset = Mathf.Clamp(KavsGraphicsSettings.CurrentPreset, 0, PresetRadius.Length - 1);
             Matrix4x4 matrix = transform.localToWorldMatrix;
+            bool sourceChanged = terrain.WorldVersion != worldVersion || matrix != worldMatrix;
 
-            if (terrain.WorldVersion == worldVersion &&
-                currentPreset == graphicsPreset &&
-                matrix == worldMatrix)
+            if (!sourceChanged && currentPreset == graphicsPreset)
                 return;
 
             Clear(false);
-            ReleaseTextureCopies();
+            // Texture copies are valid across graphics-preset changes; only discard them
+            // when the Terrain source or world transform actually changes.
+            if (sourceChanged)
+                ReleaseTextureCopies();
 
             worldVersion = terrain.WorldVersion;
             graphicsPreset = currentPreset;
