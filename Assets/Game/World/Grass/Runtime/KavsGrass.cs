@@ -174,6 +174,13 @@ namespace KAVS.World
                 !IsFinite(profile.minimumUpDot) || profile.minimumUpDot < 0.5f || profile.minimumUpDot > 1f ||
                 !IsFinite(profile.lengthMapping.x) || !IsFinite(profile.lengthMapping.y) ||
                 profile.lengthMapping.x <= 0f || profile.lengthMapping.y < profile.lengthMapping.x ||
+                !IsFinite(profile.windScale) || profile.windScale < 0f ||
+                !IsFinite(profile.windNoiseRange.x) || !IsFinite(profile.windNoiseRange.y) ||
+                profile.windNoiseRange.x >= profile.windNoiseRange.y ||
+                !IsFinite(profile.windDirection.x) || !IsFinite(profile.windDirection.y) ||
+                !IsFinite(profile.windDirection.z) || profile.windDirection.sqrMagnitude < 0.0001f ||
+                !IsFinite(profile.windScroll.x) || !IsFinite(profile.windScroll.y) ||
+                !IsFinite(profile.windScroll.z) ||
                 !IsFinite(profile.maximumBladeHeight) || profile.maximumBladeHeight <= 0f ||
                 !IsFinite(profile.windBoundsPadding) || profile.windBoundsPadding < 0.5f)
             {
