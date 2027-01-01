@@ -154,9 +154,9 @@ namespace KAVS.World
             }
 
             if (weightSum <= 0f ||
-                !IsFinite(profile.pointsPerSquareMetre) || profile.pointsPerSquareMetre < 1f ||
+                !IsFinite(profile.pointsPerSquareMetre) || profile.pointsPerSquareMetre < 1f || profile.pointsPerSquareMetre > 30f ||
                 !IsFinite(profile.densityCutoff) || profile.densityCutoff < 0f || profile.densityCutoff >= 1f ||
-                !IsFinite(profile.minimumUpDot) || profile.minimumUpDot < 0.1f || profile.minimumUpDot > 1f ||
+                !IsFinite(profile.minimumUpDot) || profile.minimumUpDot < 0.5f || profile.minimumUpDot > 1f ||
                 !IsFinite(profile.lengthMapping.x) || !IsFinite(profile.lengthMapping.y) ||
                 profile.lengthMapping.x <= 0f || profile.lengthMapping.y < profile.lengthMapping.x)
             {
