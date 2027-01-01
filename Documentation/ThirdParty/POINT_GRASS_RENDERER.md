@@ -28,7 +28,9 @@ Vendor source находится в `Assets/ThirdParty/PointGrassRenderer/`. П�
 - `PointGrassRenderer.cs` получил внешний input для NativeArray<MeshPoint>, чтобы KAVS мог передавать стриминговые точки и сохранять vendor draw path;
 - его оригинальная scene-driven Terrain/Mesh distribution остаётся доступной для sample scenes;
 - `PointGrassDisplacementManager` обновляет reusable data array без per-frame LINQ/ToArray allocation;
-- `PointGrassDisplacer` отписывается от отложенной инициализации при disable.
+- `PointGrassDisplacer` отписывается от отложенной инициализации при disable;
+- `PointGrassRenderer.TransformBounds` преобразует AABB аналитически без временного массива восьми углов в каждом `LateUpdate`;
+- внешняя загрузка ComputeBuffer записывает буфер в owned array до `SetData`, чтобы catch-path освобождал и буфер при исключении.
 
 Не менять Shader Graph, subgraphs, исходные FBX, vendor materials и GUID без отдельного обоснования.
 
