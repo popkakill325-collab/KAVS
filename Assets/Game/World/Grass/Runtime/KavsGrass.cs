@@ -57,6 +57,10 @@ namespace KAVS.World
         bool ownsPointWind;
         Material[] runtimeMaterials;
         Texture boundGroundTexture;
+        PointGrassDisplacementManager displacementManager;
+        bool ownsDisplacementManager;
+        GameObject playerDisplacerObject;
+        PointGrassDisplacer playerDisplacer;
 
         readonly Dictionary<int2, Tile> tiles = new Dictionary<int2, Tile>();
         readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
@@ -88,6 +92,7 @@ namespace KAVS.World
             }
 
             PointGrassCommon.FindPropertyIDs();
+            EnsureDisplacementManager();
             CreateRuntimeMaterials();
             ConfigureVendorWind();
         }
@@ -95,8 +100,18 @@ namespace KAVS.World
         void OnDisable()
         {
             Clear();
+            DestroyPlayerDisplacer();
             ReleaseTextureCopies();
             ReleaseRuntimeMaterials();
+
+            if (ownsDisplacementManager && displacementManager != null)
+            {
+                displacementManager.enabled = false;
+                Destroy(displacementManager);
+            }
+
+            displacementManager = null;
+            ownsDisplacementManager = false;
 
             if (ownsPointWind && pointWind != null)
             {
@@ -190,6 +205,16 @@ namespace KAVS.World
             boundGroundTexture = ground;
         }
 
+        void EnsureDisplacementManager()
+        {
+            displacementManager = PointGrassDisplacementManager.instance;
+            if (displacementManager != null)
+                return;
+
+            displacementManager = gameObject.AddComponent<PointGrassDisplacementManager>();
+            ownsDisplacementManager = displacementManager != null;
+        }
+
         void ConfigureVendorWind()
         {
             pointWind = GetComponent<PointGrassWind>();
@@ -206,6 +231,52 @@ namespace KAVS.World
             pointWind.RefreshValues();
         }
 
+        void EnsurePlayerDisplacer()
+        {
+            if (playerDisplacerObject != null)
+                return;
+
+            playerDisplacerObject = new GameObject("KAVS Point Grass Player Displacer");
+            playerDisplacerObject.layer = gameObject.layer;
+            playerDisplacer = playerDisplacerObject.AddComponent<PointGrassDisplacer>();
+            playerDisplacer.localPosition = Vector3.zero;
+            playerDisplacer.radius = 0.8f;
+            playerDisplacer.strength = 0.9f;
+        }
+
+        void DestroyPlayerDisplacer()
+        {
+            if (playerDisplacerObject == null)
+                return;
+
+            playerDisplacerObject.SetActive(false);
+            Destroy(playerDisplacerObject);
+            playerDisplacerObject = null;
+            playerDisplacer = null;
+        }
+
+        void UpdatePlayerDisplacer()
+        {
+            if (terrain.target == null)
+                return;
+
+            EnsurePlayerDisplacer();
+
+            Vector3 position = terrain.target.position;
+            float ground = terrain.SampleHeight(position.x, position.z);
+
+            // The vendor's displacement field is grounded; do not bend grass under a flying player.
+            if (position.y - ground > 2.6f)
+            {
+                playerDisplacer.strength = 0f;
+                return;
+            }
+
+            position.y = ground + 0.05f;
+            playerDisplacerObject.transform.position = position;
+            playerDisplacer.strength = 0.9f;
+        }
+
         void LateUpdate()
         {
             if (terrain == null || !terrain.isActiveAndEnabled || !terrain.IsGrassSourceReady)
@@ -217,6 +288,7 @@ namespace KAVS.World
 
             SyncWorld();
             SyncGroundMaterial();
+            UpdatePlayerDisplacer();
 
             Camera camera = ViewCamera();
             if (camera == null)
