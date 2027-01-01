@@ -54,7 +54,7 @@ The spruce generator created a trunk mast and seven tiers of foliage masses, but
 
 ## LOD follow-up after the spruce branch addition
 
-The first post-change CI run passed the 84 hierarchy cases, then correctly failed six spruce LOD2 cases: bark alone reached 752–840 triangles against the 700-triangle target. This happened because the newly added lower-tier branch roots were retained by the LOD2 branch filter, increasing the extracted bark surface. The regression was not hidden by changing the test limit. The spruce LOD2 sampling step was changed from 0.42 m to the existing 0.62 m far-grid value; Birch retains 0.42 m because its slim mast previously produced empty far meshes at the coarser step. LOD0/LOD1 resolution is unchanged. The updated 252-case run is required before accepting this adjustment.
+The first post-change CI run passed the 84 hierarchy cases, then correctly failed six spruce LOD2 cases: bark alone reached 752–840 triangles against the 700-triangle target. This happened because the newly added lower-tier branch roots were retained by the LOD2 branch filter, increasing the extracted bark surface. The regression was not hidden by changing the test limit. The spruce LOD2 sampling step was changed from 0.42 m to the existing 0.62 m far-grid value; Birch retains 0.42 m because its slim mast previously produced empty far meshes at the coarser step. LOD0/LOD1 resolution is unchanged. The adjustment passed CI run #917: 252 bark mesh cases, no topology/empty-mesh failures, and no LOD2 budget overages. Average bark-only counts are 2,770 / 1,080 / 326 triangles for LOD0/LOD1/LOD2. This is the CPU result only; the updated tangent-frame change is validated by a later run.
 
 ## Regression coverage added
 
@@ -91,7 +91,7 @@ These checks are structural and mathematical. They do not measure perceived bran
 - [x] Add real woody branches to the spruce tiers.
 - [x] Add branch-trajectory, taper and per-species branch-count regression checks.
 - [x] Fix the first CI compile error: the revised handle code had removed the local `flat` vector but one wind-bend calculation still referenced it. The compiler reported CS0103 at `ShapeBuilder.cs(83,83)`; the calculation now uses the explicitly retained horizontal reach.
-- [ ] Confirm the updated CPU tests in CI.
+- [x] Confirm the updated CPU hierarchy and bark mesh tests in CI run #917 (84 hierarchy cases; 252 bark cases; all passed).
 - [ ] Confirm Unity Editor compilation and Tree Studio preview.
 - [ ] Confirm visual branch thickness, species silhouette, wind response and LOD transitions.
 - [ ] Confirm chopping and end-grain appearance in Play Mode.
