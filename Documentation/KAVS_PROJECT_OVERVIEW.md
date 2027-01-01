@@ -1,6 +1,6 @@
 # KAVS — обзор проекта
 
-**Срез состояния:** 28 декабря 2026 года  
+**Срез состояния:** 2 января 2027 года  
 **Unity:** `6000.7.0f1`, URP `17.7.0`.
 
 Этот документ разделяет подтверждённую реализацию и будущий игровой дизайн. Он описывает интегрированное состояние проекта в `main`; имена рабочих веток не являются частью архитектуры. Исторические отчёты сохраняют состояние на дату соответствующей проверки.
@@ -47,7 +47,7 @@ Runtime использует Unity Terrain как backend поверхности
 
 ### Grass, water и audio
 
-- `Assets/Game/World/Grass/Runtime/` содержит отдельную GPU grass систему с Jobs, NativeList и GraphicsBuffer lifecycle.
+- `Assets/Game/World/Grass/Runtime/` содержит KAVS streaming adapter и Burst point generation. `PointGrassRenderer` из `Assets/ThirdParty/PointGrassRenderer/` выполняет GPU instancing, рисует оригинальные blade meshes через vendor Shader Graph и управляет wind/displacement. Профиль хранится в `Resources/KAVSPointGrassProfile.asset`.
 - `Assets/Game/World/Water/Runtime/` содержит KAVS water integration: ocean queries/effects, underwater camera effects, buoyancy и water interactor.
 - `Assets/HardArtcore/ShoreLine/` поставляет базовую WaterSurface/render feature/wave infrastructure.
 - `Assets/Game/Audio/` содержит runtime audio library и spatial emitters. Bootstrap создаёт `KAVSPlayerAudio` на KCC player; наземные walk/run footsteps, jump и landing используют KCC grounding/events и существующую Terrain alphamap-разметку. Unity `CharacterController` не добавляется.
