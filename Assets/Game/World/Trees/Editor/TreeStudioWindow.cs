@@ -1211,8 +1211,23 @@ namespace KAVS.World.Trees.Editor
 
         private void AnalyzeCleanup()
         {
-            cleanupReport = TreeKitBuilder.AnalyzeCleanup();
             cleanupSelection.Clear();
+            try
+            {
+                cleanupReport = TreeKitBuilder.AnalyzeCleanup();
+            }
+            catch (Exception exception)
+            {
+                // A failed dependency scan must never turn into a partially trusted deletion list.
+                cleanupReport = new TreeKitBuilder.CleanupReport
+                {
+                    blockingMessage = "Cleanup audit failed. No generated assets are eligible for deletion. " +
+                                      exception.Message
+                };
+                Debug.LogWarning("[KAVS Tree Studio] Cleanup audit failed closed; no assets were offered for deletion.\n" +
+                                 exception);
+            }
+
             cleanupCompleted = string.IsNullOrEmpty(cleanupReport.blockingMessage) &&
                                cleanupReport.safeGroups.Count == 0;
             statusMessage = !string.IsNullOrEmpty(cleanupReport.blockingMessage)
