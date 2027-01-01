@@ -174,3 +174,18 @@ Tree Studio использует четыре раздела с раздельн
 - Cleanup сканирует и удаляет только целые поколения внутри `Generated/TreeKits/Build_*`. Папка стабильного импорта `Resources/KAVSTreeKit/ForestKit` больше не является кандидатом на очистку.
 
 Таким образом, генератор производит изолированный артефакт; изменение набора, который увидит `InfiniteTerrain.Setup()`, происходит только после отдельной явной команды импорта. Проверка описывает статический контракт исходников. Unity compilation, asset import и Play Mode в рамках этого изменения не запускались.
+
+
+## Tree Studio model asset and Build selection workflow (2027-01-01)
+
+A Library record remains the editable procedural source (`TreeSettings` plus catalogue metadata), but saving it now also creates a standalone Unity model asset:
+
+- `Assets/Game/World/Trees/LibraryModels/Variant_<id>_<generation>/` contains the generated prefab, LOD0/LOD1/LOD2/LOD4 meshes, impostor and foliage materials/textures, and `KAVSTreeData`.
+- The temporary one-entry `Kit.asset` wrapper is removed after validating the prefab. The Library JSON stores both the prefab asset path and GUID.
+- Existing records from older Library versions are retained as presets. Their inspector offers **Create model from preset**; new variants create their model on save. Rebuilding writes a new generation and updates the Library pointer only after the new prefab has been validated and the Library write succeeds.
+- **Delete model asset** removes one model generation only after auditing project dependencies. Referenced models are kept. Removing a Library preset similarly saves the catalogue change first and deletes the model only when safe.
+- Runtime & Cleanup also audits obsolete Library model generations. Models still referenced by the current Library or by any external asset are protected.
+
+The Build tab exposes the eight source slots directly. These selectors are synchronized with Active Set: a change in either view updates the same eight `activeIds`. Bake explicitly consumes those eight selected variants, validates them, and generates an isolated runtime generation. Import remains a separate action; it is still the only operation that updates the stable `Resources/KAVSTreeKit/ForestKit/Kit.asset`.
+
+Unity Editor compilation, asset import and Play Mode verification remain required after checkout; the static source change alone does not certify Unity runtime behavior.
