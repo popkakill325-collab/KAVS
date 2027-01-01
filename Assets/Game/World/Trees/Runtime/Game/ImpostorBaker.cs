@@ -27,6 +27,9 @@ namespace KAVS.World.Trees
     public static class ImpostorBaker
     {
         public const int Views = 8;
+        // These values are shared by runtime materials, Tree Studio previews and the impostor bake.
+        public const float LeafShadowStrength = 0.36f;
+        public const float CanopyVolumeShading = 0.60f;
         // Keep the bake level: the runtime shader builds an upright billboard and only yaws it around world Y.
         // A pitched bake folds horizontal depth into atlas Y, shifting each view's silhouette above/below the root.
         public const float Elevation = 0f;
@@ -184,12 +187,35 @@ namespace KAVS.World.Trees
                                 Mathf.Clamp01((ca.b * l0 + cb.b * l1 + cc.b * l2) * barkColour.b / 65025f), 1f);
                         }
                         Vector3 nn = (m.normals[ia] * l0 + m.normals[ib] * l1 + m.normals[ic] * l2).normalized;
+                        // The live card shader shades from the common crown envelope. Bake the same
+                        // normal into the impostor atlas, otherwise LOD cross-fade changes the light
+                        // direction at the same time as it changes representation.
+                        if (leaf && m.uv2[ia].w > 0.001f)
+                            nn = CanopyNormalOS(m.positions[ia], m.uv2[ia], nn);
                         // Preserve the trunk's geometric canopy AO in the far impostor as well.
                         // Bark maps contain no baked AO; smoothness remains a single distant-LOD material value.
                         float detail = (ca.a * l0 + cb.a * l1 + cc.a * l2) / 255f;
                         normal[k] = new Vector4(nn.x, nn.y, nn.z, detail);
                     }
             }
+        }
+
+        private static Vector3 CanopyNormalOS(Vector3 cardCentreOS, Vector4 crownVolume, Vector3 fallbackNormalOS)
+        {
+            Vector3 crownCentreOS = new Vector3(0f, crownVolume.x, 0f);
+            Vector3 radii = new Vector3(
+                Mathf.Max(crownVolume.y, 0.001f),
+                Mathf.Max(crownVolume.z, 0.001f),
+                Mathf.Max(crownVolume.y, 0.001f));
+            Vector3 delta = cardCentreOS - crownCentreOS;
+            Vector3 gradientOS = new Vector3(
+                delta.x / (radii.x * radii.x),
+                delta.y / (radii.y * radii.y),
+                delta.z / (radii.z * radii.z));
+            Vector3 crownNormalOS = gradientOS.sqrMagnitude > 0.000001f
+                ? gradientOS.normalized
+                : Vector3.up;
+            return Vector3.Lerp(fallbackNormalOS, crownNormalOS, CanopyVolumeShading).normalized;
         }
 
         private static void Resolve(ImpostorImage image, int view, int cell, Vector4[] colour, Vector4[] normal, float[] leafMask)
