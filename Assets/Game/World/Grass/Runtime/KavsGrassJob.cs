@@ -47,9 +47,10 @@ namespace KAVS.World
                 if (normal.y < minimumUpDot || cover <= densityCutoff)
                     continue;
 
-                // Match the vendor's terrain density cutoff and favour real ground area on slopes.
+                // The vendor distributes points against actual surface area. Candidates are
+                // pre-sized by 1/minimumUpDot, so this bounded probability restores that area ratio.
                 float density = math.saturate((cover - densityCutoff) / math.max(1f - densityCutoff, 0.001f));
-                density = math.saturate(density / math.max(normal.y, minimumUpDot));
+                density *= minimumUpDot / math.max(normal.y, minimumUpDot);
                 if (random.NextFloat() > density)
                     continue;
 
