@@ -14,7 +14,7 @@ KAVS/
 │   │   └── World/
 │   │       ├── KavsGameWorldBootstrap.cs
 │   │       ├── KavsGraphicsSettings.cs
-│   │       ├── Grass/                  # GPU grass generation, buffers и cuts
+│   │       ├── Grass/                  # KAVS Terrain streaming adapter + Point Grass Renderer profile
 │   │       ├── Terrain/
 │   │       │   ├── Runtime/            # Unity Terrain streaming, WorldField, Jobs
 │   │       │   ├── Editor/             # Terrain setup и tools
@@ -51,7 +51,7 @@ KAVS/
 ## Границы ответственности
 
 - `Assets/Game/World/Terrain/Runtime/` — backend поверхности на Unity Terrain: высоты, alphamap, стриминг чанков, Jobs/Burst и процедурные props. Собственный mesh-renderer поверхности и ручной LOD не являются активным backend. Mesh остаётся у props и воды.
-- `Assets/Game/World/Grass/Runtime/` — отдельная система GPU-растительности и её буферов.
+- `Assets/Game/World/Grass/Runtime/` — KAVS chunk streaming, deterministic Burst point generation и vendor rendering profile; сам GPU draw/shader/wind/displacement выполняет `Assets/ThirdParty/PointGrassRenderer/`.
 - `Assets/Game/World/Water/Runtime/` — KAVS underwater controller, water FX/interactor, buoyancy и calm-water body. Bootstrap устанавливает WaterInteractor на KCC player; KCC интегрирует возвращаемое ускорение в своём velocity callback. Базовые water surface/render feature/wave компоненты находятся в ShoreLine.
 - `Assets/Game/Audio/` — runtime audio library, выбор звуков по Terrain surface blend, наземные/water footsteps, jump/landing/splash и пространственные emitters. Audio использует KCC motor и WaterInteractor; отдельный CharacterController contract не нужен.
 - `Assets/Game/World/KavsGameWorldBootstrap.cs` — восстановление сохранённого seed/spawn, ожидание готового TerrainCollider и создание runtime first-person KCC capsule; после активации player root становится Terrain streaming target.
