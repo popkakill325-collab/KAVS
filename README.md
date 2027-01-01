@@ -14,6 +14,7 @@ KAVS is a **PC-only Unity 6 island sandbox** in active technical development. Th
 - Terrain chunks default to 64 m and use 65×65 heightmaps. PC alphamaps use 128×128.
 - Terrain generation uses Jobs/Burst, pooled native staging buffers and a shared main-thread work budget. Unity Terrain API calls remain on the supported Unity thread.
 - Terrain runtime uses exactly five layers in a fixed order: GRAS, SOIL, LIMESTONE, SAND and SNOW. Former bright/dark grass weights are combined in GRAS; dry/lowland soil in SOIL; coastal/underwater sand in SAND. Granite is not a runtime Terrain layer.
+- Vegetation uses the Point Grass Renderer vendor meshes, sample materials, Shader Graph, procedural GPU instancing, wind and player displacement. KAVS retains deterministic Burst point generation and streaming by active 64 m Terrain chunks.
 - Water combines KAVS runtime components/shaders under Assets/Game/World/Water with the integrated ShoreLine package under Assets/HardArtcore/ShoreLine.
 - The local first-person player is created at runtime by KavsGameWorldBootstrap. KinematicCharacterMotor + CapsuleCollider own movement/collision; KAVSKCCFirstPersonInput bridges the project's Player action map. The player does not use Rigidbody or Unity CharacterController.
 - KAVSWaterInteractor is attached by the bootstrap. It calculates buoyancy/drag acceleration; the KCC velocity callback integrates that acceleration once per movement step. Dedicated swim locomotion still needs in-game tuning/validation.
@@ -39,7 +40,7 @@ Build settings enable MainMenu first and GameWorld second. The menu stores selec
 - `Assets/Game/World/Terrain/` — KAVS Terrain runtime, editor tools, materials and shaders.
 - `Assets/Game/World/Water/` — KAVS water interaction, underwater effects, buoyancy and related shaders.
 - `Assets/HardArtcore/ShoreLine/` — integrated third-party water package. Preserve vendor code and its license/documentation.
-- `Assets/ThirdParty/PointGrassRenderer/` — isolated Point Grass Renderer vendor package; not wired into KAVS Grass runtime. See `Documentation/ThirdParty/POINT_GRASS_RENDERER.md`.
+- `Assets/ThirdParty/PointGrassRenderer/` — active Point Grass Renderer backend (original vendor meshes, Shader Graph, wind and displacement). KAVS adapter/profile and migration status: `Documentation/ThirdParty/POINT_GRASS_RENDERER.md` and `Documentation/World/KAVS_POINT_GRASS_MIGRATION_2027-01-02.md`.
 - `Assets/ThirdParty/Vefects/FreeInteractiveWater/` — isolated Free Interactive Water - URP vendor package; not wired into KAVS Water runtime. See `Documentation/ThirdParty/FREE_INTERACTIVE_WATER_URP.md`.
 - `Assets/ThirdParty/Vefects/WindVFX/` — isolated Wind VFX - URP vendor package (particles, flow/debris effects, Demo and SFX); it is not the KAVS global wind/foliage system. See `Documentation/ThirdParty/WIND_VFX_URP.md`.
 - `Assets/KinematicCharacterController/` — KCC Core and the KAVS-customized ExampleCharacterController used by the runtime player.
