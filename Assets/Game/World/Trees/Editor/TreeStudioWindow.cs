@@ -495,25 +495,46 @@ namespace KAVS.World.Trees.Editor
             workspace = (Workspace)GUILayout.Toolbar((int)workspace,
                 TrAll("Preview", "Library", "Active Set", "Runtime & Cleanup"));
 
+            // Rebuild preview items before drawing controls that enumerate them. Changing the
+            // number of GUILayout controls between Layout and Repaint corrupts the IMGUI group.
+            if (dirty && Event.current.type == EventType.Layout)
+            {
+                try
+                {
+                    Regenerate();
+                }
+                catch (Exception exception)
+                {
+                    Release();
+                    dirty = false;
+                    statusMessage = "Tree preview generation failed: " + exception.Message;
+                    Debug.LogException(exception);
+                }
+            }
+
             EditorGUILayout.Space(3f);
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUILayout.VerticalScope(GUILayout.Width(350f)))
                 {
                     panelScroll = EditorGUILayout.BeginScrollView(panelScroll);
-                    switch (workspace)
+                    try
                     {
-                        case Workspace.Library: DrawLibraryPanel(); break;
-                        case Workspace.ActiveSet: DrawActiveSetPanel(); break;
-                        case Workspace.Runtime: DrawRuntimePanel(); break;
-                        default: DrawPreviewControls(); break;
+                        switch (workspace)
+                        {
+                            case Workspace.Library: DrawLibraryPanel(); break;
+                            case Workspace.ActiveSet: DrawActiveSetPanel(); break;
+                            case Workspace.Runtime: DrawRuntimePanel(); break;
+                            default: DrawPreviewControls(); break;
+                        }
                     }
-                    EditorGUILayout.EndScrollView();
+                    finally
+                    {
+                        EditorGUILayout.EndScrollView();
+                    }
                 }
 
                 Rect rect = GUILayoutUtility.GetRect(100f, 10000f, 100f, 10000f);
-                if (dirty && Event.current.type == EventType.Layout)
-                    Regenerate();
                 DrawPreview(rect);
             }
         }
