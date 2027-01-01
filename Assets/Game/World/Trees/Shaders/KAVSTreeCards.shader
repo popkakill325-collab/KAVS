@@ -10,7 +10,7 @@ Shader "KAVS/World/Trees/Cards"
         _ShadeScale ("Shade scale", Float) = 1.25
         _Cutoff ("Alpha cutoff", Range(0, 1)) = 0.5
         _WindAmount ("Wind amount", Range(0, 2)) = 1
-        _ShadowStrength ("Leaf shadow strength", Range(0, 1)) = 0.5
+        _ShadowStrength ("Leaf shadow strength", Range(0, 1)) = 0.36
         _Translucency ("Back light", Range(0, 1)) = 0.3
         [NoScaleOffset] _BarkAlbedo ("Authored bark albedo layers (RGB)", 2DArray) = "" {}
         [NoScaleOffset] _BarkSurface ("Bark surface layers (RG normal, B metallic, A smoothness)", 2DArray) = "" {}
@@ -18,7 +18,7 @@ Shader "KAVS/World/Trees/Cards"
         [HideInInspector] _UseAuthoredBark ("Use authored bark maps", Float) = 0
         _BarkNormal ("Bark normal strength", Range(0, 2)) = 1
         _BarkSmoothness ("Bark smoothness scale", Range(0, 1)) = 1
-        _VolumeShading ("Canopy volume shading", Range(0, 1)) = 0.98
+        _VolumeShading ("Canopy volume shading", Range(0, 1)) = 0.60
         [HideInInspector] _CutHeight ("Set while chopping: wood below is gone", Float) = -1000
     }
 
