@@ -680,8 +680,10 @@ namespace MicahW.PointGrass {
                         continue;
 
                     var buffer = new ComputeBuffer(bufferSize, MeshPoint.stride);
-                    buffer.SetData(points, dataPointer, 0, bufferSize);
+                    // Store ownership before upload/property-block setup so the catch path can
+                    // release this buffer if either operation throws.
                     pointBuffers[i] = buffer;
+                    buffer.SetData(points, dataPointer, 0, bufferSize);
                     materialBlocks[i] = CreateMaterialPropertyBlock(buffer);
                     dataPointer += bufferSize;
                 }
