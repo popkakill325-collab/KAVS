@@ -36,7 +36,7 @@ Material:
     - _BarkSmoothness: 0.15
     - _Cutoff: 0.45
     - _MaxViewDistance: 250
-    - _ShadowStrength: 0.72
+    - _ShadowStrength: 0.36
     - _Translucency: 0.12
     - _WindAmount: 1
     m_Colors:
