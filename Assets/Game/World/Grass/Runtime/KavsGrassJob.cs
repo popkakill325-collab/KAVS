@@ -54,7 +54,8 @@ namespace KAVS.World
                 if (random.NextFloat() > density)
                     continue;
 
-                float bladeLength = math.lerp(lengthMapping.x, lengthMapping.y, math.saturate(cover));
+                // Match the vendor Terrain path: blade length uses the cutoff-normalized grass mask.
+                float bladeLength = math.lerp(lengthMapping.x, lengthMapping.y, density / math.max(minimumUpDot / math.max(normal.y, minimumUpDot), 0.001f));
                 var point = new PointGrassCommon.MeshPoint(
                     new UnityEngine.Vector3(position.x, position.y, position.z),
                     new UnityEngine.Vector3(normal.x, normal.y, normal.z),
