@@ -1,835 +1,682 @@
+using System;
 using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.Profiling;
 using UnityEngine;
-using UnityEngine.InputSystem;
-using UnityEngine.Rendering;
+using MicahW.PointGrass;
 
 namespace KAVS.World
 {
     /// <summary>
-    /// GPU-инстансированная трава и цветы поверх Unity Terrain: ветер волнами, примятые следы,
-    /// покос с отрастанием. Добавляется к InfiniteTerrain автоматически.
+    /// Streams Micah Wilder Point Grass Renderer blades over active InfiniteTerrain chunks.
+    /// KAVS owns deterministic placement and chunk lifetime; the vendor owns blade meshes,
+    /// Shader Graph shading, procedural instancing and wind deformation.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(InfiniteTerrain))]
     public sealed class KavsGrass : MonoBehaviour
     {
-        [Header("Плотность и размер")]
-        [Range(4f, 30f)] public float clumpsPerSquareMetre = 14f;
-        [Range(0.1f, 1f)] public float bladeHeight = 0.34f;
-        [Range(0.01f, 0.12f)] public float bladeWidth = 0.045f;
-        [Range(0f, 1f)] public float flowerAmount = 0.6f;
+        const float ChunkUnloadHysteresis = 1f;
+        const int GroundTextureSampleSize = 32;
 
-        [Header("Цвет (множители к цвету земли)")]
-        [ColorUsage(false, true)] public Color rootTint = Color.white;
-        [ColorUsage(false, true)] public Color tipTint = new Color(1.55f, 1.65f, 1.05f);
-        [ColorUsage(false, true)] public Color sunPatchTint = new Color(1.35f, 1.15f, 0.6f);
-
-        [Header("Ветер")]
-        [Range(0f, 1f)] public float windStrength = 0.45f;
-        [Range(0.2f, 6f)] public float windSpeed = 2.2f;
-        [Range(4f, 40f)] public float gustSize = 14f;
-
-        [Header("Покос")]
-        [Min(1f)] public float regrowDelay = 90f;
-        [Min(1f)] public float regrowDuration = 60f;
-        [Tooltip("Только в редакторе и Development Build: клавиша G косит траву перед камерой.")]
-        public bool debugMowKey = true;
-
-        const int TilesPerChunk = 4;
-        const int TrailLength = 8;
-        // A 75 m grass radius can intersect up to a 4x4 neighborhood of 64 m Terrain chunks.
-        // Retain that full neighborhood so interleaved tile scheduling does not reread the same heightmaps.
-        const int MaxCachedHeightmaps = 16;
-        const float TrailStep = 0.45f;
-        const float TrailLife = 2.5f;
-
-        // Радиус (м) и доля плотности для пресетов графики 0..3.
         static readonly float[] PresetRadius = { 28f, 40f, 55f, 75f };
         static readonly float[] PresetDensity = { 0.5f, 0.7f, 1f, 1.15f };
 
-        static readonly int2 Clean = new int2(int.MaxValue, -1);
-        static readonly ProfilerMarker ClearMarker = new ProfilerMarker("KAVS.Grass.Clear");
-        static readonly ProfilerMarker FindNextTileMarker = new ProfilerMarker("KAVS.Grass.FindNextTile");
-        static readonly ProfilerMarker ScheduleMarker = new ProfilerMarker("KAVS.Grass.Schedule");
-        static readonly ProfilerMarker ApplyMarker = new ProfilerMarker("KAVS.Grass.Apply");
-        static readonly ProfilerMarker UnloadMarker = new ProfilerMarker("KAVS.Grass.Unload");
-        static readonly ProfilerMarker ReleaseTileMarker = new ProfilerMarker("KAVS.Grass.ReleaseTile");
-        static readonly ProfilerMarker ReadHeightmapMarker = new ProfilerMarker("KAVS.Grass.ReadTerrainHeightmap");
-        static readonly ProfilerMarker CreateBufferMarker = new ProfilerMarker("KAVS.Grass.CreateBuffer");
-        static readonly ProfilerMarker UploadBufferMarker = new ProfilerMarker("KAVS.Grass.UploadBufferData");
-        static readonly ProfilerMarker ApplyPendingCutsMarker = new ProfilerMarker("KAVS.Grass.ApplyPendingCuts");
-
-        sealed class Tile
-        {
-            // Keep the completed job lists as tile-owned storage; do not copy them into second persistent arrays.
-            public NativeList<GrassInstance> blades, flowers;
-            public GraphicsBuffer bladeBuffer, flowerBuffer;
-            public MaterialPropertyBlock bladeBlock, flowerBlock;
-            public Bounds bounds;
-            // Диапазоны (от, до), изменённые покосом и ещё не отправленные на GPU.
-            public int2 bladeDirty = Clean, flowerDirty = Clean;
-
-            public void Dispose()
-            {
-                bladeBuffer?.Release();
-                flowerBuffer?.Release();
-                if (blades.IsCreated) blades.Dispose();
-                if (flowers.IsCreated) flowers.Dispose();
-            }
-        }
+        static readonly ProfilerMarker ScheduleMarker = new ProfilerMarker("KAVS.PointGrass.Schedule");
+        static readonly ProfilerMarker ApplyMarker = new ProfilerMarker("KAVS.PointGrass.Apply");
+        static readonly ProfilerMarker UnloadMarker = new ProfilerMarker("KAVS.PointGrass.Unload");
+        static readonly ProfilerMarker GroundColorMarker = new ProfilerMarker("KAVS.PointGrass.GroundColorBake");
+        static readonly ProfilerMarker TextureCopyMarker = new ProfilerMarker("KAVS.PointGrass.TextureCopy");
 
         sealed class Pending
         {
             public int2 key;
-            public JobHandle handle;
-            public NativeList<GrassInstance> blades, flowers;
-            public Bounds bounds;
-            public int cutRevisionAtSchedule;
-        }
-
-        sealed class HeightmapCacheEntry
-        {
+            public int worldVersion;
             public TerrainData source;
             public Vector3 terrainPosition;
-            public float[,] heights;
-            public int lastUsed;
+            public JobHandle handle;
+            public NativeArray<PointGrassCommon.MeshPoint> points;
+            public NativeArray<int> outputCount;
+            public Bounds localBounds;
+        }
+
+        sealed class Tile
+        {
+            public int2 key;
+            public TerrainData source;
+            public Vector3 terrainPosition;
+            public GameObject gameObject;
+            public PointGrassRenderer renderer;
         }
 
         InfiniteTerrain terrain;
-        Material material;
-        Mesh nearMesh, farMesh, flowerMesh;
+        KavsPointGrassProfile profile;
+        PointGrassWind pointWind;
+        bool ownsPointWind;
+        Material[] runtimeMaterials;
+
         readonly Dictionary<int2, Tile> tiles = new Dictionary<int2, Tile>();
-        readonly Queue<Tile> pendingRelease = new Queue<Tile>();
         readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
         readonly List<int2> scratch = new List<int2>();
-        readonly Dictionary<int2, HeightmapCacheEntry> heightmapCache = new Dictionary<int2, HeightmapCacheEntry>();
-        int heightmapCacheClock;
-        int cutRevision;
-        readonly List<GrassCut> cuts = new List<GrassCut>(); // центры в XZ относительно позиции корня
-        readonly Vector4[] trail = new Vector4[TrailLength]; // xyz = точка, w = время
-        int trailHead;
-        int worldVersion = -1, preset = -1;
+        readonly Dictionary<int, Texture2D> textureCopies = new Dictionary<int, Texture2D>();
+
+        int worldVersion = -1;
+        int graphicsPreset = -1;
         Matrix4x4 worldMatrix;
+
+        internal int PendingJobCount => pending.Count;
 
         void OnEnable()
         {
             terrain = GetComponent<InfiniteTerrain>();
-            var shader = Resources.Load<Shader>("KAVSGrass");
-            if (shader == null || !shader.isSupported)
+            profile = Resources.Load<KavsPointGrassProfile>("KAVSPointGrassProfile");
+
+            if (!SystemInfo.supportsInstancing || SystemInfo.graphicsShaderLevel < 45)
             {
-                Debug.LogError("[KAVS Grass] Шейдер Resources/KAVSGrass не найден или не поддерживается.", this);
+                Debug.LogError("[KAVS Point Grass] The active graphics device does not support procedural instancing / shader model 4.5.", this);
                 enabled = false;
                 return;
             }
-            material = new Material(shader) { name = "KAVS Grass (Runtime)" };
-            nearMesh = BuildBladeMesh(6, 4);
-            farMesh = BuildBladeMesh(3, 2);
-            flowerMesh = BuildFlowerMesh();
-            for (int i = 0; i < TrailLength; i++) trail[i] = new Vector4(0f, 0f, 0f, -100f);
+
+            if (!ValidateProfile())
+            {
+                enabled = false;
+                return;
+            }
+
+            PointGrassCommon.FindPropertyIDs();
+            CreateRuntimeMaterials();
+            ConfigureVendorWind();
         }
 
         void OnDisable()
         {
             Clear();
-            Destroy(material);
-            Destroy(nearMesh);
-            Destroy(farMesh);
-            Destroy(flowerMesh);
+            ReleaseTextureCopies();
+            ReleaseRuntimeMaterials();
+
+            if (ownsPointWind && pointWind != null)
+            {
+                pointWind.enabled = false;
+                Destroy(pointWind);
+            }
+
+            pointWind = null;
+            ownsPointWind = false;
         }
 
-        void Clear()
+        bool ValidateProfile()
         {
-            using var sample = ClearMarker.Auto();
-            foreach (Pending p in pending.Values)
+            if (profile == null)
             {
-                try { p.handle.Complete(); }
-                catch (System.Exception exception)
+                Debug.LogError("[KAVS Point Grass] Resources/KAVSPointGrassProfile is missing.", this);
+                return false;
+            }
+
+            int count = profile.bladeMeshes != null ? profile.bladeMeshes.Length : 0;
+            if (count == 0 || profile.bladeMaterials == null ||
+                profile.bladeMaterials.Length != count ||
+                profile.meshDensityWeights == null ||
+                profile.meshDensityWeights.Length != count)
+            {
+                Debug.LogError("[KAVS Point Grass] The profile must contain matching mesh, material and density arrays.", this);
+                return false;
+            }
+
+            float weightSum = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                if (profile.bladeMeshes[i] == null || profile.bladeMaterials[i] == null)
                 {
-                    Debug.LogError($"[KAVS Grass] Grass job failed while clearing tile {p.key.x},{p.key.y}.", this);
-                    Debug.LogException(exception, this);
+                    Debug.LogError("[KAVS Point Grass] A blade mesh or material reference is missing at index " + i + ".", this);
+                    return false;
                 }
 
-                // Complete may throw for a failed job, but its output lists still need
-                // releasing. Dispose each list independently so one cleanup failure
-                // cannot leak the other allocation or prevent remaining tiles clearing.
-                try { if (p.blades.IsCreated) p.blades.Dispose(); }
-                catch (System.Exception exception) { Debug.LogException(exception, this); }
-                try { if (p.flowers.IsCreated) p.flowers.Dispose(); }
-                catch (System.Exception exception) { Debug.LogException(exception, this); }
+                weightSum += Mathf.Max(0f, profile.meshDensityWeights[i]);
             }
-            pending.Clear();
 
-            foreach (Tile t in tiles.Values)
+            if (weightSum <= 0f || profile.pointsPerSquareMetre <= 0f)
             {
-                try { t.Dispose(); }
-                catch (System.Exception exception) { Debug.LogException(exception, this); }
-            }
-            tiles.Clear();
-
-            // Scene/world teardown is not a streaming frame: release every queued tile here.
-            while (pendingRelease.Count > 0)
-            {
-                try { pendingRelease.Dequeue().Dispose(); }
-                catch (System.Exception exception) { Debug.LogException(exception, this); }
+                Debug.LogError("[KAVS Point Grass] Profile density settings are invalid.", this);
+                return false;
             }
 
-            heightmapCache.Clear();
+            return true;
         }
 
-        // Построением тайлов управляет планировщик InfiniteTerrain (PumpGrass), здесь только кадр.
+        void CreateRuntimeMaterials()
+        {
+            runtimeMaterials = new Material[profile.bladeMaterials.Length];
+            Texture ground = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
+
+            for (int i = 0; i < runtimeMaterials.Length; i++)
+            {
+                runtimeMaterials[i] = new Material(profile.bladeMaterials[i])
+                {
+                    name = profile.bladeMaterials[i].name + " (KAVS Runtime)"
+                };
+
+                if (ground != null && runtimeMaterials[i].HasProperty("_GroundTex"))
+                    runtimeMaterials[i].SetTexture("_GroundTex", ground);
+            }
+        }
+
+        void ReleaseRuntimeMaterials()
+        {
+            if (runtimeMaterials == null)
+                return;
+
+            for (int i = 0; i < runtimeMaterials.Length; i++)
+                if (runtimeMaterials[i] != null)
+                    Destroy(runtimeMaterials[i]);
+
+            runtimeMaterials = null;
+        }
+
+        void ConfigureVendorWind()
+        {
+            pointWind = GetComponent<PointGrassWind>();
+            if (pointWind == null)
+            {
+                pointWind = gameObject.AddComponent<PointGrassWind>();
+                ownsPointWind = true;
+            }
+
+            pointWind.windScale = profile.windScale;
+            pointWind.noiseRange = profile.windNoiseRange;
+            pointWind.windDirection = profile.windDirection;
+            pointWind.windScroll = profile.windScroll;
+            pointWind.RefreshValues();
+        }
+
         void LateUpdate()
         {
             if (terrain == null || !terrain.isActiveAndEnabled || !terrain.IsGrassSourceReady)
             {
-                if (tiles.Count > 0 || pending.Count > 0 || pendingRelease.Count > 0 || heightmapCache.Count > 0) Clear();
+                if (tiles.Count > 0 || pending.Count > 0)
+                    Clear();
                 return;
             }
 
             SyncWorld();
-            Camera cam = ViewCamera();
-            if (cam == null)
-            {
-                PumpTileReleases();
+
+            Camera camera = ViewCamera();
+            if (camera == null)
                 return;
-            }
 
-            float radius = PresetRadius[preset];
-            Vector3 eye = cam.transform.position;
-
-            Unload(eye, terrain.chunkSize / TilesPerChunk, radius);
-            PumpTileReleases();
-            UpdateTrail();
-            UpdateMaterial(radius);
-
-            if (debugMowKey && Debug.isDebugBuild && Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
-            {
-                Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
-                Vector3 point = eye + forward * 1.8f;
-                point.y = terrain.SampleHeight(point.x, point.z);
-                Cut(point, 1.5f);
-            }
-
-            FlushCuts();
-            Draw(eye, radius);
+            Unload(camera.transform.position, PresetRadius[graphicsPreset]);
+            UpdateTileLod(camera.transform.position, PresetRadius[graphicsPreset]);
         }
 
-        /// <summary>Сбрасывает тайлы, если мир перестроен, сменён пресет или сдвинут сам Terrain.</summary>
         void SyncWorld()
         {
             int currentPreset = Mathf.Clamp(KavsGraphicsSettings.CurrentPreset, 0, PresetRadius.Length - 1);
             Matrix4x4 matrix = transform.localToWorldMatrix;
-            if (terrain.WorldVersion == worldVersion && currentPreset == preset && matrix == worldMatrix) return;
 
-            if (terrain.WorldVersion != worldVersion) cuts.Clear();
+            if (terrain.WorldVersion == worldVersion &&
+                currentPreset == graphicsPreset &&
+                matrix == worldMatrix)
+                return;
+
             Clear();
+            ReleaseTextureCopies();
+
             worldVersion = terrain.WorldVersion;
-            preset = currentPreset;
+            graphicsPreset = currentPreset;
             worldMatrix = matrix;
         }
 
         Camera ViewCamera()
         {
-            // В меню мир смотрит камера превью, она же target.
-            Camera cam = terrain.target != null ? terrain.target.GetComponent<Camera>() : null;
-            return cam != null ? cam : Camera.main;
+            Camera targetCamera = terrain.target != null ? terrain.target.GetComponent<Camera>() : null;
+            return targetCamera != null ? targetCamera : Camera.main;
         }
 
-        // ---------- покос ----------
-
-        /// <summary>
-        /// Косит траву и цветы в круге. Возвращает число скошенных взрослых кустиков —
-        /// по нему удобно выдавать ресурс. Считается только построенная трава.
-        /// </summary>
-        public int Cut(Vector3 center, float radius)
-        {
-            float now = Time.time;
-            float regrowTotal = regrowDelay + regrowDuration;
-            cuts.RemoveAll(c => now - c.time > regrowTotal);
-            float2 c2 = new float2(center.x, center.z);
-            int revision = ++cutRevision;
-            cuts.Add(new GrassCut { center = ToRootRelativeXZ(c2), radiusSq = radius * radius, time = now, revision = revision });
-
-            int count = 0;
-            float grown = regrowDelay + regrowDuration * 0.5f;
-            foreach (Tile tile in tiles.Values)
-            {
-                Bounds b = tile.bounds;
-                if (center.x + radius < b.min.x || center.x - radius > b.max.x ||
-                    center.z + radius < b.min.z || center.z - radius > b.max.z)
-                    continue;
-                if (tile.blades.IsCreated)
-                    count += CutArray(tile.blades.AsArray(), ref tile.bladeDirty, c2, radius * radius, now, grown);
-                if (tile.flowers.IsCreated)
-                    CutArray(tile.flowers.AsArray(), ref tile.flowerDirty, c2, radius * radius, now, grown);
-            }
-            return count;
-        }
-
-        float2 WorldOffset => new float2(transform.position.x, transform.position.z);
-
-        // Покос хранится относительно только XZ-позиции корня; Y не участвует в радиусе.
-        float2 ToRootRelativeXZ(float2 worldXZ) => worldXZ - WorldOffset;
-        float2 ToWorldXZ(float2 rootRelativeXZ) => rootRelativeXZ + WorldOffset;
-
-        /// <summary>Меняет только CPU-копию и расширяет грязный диапазон; на GPU уходит в FlushCuts.</summary>
-        static int CutArray(NativeArray<GrassInstance> data, ref int2 dirty, float2 center,
-            float radiusSq, float now, float grown)
-        {
-            if (!data.IsCreated) return 0;
-            int count = 0;
-            for (int i = 0; i < data.Length; i++)
-            {
-                GrassInstance g = data[i];
-                if (math.distancesq(g.position.xz, center) > radiusSq) continue;
-                if (now - g.cutTime > grown) count++;
-                g.cutTime = now;
-                data[i] = g;
-                dirty = new int2(math.min(dirty.x, i), math.max(dirty.y, i));
-            }
-            return count;
-        }
-
-        /// <summary>Не больше одной загрузки на буфер за кадр, сколько бы раз ни вызывали Cut.</summary>
-        void FlushCuts()
-        {
-            foreach (Tile tile in tiles.Values)
-            {
-                if (tile.blades.IsCreated)
-                    Flush(tile.blades.AsArray(), tile.bladeBuffer, ref tile.bladeDirty);
-                if (tile.flowers.IsCreated)
-                    Flush(tile.flowers.AsArray(), tile.flowerBuffer, ref tile.flowerDirty);
-            }
-        }
-
-        static void Flush(NativeArray<GrassInstance> data, GraphicsBuffer buffer, ref int2 dirty)
-        {
-            if (dirty.y < dirty.x) return;
-            buffer.SetData(data, dirty.x, dirty.x, dirty.y - dirty.x + 1);
-            dirty = Clean;
-        }
-
-        // ---------- стриминг тайлов (вызывается из InfiniteTerrain.PumpGrass) ----------
-
-        internal int PendingJobCount => pending.Count;
-
-        /// <summary>Ставит job для ближайшего недостающего тайла. false - ставить нечего или занято.</summary>
+        /// <summary>Schedules the nearest active Terrain chunk that does not yet have Point Grass.</summary>
         internal bool TryScheduleNext(int maxPendingJobs)
         {
-            using var sample = FindNextTileMarker.Auto();
+            using var sample = ScheduleMarker.Auto();
             SyncWorld();
-            Camera cam = ViewCamera();
-            if (cam == null || pending.Count >= Mathf.Max(1, maxPendingJobs)) return false;
 
-            float tileSize = terrain.chunkSize / TilesPerChunk;
-            float radius = PresetRadius[preset];
-            Vector3 eye = cam.transform.position;
-            Vector3 localEye = transform.InverseTransformPoint(eye);
-            int2 center = (int2)math.floor(new float2(localEye.x, localEye.z) / tileSize);
-            int reach = Mathf.CeilToInt(radius / tileSize);
+            Camera camera = ViewCamera();
+            if (camera == null || pending.Count >= Mathf.Max(1, maxPendingJobs))
+                return false;
 
-            // Кольцами от камеры: ближняя трава появляется первой.
+            float chunkSize = Mathf.Max(1f, terrain.chunkSize);
+            float radius = PresetRadius[graphicsPreset];
+            Vector3 localEye = terrain.transform.InverseTransformPoint(camera.transform.position);
+            int2 center = (int2)math.floor(new float2(localEye.x, localEye.z) / chunkSize);
+            int reach = Mathf.CeilToInt(radius / chunkSize);
+
+            // Ring order makes the nearest grass chunks publish first.
             for (int ring = 0; ring <= reach; ring++)
+            {
                 for (int dz = -ring; dz <= ring; dz++)
+                {
                     for (int dx = -ring; dx <= ring; dx++)
                     {
-                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != ring) continue;
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != ring)
+                            continue;
+
                         int2 key = center + new int2(dx, dz);
-                        if (tiles.ContainsKey(key) || pending.ContainsKey(key)) continue;
-                        if (!TryGetTile(key, tileSize, out TerrainData data, out Vector3 terrainPosition)) continue;
-                        if (NearestDistance(key, tileSize, terrainPosition, eye) > radius) continue;
-                        Schedule(key, tileSize, data, terrainPosition);
+                        if (tiles.ContainsKey(key) || pending.ContainsKey(key))
+                            continue;
+
+                        TerrainData data = terrain.GetGrassTerrainData(key, out Vector3 terrainPosition);
+                        if (data == null)
+                            continue;
+
+                        if (NearestDistance(terrainPosition, data.size, camera.transform.position) > radius)
+                            continue;
+
+                        Schedule(key, data, terrainPosition);
                         return true;
                     }
+                }
+            }
+
             return false;
         }
 
-        bool TryGetTile(int2 key, float tileSize, out TerrainData data, out Vector3 terrainPosition)
+        void Schedule(int2 key, TerrainData data, Vector3 terrainPosition)
         {
-            int2 chunk = (int2)math.floor((float2)key / TilesPerChunk);
-            data = terrain.GetGrassTerrainData(chunk, out terrainPosition);
-            return data != null;
-        }
+            int heightResolution = data.heightmapResolution;
+            int alphaResolution = data.alphamapResolution;
+            if (heightResolution < 2 || alphaResolution < 2 || data.alphamapLayers <= 0)
+                throw new InvalidOperationException("Point Grass received TerrainData without valid height / alphamap data.");
 
-        bool IsTileRetained(int2 key, float tileSize, float radius, Vector3 eye)
-        {
-            if (!TryGetTile(key, tileSize, out _, out Vector3 terrainPosition))
-                return false;
-
-            return NearestDistance(key, tileSize, terrainPosition, eye) <= radius + tileSize;
-        }
-
-        float[,] GetChunkHeightmap(int2 chunkKey, TerrainData data, Vector3 terrainPosition)
-        {
-            if (heightmapCache.TryGetValue(chunkKey, out HeightmapCacheEntry cached) &&
-                object.ReferenceEquals(cached.source, data) &&
-                (cached.terrainPosition - terrainPosition).sqrMagnitude <= 0.0001f)
-            {
-                cached.lastUsed = ++heightmapCacheClock;
-                return cached.heights;
-            }
-
-            int resolution = data.heightmapResolution;
-            float[,] heights;
-            using (ReadHeightmapMarker.Auto())
-                heights = data.GetHeights(0, 0, resolution, resolution);
-            heightmapCache[chunkKey] = new HeightmapCacheEntry
-            {
-                source = data,
-                terrainPosition = terrainPosition,
-                heights = heights,
-                lastUsed = ++heightmapCacheClock
-            };
-
-            if (heightmapCache.Count > MaxCachedHeightmaps)
-            {
-                int2 oldestKey = default;
-                int oldestUse = int.MaxValue;
-                foreach (var pair in heightmapCache)
-                {
-                    if (pair.Key.Equals(chunkKey) || pair.Value.lastUsed >= oldestUse) continue;
-                    oldestKey = pair.Key;
-                    oldestUse = pair.Value.lastUsed;
-                }
-                if (oldestUse != int.MaxValue) heightmapCache.Remove(oldestKey);
-            }
-            return heights;
-        }
-
-        void Schedule(int2 key, float tileSize, TerrainData data, Vector3 terrainPosition)
-        {
-            using var sample = ScheduleMarker.Auto();
-            int samples = (data.heightmapResolution - 1) / TilesPerChunk + 1;
-            int2 chunkKey = (int2)math.floor((float2)key / TilesPerChunk);
-            int2 local = key - chunkKey * TilesPerChunk;
-            float[,] managed = GetChunkHeightmap(chunkKey, data, terrainPosition);
-            int startX = local.x * (samples - 1);
-            int startZ = local.y * (samples - 1);
+            float[,] managedHeights = data.GetHeights(0, 0, heightResolution, heightResolution);
+            float[,,] alphamaps = data.GetAlphamaps(0, 0, alphaResolution, alphaResolution);
+            TerrainLayer[] layers = data.terrainLayers;
 
             NativeArray<float> heights = default;
-            NativeArray<GrassCut> nativeCuts = default;
-            Pending item = null;
+            NativeArray<float> grassWeights = default;
+            NativeArray<float4> groundColors = default;
+            NativeArray<PointGrassCommon.MeshPoint> points = default;
+            NativeArray<int> outputCount = default;
             JobHandle handle = default;
             bool jobScheduled = false;
+
             try
             {
-                heights = new NativeArray<float>(samples * samples, Allocator.Persistent);
-                float min = 1f, max = 0f;
-                for (int z = 0; z < samples; z++)
-                    for (int x = 0; x < samples; x++)
-                    {
-                        float h = managed[startZ + z, startX + x];
-                        heights[z * samples + x] = h;
-                        min = Mathf.Min(min, h);
-                        max = Mathf.Max(max, h);
-                    }
+                int heightSampleCount = heightResolution * heightResolution;
+                int alphaSampleCount = alphaResolution * alphaResolution;
 
-                terrain.GetGrassParams(out NoiseParams noiseP, out PaletteParams pal, out float minHeight, out float range);
-                nativeCuts = new NativeArray<GrassCut>(cuts.Count, Allocator.Persistent);
-                for (int i = 0; i < cuts.Count; i++) nativeCuts[i] = ToWorld(cuts[i]);
+                heights = new NativeArray<float>(heightSampleCount, Allocator.Persistent);
+                grassWeights = new NativeArray<float>(alphaSampleCount, Allocator.Persistent);
+                groundColors = new NativeArray<float4>(heightSampleCount, Allocator.Persistent);
 
-                float area = tileSize * tileSize;
-                int bladeCandidates = Mathf.RoundToInt(area * clumpsPerSquareMetre * PresetDensity[preset]);
-                int flowerCandidates = Mathf.Max(0, Mathf.RoundToInt(area * 1.2f * flowerAmount));
-                item = new Pending
-                {
-                    key = key,
-                    cutRevisionAtSchedule = cutRevision,
-                    blades = new NativeList<GrassInstance>(bladeCandidates, Allocator.Persistent)
-                };
-                // The job may emit up to flowerCandidates entries. Pre-size the persistent list
-                // instead of forcing NativeList to reallocate from inside the scheduled job.
-                item.flowers = new NativeList<GrassInstance>(flowerCandidates, Allocator.Persistent);
+                int grassLayer = Mathf.Clamp(TerrainColor.LayerGrass, 0, data.alphamapLayers - 1);
+                for (int z = 0; z < alphaResolution; z++)
+                    for (int x = 0; x < alphaResolution; x++)
+                        grassWeights[z * alphaResolution + x] = alphamaps[z, x, grassLayer];
 
-                // Unity Terrain ignores parent rotation and scale; use its actual world position.
-                float x0 = terrainPosition.x + local.x * tileSize;
-                float z0 = terrainPosition.z + local.y * tileSize;
-                float low = terrainPosition.y + min * range;
-                float high = terrainPosition.y + max * range + 1.5f;
-                item.bounds = new Bounds(
-                    new Vector3(x0 + tileSize * 0.5f, (low + high) * 0.5f, z0 + tileSize * 0.5f),
-                    new Vector3(tileSize + 1.5f, high - low, tileSize + 1.5f));
+                using (GroundColorMarker.Auto())
+                    BuildGroundColorSamples(data, layers, alphamaps, heightResolution, alphaResolution, groundColors);
 
-                handle = new BuildGrassTileJob
+                for (int z = 0; z < heightResolution; z++)
+                    for (int x = 0; x < heightResolution; x++)
+                        heights[z * heightResolution + x] = managedHeights[z, x];
+
+                int candidateCount = Mathf.Max(1, Mathf.RoundToInt(
+                    data.size.x * data.size.z * profile.pointsPerSquareMetre * PresetDensity[graphicsPreset]));
+
+                points = new NativeArray<PointGrassCommon.MeshPoint>(candidateCount, Allocator.Persistent);
+                outputCount = new NativeArray<int>(1, Allocator.Persistent);
+
+                Bounds localBounds = new Bounds(data.size * 0.5f, data.size);
+                uint seed = math.hash(new int3(key.x, key.y, terrain.seed)) | 1u;
+
+                handle = new BuildPointGrassTileJob
                 {
                     heights = heights,
-                    cuts = nativeCuts,
-                    samples = samples,
-                    sampleStep = tileSize / (samples - 1),
-                    tileOrigin = new float2(key.x, key.y) * tileSize,
-                    tileSize = tileSize,
-                    worldOrigin = new float3(x0, terrainPosition.y - minHeight, z0),
-                    minHeight = minHeight,
-                    heightRange = range,
-                    noiseP = noiseP,
-                    pal = pal,
-                    bladeCandidates = bladeCandidates,
-                    flowerCandidates = flowerCandidates,
-                    seed = math.hash(new int3(key, terrain.seed)) | 1u,
-                    blades = item.blades,
-                    flowers = item.flowers
+                    grassWeights = grassWeights,
+                    groundColors = groundColors,
+                    points = points,
+                    outputCount = outputCount,
+                    heightResolution = heightResolution,
+                    alphaResolution = alphaResolution,
+                    candidateCount = candidateCount,
+                    terrainSize = new float3(data.size.x, data.size.y, data.size.z),
+                    densityCutoff = profile.densityCutoff,
+                    minimumUpDot = profile.minimumUpDot,
+                    lengthMapping = new float2(profile.lengthMapping.x, profile.lengthMapping.y),
+                    seed = seed
                 }.Schedule();
+
                 jobScheduled = true;
-                item.handle = handle;
-                pending.Add(key, item);
+                pending.Add(key, new Pending
+                {
+                    key = key,
+                    worldVersion = worldVersion,
+                    source = data,
+                    terrainPosition = terrainPosition,
+                    handle = handle,
+                    points = points,
+                    outputCount = outputCount,
+                    localBounds = localBounds
+                });
             }
             catch
             {
-                try
+                if (jobScheduled)
                 {
-                    if (jobScheduled)
-                        handle.Complete(); // DeallocateOnJobCompletion owns heights and nativeCuts.
-                }
-                finally
-                {
-                    if (!jobScheduled)
+                    try { handle.Complete(); }
+                    finally
                     {
-                        if (heights.IsCreated) heights.Dispose();
-                        if (nativeCuts.IsCreated) nativeCuts.Dispose();
+                        if (points.IsCreated) points.Dispose();
+                        if (outputCount.IsCreated) outputCount.Dispose();
                     }
+                }
+                else
+                {
+                    if (heights.IsCreated) heights.Dispose();
+                    if (grassWeights.IsCreated) grassWeights.Dispose();
+                    if (groundColors.IsCreated) groundColors.Dispose();
+                    if (points.IsCreated) points.Dispose();
+                    if (outputCount.IsCreated) outputCount.Dispose();
+                }
 
-                    if (item != null)
-                    {
-                        if (item.blades.IsCreated) item.blades.Dispose();
-                        if (item.flowers.IsCreated) item.flowers.Dispose();
-                    }
-                }
                 throw;
             }
         }
 
-        GrassCut ToWorld(GrassCut cut)
+        void BuildGroundColorSamples(
+            TerrainData data,
+            TerrainLayer[] layers,
+            float[,,] alphamaps,
+            int heightResolution,
+            int alphaResolution,
+            NativeArray<float4> destination)
         {
-            cut.center = ToWorldXZ(cut.center);
-            return cut;
+            int layerCount = Mathf.Min(data.alphamapLayers, layers != null ? layers.Length : 0);
+            var samples = new Texture2D[layerCount];
+            var tileSizes = new Vector2[layerCount];
+            var offsets = new Vector2[layerCount];
+
+            for (int i = 0; i < layerCount; i++)
+            {
+                TerrainLayer layer = layers[i];
+                samples[i] = layer != null ? GetTextureCopy(layer.diffuseTexture) : null;
+                tileSizes[i] = layer != null
+                    ? new Vector2(Mathf.Max(0.001f, layer.tileSize.x), Mathf.Max(0.001f, layer.tileSize.y))
+                    : Vector2.one;
+                offsets[i] = layer != null ? layer.tileOffset : Vector2.zero;
+            }
+
+            for (int z = 0; z < heightResolution; z++)
+            {
+                float v = z / (float)(heightResolution - 1);
+                int alphaZ = Mathf.Clamp(Mathf.FloorToInt(v * (alphaResolution - 1)), 0, alphaResolution - 1);
+                float localZ = v * data.size.z;
+
+                for (int x = 0; x < heightResolution; x++)
+                {
+                    float u = x / (float)(heightResolution - 1);
+                    int alphaX = Mathf.Clamp(Mathf.FloorToInt(u * (alphaResolution - 1)), 0, alphaResolution - 1);
+                    float localX = u * data.size.x;
+                    Color blended = Color.black;
+
+                    for (int layerIndex = 0; layerIndex < layerCount; layerIndex++)
+                    {
+                        Texture2D texture = samples[layerIndex];
+                        if (texture == null)
+                            continue;
+
+                        float weight = alphamaps[alphaZ, alphaX, layerIndex];
+                        if (weight <= 0.0001f)
+                            continue;
+
+                        Vector2 uv = new Vector2(
+                            localX / tileSizes[layerIndex].x + offsets[layerIndex].x,
+                            localZ / tileSizes[layerIndex].y + offsets[layerIndex].y);
+                        blended += texture.GetPixelBilinear(uv.x, uv.y) * weight;
+                    }
+
+                    if (blended.maxColorComponent <= 0.001f)
+                        blended = Color.white;
+
+                    destination[z * heightResolution + x] = new float4(
+                        blended.r, blended.g, blended.b, blended.a);
+                }
+            }
         }
 
-        /// <summary>Загружает на GPU один готовый тайл. false - готовых нет.</summary>
-        internal bool TryApplyNext()
+        Texture2D GetTextureCopy(Texture2D source)
         {
-            SyncWorld();
-            Pending ready = null;
-            foreach (Pending p in pending.Values)
-                if (p.handle.IsCompleted) { ready = p; break; }
-            if (ready == null) return false;
+            if (source == null)
+                return null;
 
-            using var sample = ApplyMarker.Auto();
-            pending.Remove(ready.key);
-            Tile tile = null;
+            int id = source.GetInstanceID();
+            if (textureCopies.TryGetValue(id, out Texture2D cached) && cached != null)
+                return cached;
+
+            using var sample = TextureCopyMarker.Auto();
+            const int size = GroundTextureSampleSize;
+            RenderTexture temporary = RenderTexture.GetTemporary(
+                size, size, 0, RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
+            RenderTexture previous = RenderTexture.active;
+            Texture2D copy = null;
+
             try
             {
-                ready.handle.Complete();
-
-                // A job can finish after the player has moved out of its retention area or
-                // the source Terrain chunk has been recycled. Drop stale results before
-                // creating/uploading any GPU buffer.
-                Camera cam = ViewCamera();
-                float tileSize = terrain.chunkSize / TilesPerChunk;
-                float radius = PresetRadius[preset];
-                if (cam == null || !IsTileRetained(ready.key, tileSize, radius, cam.transform.position))
-                    return true;
-
-                tile = new Tile { bounds = ready.bounds };
-
-                // Transfer NativeList ownership from the completed job to the resident tile.
-                // This avoids allocating and copying a second persistent array on the main thread.
-                if (ready.blades.IsCreated && ready.blades.Length > 0)
+                Graphics.Blit(source, temporary);
+                RenderTexture.active = temporary;
+                copy = new Texture2D(size, size, TextureFormat.RGB24, false, true)
                 {
-                    tile.blades = ready.blades;
-                    ready.blades = default;
-                    Upload(tile.blades, ready.cutRevisionAtSchedule, out tile.bladeBuffer, out tile.bladeBlock);
-                }
-                else if (ready.blades.IsCreated)
-                {
-                    NativeList<GrassInstance> emptyBlades = ready.blades;
-                    ready.blades = default;
-                    emptyBlades.Dispose();
-                }
-
-                if (ready.flowers.IsCreated && ready.flowers.Length > 0)
-                {
-                    tile.flowers = ready.flowers;
-                    ready.flowers = default;
-                    Upload(tile.flowers, ready.cutRevisionAtSchedule, out tile.flowerBuffer, out tile.flowerBlock);
-                }
-                else if (ready.flowers.IsCreated)
-                {
-                    NativeList<GrassInstance> emptyFlowers = ready.flowers;
-                    ready.flowers = default;
-                    emptyFlowers.Dispose();
-                }
-                tiles[ready.key] = tile;
+                    name = source.name + " (Point Grass Sample)"
+                };
+                copy.ReadPixels(new Rect(0, 0, size, size), 0, 0);
+                copy.Apply(false, false);
+                textureCopies[id] = copy;
+                return copy;
             }
             catch
             {
-                tile?.Dispose();
+                if (copy != null)
+                    Destroy(copy);
                 throw;
             }
             finally
             {
-                if (ready.blades.IsCreated) ready.blades.Dispose();
-                if (ready.flowers.IsCreated) ready.flowers.Dispose();
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(temporary);
             }
+        }
+
+        /// <summary>Publishes one completed tile into the vendor renderer and transfers the GPU draw ownership.</summary>
+        internal bool TryApplyNext()
+        {
+            Pending ready = null;
+            foreach (Pending item in pending.Values)
+            {
+                if (!item.handle.IsCompleted)
+                    continue;
+
+                ready = item;
+                break;
+            }
+
+            if (ready == null)
+                return false;
+
+            using var sample = ApplyMarker.Auto();
+            pending.Remove(ready.key);
+
+            try
+            {
+                ready.handle.Complete();
+
+                if (ready.worldVersion != worldVersion || ready.outputCount[0] <= 0)
+                    return true;
+
+                TerrainData current = terrain.GetGrassTerrainData(ready.key, out Vector3 currentPosition);
+                if (current != ready.source ||
+                    (currentPosition - ready.terrainPosition).sqrMagnitude > 0.0001f)
+                    return true;
+
+                Camera camera = ViewCamera();
+                if (camera == null ||
+                    NearestDistance(ready.terrainPosition, ready.source.size, camera.transform.position) >
+                    PresetRadius[graphicsPreset] + terrain.chunkSize)
+                    return true;
+
+                var go = new GameObject("Point Grass " + ready.key.x + " " + ready.key.y);
+                go.layer = gameObject.layer;
+                go.transform.position = ready.terrainPosition;
+                go.transform.rotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+                go.SetActive(false);
+
+                PointGrassRenderer renderer = go.AddComponent<PointGrassRenderer>();
+                renderer.externalPointSource = true;
+
+                bool configured = renderer.SetExternalPointData(
+                    profile.bladeMeshes,
+                    runtimeMaterials,
+                    profile.meshDensityWeights,
+                    ready.points,
+                    ready.outputCount[0],
+                    ready.localBounds);
+
+                if (!configured)
+                {
+                    Destroy(go);
+                    return true;
+                }
+
+                renderer.SetBoundingBoxOffset(new Bounds(
+                    Vector3.zero,
+                    new Vector3(
+                        profile.windBoundsPadding * 2f,
+                        profile.maximumBladeHeight + profile.windBoundsPadding,
+                        profile.windBoundsPadding * 2f)));
+
+                go.SetActive(true);
+                tiles[ready.key] = new Tile
+                {
+                    key = ready.key,
+                    source = ready.source,
+                    terrainPosition = ready.terrainPosition,
+                    gameObject = go,
+                    renderer = renderer
+                };
+            }
+            catch (Exception exception)
+            {
+                Debug.LogError("[KAVS Point Grass] Failed to publish streamed Terrain chunk " +
+                    ready.key.x + "," + ready.key.y + ".", this);
+                Debug.LogException(exception, this);
+                throw;
+            }
+            finally
+            {
+                if (ready.points.IsCreated) ready.points.Dispose();
+                if (ready.outputCount.IsCreated) ready.outputCount.Dispose();
+            }
+
             return true;
         }
 
-        void Upload(NativeList<GrassInstance> source, int cutRevisionAtSchedule, out GraphicsBuffer buffer, out MaterialPropertyBlock block)
+        void Unload(Vector3 eye, float radius)
         {
-            buffer = null;
-            block = null;
-            if (source.Length == 0) return;
-            NativeArray<GrassInstance> data = source.AsArray();
+            using var sample = UnloadMarker.Auto();
+            scratch.Clear();
 
-            // Покос мог случиться, пока тайл строился: учитываем до единственной загрузки.
-            if (cutRevision > cutRevisionAtSchedule && cuts.Count > 0)
+            foreach (KeyValuePair<int2, Tile> pair in tiles)
             {
-                // Cuts are appended with increasing revisions; RemoveAll preserves that order.
-                // Binary-search the first cut missing from this job's snapshot.
-                int low = 0;
-                int high = cuts.Count;
-                while (low < high)
-                {
-                    int middle = low + (high - low) / 2;
-                    if (cuts[middle].revision <= cutRevisionAtSchedule)
-                        low = middle + 1;
-                    else
-                        high = middle;
-                }
-
-                if (low < cuts.Count)
-                {
-                    int2 unused = Clean;
-                    using (ApplyPendingCutsMarker.Auto())
-                    for (int i = low; i < cuts.Count; i++)
-                    {
-                        GrassCut worldCut = ToWorld(cuts[i]);
-                        CutArray(data, ref unused, worldCut.center, worldCut.radiusSq, worldCut.time, float.MaxValue);
-                    }
-                }
+                Tile tile = pair.Value;
+                TerrainData current = terrain.GetGrassTerrainData(tile.key, out Vector3 currentPosition);
+                if (current != tile.source ||
+                    (currentPosition - tile.terrainPosition).sqrMagnitude > 0.0001f ||
+                    NearestDistance(tile.terrainPosition, tile.source.size, eye) > radius + terrain.chunkSize * ChunkUnloadHysteresis)
+                    scratch.Add(pair.Key);
             }
 
-            using (CreateBufferMarker.Auto())
-                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, source.Length, GrassInstance.Stride);
-            using (UploadBufferMarker.Auto())
-                buffer.SetData(data);
-            block = new MaterialPropertyBlock();
-            block.SetBuffer("_Grass", buffer);
-        }
-
-        void Unload(Vector3 eye, float tileSize, float radius)
-        {
-            using var unloadSample = UnloadMarker.Auto();
-            scratch.Clear();
-            foreach (int2 key in tiles.Keys)
-                if (!IsTileRetained(key, tileSize, radius, eye))
-                    scratch.Add(key);
-            foreach (int2 key in scratch)
+            for (int i = 0; i < scratch.Count; i++)
             {
-                if (!tiles.TryGetValue(key, out Tile tile))
+                if (!tiles.TryGetValue(scratch[i], out Tile tile))
                     continue;
 
-                // Remove stale geometry from the draw list immediately, but defer GPU/CPU
-                // resource release so a chunk transition cannot destroy many buffers at once.
-                tiles.Remove(key);
-                pendingRelease.Enqueue(tile);
+                tiles.Remove(scratch[i]);
+                DestroyTile(tile);
             }
         }
 
-        void PumpTileReleases()
+        void UpdateTileLod(Vector3 eye, float radius)
         {
-            // One resident tile per frame bounds the number of GPU buffer releases and
-            // persistent NativeList disposals performed by grass streaming.
-            if (pendingRelease.Count == 0)
-                return;
-
-            using var sample = ReleaseTileMarker.Auto();
-            Tile tile = pendingRelease.Dequeue();
-            try
-            {
-                tile.Dispose();
-            }
-            catch (System.Exception exception)
-            {
-                Debug.LogError("[KAVS Grass] Failed to release a streamed grass tile.", this);
-                Debug.LogException(exception, this);
-            }
-        }
-
-        static float NearestDistance(int2 key, float tileSize, Vector3 terrainPosition, Vector3 eye)
-        {
-            int2 local = key - (int2)math.floor((float2)key / TilesPerChunk) * TilesPerChunk;
-            float2 min = new float2(terrainPosition.x, terrainPosition.z) + (float2)local * tileSize;
-            float2 point = new float2(eye.x, eye.z);
-            return math.distance(point, math.clamp(point, min, min + tileSize));
-        }
-
-        // ---------- отрисовка ----------
-
-        void Draw(Vector3 eye, float radius)
-        {
-            var parameters = new RenderParams(material)
-            {
-                layer = gameObject.layer,
-                shadowCastingMode = ShadowCastingMode.Off,
-                receiveShadows = true,
-                lightProbeUsage = LightProbeUsage.BlendProbes // иначе нет ambient-света
-            };
-
             foreach (Tile tile in tiles.Values)
             {
-                float2 e = new float2(eye.x, eye.z);
-                float2 min = new float2(tile.bounds.min.x, tile.bounds.min.z);
-                float2 max = new float2(tile.bounds.max.x, tile.bounds.max.z);
-                float distance = math.distance(e, math.clamp(e, min, max));
-                if (distance > radius) continue;
+                if (tile.renderer == null || tile.source == null)
+                    continue;
 
-                parameters.worldBounds = tile.bounds;
-                if (tile.blades.IsCreated && tile.bladeBuffer != null)
-                {
-                    // Та же формула, что keepAt() в шейдере, поэтому прореживание без скачков.
-                    float keep = math.lerp(1f, 0.3f, math.smoothstep(16f, 48f, distance));
-                    int count = Mathf.Min(tile.blades.Length, Mathf.CeilToInt(tile.blades.Length * (keep + 0.03f)));
-                    parameters.matProps = tile.bladeBlock;
-                    Graphics.RenderMeshPrimitives(parameters, distance < 23f ? nearMesh : farMesh, 0, count);
-                }
-                if (tile.flowers.IsCreated && tile.flowerBuffer != null)
-                {
-                    parameters.matProps = tile.flowerBlock;
-                    Graphics.RenderMeshPrimitives(parameters, flowerMesh, 0, tile.flowers.Length);
-                }
+                float distance = NearestDistance(tile.terrainPosition, tile.source.size, eye);
+                float fadeStart = radius * 0.55f;
+                float fadeEnd = radius + terrain.chunkSize * 0.35f;
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(fadeStart, fadeEnd, distance));
+                tile.renderer.SetPointLODFactor(Mathf.Lerp(1f, 0.18f, t));
             }
         }
 
-        void UpdateTrail()
+        static float NearestDistance(Vector3 origin, Vector3 size, Vector3 point)
         {
-            if (terrain.target == null) return;
-            Vector3 p = terrain.target.position;
-            float ground = terrain.SampleHeight(p.x, p.z);
-            // Высоко над землёй (полёт, прыжок со скалы) траву не мнём.
-            if (p.y - ground > 2.6f) return;
-            p.y = ground;
-            float now = Time.time;
-            Vector4 last = trail[trailHead];
-            if (((Vector3)last - p).sqrMagnitude > TrailStep * TrailStep)
-                trailHead = (trailHead + 1) % TrailLength;
-            trail[trailHead] = new Vector4(p.x, p.y, p.z, now);
+            Vector2 min = new Vector2(origin.x, origin.z);
+            Vector2 max = min + new Vector2(size.x, size.z);
+            Vector2 p = new Vector2(point.x, point.z);
+            Vector2 nearest = new Vector2(
+                Mathf.Clamp(p.x, min.x, max.x),
+                Mathf.Clamp(p.y, min.y, max.y));
+            return Vector2.Distance(p, nearest);
         }
 
-        static float SafeGroundMip(Texture texture)
+        void Clear()
         {
-            return texture != null ? Mathf.Clamp(16f, 0f, texture.mipmapCount - 1) : 0f;
+            foreach (Pending item in pending.Values)
+                DisposePending(item);
+            pending.Clear();
+
+            foreach (Tile tile in tiles.Values)
+                DestroyTile(tile);
+            tiles.Clear();
+            scratch.Clear();
         }
 
-        void UpdateMaterial(float radius)
+        void DisposePending(Pending item)
         {
-            Vector2 wind = terrain.WindDirection;
-            material.SetVector("_WindParams", new Vector4(wind.x, wind.y, windStrength, windSpeed));
-            material.SetVector("_Shape", new Vector4(bladeHeight, bladeWidth, radius, gustSize));
-            material.SetVector("_Regrow", new Vector4(regrowDelay, regrowDuration, TrailLife, 0f));
-            // Это множители в линейном пространстве, поэтому SetVector без конвертации.
-            material.SetVector("_RootTint", rootTint);
-            material.SetVector("_TipTint", tipTint);
-            material.SetVector("_SunTint", sunPatchTint);
-            material.SetVectorArray("_Trail", trail);
-            Texture grass = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
-            material.SetTexture("_GroundMap", grass);
-            material.SetFloat("_GroundMip", SafeGroundMip(grass));
-        }
-
-        // ---------- меши ----------
-
-        // vertex: x = сторона (-1..1), y = доля высоты. uv0: xy = корень в кустике (м), z = поворот, w = высота.
-        // uv1: x = наклон, y = номер травинки, z = часть (0 лист/стебель, 1 лепесток, 2 сердцевина).
-        static Mesh BuildBladeMesh(int bladesPerClump, int segments)
-        {
-            var v = new List<Vector3>();
-            var a = new List<Vector4>();
-            var b = new List<Vector4>();
-            var indices = new List<int>();
-            var random = new Unity.Mathematics.Random(20261223u);
-
-            // Одинаковый seed: первые 3 травинки ближнего и дальнего меша совпадают.
-            for (int i = 0; i < bladesPerClump; i++)
+            try
             {
-                float angle = i * 2.39996f;
-                float r = 0.035f + 0.11f * math.sqrt((i + 0.5f) / 6f);
-                var root = new Vector4(math.cos(angle) * r, math.sin(angle) * r,
-                    angle + random.NextFloat(-1f, 1f), random.NextFloat(0.65f, 1.15f));
-                var extra = new Vector4(random.NextFloat(0.18f, 0.55f), i, 0f, 0f);
-                AddStrip(v, a, b, indices, root, extra, segments, 1f);
+                item.handle.Complete();
             }
-            return MakeMesh("KAVS Grass Clump", v, a, b, indices);
+            catch (Exception exception)
+            {
+                Debug.LogError("[KAVS Point Grass] Job failed while clearing tile " +
+                    item.key.x + "," + item.key.y + ".", this);
+                Debug.LogException(exception, this);
+            }
+            finally
+            {
+                if (item.points.IsCreated) item.points.Dispose();
+                if (item.outputCount.IsCreated) item.outputCount.Dispose();
+            }
         }
 
-        static void AddStrip(List<Vector3> v, List<Vector4> a, List<Vector4> b, List<int> indices,
-            Vector4 root, Vector4 extra, int segments, float widthScale)
+        void DestroyTile(Tile tile)
         {
-            int first = v.Count;
-            for (int s = 0; s < segments; s++)
-            {
-                float t = s / (float)segments;
-                v.Add(new Vector3(-widthScale, t, 0f)); a.Add(root); b.Add(extra);
-                v.Add(new Vector3(widthScale, t, 0f)); a.Add(root); b.Add(extra);
-            }
-            v.Add(new Vector3(0f, 1f, 0f)); a.Add(root); b.Add(extra);
+            if (tile == null || tile.gameObject == null)
+                return;
 
-            for (int s = 0; s < segments - 1; s++)
-            {
-                int k = first + s * 2;
-                indices.AddRange(new[] { k, k + 2, k + 1, k + 1, k + 2, k + 3 });
-            }
-            int last = first + (segments - 1) * 2;
-            indices.AddRange(new[] { last, first + segments * 2, last + 1 });
+            tile.gameObject.SetActive(false);
+            Destroy(tile.gameObject);
         }
 
-        static Mesh BuildFlowerMesh()
+        void ReleaseTextureCopies()
         {
-            var v = new List<Vector3>();
-            var a = new List<Vector4>();
-            var b = new List<Vector4>();
-            var indices = new List<int>();
-            var root = new Vector4(0f, 0f, 0f, 1f);
-            AddStrip(v, a, b, indices, root, new Vector4(0.12f, 0f, 0f, 0f), 3, 0.3f);
-
-            // Головка: 6 лепестков и шестиугольная сердцевина; координаты в долях радиуса.
-            var petal = new Vector4(0.12f, 0f, 1f, 0f);
-            for (int i = 0; i < 6; i++)
-            {
-                float c = i * Mathf.PI / 3f;
-                int k = v.Count;
-                Add(Vector3.zero, petal);
-                Add(new Vector3(Mathf.Cos(c - 0.48f) * 0.75f, 0.14f, Mathf.Sin(c - 0.48f) * 0.75f), petal);
-                Add(new Vector3(Mathf.Cos(c), 0.22f, Mathf.Sin(c)), petal);
-                Add(new Vector3(Mathf.Cos(c + 0.48f) * 0.75f, 0.14f, Mathf.Sin(c + 0.48f) * 0.75f), petal);
-                indices.AddRange(new[] { k, k + 1, k + 2, k, k + 2, k + 3 });
-            }
-            var heart = new Vector4(0.12f, 0f, 2f, 0f);
-            int center = v.Count;
-            Add(new Vector3(0f, 0.2f, 0f), heart);
-            for (int i = 0; i < 6; i++)
-            {
-                float c = i * Mathf.PI / 3f;
-                Add(new Vector3(Mathf.Cos(c) * 0.3f, 0.09f, Mathf.Sin(c) * 0.3f), heart);
-            }
-            for (int i = 0; i < 6; i++)
-                indices.AddRange(new[] { center, center + 1 + i, center + 1 + (i + 1) % 6 });
-            return MakeMesh("KAVS Flower", v, a, b, indices);
-
-            void Add(Vector3 position, Vector4 extra) { v.Add(position); a.Add(root); b.Add(extra); }
-        }
-
-        static Mesh MakeMesh(string name, List<Vector3> v, List<Vector4> a, List<Vector4> b, List<int> indices)
-        {
-            var mesh = new Mesh { name = name };
-            mesh.SetVertices(v);
-            mesh.SetUVs(0, a);
-            mesh.SetUVs(1, b);
-            mesh.SetTriangles(indices, 0);
-            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
-            return mesh;
+            foreach (Texture2D copy in textureCopies.Values)
+                if (copy != null)
+                    Destroy(copy);
+            textureCopies.Clear();
         }
     }
 }
