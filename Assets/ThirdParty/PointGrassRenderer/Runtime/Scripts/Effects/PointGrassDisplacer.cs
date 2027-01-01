@@ -25,6 +25,7 @@ namespace MicahW.PointGrass {
         }
         private void OnDisable() {
             if (PGDM.instance != null) { PGDM.instance.RemoveDisplacer(this); }
+            else { PGDM.OnInitialize -= Initialize; }
         }
         // Called by the displacement manager instance after it has been initialized
         private void Initialize(PGDM manager) {
