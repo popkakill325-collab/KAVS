@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 
 using UnityEngine;
+using Unity.Collections;
 
 namespace MicahW.PointGrass {
     using static DistributePointsAlongMesh;
@@ -158,14 +159,21 @@ namespace MicahW.PointGrass {
             projectMask = ~0;
         }
 
+        // KAVS streams its own terrain chunks and supplies vendor-format MeshPoint buffers.
+        // Leave this false for the original inspector-driven renderer and demo scenes.
+        [HideInInspector] public bool externalPointSource;
+
         private void OnEnable() {
             // If the compatibility check fails, return to prevent further execution
             if (!CompatibilityCheck()) return;
             // Find the property IDs if they haven't been found yet
             if (!PropertyIDsInitialized) { FindPropertyIDs(); }
+
+            // External KAVS tiles already own their points and use the vendor's exact mesh/shader path.
+            if (externalPointSource) return;
+
             // Generate the grass blade mesh if it isn't active
             if (grassMeshFlat == null || grassMeshCyl == null) { GenerateGrassMeshes(); }
-
             BuildPoints();
         }
         private void OnDisable() { ClearBuffers(); }
@@ -365,12 +373,21 @@ namespace MicahW.PointGrass {
         }
         /// <summary>Clears all the buffers and arrays from the renderer</summary>
         private void ClearBuffers() {
-            if (pointBuffer != null) { pointBuffer.Release(); }
+            if (pointBuffer != null) {
+                pointBuffer.Release();
+                pointBuffer = null;
+            }
+
             if (pointBuffers != null) {
-                for (int i = 0; i < pointBuffers.Length; i++) { pointBuffers[i].Release(); }
+                for (int i = 0; i < pointBuffers.Length; i++) {
+                    if (pointBuffers[i] != null) pointBuffers[i].Release();
+                }
                 pointBuffers = null;
             }
-            if (boundingBoxes != null) { boundingBoxes = null; }
+
+            materialBlock = null;
+            materialBlocks = null;
+            boundingBoxes = null;
         }
 
         /// <summary>Creates a compute buffer and material property block from an array of type <c>MeshPoint</c></summary>
@@ -594,6 +611,90 @@ namespace MicahW.PointGrass {
 
         // TODO : Point Grass Renderer - Double-check these set functions
         #region Parameter Update Methods
+        /// <summary>
+        /// Installs streamed point data produced by KAVS Jobs/Burst while retaining the vendor's
+        /// procedural instancing, mesh variants, materials, wind deformation and Shader Graph.
+        /// Points must use the vendor MeshPoint layout and be packed in mesh-density order.
+        /// </summary>
+        public bool SetExternalPointData(
+            Mesh[] meshes,
+            Material[] drawMaterials,
+            float[] densityWeights,
+            NativeArray<MeshPoint> points,
+            int pointCount,
+            Bounds localBounds)
+        {
+            if (meshes == null || meshes.Length == 0 ||
+                drawMaterials == null || drawMaterials.Length != meshes.Length ||
+                densityWeights == null || densityWeights.Length != meshes.Length ||
+                !points.IsCreated || pointCount <= 0 || pointCount > points.Length)
+                return false;
+
+            for (int i = 0; i < meshes.Length; i++)
+                if (meshes[i] == null || drawMaterials[i] == null)
+                    return false;
+
+            float densitySum = 0f;
+            for (int i = 0; i < densityWeights.Length; i++)
+                densitySum += Mathf.Max(0f, densityWeights[i]);
+            if (densitySum <= 0f)
+                return false;
+
+            ClearBuffers();
+            externalPointSource = true;
+            distSource = DistributionSource.Mesh;
+            baseMesh = null;
+            bladeType = BladeType.Mesh;
+            grassBladeMesh = meshes[0];
+            grassBladeMeshes = meshes;
+            multipleMeshes = meshes.Length > 1;
+            material = drawMaterials[0];
+            materials = drawMaterials;
+            multipleMaterials = drawMaterials.Length > 1;
+            meshDensityValues = densityWeights;
+            boundingBox = localBounds;
+            boundingBoxes = null;
+            pointLODFactor = 1f;
+            shadowMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderLayer.Set(gameObject.layer);
+
+            if (!PropertyIDsInitialized)
+                FindPropertyIDs();
+
+            pointBuffers = new ComputeBuffer[meshes.Length];
+            materialBlocks = new MaterialPropertyBlock[meshes.Length];
+
+            int dataPointer = 0;
+            try
+            {
+                for (int i = 0; i < meshes.Length; i++)
+                {
+                    float weight = Mathf.Max(0f, densityWeights[i]);
+                    int targetCount = Mathf.RoundToInt(pointCount * weight / densitySum);
+                    int remainingPoints = pointCount - dataPointer;
+                    int remainingBuffers = meshes.Length - i - 1;
+                    int bufferSize = Mathf.Max(0, Mathf.Min(remainingPoints - remainingBuffers, targetCount));
+                    if (i == meshes.Length - 1)
+                        bufferSize = remainingPoints;
+                    if (bufferSize <= 0)
+                        continue;
+
+                    var buffer = new ComputeBuffer(bufferSize, MeshPoint.stride);
+                    buffer.SetData(points, dataPointer, 0, bufferSize);
+                    pointBuffers[i] = buffer;
+                    materialBlocks[i] = CreateMaterialPropertyBlock(buffer);
+                    dataPointer += bufferSize;
+                }
+
+                return dataPointer > 0;
+            }
+            catch
+            {
+                ClearBuffers();
+                throw;
+            }
+        }
+
         public void SetDistributionSource(Mesh mesh) {
             if (mesh == null) { Debug.LogError($"An attempt was made to set the distribution source on \"{gameObject.name}\" to null. Make sure the input distribution source is not null"); return; }
             distSource = DistributionSource.Mesh; baseMesh = mesh; // Set the distribution source and base mesh
