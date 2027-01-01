@@ -9,6 +9,7 @@
 - [Границы ассетов и систем](ASSET_AND_SYSTEM_BOUNDARIES.md) — проектный код, vendor assets, инструменты и тесты.
 - [KCC: архитектура и интеграция](Character/KCC_ARCHITECTURE.md) — runtime player, движение, вода, input ownership и статус проверок.
 - [Единый мир](World/UNIFIED_WORLD.md) — Terrain backend, чанки и материалы.
+- [Watercolor Lighting Setup](World/WATERCOLOR_LIGHTING_SETUP.md) — skybox, линейный туман, Directional Light, Bloom/ACES и отдельная задача по теням на деревьях.
 - [Вода](World/KAVS_WATER.md) — KAVS water integration и ShoreLine.
 
 - [Point Grass Renderer](ThirdParty/POINT_GRASS_RENDERER.md) — расположение vendor-пакета, структура, ownership и статус проверки Unity 6.
