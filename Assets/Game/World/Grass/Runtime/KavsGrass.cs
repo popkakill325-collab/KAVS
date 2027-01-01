@@ -582,7 +582,7 @@ namespace KAVS.World
             {
                 Graphics.Blit(source, temporary);
                 RenderTexture.active = temporary;
-                copy = new Texture2D(size, size, TextureFormat.RGB24, false, true)
+                copy = new Texture2D(size, size, TextureFormat.RGB24, false)
                 {
                     name = source.name + " (Point Grass Sample)"
                 };
