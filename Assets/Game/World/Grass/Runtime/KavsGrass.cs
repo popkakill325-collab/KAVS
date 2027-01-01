@@ -741,6 +741,9 @@ namespace KAVS.World
                     continue;
 
                 tiles.Remove(scratch[i]);
+                if (tile.gameObject == null)
+                    continue; // An empty processed chunk owns no renderer or GPU resources.
+
                 // Remove draw submissions immediately; release the vendor ComputeBuffers
                 // one renderer per frame to bound chunk-transition cleanup cost.
                 if (tile.renderer != null)
@@ -791,6 +794,9 @@ namespace KAVS.World
 
             foreach (Tile tile in tiles.Values)
             {
+                if (tile.gameObject == null)
+                    continue;
+
                 if (immediate)
                     DestroyTile(tile);
                 else
