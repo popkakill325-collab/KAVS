@@ -9,6 +9,7 @@
 - [Границы ассетов и систем](ASSET_AND_SYSTEM_BOUNDARIES.md) — проектный код, vendor assets, инструменты и тесты.
 - [KCC: архитектура и интеграция](Character/KCC_ARCHITECTURE.md) — runtime player, движение, вода, input ownership и статус проверок.
 - [Единый мир](World/UNIFIED_WORLD.md) — Terrain backend, чанки и материалы.
+- [Watercolor Lighting Setup](World/WATERCOLOR_LIGHTING_SETUP.md) — skybox, линейный туман, Directional Light, Bloom/ACES и отдельная задача по теням на деревьях.
 - [Вода](World/KAVS_WATER.md) — KAVS water integration и ShoreLine.
 
 - [Point Grass Renderer](ThirdParty/POINT_GRASS_RENDERER.md) — расположение vendor-пакета, структура, ownership и статус проверки Unity 6.
@@ -25,7 +26,7 @@
 - [Аудит основной ветки main, 29 Dec 2026](AUDIT_MAIN_2026-12-29.md) — актуальная проверка Git history, CI, Unity project settings, package lock, Unity metadata, документации и оставшихся runtime-проверок.
 - [Runtime и repository hygiene audit, 28 Dec 2026](AUDIT_RUNTIME_2026-12-28.md) — предыдущий подробный source audit; исторический снимок, не текущий HEAD.
 - [Исторический аудит удаления Starter Assets и KCC baseline, 27 Dec 2026](AUDIT_PLAYER_REMOVAL_KCC_2026-12-27.md) — исходная контрольная точка и последующие уточнения.
-- Последний проверенный HEAD основной ветки: `main` (`b1549a3`). Текущие имена рабочих и архивных веток проверяйте в GitHub; старые имена из исторических аудитов не являются активными указателями.
+- Актуальный HEAD основной ветки всегда проверяйте по GitHub ref `main`; SHA, указанные в исторических аудитах, относятся только к снимку на дату соответствующего документа. Старые имена рабочих и архивных веток из исторических аудитов не являются активными указателями.
 
 Исторические аудиты сохраняют состояние на дату создания и не являются гарантией текущего состояния:
 - [Baseline audit, 18 Dec 2026](BASELINE_AUDIT_2026-12-18.md).
