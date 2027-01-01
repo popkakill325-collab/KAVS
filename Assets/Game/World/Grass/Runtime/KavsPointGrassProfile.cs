@@ -15,9 +15,9 @@ namespace KAVS.World
         public float[] meshDensityWeights = { 1f, 0.025f };
 
         [Header("Distribution")]
-        [Min(1f)] public float pointsPerSquareMetre = 10f;
+        [Range(1f, 30f)] public float pointsPerSquareMetre = 10f;
         [Range(0f, 0.95f)] public float densityCutoff = 0.25f;
-        [Range(0.1f, 1f)] public float minimumUpDot = 0.7f;
+        [Range(0.5f, 1f)] public float minimumUpDot = 0.7f;
         public Vector2 lengthMapping = new Vector2(0.3104456f, 1f);
 
         [Header("Vendor wind")]
