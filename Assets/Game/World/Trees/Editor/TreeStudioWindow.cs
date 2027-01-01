@@ -1459,6 +1459,7 @@ namespace KAVS.World.Trees.Editor
                 material.SetTexture("_AlbedoMap", albedo);
                 material.SetTexture("_NormalMap", normal);
                 material.SetFloat("_ShadowStrength", ImpostorBaker.LeafShadowStrength);
+                material.SetFloat("_Translucency", 0.12f);
                 material.SetFloat("_WindAmount", 0f);
                 item.mesh = Temp(TreeMeshUtility.ImpostorMesh(image.frame, 0, 1, "impostor"));
                 item.material = material;
