@@ -23,7 +23,8 @@
 
 ## Аудиты и контрольные точки
 
-- [Аудит основной ветки main, 29 Dec 2026](AUDIT_MAIN_2026-12-29.md) — актуальная проверка Git history, CI, Unity project settings, package lock, Unity metadata, документации и оставшихся runtime-проверок.
+- [Terrain Generation Pipeline: аудит и мастер-план, 2 Jan 2027](Terrain/TERRAIN_GENERATION_PIPELINE_AUDIT_AND_MASTER_PLAN_2027-01-02.md) — текущий статический аудит жизненного цикла Terrain Jobs, NativeArray, staging queues, ownership, failure paths и план безопасной проверки/рефакторинга.
+- [Аудит основной ветки main, 29 Dec 2026](AUDIT_MAIN_2026-12-29.md) — исторический snapshot Git history, CI, Unity project settings, package lock, Unity metadata и документации на SHA, указанный внутри отчёта.
 - [Runtime и repository hygiene audit, 28 Dec 2026](AUDIT_RUNTIME_2026-12-28.md) — предыдущий подробный source audit; исторический снимок, не текущий HEAD.
 - [Исторический аудит удаления Starter Assets и KCC baseline, 27 Dec 2026](AUDIT_PLAYER_REMOVAL_KCC_2026-12-27.md) — исходная контрольная точка и последующие уточнения.
 - Актуальный HEAD основной ветки всегда проверяйте по GitHub ref `main`; SHA, указанные в исторических аудитах, относятся только к снимку на дату соответствующего документа. Старые имена рабочих и архивных веток из исторических аудитов не являются активными указателями.

@@ -1,0 +1,278 @@
+# KAVS — Terrain Generation Pipeline: аудит и мастер-план
+
+**Дата аудита:** 2 января 2027 года  
+**Статус:** STATIC SOURCE AUDIT / MASTER PLAN — реализация Pipeline не менялась  
+**Repository:** `popkakill325-collab/KAVS`  
+**Audited base:** `main` @ `d3807c7fa1ce9c1dd8a97e2a89b4eb65f53d325f`  
+**Unity:** `6000.7.0f1` · **URP:** `17.7.0`  
+**Пакеты Jobs/Native containers:** Burst `2.0.0`, Collections `6.7.0`, Mathematics `1.4.0`.
+
+> Это аудит исходников и документации. Он не является Unity Editor/Play Mode проверкой, не доказывает runtime отсутствие утечек и не содержит нового FPS benchmark. Код генератора, разрешения heightmap/alphamap, качество рельефа и игровые настройки в рамках аудита не изменялись.
+
+## 1. Краткое решение
+
+**Не выносить очереди в отдельные классы по одной.** Текущий Terrain Generation — единый staged transaction: два зависимых Jobs, перенос владения NativeArray, создание скрытого Terrain, пакетное применение alphamap, SyncHeightmap и только затем публикация чанка в resident registry.
+
+Следующий технический этап должен сначала укрепить контракт владения и покрытие отказных сценариев. Отдельный `TerrainGenerationPipeline` допустим только после проектирования границы, которая действительно забирает полный lifecycle временного чанка и его буферов. Иначе получится новый класс, который лишь держит List/HashSet, но продолжает зависеть от `InfiniteTerrain` на каждом переходе.
+
+Рекомендованный порядок:
+1. Исправить обнаруженный drift проектной документации.
+2. Добавить измеримость полного lifecycle и очередей.
+3. Закрыть тестовые пробелы по ошибкам, отмене и очистке на промежуточных стадиях.
+4. Зафиксировать ownership/state contract.
+5. Только затем принять решение о выделении Pipeline и выполнять небольшими коммитами.
+
+## 2. Baseline и проверенные источники
+
+Проверены:
+- `Assets/Game/World/Terrain/Runtime/InfiniteTerrain.cs` — `LateUpdate`, scheduling, job completion, alphamap apply, heightmap sync, pool, recycle, `ClearAll`.
+- `Assets/Game/World/Terrain/Runtime/ChunkJobs.cs` — `BuildTerrainHeightmapJob`, `BuildTerrainAlphamapJob`, `TerrainJobBuffers` и NativeArray allocation/disposal.
+- `Assets/Game/World/Terrain/Runtime/TerrainChunkRegistry.cs` — active chunk dictionary, pooled chunks и защита многокадрового обхода.
+- `Harness/Tests/IntegrationTest.cs` и `Harness/README.md` — существующий streaming coverage и границы stub Harness.
+- `README.md`, `Documentation/README.md`, `KAVS_PROJECT_OVERVIEW.md`, `PROJECT_STRUCTURE.md`, `UNIFIED_WORLD.md`, `TERRAIN_MATERIALS.md`, `OPTIMIZATION_PLAN.md` и исторические аудиты.
+- `.github/workflows/kavs-validation.yml`, `Packages/manifest.json`, `Packages/packages-lock.json`, `ProjectSettings/ProjectVersion.txt`.
+
+CI:
+- Run [53301742144](https://github.com/popkakill325-collab/KAVS/actions/runs/53301742144), head `eba76447fc47d914b220391ef5f4e38489afa815`, завершился: Fast Harness = **success**; Full Unity Linux Player = **skipped**.
+- Git tree SHA проверенного commit `eba7644` и текущего merge `d3807c7` совпадают: `4e192f162a869e87896c18fb54a134bb2a7c5299`. Следовательно, Harness проверял тот же tracked source/config tree, что находится в текущем `main`.
+- Full Player job имеет условие `github.event_name == 'workflow_dispatch'`; обычный push его не запускает. Успешный Harness нельзя выдавать за успешную Unity Player build.
+- Root `README.md` и `Harness/README.md` корректно оговаривают, что stubs не подтверждают настоящий TerrainData, Play Mode, Physics, Burst, URP/GPU и производительность.
+- GitHub branches API на момент аудита сообщает `main.protected == false`; обязательные status checks не enforced. В рамках аудита настройки GitHub не менялись.
+
+## 3. Фактический жизненный цикл Terrain chunk
+
+### 3.1 Scheduling и Jobs
+
+1. `PumpJobs` берёт координату из nearest-first `queue`, проверяет resident/pending state и лимиты.
+2. `Schedule` получает `TerrainJobBuffers` из пула или создаёт новые `NativeArray` с `Allocator.Persistent`.
+3. `BuildTerrainHeightmapJob` пишет нормализованную heightmap.
+4. `BuildTerrainAlphamapJob` читает heightmap как `[ReadOnly]` и записывает два массива `float4` для пяти слоёв.
+5. Alphamap Job планируется с dependency на `heightHandle`; `PendingJob.handle` хранит конечный `alphaHandle`. Зависимости Job System обеспечивают порядок producer/consumer.
+6. Если постановка второй задачи завершается исключением после постановки первой, catch завершает уже поставленную задачу перед возвратом буферов.
+
+### 3.2 Подготовка и передача владения
+
+1. `PumpJobs` проверяет `JobHandle.IsCompleted`; только после этого вызывает `Complete` и `FinishTerrain`.
+2. `FinishTerrain` проверяет, что координата всё ещё внутри preload radius и не опубликована.
+3. `RentChunk` получает скрытый новый/переиспользованный chunk.
+4. Native heightmap копируется в reusable managed `heightsScratch`; вызывается `TerrainData.SetHeightsDelayLOD`.
+5. Запись `PendingTerrainApply` добавляется в alphamap queue. С этого момента буферы переданы из `PendingJob` в queued apply record; это отмечено флагом `buffersTransferred`.
+
+### 3.3 Alphamap и синхронизация
+
+1. `PumpTerrainAlphamapApply` применяет карту блоками по `TerrainAlphamapRowsPerBatch = 32` строк.
+2. `ApplyTerrainAlphamapBatch` проверяет размер буферов и индекс строки, собирает пять каналов `GRAS/SOIL/LIMESTONE/SAND/SNOW` и вызывает `TerrainData.SetAlphamaps`.
+3. После последней строки буферы возвращаются в pool; чанк и координата переводятся в `terrainHeightmapSyncQueue` / `terrainHeightmapSyncSet`.
+4. `PumpTerrainHeightmapSync` ограничивает число синхронизаций `maxTerrainHeightmapSyncsPerFrame` (по умолчанию 1).
+5. Только после `TerrainData.SyncHeightmap` чанк активируется по текущей видимости, публикуется через `TerrainChunkRegistry.Publish`, получает collider policy и ставится на обновление соседей/Props.
+
+### 3.4 Повторное использование и очистка
+
+- Успешно опубликованный чанк принадлежит `TerrainChunkRegistry`.
+- При recycle он удаляется из active и передаётся в registry pool.
+- На невалидных/stale путях staging chunk выключается и возвращается в pool либо уничтожается, если GameObject недоступен.
+- Ошибки подготовки, alphamap upload и SyncHeightmap приводят к очистке staging chunk/буферов, задержке и постановке координаты на retry.
+- `ClearAll` сначала отменяет active scan, завершает pending Terrain/Props jobs, очищает остатки двух staging queues, уничтожает непубликованные/active/pooled chunks и освобождает pools при полном disable.
+- При rebuild `ClearAll(false)` сохраняет Terrain buffer pool для повторного использования; при `OnDisable` `ClearAll(true)` освобождает его.
+
+## 4. Инварианты, которые нельзя нарушить
+
+1. **Один владелец буфера.** NativeArray не освобождается, пока его Job/зависимая Job цепочка не завершена; один набор буферов не может одновременно принадлежать двум стадиям.
+2. **Один владелец staging chunk.** До публикации временный chunk принадлежит staging transaction; после `Publish` — resident registry; после recycle — chunk pool.
+3. **Публикация последняя.** Ни visibility, ни collider, ни внешний читатель не должны считать чанк готовым до height upload, полного alphamap и SyncHeightmap.
+4. **Старое поколение не публикуется.** Координата, вышедшая из preload radius или утратившая актуальность при rebuild, должна быть безопасно очищена без повторной публикации.
+5. **Backpressure сохраняется.** Staging jobs, alphamap applies, heightmap sync, Props jobs и Grass jobs учитываются общим `TotalPendingJobs`, чтобы производство не обгоняло main-thread application без ограничения.
+6. **Unity Terrain API остаётся на основном потоке.** Burst Jobs считают данные; они не должны получать доступ к `TerrainData`, GameObject или компонентам Unity.
+7. **Active dictionary не меняется во время сохранённого enumerator.** Правило централизовано в `TerrainChunkRegistry`.
+8. **Визуальная и физическая политика не теряется.** Collider включается отдельно от render visibility; preloaded hidden chunk должен быть готов до появления в видимом кольце.
+
+## 5. Подтверждённые сильные стороны текущего кода
+
+### F-01 — Dependency между heightmap и alphamap корректна на уровне scheduling
+
+Alphamap Job принимает heightmap как `[ReadOnly]` и ставится с dependency на `heightHandle`. Это избегает параллельного чтения ещё не готового массива. В normal completion path вызывается `Complete` конечного handle после `IsCompleted`.
+
+### F-02 — Lifetime NativeArray согласован с многофреймовым staging
+
+Буферы выделяются `Allocator.Persistent`, потому что Job и main-thread apply могут жить дольше четырёх кадров: alphamap применяется по частям, heightmap sync отдельная стадия. Не заменять на `Temp`/ `TempJob` без пересмотра lifetime. Unity документирует, что TempJob предназначен для короткого срока и выдаёт предупреждение, если allocation живёт более четырёх кадров; Persistent не имеет такого временного ограничения и должен быть явно освобождён.
+
+### F-03 — Есть backpressure на весь pipeline
+
+`TotalPendingJobs` включает:
+- `pending.Count`;
+- `propPending.Count`;
+- оставшиеся записи alphamap apply queue;
+- оставшиеся записи heightmap sync queue;
+- pending grass jobs.
+
+Это полезная гарантия: готовые результаты, которые ждут main thread, продолжают занимать общий concurrency budget. Не удалять эти стадии из счётчика при выносе Pipeline.
+
+### F-04 — Ownership transfer частично выражен явно
+
+`FinishTerrain` использует `buffersTransferred` и возвращает буферы в `finally`, если они не переданы в alphamap queue. Каждая стадия содержит собственную обработку stale/error result. Это разумная база, но ownership пока не выражен единой моделью состояния и не покрыт проверками всех исключений.
+
+### F-05 — Unity Terrain API отделён от worker calculations
+
+Height/alphamap calculations выполняются Jobs. `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, создание Terrain GameObject, collider toggles и `SetNeighbors` вызываются из main-thread pumps/setup. Это разделение нужно сохранить.
+
+## 6. Риски и пробелы — статические наблюдения, не объявленные runtime-баги
+
+### R-01 — Неполное fault-injection покрытие staging transaction (приоритет высокий)
+
+Текущий Integration Harness проверяет нормальный streaming settle, preload, подготовку скрытого чанка, 32-row alphamap upload, синхронизацию до активации, reuse staging buffers, общий apply budget и shutdown cleanup. Отдельный Registry test покрывает mutation guard и pool identity.
+
+Но Harness не воспроизводит управляемый отказ каждой промежуточной стадии. Не хватает проверок:
+- ошибка постановки alphamap Job после того, как heightmap Job уже запланирован;
+- Terrain chunk выходит из preload radius после завершения Job, но до Finish/apply;
+- ошибка/исключение посередине alphamap batches;
+- очистка мира после 1–3 успешных batches, но до полного alphamap;
+- исключение `SyncHeightmap` и подтверждение retry;
+- disable/rebuild, когда записи находятся отдельно в PendingJob, alphamap queue и heightmap sync queue;
+- exactly-once return/dispose для каждого набора NativeArray и каждого staging chunk;
+- отсутствие duplicate resident coordinates / duplicate pool entries после повторных rebuild.
+
+Это test gap, не доказательство существующей утечки. Следующий кодовый этап не должен начинаться до того, как критичные ветви будут воспроизводимы в Harness либо покрыты Unity Play Mode integration tests.
+
+### R-02 — Синхронный shutdown может создать spike
+
+`ClearAll` вызывает `Complete()` у всех ещё pending Terrain/Props handles в цикле, а затем очищает staging queues. Это правильная safety barrier перед освобождением NativeArray, но при rebuild/disable она может ждать ещё работающие задачи. У `ClearAll` нет отдельного ProfilerMarker; по текущему коду нельзя оценить фактическую задержку. Не делать jobs fire-and-forget и не освобождать память без Complete. Сначала добавить `KAVS.Terrain.ClearAll` / `ClearAll.CompleteJobs` markers и измерить повторный rebuild при активной генерации.
+
+### R-03 — Alphamap batching использует soft time budget, но не общий application counter
+
+`PumpTerrainAlphamapApply` ограничивает работу общим `HasMainThreadWorkBudget()` и блоком 32 строки. Однако его вызовы `SetAlphamaps` не инкрементируют `applicationsThisFrame`, в отличие от completion/apply квот `PumpJobs` и `PumpProps`. Сейчас это не обязательно дефект: общий временной бюджет ограничивает число вызовов по времени, но каждый native API call неделим и может превысить бюджет сам по себе. Зафиксировать число batches/SetAlphamaps за кадр и длительность; затем решить, нужен ли дополнительный count cap. Не менять batching вслепую.
+
+### R-04 — Нет отдельной метрики глубины и возраста стадийных очередей
+
+В коде есть ProfilerMarker для FinishTerrain, SetHeightsDelayLOD, SetAlphamaps, SyncHeightmap и job scheduling/completion. Но статический аудит не нашёл единую картину максимальной длины очередей, возраста старейшего элемента, размера пула и причины stale drop/retry. Это усложняет поиск backpressure bottlenecks. Добавить marker/counters до архитектурной перестройки.
+
+### R-05 — Нет явной защиты владения от двойного возврата буфера
+
+Текущая модель опирается на конкретный owner record и `buffersTransferred`, stage HashSet и последовательность вызовов. Это читаемо при текущем orchestration, но нет общего lease/token/state guard, который отлавливал бы double-return одного `TerrainJobBuffers` или duplicate pool insertion. Не внедрять сложный generic resource manager; сначала добавить лёгкую проверку ownership в debug/test path или сформулировать transfer contract и fault tests. Проверить, требуется ли guard на практике.
+
+### R-06 — Временной бюджет является мягким
+
+`HasMainThreadWorkBudget` проверяется до операций, но не может прервать уже начавшийся `SetAlphamaps`, `SyncHeightmap`, `SetHeightsDelayLOD` или создание Unity Terrain surface. Поэтому 1.5 ms — soft budget, а не жёсткий потолок. Нельзя обещать frame-time <= configured value. Нужен замер отдельных неделимых native calls и худшего frame.
+
+### R-07 — Документальная граница LOD/neighbor queues была неточной
+
+`UNIFIED_WORLD.md` говорил, что очереди перестройки LOD отсутствуют. Реально mesh-LOD geometry/stitching отсутствуют, но в `InfiniteTerrain` есть `terrainLodRefreshQueue` и `terrainNeighborRefreshQueue`, которые откладывают запись Unity Terrain pixel error и `SetNeighbors`. Формулировка исправлена в этом audit commit.
+
+### R-08 — Main branch не защищена на уровне GitHub settings
+
+Branches API на момент аудита вернул `protected: false`; required status checks не enforced. Это governance risk, не source defect. Не менялось в этой задаче; защита и ruleset — отдельное явное действие с соответствующими GitHub permissions.
+
+## 7. Модель памяти и очередей
+
+Размер Terrain staging allocations при текущих параметрах:
+- heights: 65 × 65 × 4 bytes = 16,900 bytes;
+- alpha0 + alpha1: 2 × 128 × 128 × 16 bytes = 524,288 bytes;
+- всего примерно 541,188 bytes ≈ 0.516 MiB на `TerrainJobBuffers`.
+
+При стандартном `maxTotalJobsInFlight = 12` активные pending/staging allocations ограничиваются этим общим job budget; отдельно pool Terrain buffers ограничивается тем же числом записей. Верхняя грубая оценка только для этих трёх NativeArray на активных + pooled buffers — около 24 × 0.516 MiB = 12.4 MiB. Это расчёт по размерам контейнеров и configured caps, не измерение фактической резидентной памяти Unity; он не включает TerrainData, managed scratch, Props/Grass allocations, allocator metadata и внутренние native allocations Unity.
+
+Важное следствие: нельзя считать только число running Jobs. Записи в alphamap apply и heightmap sync всё ещё удерживают staged chunk и/или занимают место в общем pending budget; именно это предотвращает бесконтрольное производство новых результатов.
+
+## 8. Рекомендуемая граница будущего Pipeline
+
+**Candidate, не утверждённая реализация:** `TerrainGenerationPipeline`.
+
+Потенциальный владелец:
+- schedule/completion handles Terrain heightmap + alphamap jobs;
+- `PendingJob`, `PendingTerrainApply`, stage sets/queues/heads;
+- `TerrainJobBuffers` pool и правила Dispose/Return;
+- row-batched alphamap apply и heightmap sync;
+- stale/failure/retry handling до публикации чанка;
+- staged chunks до момента успешной публикации либо явной передачи владельцу.
+
+Остаётся в `InfiniteTerrain`:
+- target/world center/collision anchor;
+- выбор desired coordinates и refresh/visibility policy;
+- global WorldField parameters/seed/palette setup;
+- общий per-frame coordinator и budget arbitration с Props/Grass, если это нужно текущей архитектуре;
+- решение, когда chunk должен быть visible/collider enabled;
+- active resident ownership через `TerrainChunkRegistry`.
+
+**Ключевая открытая граница:** `RentChunk`, `CreateUnityTerrainSurface`, `DestroyChunk` и `TerrainChunkRegistry` сейчас используют вложенный `InfiniteTerrain.Chunk`. Если Pipeline будет владеть staged chunk lifecycle, ему нужен маленький, явно определённый контракт фабрики/cleanup/publication. Не создавать набор callback-делегатов на каждый метод и не переносить resident registry в Pipeline только ради того, чтобы убрать ссылку на вложенный Chunk. Если для чистой границы требуется чрезмерная инфраструктура, лучше оставить orchestration в `InfiniteTerrain` и улучшить state tests/ownership contract без выделения класса.
+
+**Не переносить в Pipeline:** Props Jobs/props buffers, Grass scheduling, tree spawn, LOD/neighbor queues, TreeKit, Ocean/Materials runtime. Они имеют собственные lifecycle и не являются частью Terrain height/alphamap preparation transaction.
+
+## 9. Поэтапный мастер-план
+
+### P0 — Документация и исходная точка (этот audit)
+
+- [x] Сверить текущий main SHA и Git tree.
+- [x] Сверить Unity/URP/Jobs package baseline.
+- [x] Прочитать актуальные Terrain/world/performance docs и Harness README.
+- [x] Проследить Schedule → Job dependency → FinishTerrain → alphamap → SyncHeightmap → Publish → Recycle/ClearAll.
+- [x] Сверить утверждения с Unity 6000.7 scripting/manual documentation.
+- [x] Исправить stale HEAD/CI note в project overview, LOD queue text, alphamap method name и Documentation index.
+- [x] Зафиксировать scope и acceptance gates до runtime edits.
+
+### P1 — Диагностика, без изменения алгоритма
+
+- [ ] Добавить Profiler scopes для `ClearAll`, ожидания job completion в ClearAll, staging release/dispose и queue pump stages.
+- [ ] Добавить development counters: длина каждой очереди, активные pending Jobs, staged chunks, pool count, batches-per-frame, retries/stale drops, age старейшего staging entry.
+- [ ] Снять исходный CPU Timeline в Unity Editor/Player при холодной загрузке, перемещении через границу чанка, rebuild и disable с незавершёнными Jobs.
+- [ ] Сохранить seed, view distance, graphics preset, camera path и build type для повторяемого A/B.
+
+### P2 — Укрепить тесты отказных переходов
+
+- [ ] Ввести narrow failure seam только если нужен для deterministic fault injection; не создавать универсальный dependency injection framework.
+- [ ] Тест: alphamap scheduling fails after heightmap scheduling — handle completed before buffer return.
+- [ ] Тест: stale coordinate после job completion не публикуется и корректно освобождает staging.
+- [ ] Тест: исключение на частичном alphamap upload освобождает ровно один раз и retry ставится.
+- [ ] Тест: ClearAll после 0/1/3 alphamap batches освобождает все staging chunk/buffers.
+- [ ] Тест: SyncHeightmap failure уничтожает неготовый chunk и ставит retry.
+- [ ] Тест: ClearAll/OnDisable при записях в каждой стадии не оставляет pending sets/queues/pool duplicates.
+- [ ] Тест: повторный rebuild во время active registry scan корректно отменяет scan до изменения active dictionary.
+- [ ] Проверить, что после каждого abort case все queue heads/sets согласованы и система снова доходит до settled state.
+
+### P3 — Контракт владения и проектирование
+
+- [ ] Составить таблицу owner для каждого состояния: Job owner, apply record, sync queue, resident registry, pool, dispose/destroy.
+- [ ] Сделать transfer rules явными и проверяемыми; буфер/chunk должен переходить ровно в одного владельца.
+- [ ] Определить API coordinator ↔ candidate Pipeline: schedule coordinate, pump budget, receive ready/failure, cancel/clear.
+- [ ] Не менять высоты, палитру, seed determinism, чанки 64 m, heightmap 65², alphamap 128², density, LOD, culling или collider radius.
+- [ ] Вынести решение о классе на review: если граница не уменьшает зависимости и не улучшает fault isolation, оставить Pipeline внутри `InfiniteTerrain`.
+
+### P4 — Возможная реализация (только после P1–P3)
+
+- [ ] Реализовывать по одному transfer boundary за commit, начиная с owner-safe extraction; не делать big-bang rewrite.
+- [ ] Не дробить по одному class/file на queue/set/head.
+- [ ] Сохранять `TerrainChunkRegistry` единственным владельцем active chunks и pool.
+- [ ] Не переносить Unity Terrain API в Burst Jobs.
+- [ ] После каждого коммита запускать Fast Harness; для source changes запускать full Unity workflow через `workflow_dispatch` перед приёмкой.
+- [ ] Каждое промежуточное состояние оставлять компилируемым и безопасным для ClearAll.
+
+### P5 — Unity acceptance и производительность
+
+- [ ] Unity Editor/Play Mode: холодный запуск, дождаться settle, перемещение на 1+ chunk, быстрый разворот через несколько границ, повторный rebuild, disable/enable.
+- [ ] Проверить стыки heightmap, 5-layer alphamap, preloaded hidden chunk, видимость и collider радиус, Terrain.SetNeighbors, tree/props continuity.
+- [ ] Проверить Console на exception, Native leak warning, Jobs safety warning, Terrain holes/seam/pop-in.
+- [ ] Профилировать отдельные `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, `ClearAll` и общий main thread; сравнить median/p95/max frame time.
+- [ ] Сравнить baseline и изменения на одном seed, preset, camera path, Player/Editor mode. Не считать Harness доказательством производительности.
+- [ ] Не принимать изменение, если оно улучшает цифры за счёт снижения визуального качества, плотности или расстояния видимости.
+
+## 10. Критерии готовности к merge
+
+Изменение Pipeline можно передавать на merge только когда:
+- у каждого NativeArray и staged chunk во всех штатных/error/cancel paths ровно один владелец;
+- никаких двойных Dispose/Return, потерянных объектов и duplicate resident coordinates;
+- каждое незавершённое Job handle завершено до Dispose backing arrays;
+- общий backpressure сохраняется или становится строже, но не исчезает;
+- chunk не публикуется до полного применения height + alpha и SyncHeightmap;
+- все новые failure-injection Harness/Unity tests проходят;
+- full Unity Player build проходит для exact commit SHA;
+- Play Mode проверки подтверждают collider/neighbor/visual behavior;
+- Profiler показывает отсутствие регрессии худших frame spikes, либо изменение имеет доказанную игровую пользу без снижения качества;
+- документация и фактические API/имена файлов синхронизированы.
+
+## 11. Unity documentation references (version 6000.7)
+
+- [TerrainData.SetHeightsDelayLOD](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/terraindata/setheightsdelaylod) — пакетная установка высот без немедленного обновления LOD; после серии delayed updates требуется синхронизация.
+- [TerrainData.SyncHeightmap](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/terraindata/syncheightmap) — API синхронизации высотной карты.
+- [JobHandle.IsCompleted](https://docs.unity.com/en-us/engine/6000.7/script-reference/unity/jobs/jobhandle/iscompleted) и [JobHandle.Complete](https://docs.unity.com/en-us/engine/6000.7/script-reference/unity/jobs/jobhandle/complete) — проверка completion и завершение handle/dependencies перед безопасным обращением к результатам.
+- [Job dependencies](https://docs.unity.com/en-us/engine/6000.7/manual/scripting/programming-distribute-work-threads/job-system/job-dependencies) и [NativeContainer safety](https://docs.unity.com/en-us/engine/6000.7/manual/scripting/programming-distribute-work-threads/job-system/thread-safe-types/native-container) — зависимость producer/consumer jobs и ограничения доступа к NativeContainers.
+- [Allocator overview](https://docs.unity.com/en-us/engine/6000.7/manual/analysis/performance-memory/collections/allocation/allocator-overview) — отличие TempJob/Persistent и временные ограничения allocator.
+
+Эти ссылки относятся к Unity 6000.7. Фактический package lock KAVS указан в разделе 2; не обновлять пакеты в рамках этого audit-документа.

@@ -37,7 +37,7 @@
 
 ## 3. LOD и границы
 
-Детализацию поверхности выбирает Unity Terrain по screen-space error; `terrainHeightmapPixelError` задаёт допустимую ошибку. `SetNeighbors` связывает активные соседние тайлы, а общие края их heightmap вычисляются из одинаковых мировых координат `WorldField`. Отдельных проектных LOD-сеток, очереди перестроения LOD и stitching-системы больше нет.
+Детализацию поверхности выбирает Unity Terrain по screen-space error; `terrainHeightmapPixelError` задаёт допустимую ошибку. `SetNeighbors` связывает активные соседние тайлы, а общие края их heightmap вычисляются из одинаковых мировых координат `WorldField`. Отдельной проектной mesh-LOD геометрии и ручного stitching нет. При этом `InfiniteTerrain` содержит очереди `terrainLodRefreshQueue` для отложенного обновления `Terrain.heightmapPixelError` и `terrainNeighborRefreshQueue` для вызовов `Terrain.SetNeighbors`; это очереди управления встроенным Unity Terrain, а не собственная система генерации LOD-сеток.
 
 ## 4. Коллайдеры и окружение
 

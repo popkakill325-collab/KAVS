@@ -1,6 +1,6 @@
 # KAVS — обзор проекта
 
-**Срез состояния:** 28 декабря 2026 года  
+**Срез состояния:** 2 января 2027 года  
 **Unity:** `6000.7.0f1`, URP `17.7.0`.
 
 Этот документ разделяет подтверждённую реализацию и будущий игровой дизайн. Он описывает интегрированное состояние проекта в `main`; имена рабочих веток не являются частью архитектуры. Исторические отчёты сохраняют состояние на дату соответствующей проверки.
@@ -92,8 +92,8 @@ Harness не является Unity Test Framework и не подтвержда�
 
 ## 5. Проверка состояния
 
-Текущий HEAD `main`: `b1549a3f20e5c1a850aba4b8a28e83a268434b3f` (коммит `52`). После интеграции runtime через PR #17 последующие изменения не меняли Unity source/assets, Packages, ProjectSettings или Harness: содержимое этих областей совпадает с merge commit `3d8a33237d7d506bbb26b4551dc1f77041418949`.
+Текущий HEAD `main` на 2 января 2027 года: `d3807c7fa1ce9c1dd8a97e2a89b4eb65f53d325f` (merge PR #44). После предыдущего общего аудита `main` изменился: PR #43 выделил `TerrainOceanRuntime` и `TerrainMaterialRuntime`; PR #44 выделил `TerrainChunkRegistry`. Эти изменения отражены в текущем дереве и в разделе процедурного мира выше.
 
-Для этого merge commit завершился успешный [Unity and Harness run 52201872887](https://github.com/popkakill325-collab/KAVS/actions/runs/52201872887): Unity 6000.7.0f1 Linux Player build и все четыре Harness этапа прошли. Поскольку проверяемые Unity source/config/Harness области не изменились после этого запуска, результат относится к тому же коду, который сейчас находится в `main`. Последующие изменения затрагивали документацию и внешние reference-файлы вне Unity runtime.
+Последняя проверка Unity source tree — [GitHub Actions run 53301742144](https://github.com/popkakill325-collab/KAVS/actions/runs/53301742144) для коммита `eba76447fc47d914b220391ef5f4e38489afa815`. Его Git tree SHA совпадает с деревом текущего `main` после merge PR #44 (`4e192f162a869e87896c18fb54a134bb2a7c5299`). Fast CPU Harness завершился успешно. Полная Unity 6000.7.0f1 Linux Player build в этом запуске была **пропущена**: workflow запускает её только по `workflow_dispatch`, а не по обычному push.
 
-Этот CI не заменяет Play Mode, визуальную проверку, реальные PhysX/Burst/GPU сценарии и Profiler capture. Рубка дерева, водная физика/звук и производительность требуют отдельной проверки в Unity. Актуальный срез и ограничения приведены в [аудите main от 29 Dec 2026](AUDIT_MAIN_2026-12-29.md).
+Harness использует Unity API stubs и не заменяет Unity Editor/Play Mode, реальный MonoBehaviour lifecycle, Physics, Burst execution, URP/GPU или Profiler. Для Terrain Generation Pipeline нужен отдельный fault-path audit и Play Mode/Profiler gate; текущие результаты не доказывают отсутствие hitch при `ClearAll`, частичных загрузках alphamap или ошибках `SyncHeightmap`. Подробный актуальный разбор и мастер-план: [Terrain Generation Pipeline audit, 2 Jan 2027](Terrain/TERRAIN_GENERATION_PIPELINE_AUDIT_AND_MASTER_PLAN_2027-01-02.md).

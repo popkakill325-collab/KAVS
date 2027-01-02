@@ -34,7 +34,7 @@
 - `TerrainPalette.LayerCount` — 5. Индексы: GRAS 0, SOIL 1, LIMESTONE 2, SAND 3, SNOW 4.
 - `TerrainMaterialRuntime` владеет runtime `TerrainLayer`, fallback diffuse-текстурами, packed mask maps и экземпляром Terrain material. `InfiniteTerrain` передаёт ему пять source materials в каноническом порядке и назначает полученные layers каждому chunk `TerrainData`; streaming и расчёт общего вертикального диапазона остаются в `InfiniteTerrain`.
 - `ChunkJobs.BuildTerrainAlphamapJob` пишет первые четыре веса в alpha0 и только SNOW в alpha1.x.
-- `InfiniteTerrain.ApplyAlphamapRows` передаёт в Unity ровно пять каналов Alphamap.
+- `InfiniteTerrain.ApplyTerrainAlphamapBatch` передаёт в Unity ровно пять каналов Alphamap.
 - `GameWorld.unity` и `MainMenu.unity` ссылаются на те же пять material GUID.
 - PBR mask packing берёт Metallic/Smoothness, AO и Height из карт материалов. Отдельные AO/Height карты не создают дополнительных Terrain layers.
 
