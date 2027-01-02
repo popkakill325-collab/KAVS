@@ -7,7 +7,7 @@
 
 ## Цель
 
-Заменить прежнюю KAVS-геометрию кустов и шейдер на визуальную систему Point Grass Renderer (Micah Wilder, Asset Store ID 207854, v1.1.0). Используются оригинальные меши травинок, материалы, Shader Graph, процедурный ветер и displacement. Не создаётся второй независимый world streamer: жизненный цикл остаётся привязан к активным Terrain chunks из `InfiniteTerrain`.
+Заменить прежнюю KAVS-геометрию кустов и шейдер на визуальную систему Point Grass Renderer (Micah Wilder, Asset Store ID 207854, v1.1.0). Активный режим использует процедурную Flat-геометрию поставщика и оригинальный `PGDemo_Blade.mat`, а также vendor Shader Graph, ветер и displacement. Не создаётся второй независимый world streamer: жизненный цикл остаётся привязан к активным Terrain chunks из `InfiniteTerrain`.
 
 ## Runtime ownership
 
@@ -16,43 +16,43 @@
 - детерминированным seed для каждого chunk;
 - чтением Terrain heightmap и alphamap;
 - маской слоя GRAS и фильтрацией по уклону;
-- записью vendor `MeshPoint` data; цвет точки остаётся белым, а выборку GRAS albedo выполняет исходный Shader Graph на GPU;
+- записью vendor `MeshPoint` data (56-byte layout), включая позицию, нормаль, длину и per-point random seed;
 - созданием/удалением renderer children при streaming, смене мира и graphics preset;
 - подключением общей KAVS ground texture и player target.
 
 **Point Grass Renderer владеет:**
-- blade meshes и их пропорциями;
+- процедурной геометрией Flat/Cylindrical либо импортированными Mesh blades в зависимости от выбранного BladeType;
 - материалами и Shader Graph shading;
 - процедурным GPU instancing через ComputeBuffer;
 - vertex deformation и wind;
 - объектным displacement через `PointGrassDisplacementManager` / `PointGrassDisplacer`.
 
-KAVS job пишет исходную раскладку vendor `PointGrassCommon.MeshPoint`: position, normal, color и extraData. Stride контракта — 56 байт. `extraData.xy` содержит GRAS TerrainLayer UV: `localXZ / tileSize + tileOffset`. Vendor `PG_VertexCommon.Mesh_UV` передаёт их в `PG_SampleAlbedo.Ground_UV`; `color` оставлен белым, поскольку активный Brightened material использует Ground Colour, а не Blade Colour. Масштаб и смещение совпадают с Unity TerrainLayer. Вендорный Shader Graph не переписывается. Vendor integration также устраняет per-frame LINQ/ToArray allocation в displacement manager и временный массив восьми углов в каждом renderer LateUpdate.
+KAVS job пишет исходную раскладку vendor `PointGrassCommon.MeshPoint`: position, normal, color и extraData. Stride контракта — 56 байт. Для активного Flat path `extraData.z` задаёт длину blade, а `extraData.w` — per-point random value. В UV канале сохраняется TerrainLayer mapping, совместимый с vendor shader contract. Цвет точки остаётся белым; итоговая палитра формируется `_BottomCol`, `_TopCol` и subsurface properties runtime-копии `PGDemo_Blade.mat`. Исходный Shader Graph не переписывается. Vendor integration также устраняет per-frame LINQ/ToArray allocation в displacement manager и временный массив восьми углов в каждом renderer LateUpdate.
 
 ## Активные ресурсы профиля
 
 Профиль: `Assets/Game/World/Grass/Resources/KAVSPointGrassProfile.asset`.
 
-Активен один основной mesh из `PointGrass_EXAMPLE_Models.fbx` и исходный `PGDemo_MeshBlades_Brightened.mat`. У этого sample material включён `Use Ground Colour`; KAVS назначает в `_GroundTex` diffuse texture именно GRAS TerrainLayer, поэтому цвет берётся в оригинальном vendor Shader Graph на GPU. Второй mesh/material variant исключён из runtime profile: пользователь отметил нежелательные цветочные силуэты; точное имя и силуэт submesh необходимо подтвердить в Unity после импорта LFS asset. Это также снижает количество draw submissions с двух до одного на Terrain renderer.
+Активен процедурный `BladeType.Flat`: геометрию создаёт `PointGrassCommon.GenerateGrassMeshes()`, без FBX blade mesh. Используется исходный `PGDemo_Blade.mat` (GUID `f7bc96225726e0641a6653092cea035f`); runtime создаёт копию материала и применяет палитру KAVS. FBX mesh variants больше не участвуют в основном grass profile.
 
 Профиль текущей итерации:
-- целевая плотность 16 точек/м² на полностью покрытой горизонтальной поверхности (graphics multipliers: 0.5 / 0.7 / 1.0 / 1.15);
+- целевая плотность 64 точки/м² на полностью покрытой горизонтальной поверхности (graphics multipliers: 0.5 / 0.7 / 1.0 / 1.15; итог: 32 / 44.8 / 64 / 73.6 точки/м²);
 - candidate buffer рассчитывается с запасом `1 / minimumUpDot`, а вероятность приёма компенсирует уклон;
 - density cutoff 0.18;
 - минимальный dot нормали к Up 0.70;
 - length mapping 0.3104456–1.0;
-- KAVS root/tip/subsurface colors и `_TopBright` задаются на runtime-копии материала; текущий brightened material использует GPU ground-colour path, а его реальный цветовой отклик требуется проверить в GameWorld;
+- ширина blade — 1.15× от исходного `_Width` в `PGDemo_Blade.mat`; palette использует исходные базовые цвета vendor material, а фактический вид нужно подтвердить в GameWorld;
 - профиль wind: scale 0.25, noise range (-0.45, 1), direction (0.35, -0.1, 0.75), scroll (0.75, -0.1, 0.25).
 
 Это экспериментальная стартовая арт-настройка для сравнения в GameWorld, а не подтверждённый финальный preset.
 
 ## Streaming и LOD
 
-Один активный Terrain chunk (64 × 64 м по текущей конфигурации мира) получает свой PointGrassRenderer child. Job строит точки в локальных координатах chunk и публикует только готовый результат, если TerrainData всё ещё соответствует тому же chunk. Текущий profile имеет один mesh variant и создаёт один instanced draw submission на активный grass chunk; фактическое количество в кадре зависит от видимых/загруженных чанков.
+Один активный Terrain chunk (64 × 64 м по текущей конфигурации мира) получает свой PointGrassRenderer child. Job строит точки в локальных координатах chunk и публикует только готовый результат, если TerrainData всё ещё соответствует тому же chunk. Текущий profile использует один procedural Flat blade и создаёт один instanced draw submission на активный grass chunk; фактическое количество в кадре зависит от видимых/загруженных чанков.
 
-Graphics preset задаёт радиус 28 / 40 / 55 / 75 м и density multiplier 0.5 / 0.7 / 1.0 / 1.15. Полная плотность удерживается до 78% текущего радиуса; затем `pointLODFactor` плавно снижается до нуля к границе unload hysteresis (+16 м). Ширина оставшихся инстансов постепенно повышается максимум до 1.14 через material property block.
+Graphics preset задаёт радиус 28 / 40 / 55 / 75 м и density multiplier 0.5 / 0.7 / 1.0 / 1.15. Полная плотность удерживается до 78% текущего радиуса; затем `pointLODFactor` плавно снижается до нуля к границе unload hysteresis (+16 м). Ширина начинается с 1.15× исходного PGDemo_Blade `_Width` и может увеличиваться ещё до 1.14× от этой базы через material property block.
 
-**Важно:** это coverage/density LOD, а не геометрические LOD-меши. Дальний mesh с меньшим triangle count ещё не создан. Текущий профиль использует один mesh variant, поэтому на один активный Terrain renderer приходится один instanced draw submission. Рендерер по-прежнему не делает per-instance frustum culling внутри 64-метрового чанка. Draw calls, GPU time и triangle count нужно измерить в Frame Debugger / Profiler.
+**Важно:** это coverage/density LOD, а не геометрические LOD-меши. Дальний blade с меньшим triangle count ещё не создан. Текущий профиль использует один procedural Flat mesh, поэтому на один активный Terrain renderer приходится один instanced draw submission. Рендерер по-прежнему не делает per-instance frustum culling внутри 64-метрового чанка. Draw calls, GPU time и triangle count нужно измерить в Frame Debugger / Profiler.
 
 ## Player displacement и ветер
 
@@ -75,7 +75,7 @@ KAVS использует `PointGrassWind` с параметрами из про
 На момент этого изменения выполнены GitHub source inspections и статические проверки структуры кода. Это **не подтверждает**:
 - успешную компиляцию исходников в Unity 6000.7.0f1;
 - успешную генерацию Shader Graph на URP 17.7.0;
-- корректное чтение импортированных FBX/LFS assets;
+- корректный runtime import `PGDemo_Blade.mat` и генерацию procedural Flat mesh;
 - отсутствие ошибок в Play Mode;
 - фактический visual parity с vendor sample scene;
 - число треугольников, draw calls, CPU/GPU time или FPS.
