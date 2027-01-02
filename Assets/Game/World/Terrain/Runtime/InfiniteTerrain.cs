@@ -286,7 +286,7 @@ namespace KAVS.World
         const int UnityTerrainHeightmapResolution = 65;
         const int UnityTerrainAlphamapResolution = 128;
         const int TerrainAlphamapRowsPerBatch = 32;
-        const int TerrainCompletionRecoveryAttemptLimit = 3;
+        const int JobCompletionRecoveryAttemptLimit = 3;
         const int MaxRefreshOffsetsPerFrame = 64;
         const int MaxTreeSpawnsPerFrame = 24;
         // Chunk residency is separate from visual ownership. Keep a 10 m hysteresis band
@@ -1381,7 +1381,7 @@ namespace KAVS.World
         bool TryCompleteTerrainJob(PendingJob job, string phase)
         {
             if (job == null) return true;
-            if (job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit)
+            if (job.completionRecoveryAttempts >= JobCompletionRecoveryAttemptLimit)
             {
                 if (!job.completionRecoveryExhaustedLogged)
                 {
@@ -1405,13 +1405,13 @@ namespace KAVS.World
                 if (firstFailure) RecordTerrainRetry();
                 nextScheduleRetryTime = Time.unscaledTime + 1f;
 
-                bool exhausted = job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit;
+                bool exhausted = job.completionRecoveryAttempts >= JobCompletionRecoveryAttemptLimit;
                 if (firstFailure || exhausted)
                 {
                     string outcome = exhausted
                         ? "recovery attempts exhausted; buffers remain owned and were not released"
                         : "retaining buffers and retrying the completion barrier";
-                    Debug.LogError($"[KAVS] Terrain JobHandle.Complete failed for chunk {job.coord.x},{job.coord.y} during {phase} (attempt {job.completionRecoveryAttempts}/{TerrainCompletionRecoveryAttemptLimit}); {outcome}.", this);
+                    Debug.LogError($"[KAVS] Terrain JobHandle.Complete failed for chunk {job.coord.x},{job.coord.y} during {phase} (attempt {job.completionRecoveryAttempts}/{JobCompletionRecoveryAttemptLimit}); {outcome}.", this);
                     Debug.LogException(exception, this);
                 }
 
@@ -2028,7 +2028,7 @@ namespace KAVS.World
         bool TryCompletePropsJob(PendingProps job, string phase)
         {
             if (job == null) return true;
-            if (job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit)
+            if (job.completionRecoveryAttempts >= JobCompletionRecoveryAttemptLimit)
             {
                 if (!job.completionRecoveryExhaustedLogged)
                 {
@@ -2051,13 +2051,13 @@ namespace KAVS.World
                 job.completionRecoveryAttempts++;
                 nextPropsApplyRetryTime = Time.unscaledTime + 1f;
 
-                bool exhausted = job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit;
+                bool exhausted = job.completionRecoveryAttempts >= JobCompletionRecoveryAttemptLimit;
                 if (firstFailure || exhausted)
                 {
                     string outcome = exhausted
                         ? "recovery attempts exhausted; buffers remain owned and were not released"
                         : "retaining buffers and retrying the completion barrier";
-                    Debug.LogError($"[KAVS] Props JobHandle.Complete failed for chunk {job.coord.x},{job.coord.y} during {phase} (attempt {job.completionRecoveryAttempts}/{TerrainCompletionRecoveryAttemptLimit}); {outcome}.", this);
+                    Debug.LogError($"[KAVS] Props JobHandle.Complete failed for chunk {job.coord.x},{job.coord.y} during {phase} (attempt {job.completionRecoveryAttempts}/{JobCompletionRecoveryAttemptLimit}); {outcome}.", this);
                     Debug.LogException(exception, this);
                 }
 
@@ -2703,7 +2703,7 @@ namespace KAVS.World
                         // exhausted its three attempts, a later ClearAll (for example the
                         // OnEnable rebuild path) opens one new bounded recovery window.
                         if (job.state == PendingJobState.PendingCompletionCleanup &&
-                            job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit)
+                            job.completionRecoveryAttempts >= JobCompletionRecoveryAttemptLimit)
                         {
                             job.completionRecoveryAttempts = 0;
                             job.completionRecoveryExhaustedLogged = false;
@@ -2716,7 +2716,7 @@ namespace KAVS.World
 
                         bool completed = false;
                         while (!completed &&
-                               job.completionRecoveryAttempts < TerrainCompletionRecoveryAttemptLimit)
+                               job.completionRecoveryAttempts < JobCompletionRecoveryAttemptLimit)
                         {
                             using (CompleteTerrainJobMarker.Auto())
                                 completed = TryCompleteTerrainJob(job, "ClearAll");
@@ -2746,7 +2746,7 @@ namespace KAVS.World
                         // ClearAll is a terminal disposition for pending Props jobs: completed
                         // buffers are disposed, never returned to the Props reuse pool.
                         if (job.state == PendingJobState.PendingCompletionCleanup &&
-                            job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit)
+                            job.completionRecoveryAttempts >= JobCompletionRecoveryAttemptLimit)
                         {
                             job.completionRecoveryAttempts = 0;
                             job.completionRecoveryExhaustedLogged = false;
@@ -2757,7 +2757,7 @@ namespace KAVS.World
 
                         bool completed = false;
                         while (!completed &&
-                               job.completionRecoveryAttempts < TerrainCompletionRecoveryAttemptLimit)
+                               job.completionRecoveryAttempts < JobCompletionRecoveryAttemptLimit)
                         {
                             using (CompletePropsJobMarker.Auto())
                                 completed = TryCompletePropsJob(job, "ClearAll");

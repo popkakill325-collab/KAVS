@@ -62,7 +62,7 @@ namespace Unity.Jobs
             if (CompleteFailuresRemaining > 0)
             {
                 CompleteFailuresRemaining--;
-                throw new InvalidOperationException("Injected JobHandle.Complete failure for Terrain lifecycle tests.");
+                throw new InvalidOperationException("Injected JobHandle.Complete failure for job lifecycle tests.");
             }
         }
 
