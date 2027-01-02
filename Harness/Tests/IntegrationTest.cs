@@ -46,6 +46,16 @@ public static class Program
             publicationBlockedDuringScan = true;
         }
 
+        bool removalBlockedDuringScan = false;
+        try
+        {
+            registry.Remove(firstCoord);
+        }
+        catch (InvalidOperationException)
+        {
+            removalBlockedDuringScan = true;
+        }
+
         bool scanFinished = !registry.TryMoveNextActive(out _) &&
                             !registry.IsActiveScanInProgress;
         bool publicationAllowedAfterScan = false;
@@ -69,7 +79,7 @@ public static class Program
 
         Check("resident chunk registry guards its multi-frame dictionary scan",
             lookupWorks && scanStarted && firstEntryVisited &&
-            publicationBlockedDuringScan && scanFinished && publicationAllowedAfterScan &&
+            publicationBlockedDuringScan && removalBlockedDuringScan && scanFinished && publicationAllowedAfterScan &&
             removedFirst && removedSecond,
             "publication/removal is locked only while the active dictionary enumerator is alive");
         Check("resident chunk registry preserves pooled chunk identity",

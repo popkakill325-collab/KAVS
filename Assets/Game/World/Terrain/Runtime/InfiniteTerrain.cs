@@ -2166,8 +2166,6 @@ namespace KAVS.World
             Chunk ch;
             if (!chunkRegistry.TryTakePooled(out ch))
             {
-            else
-            {
                 var go = new GameObject("Chunk");
                 go.transform.SetParent(transform, false);
                 if (hideChunksInHierarchy) go.hideFlags = HideFlags.HideInHierarchy;
