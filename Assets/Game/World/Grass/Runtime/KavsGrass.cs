@@ -129,7 +129,7 @@ namespace KAVS.World
                 return;
             }
             material = new Material(shader) { name = "KAVS Grass (Runtime)" };
-            nearMesh = BuildBladeMesh(8, 5);
+            nearMesh = BuildBladeMesh(8, 4);
             farMesh = BuildBladeMesh(4, 3);
             flowerMesh = BuildFlowerMesh();
             for (int i = 0; i < TrailLength; i++) trail[i] = new Vector4(0f, 0f, 0f, -100f);
