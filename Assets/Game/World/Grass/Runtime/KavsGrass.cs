@@ -19,8 +19,8 @@ namespace KAVS.World
     {
         [Header("Плотность и размер")]
         [Range(4f, 30f)] public float clumpsPerSquareMetre = 14f;
-        [Range(0.1f, 1f)] public float bladeHeight = 0.34f;
-        [Range(0.01f, 0.12f)] public float bladeWidth = 0.045f;
+        [Range(0.1f, 1f)] public float bladeHeight = 0.36f;
+        [Range(0.01f, 0.12f)] public float bladeWidth = 0.048f;
         [Range(0f, 1f)] public float flowerAmount = 0.6f;
 
         [Header("Цвет (множители к цвету земли)")]
@@ -777,20 +777,26 @@ namespace KAVS.World
                 var root = new Vector4(math.cos(angle) * r, math.sin(angle) * r,
                     angle + random.NextFloat(-1f, 1f), random.NextFloat(0.65f, 1.15f));
                 var extra = new Vector4(random.NextFloat(0.18f, 0.55f), i, 0f, 0f);
-                AddStrip(v, a, b, indices, root, extra, segments, 1f);
+                AddStrip(v, a, b, indices, root, extra, segments, 1f, true);
             }
             return MakeMesh("KAVS Grass Clump", v, a, b, indices);
         }
 
         static void AddStrip(List<Vector3> v, List<Vector4> a, List<Vector4> b, List<int> indices,
-            Vector4 root, Vector4 extra, int segments, float widthScale)
+            Vector4 root, Vector4 extra, int segments, float widthScale, bool organicBladeProfile = false)
         {
             int first = v.Count;
             for (int s = 0; s < segments; s++)
             {
                 float t = s / (float)segments;
-                v.Add(new Vector3(-widthScale, t, 0f)); a.Add(root); b.Add(extra);
-                v.Add(new Vector3(widthScale, t, 0f)); a.Add(root); b.Add(extra);
+                // Grass blades have a subtly fuller middle and shoulders, tapering into a narrow root.
+                // Flower stems keep their original straight profile.
+                float profile = organicBladeProfile
+                    ? 0.90f + 0.10f * math.sqrt(math.saturate(math.sin(t * math.PI)))
+                    : 1f;
+                float halfWidth = widthScale * profile;
+                v.Add(new Vector3(-halfWidth, t, 0f)); a.Add(root); b.Add(extra);
+                v.Add(new Vector3(halfWidth, t, 0f)); a.Add(root); b.Add(extra);
             }
             v.Add(new Vector3(0f, 1f, 0f)); a.Add(root); b.Add(extra);
 
