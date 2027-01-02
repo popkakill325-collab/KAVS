@@ -160,7 +160,7 @@ Shader "KAVS/Grass"
             float fadeEnd = _Shape.z * (1.0 - 0.18 * frac(g.rank * 17.31));
             alive *= saturate((fadeEnd - distanceXZ) / (_Shape.z * 0.12));
             // Лишние травинки ближнего меша уходят до переключения на дальний.
-            if (!flower && IN.extra.y > 2.5) alive *= 1.0 - smoothstep(16.0, 22.0, distanceXZ);
+            if (!flower && IN.extra.y > 3.5) alive *= 1.0 - smoothstep(16.0, 22.0, distanceXZ);
 
             // Покос: стерня, потом отрастание.
             float age = _Time.y - g.cutTime;
