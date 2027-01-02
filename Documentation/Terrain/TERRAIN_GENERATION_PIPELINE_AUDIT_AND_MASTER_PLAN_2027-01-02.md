@@ -280,6 +280,7 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 | Reusable Terrain buffers | `terrainBufferPool` | Accepts buffers only after Job completion and CPU alpha copy has finished; disposed on ClearAll(true)/capacity mismatch. |
 | Props scheduled / unresolved Job | `propPending` + `propPendingSet` via `PendingProps` | Handle must Complete before FinishProps/Return/Dispose. On failure retain same owner record in `PendingCompletionCleanup`. |
 | Published props / trees | chunk-owned `propMesh` / `treeChunk` under `TerrainChunkRegistry.active` | Finished job copies CPU NativeArray output to mesh/tree staging; Props buffers release only after successful Complete. |
+| Pending tree instance application | `KAVSTreeChunk` owned by its resident parent chunk; `treeSpawnQueue` / `treeSpawnQueued` are scheduling indexes | `PumpTreeSpawnQueue` applies bounded work; ClearAll destroys parent chunks and empties both queue and set before rebuild. |
 | Reusable Props buffers | `propBufferPool` | Receives only completed job buffers; pool entries disposed during every ClearAll under current policy. |
 | Unresolved completion | original Terrain/Props Pending record | Retained and counted; never placed in pool or disposed while handle completion is unconfirmed. |
 
