@@ -318,6 +318,7 @@ namespace KAVS.World
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        static readonly ProfilerMarker SampleTerrainPipelineCountersMarker = new ProfilerMarker("KAVS.Terrain.SamplePipelineCounters");
         static readonly ProfilerCounterValue<int> TerrainScheduleQueueDepthCounter = new ProfilerCounterValue<int>(
             ProfilerCategory.Scripts, "KAVS Terrain Schedule Queue", ProfilerMarkerDataUnit.Count,
             ProfilerCounterOptions.FlushOnEndOfFrame);
@@ -1234,6 +1235,7 @@ namespace KAVS.World
         void SampleTerrainPipelineCounters()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+            using var sample = SampleTerrainPipelineCountersMarker.Auto();
             TerrainScheduleQueueDepthCounter.Value = Mathf.Max(0, queue.Count - queueHead);
             TerrainPendingJobsCounter.Value = pending.Count;
             TerrainAlphamapQueueDepthCounter.Value = PendingTerrainAlphamapApplies;
