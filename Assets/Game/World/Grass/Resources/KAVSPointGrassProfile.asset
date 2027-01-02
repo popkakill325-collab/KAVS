@@ -14,17 +14,22 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   bladeMeshes:
   - {fileID: -7426583211642308163, guid: 002bf449675252849a29782b177a97f2, type: 3}
-  - {fileID: 4768935795143599982, guid: 002bf449675252849a29782b177a97f2, type: 3}
   bladeMaterials:
   - {fileID: 2100000, guid: 67bf7110f1e9aa1479f46da9c636bff6, type: 2}
-  - {fileID: 2100000, guid: b618b95b3e2b7b34193375b30c13a185, type: 2}
   meshDensityWeights:
   - 1
-  - 0.025
-  pointsPerSquareMetre: 10
-  densityCutoff: 0.25
+  pointsPerSquareMetre: 16
+  densityCutoff: 0.18
   minimumUpDot: 0.7
   lengthMapping: {x: 0.3104456, y: 1}
+  rootTint: {r: 0.48, g: 0.67, b: 0.32, a: 1}
+  tipTint: {r: 1.2, g: 1.45, b: 0.72, a: 1}
+  subsurfaceTint: {r: 0.22, g: 0.4, b: 0.14, a: 1}
+  topBrightness: 1.45
+  subsurfaceDistance: 0.85
+  subsurfacePower: 2
+  lodFadeStart: 0.78
+  farBladeWidthScale: 1.14
   windScale: 0.25
   windNoiseRange: {x: -0.45, y: 1}
   windDirection: {x: 0.35, y: -0.1, z: 0.75}
