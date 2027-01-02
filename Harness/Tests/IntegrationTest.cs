@@ -604,6 +604,24 @@ public static class Program
             "32 rows succeeded; the failing batch aborted staging, returned buffers once and queued retry");
         Call("ClearAll", true);
 
+        // A coordinate that leaves the preload radius after Job completion but before
+        // FinishTerrain must be dropped before a Terrain chunk is created.
+        var staleJobCoord = new Unity.Mathematics.int2(1, 0);
+        Set(terrain, "lastCenter", new Unity.Mathematics.int2(0, 0));
+        var staleJob = Call("Schedule", staleJobCoord);
+        object staleJobBuffers = Get(staleJob, "buffers");
+        ((Unity.Jobs.JobHandle)Get(staleJob, "handle")).Complete();
+        Set(terrain, "lastCenter", new Unity.Mathematics.int2(100, 100));
+        Call("FinishTerrain", staleJob);
+        Check("stale completed Job is dropped before chunk creation and returns buffers",
+            Count(Get(terrain, "terrainAlphamapApplyQueue")) == 0 &&
+            Count(Get(terrain, "terrainAlphamapApplySet")) == 0 &&
+            Count(Get(terrain, "terrainBufferPool")) == 1 &&
+            CollectionContains(Get(terrain, "terrainBufferPool"), staleJobBuffers) &&
+            !CollectionContains(Get(Get(terrain, "chunkRegistry"), "active"), staleJobCoord),
+            "completed but no-longer-wanted coordinate never created or published a Terrain chunk");
+        Call("ClearAll", true);
+
         // A coordinate that leaves the preload radius during staging must not publish.
         var staleApply = CreateStagedTerrainApply(new Unity.Mathematics.int2(1, 0));
         object staleBuffers = Get(staleApply, "buffers");
@@ -654,6 +672,27 @@ public static class Program
                 "rows uploaded=" + data.alphamapRowsUploaded + "; staging set/queue cleared; one buffer set returned");
             ResetTerrainQueue();
         }
+        Call("ClearAll", true);
+
+        // ClearAll must also destroy a fully uploaded, but not yet synchronized, staging chunk.
+        var syncClearApply = CreateStagedTerrainApply(new Unity.Mathematics.int2(0, 1));
+        object syncClearBuffers = Get(syncClearApply, "buffers");
+        object syncClearChunk = Get(syncClearApply, "chunk");
+        var syncClearData = Get(syncClearChunk, "terrainData") as TerrainData;
+        BeginTerrainApplyBudget(4f, 0f);
+        Call("PumpTerrainAlphamapApply");
+        bool syncClearQueued = CollectionContains(Get(terrain, "terrainHeightmapSyncSet"), Get(syncClearApply, "coord")) &&
+                               syncClearData.alphamapRowsUploaded == 128 &&
+                               CollectionContains(Get(terrain, "terrainBufferPool"), syncClearBuffers);
+        Call("ClearAll", false);
+        Check("ClearAll(false) destroys completed alphamap staging before heightmap sync",
+            syncClearQueued &&
+            Count(Get(terrain, "terrainHeightmapSyncQueue")) == 0 &&
+            Count(Get(terrain, "terrainHeightmapSyncSet")) == 0 &&
+            Count(Get(terrain, "terrainBufferPool")) == 1 &&
+            CollectionContains(Get(terrain, "terrainBufferPool"), syncClearBuffers) &&
+            !CollectionContains(Get(Get(terrain, "chunkRegistry"), "active"), Get(syncClearApply, "coord")),
+            "unsynchronized Terrain never became resident; staging queue/set cleared");
         Call("ClearAll", true);
 
         // Finish a full alphamap, then inject failure at the final SyncHeightmap barrier.

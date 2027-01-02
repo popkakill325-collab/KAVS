@@ -1615,6 +1615,9 @@ namespace KAVS.World
                         handle = alphaScheduled ? alphaHandle : heightHandle,
                         retryAfterCleanup = true
                     };
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    cleanupJob.scheduledAt = scheduledAt;
+#endif
 
                     if (!TryCompleteTerrainJob(cleanupJob, "Schedule rollback"))
                     {

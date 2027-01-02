@@ -249,9 +249,10 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 - [x] Harness инжектирует исключения из `Complete()` в Schedule rollback, normal `PumpJobs`, `ClearAll(false)` и `OnDisable`; проверяется удержание владельца и recovery.
 - [x] Harness проверяет bounded recovery, отсутствие Return/Dispose до успешного Complete, возврат в pool после rebuild и Dispose после disable. Лимит в три попытки применяется к одному явному cleanup pass; после исчерпания автоматический per-frame retry прекращается, а новый явный ClearAll открывает следующий ограниченный recovery pass. Dispose intent от OnDisable не может быть понижен последующим ClearAll(false). **Остаётся открытым:** повторить fault-injection сценарии в Unity Play Mode с реальными Jobs/NativeArray safety checks.
 - [x] Проверить backing NativeArrays после recovery: переиспользование возможно только после успешного completion; при unresolved failure запись остаётся в pending owner и блокирует повторную аренду/обычный retry.
-- [x] Harness: stale coordinate во время alphamap staging не публикуется и корректно возвращает staging.
+- [x] Harness: stale coordinate как после Job completion (до создания Terrain), так и во время alphamap staging не публикуется и корректно возвращает staging.
 - [x] Harness: исключение после одного успешного alphamap batch освобождает буферы один раз и ставит coordinate на retry.
 - [x] Harness: ClearAll после 0/1/3 alphamap batches очищает staging sets/queues/chunks и возвращает один комплект буферов.
+- [x] Harness: ClearAll между alphamap completion и SyncHeightmap удаляет неготовый chunk и очищает sync queue/set.
 - [x] Harness: SyncHeightmap failure уничтожает неготовый chunk и ставит retry.
 - [ ] Повторить эти critical cases в Unity Play Mode с реальным TerrainData, Job System и NativeArray safety checks.
 - [ ] Тест: ClearAll/OnDisable при записях в каждой стадии не оставляет pending sets/queues/pool duplicates.
