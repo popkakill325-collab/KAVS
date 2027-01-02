@@ -28,6 +28,10 @@ The recursive Git tree contains 2,416 entries: 2,187 blobs and 229 directories. 
 
 **Action:** corrected the overview's state section to identify the actual baseline commit, remove the invalid validation inheritance claim and point to this audit. Historical audit files retain their original dated snapshots.
 
+### DOC-002 — broken tree canopy reference
+
+`Assets/Game/World/Trees/README.md` linked to missing `CANOPY_DESIGN.md`. Replaced the dead relative link with the existing tree GPU-rendering architecture note in `Documentation/World/`.
+
 ## Areas reviewed and disposition
 
 - Root project files, Unity manifest, lock file, Git attributes and ignore rules.
