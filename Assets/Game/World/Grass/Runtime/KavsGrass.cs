@@ -133,41 +133,15 @@ namespace KAVS.World
                 return false;
             }
 
-            int count = profile.bladeMeshes != null ? profile.bladeMeshes.Length : 0;
-            if (count == 0 || profile.bladeMaterials == null ||
-                profile.bladeMaterials.Length != count ||
-                profile.meshDensityWeights == null ||
-                profile.meshDensityWeights.Length != count)
+            Material bladeMaterial = profile.bladeMaterial;
+            if (bladeMaterial == null || bladeMaterial.shader == null || !bladeMaterial.shader.isSupported)
             {
-                Debug.LogError("[KAVS Point Grass] The profile must contain matching mesh, material and density arrays.", this);
+                Debug.LogError("[KAVS Point Grass] The PGDemo_Blade material or its shader is missing / unsupported.", this);
                 return false;
             }
 
-            float weightSum = 0f;
-            for (int i = 0; i < count; i++)
-            {
-                Mesh mesh = profile.bladeMeshes[i];
-                Material material = profile.bladeMaterials[i];
-                float weight = profile.meshDensityWeights[i];
-
-                if (mesh == null || material == null || material.shader == null ||
-                    mesh.subMeshCount < 1 || !material.shader.isSupported)
-                {
-                    Debug.LogError("[KAVS Point Grass] Blade mesh or supported material shader is missing at index " + i + ".", this);
-                    return false;
-                }
-
-                if (!IsFinite(weight) || weight < 0f)
-                {
-                    Debug.LogError("[KAVS Point Grass] Mesh density weight is invalid at index " + i + ".", this);
-                    return false;
-                }
-
-                weightSum += weight;
-            }
-
-            if (weightSum <= 0f ||
-                !IsFinite(profile.pointsPerSquareMetre) || profile.pointsPerSquareMetre < 1f || profile.pointsPerSquareMetre > 30f ||
+            if (!IsFinite(profile.pointsPerSquareMetre) || profile.pointsPerSquareMetre < 1f || profile.pointsPerSquareMetre > 96f ||
+                !IsFinite(profile.bladeWidthScale) || profile.bladeWidthScale < 0.75f || profile.bladeWidthScale > 1.5f ||
                 !IsFinite(profile.densityCutoff) || profile.densityCutoff < 0f || profile.densityCutoff >= 1f ||
                 !IsFinite(profile.minimumUpDot) || profile.minimumUpDot < 0.5f || profile.minimumUpDot > 1f ||
                 !IsFinite(profile.lengthMapping.x) || !IsFinite(profile.lengthMapping.y) ||
@@ -198,35 +172,31 @@ namespace KAVS.World
 
         void CreateRuntimeMaterials()
         {
-            runtimeMaterials = new Material[profile.bladeMaterials.Length];
+            runtimeMaterials = new Material[1];
             Texture ground = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
             boundGroundTexture = ground;
 
-            for (int i = 0; i < runtimeMaterials.Length; i++)
+            runtimeMaterials[0] = new Material(profile.bladeMaterial)
             {
-                runtimeMaterials[i] = new Material(profile.bladeMaterials[i])
-                {
-                    name = profile.bladeMaterials[i].name + " (KAVS Runtime)"
-                };
+                name = profile.bladeMaterial.name + " (KAVS Runtime)"
+            };
 
-                if (ground != null && runtimeMaterials[i].HasProperty("_GroundTex"))
-                    runtimeMaterials[i].SetTexture("_GroundTex", ground);
+            if (ground != null && runtimeMaterials[0].HasProperty("_GroundTex"))
+                runtimeMaterials[0].SetTexture("_GroundTex", ground);
 
-                // Reintroduce the old KAVS visual response through vendor Shader Graph properties:
-                // shaded green roots, more saturated sunlit tips and a restrained subsurface tint.
-                if (runtimeMaterials[i].HasProperty("_BottomCol"))
-                    runtimeMaterials[i].SetColor("_BottomCol", profile.rootTint);
-                if (runtimeMaterials[i].HasProperty("_TopCol"))
-                    runtimeMaterials[i].SetColor("_TopCol", profile.tipTint);
-                if (runtimeMaterials[i].HasProperty("_TopBright"))
-                    runtimeMaterials[i].SetFloat("_TopBright", profile.topBrightness);
-                if (runtimeMaterials[i].HasProperty("_SubsurfaceCol"))
-                    runtimeMaterials[i].SetColor("_SubsurfaceCol", profile.subsurfaceTint);
-                if (runtimeMaterials[i].HasProperty("_SubsurfaceDist"))
-                    runtimeMaterials[i].SetFloat("_SubsurfaceDist", profile.subsurfaceDistance);
-                if (runtimeMaterials[i].HasProperty("_SubsurfacePow"))
-                    runtimeMaterials[i].SetFloat("_SubsurfacePow", profile.subsurfacePower);
-            }
+            // Retain the authored PGDemo_Blade shading response while applying KAVS palette values.
+            if (runtimeMaterials[0].HasProperty("_BottomCol"))
+                runtimeMaterials[0].SetColor("_BottomCol", profile.rootTint);
+            if (runtimeMaterials[0].HasProperty("_TopCol"))
+                runtimeMaterials[0].SetColor("_TopCol", profile.tipTint);
+            if (runtimeMaterials[0].HasProperty("_TopBright"))
+                runtimeMaterials[0].SetFloat("_TopBright", profile.topBrightness);
+            if (runtimeMaterials[0].HasProperty("_SubsurfaceCol"))
+                runtimeMaterials[0].SetColor("_SubsurfaceCol", profile.subsurfaceTint);
+            if (runtimeMaterials[0].HasProperty("_SubsurfaceDist"))
+                runtimeMaterials[0].SetFloat("_SubsurfaceDist", profile.subsurfaceDistance);
+            if (runtimeMaterials[0].HasProperty("_SubsurfacePow"))
+                runtimeMaterials[0].SetFloat("_SubsurfacePow", profile.subsurfacePower);
         }
 
         void ReleaseRuntimeMaterials()
@@ -624,10 +594,8 @@ namespace KAVS.World
                 PointGrassRenderer renderer = go.AddComponent<PointGrassRenderer>();
                 renderer.externalPointSource = true;
 
-                bool configured = renderer.SetExternalPointData(
-                    profile.bladeMeshes,
-                    runtimeMaterials,
-                    profile.meshDensityWeights,
+                bool configured = renderer.SetExternalFlatPointData(
+                    runtimeMaterials[0],
                     ready.points,
                     ready.outputCount[0],
                     ready.localBounds);
@@ -635,7 +603,7 @@ namespace KAVS.World
                 if (!configured)
                     return true;
 
-                renderer.SetBladeWidthScale(1f);
+                renderer.SetBladeWidthScale(profile.bladeWidthScale);
                 renderer.SetBoundingBoxOffset(new Bounds(
                     Vector3.zero,
                     new Vector3(
@@ -650,7 +618,8 @@ namespace KAVS.World
                     source = ready.source,
                     terrainPosition = ready.terrainPosition,
                     gameObject = go,
-                    renderer = renderer
+                    renderer = renderer,
+                    bladeWidthScale = profile.bladeWidthScale
                 });
                 published = true;
             }
@@ -741,7 +710,10 @@ namespace KAVS.World
 
                 // Slightly widen surviving blades as density fades; this is a coverage LOD,
                 // not a substitute for a future lower-triangle mesh LOD.
-                float bladeWidthScale = Mathf.Lerp(1f, profile.farBladeWidthScale, t);
+                float bladeWidthScale = Mathf.Lerp(
+                    profile.bladeWidthScale,
+                    profile.bladeWidthScale * profile.farBladeWidthScale,
+                    t);
                 if (Mathf.Abs(bladeWidthScale - tile.bladeWidthScale) >= 0.005f)
                 {
                     tile.renderer.SetBladeWidthScale(bladeWidthScale);
