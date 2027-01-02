@@ -15,7 +15,11 @@ namespace KAVS.World
     {
         [ReadOnly, DeallocateOnJobCompletion] public NativeArray<float> heights;
         [ReadOnly, DeallocateOnJobCompletion] public NativeArray<float> grassWeights;
-        [ReadOnly, DeallocateOnJobCompletion] public NativeArray<float4> groundColors;
+        // Shared persistent sample owned by KavsGrass. It stays cached between Terrain chunks.
+        [ReadOnly] public NativeArray<float4> groundTexturePixels;
+        public int groundTextureSize;
+        public float2 groundTextureTileSize;
+        public float2 groundTextureTileOffset;
 
         public NativeArray<PointGrassCommon.MeshPoint> points;
         public NativeArray<int> outputCount;
@@ -99,14 +103,43 @@ namespace KAVS.World
             float a11 = grassWeights[(az0 + 1) * alphaResolution + ax0 + 1];
             cover = math.saturate(math.lerp(math.lerp(a00, a10, afx), math.lerp(a01, a11, afx), afz));
 
-            float4 c00 = groundColors[z0 * heightResolution + x0];
-            float4 c10 = groundColors[z0 * heightResolution + x0 + 1];
-            float4 c01 = groundColors[(z0 + 1) * heightResolution + x0];
-            float4 c11 = groundColors[(z0 + 1) * heightResolution + x0 + 1];
-            ground = math.lerp(math.lerp(c00, c10, fx), math.lerp(c01, c11, fx), fz);
+            float2 localXZ = new float2(uv.x * terrainSize.x, uv.y * terrainSize.z);
+            float2 groundUv = localXZ / math.max(groundTextureTileSize, new float2(0.001f)) +
+                              groundTextureTileOffset;
+            ground = SampleGroundTexture(groundUv);
 
-            position = new float3(uv.x * terrainSize.x, h, uv.y * terrainSize.z);
+            position = new float3(localXZ.x, h, localXZ.y);
             return math.all(math.isfinite(position)) && math.all(math.isfinite(normal)) && math.isfinite(cover);
+        }
+
+        float4 SampleGroundTexture(float2 uv)
+        {
+            int size = math.max(1, groundTextureSize);
+            if (size == 1)
+                return groundTexturePixels[0];
+
+            // Match repeat-wrapped TerrainLayer diffuse sampling, including bilinear filtering.
+            float2 pixel = math.frac(uv) * size - 0.5f;
+            int x0 = (int)math.floor(pixel.x);
+            int y0 = (int)math.floor(pixel.y);
+            float2 blend = math.frac(pixel);
+            int x1 = WrapIndex(x0 + 1, size);
+            int y1 = WrapIndex(y0 + 1, size);
+            x0 = WrapIndex(x0, size);
+            y0 = WrapIndex(y0, size);
+
+            float4 c00 = groundTexturePixels[y0 * size + x0];
+            float4 c10 = groundTexturePixels[y0 * size + x1];
+            float4 c01 = groundTexturePixels[y1 * size + x0];
+            float4 c11 = groundTexturePixels[y1 * size + x1];
+            return math.lerp(math.lerp(c00, c10, blend.x),
+                             math.lerp(c01, c11, blend.x), blend.y);
+        }
+
+        static int WrapIndex(int value, int size)
+        {
+            int wrapped = value % size;
+            return wrapped < 0 ? wrapped + size : wrapped;
         }
     }
 }
