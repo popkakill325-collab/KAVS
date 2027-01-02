@@ -1,7 +1,7 @@
 # KAVS — Terrain Generation Pipeline: аудит и мастер-план
 
 **Дата аудита:** 2 января 2027 года  
-**Статус:** SOURCE + HARNESS HARDENING; full Unity Linux Player baseline passed; local Editor/Play Mode and Profiler captures remain open  
+**Статус:** SOURCE + HARNESS HARDENING; baseline Player build passed before latest shader cleanup; latest source commit has Fast Harness PASS; new Player build, local Editor/Play Mode and Profiler captures remain open  
 **Repository:** `popkakill325-collab/KAVS`  
 **Audited base:** `main` @ `d3807c7fa1ce9c1dd8a97e2a89b4eb65f53d325f`  
 **Unity:** `6000.7.0f1` · **URP:** `17.7.0`  
@@ -49,6 +49,15 @@ CI:
 - Build warnings требуют отдельной классификации: устаревшие `DEVELOPMENT_BUILD` директивы в `InfiniteTerrain.cs`, obsolete Android symbols API внутри embedded GameCI Editor code и shader compiler warnings для `KAVS/Terrain Lit Triplanar`, `KAVS/World/Trees/Cards`, `KAVS/World/Trees/Impostor`. Предупреждения XKB/xkbcomp в Linux окружении идут отдельно от Unity Player build summary.
 - Сообщение `[KAVS Water] Не найден материал воды` в Integration Harness было ложным: Harness `Resources.Load<T>` всегда возвращал `null`, в то время как `Assets/Game/World/Water/Resources/KAVS_Water_Desktop.mat` присутствует в проекте. Test stub теперь моделирует этот реальный Resource path; production water runtime не меняется.
 - **Граница доказательств:** Run #1160 доказывает компиляцию/линковку Player и прохождение этих CPU Harness checks. Он не выполняет настоящий Editor Play Mode, не проверяет визуальную воду/деревья и не является Unity Profiler Timeline capture.
+
+### Follow-up cleanup — commit 5b258497f44440a25f26646638941e2df522ca4f
+
+- В `InfiniteTerrain.cs` profiler-only guards и Conditional logging переведены с deprecated `DEVELOPMENT_BUILD` на `UNITY_INCLUDE_INSTRUMENTATION`. Unity 6000.7 рекомендует этот symbol для instrumentation; `UNITY_ENABLE_CHECKS` остаётся отдельным symbol для safety/assertion paths. Источники: [upgrade guide](https://docs.unity.com/en-us/engine/6000.7/manual/upgrade-guides/upgrade-guide-unity66), [scripting symbol reference](https://docs.unity.com/en-us/engine/6000.7/manual/programming-environment/script-compilation/conditional-compilation/scripting-symbol-reference).
+- В трёх shader-путях устранены неинициализированные output/local paths без изменения текстурных формул, cut thresholds, цветов или ветвления выбора оси. Это правка по compiler warnings Run #1160; их исчезновение должно быть подтверждено повторной Unity Player-компиляцией.
+- Harness Resources stub теперь возвращает material для реальных KAVS desktop-water Resource names; добавлен отдельный regression assertion. Production water runtime/asset references не менялись.
+- Fast Harness [Run #1161](https://github.com/popkakill325-collab/KAVS/actions/runs/53322117485) на commit `5b258497f44440a25f26646638941e2df522ca4f`: **success**. Новая проверка `Harness resolves the packaged KAVS desktop water material` — PASS; Terrain/Props integration — **ALL OK**; оба Water Harness — **ALL PASS**. Ложное сообщение о ненайденном материале воды больше не появляется в Harness.
+- Full Unity job в Run #1161 был **skipped** по штатному workflow condition `workflow_dispatch` на push. Следовательно, latest shader cleanup пока не подтверждён повторной Player-компиляцией. До приёмки нужен ручной Full Unity Validation dispatch на текущем HEAD; затем отдельный Editor Play Mode и четыре Timeline captures.
+
 
 
 ## 3. Фактический жизненный цикл Terrain chunk
