@@ -445,6 +445,17 @@ namespace KAVS.World
             using (TerrainAlphaReadMarker.Auto())
                 alphamaps = data.GetAlphamaps(0, 0, alphaResolution, alphaResolution);
             int grassLayer = Mathf.Clamp(TerrainColor.LayerGrass, 0, data.alphamapLayers - 1);
+            TerrainLayer[] terrainLayers = data.terrainLayers;
+            TerrainLayer grassTerrainLayer = terrainLayers != null && grassLayer < terrainLayers.Length
+                ? terrainLayers[grassLayer]
+                : null;
+            Vector2 groundUvTileSize = grassTerrainLayer != null
+                ? new Vector2(Mathf.Max(0.001f, grassTerrainLayer.tileSize.x), Mathf.Max(0.001f, grassTerrainLayer.tileSize.y))
+                : Vector2.one;
+            Vector2 groundUvTileOffset = grassTerrainLayer != null
+                ? grassTerrainLayer.tileOffset
+                : Vector2.zero;
+
             NativeArray<float> heights = default;
             NativeArray<float> grassWeights = default;
             NativeArray<PointGrassCommon.MeshPoint> points = default;
@@ -506,6 +517,8 @@ namespace KAVS.World
                     alphaResolution = alphaResolution,
                     candidateCount = candidateCount,
                     terrainSize = new float3(data.size.x, data.size.y, data.size.z),
+                    groundUvTileSize = new float2(groundUvTileSize.x, groundUvTileSize.y),
+                    groundUvTileOffset = new float2(groundUvTileOffset.x, groundUvTileOffset.y),
                     densityCutoff = profile.densityCutoff,
                     minimumUpDot = profile.minimumUpDot,
                     lengthMapping = new float2(profile.lengthMapping.x, profile.lengthMapping.y),
