@@ -8,15 +8,14 @@
 float4 _SPWind;
 
 // wind: x = trunk sway, y = branch bend, z = branch phase, w = leaf flutter
-float3 SPWindOffset(float3 positionWS, float4 wind, float amount)
+float3 SPWindOffset(float3 positionWS, float4 wind, float amount, float3 treeOriginWS)
 {
-    float3 origin = float3(UNITY_MATRIX_M._m03, UNITY_MATRIX_M._m13, UNITY_MATRIX_M._m23);
     float3 dir = _SPWind.w > 0 ? normalize(_SPWind.xyz + 1e-4) : float3(0.8, 0, 0.6);
     float strength = (_SPWind.w > 0 ? _SPWind.w : 0.5) * amount;
-    float phase = dot(origin.xz, float2(0.13, 0.17));
+    float phase = dot(treeOriginWS.xz, float2(0.13, 0.17));
     float t = _Time.y;
     float gust = 0.65 + 0.35 * sin(t * 0.7 + dot(positionWS.xz, dir.xz) * 0.15 + phase);
-    float trunk = (sin(t * 1.1 + phase) * 0.5 + 0.6) * wind.x * 0.22;
+    float trunk = sin(t * 1.1 + phase) * 0.5 * wind.x * 0.22;
     // branch motion depends only on the branch weight and phase, so joints never open
     float branch = sin(t * 2.2 + wind.z * 6.2831 + phase) * wind.y * 0.09;
     float flutter = sin(t * 6.5 + dot(positionWS, float3(2.1, 1.7, 2.6))) * wind.w * 0.025;
