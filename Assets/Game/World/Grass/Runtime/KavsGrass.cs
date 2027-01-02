@@ -66,7 +66,7 @@ namespace KAVS.World
         readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
         readonly Queue<Tile> pendingRelease = new Queue<Tile>();
         readonly List<int2> scratch = new List<int2>();
-        readonly Dictionary<int, Texture2D> textureCopies = new Dictionary<int, Texture2D>();
+        readonly Dictionary<EntityId, Texture2D> textureCopies = new Dictionary<EntityId, Texture2D>();
         readonly Texture2D[] groundTextureSamples = new Texture2D[TerrainColor.LayerCount];
         readonly Vector2[] groundLayerTileSizes = new Vector2[TerrainColor.LayerCount];
         readonly Vector2[] groundLayerOffsets = new Vector2[TerrainColor.LayerCount];
@@ -601,7 +601,7 @@ namespace KAVS.World
             if (source == null)
                 return null;
 
-            int id = source.GetInstanceID();
+            EntityId id = source.GetEntityId();
             if (textureCopies.TryGetValue(id, out Texture2D cached) && cached != null)
                 return cached;
 
