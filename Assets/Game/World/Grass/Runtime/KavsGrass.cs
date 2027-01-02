@@ -129,8 +129,8 @@ namespace KAVS.World
                 return;
             }
             material = new Material(shader) { name = "KAVS Grass (Runtime)" };
-            nearMesh = BuildBladeMesh(6, 4);
-            farMesh = BuildBladeMesh(3, 2);
+            nearMesh = BuildBladeMesh(8, 4, 8);
+            farMesh = BuildBladeMesh(4, 2, 8);
             flowerMesh = BuildFlowerMesh();
             for (int i = 0; i < TrailLength; i++) trail[i] = new Vector4(0f, 0f, 0f, -100f);
         }
@@ -767,7 +767,7 @@ namespace KAVS.World
 
         // vertex: x = сторона (-1..1), y = доля высоты. uv0: xy = корень в кустике (м), z = поворот, w = высота.
         // uv1: x = наклон, y = номер травинки, z = часть (0 лист/стебель, 1 лепесток, 2 сердцевина).
-        static Mesh BuildBladeMesh(int bladesPerClump, int segments)
+        static Mesh BuildBladeMesh(int bladesPerClump, int segments, int distributionCount)
         {
             var v = new List<Vector3>();
             var a = new List<Vector4>();
@@ -775,11 +775,11 @@ namespace KAVS.World
             var indices = new List<int>();
             var random = new Unity.Mathematics.Random(20261223u);
 
-            // Одинаковый seed: первые 3 травинки ближнего и дальнего меша совпадают.
+            // Одинаковый seed и общий distributionCount: первые 4 травинки LOD-мешей совпадают.
             for (int i = 0; i < bladesPerClump; i++)
             {
                 float angle = i * 2.39996f;
-                float r = 0.035f + 0.11f * math.sqrt((i + 0.5f) / 6f);
+                float r = 0.035f + 0.11f * math.sqrt((i + 0.5f) / distributionCount);
                 var root = new Vector4(math.cos(angle) * r, math.sin(angle) * r,
                     angle + random.NextFloat(-1f, 1f), random.NextFloat(0.65f, 1.15f));
                 var extra = new Vector4(random.NextFloat(0.18f, 0.55f), i, 0f, 0f);
