@@ -20,7 +20,7 @@ Vendor source находится в `Assets/ThirdParty/PointGrassRenderer/`. П�
 
 `InfiniteTerrain.PumpGrass` продолжает управлять job/application budget. `KavsGrass` выбирает ближайшие полностью активные 64 м Terrain chunks, берёт heightmap + alphamap и строит deterministic point buffer через Burst. Результат загружается в vendor `PointGrassRenderer` в формате 56-byte `MeshPoint`. Для каждого Terrain chunk создаётся отдельный renderer child, который владеет GPU buffer этого chunk. В активном профиле оставлен один mesh/material variant (один draw submission на renderer).
 
-Покрытие фильтруется по Terrain GRAS alphamap и уклону. Vendor Shader Graph, wind path и исходные blade meshes не переписаны. Runtime material — копия исходного `PGDemo_MeshBlades_Brightened.mat` с KAVS tint properties. Включённый vendor `Use Ground Colour` считывает `_GroundTex`, куда KAVS назначает diffuse texture именно GRAS TerrainLayer; цвет не вычисляется на CPU и не смешивается из всех пяти Terrain layers.
+Покрытие фильтруется по Terrain GRAS alphamap и уклону. Vendor Shader Graph, wind path и исходные blade meshes не переписаны. Runtime material — копия исходного `PGDemo_MeshBlades_Brightened.mat` с KAVS tint properties. Включённый vendor `Use Ground Colour` считывает `_GroundTex`, куда KAVS назначает diffuse texture именно GRAS TerrainLayer; цвет не вычисляется на CPU и не смешивается из всех пяти Terrain layers. `MeshPoint.extraData.xy` содержит Terrain-local XZ, совместимый с UV-конвенцией vendor Terrain generator; `MeshPoint.color` белый и не используется как итоговый цвет при выключенном `Use Blade Colour`.
 
 ## Изменения vendor source
 
