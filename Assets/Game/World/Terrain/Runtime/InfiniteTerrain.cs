@@ -2096,13 +2096,13 @@ namespace KAVS.World
             if (treeChunk == null)
                 return;
 
-            foreach (var pair in chunkRegistry.Values)
+            foreach (Chunk chunk in chunkRegistry.Values)
             {
-                if (pair.Value.treeChunk != treeChunk)
+                if (chunk.treeChunk != treeChunk)
                     continue;
 
                 nextPropsApplyRetryTime = Time.unscaledTime + 1f;
-                QueueProps(pair.Key);
+                QueueProps(chunk.coord);
                 return;
             }
         }
