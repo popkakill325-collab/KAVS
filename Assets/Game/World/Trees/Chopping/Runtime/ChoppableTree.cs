@@ -25,6 +25,7 @@ namespace KAVS.World.Trees.Chopping
         private int _pendingLodOverride;
         private bool _hasRendererOverrides;
         private bool _isFelling;
+        private float _lastFallContactFixedTime = -100f;
 
         public bool WasFelled => _worldFelled;
         public bool IsFelling => _isFelling;
@@ -156,6 +157,18 @@ namespace KAVS.World.Trees.Chopping
             if (profile.hitPrefab != null) ChopFx.Override(profile.hitPrefab, point, -hit.direction);
         }
 
+        private void OnCollisionEnter(Collision collision)
+        {
+            if (_isFelling)
+                _lastFallContactFixedTime = Time.fixedTime;
+        }
+
+        private void OnCollisionStay(Collision collision)
+        {
+            if (_isFelling)
+                _lastFallContactFixedTime = Time.fixedTime;
+        }
+
         protected override void OnDepleted(HitInfo hit)
         {
             // Keep this safe if OnDepleted is invoked by a future gameplay path that bypasses OnHit.
@@ -173,19 +186,26 @@ namespace KAVS.World.Trees.Chopping
 
         private IEnumerator Fall(Vector3 direction)
         {
-            float scale = Scale, height = Height, radius = Radius;
+            float scale = Scale;
+            float height = Height;
+            float radius = Radius;
             float stumpHeight = profile.stumpHeight * scale;
             Vector3 foot = transform.position;
             Quaternion standing = transform.rotation;
             Quaternion yaw = Quaternion.Euler(0f, standing.eulerAngles.y, 0f);
-            Vector3 axis = Vector3.Cross(Vector3.up, direction).normalized;
-            Vector3 pivot = foot + Vector3.up * stumpHeight;
 
+            direction.y = 0f;
+            direction = direction.sqrMagnitude > 1e-5f ? direction.normalized : standing * Vector3.forward;
+            Vector3 fallAxis = Vector3.Cross(Vector3.up, direction).normalized;
+            if (fallAxis.sqrMagnitude < 1e-5f)
+                fallAxis = Vector3.right;
+
+            Vector3 pivot = foot + Vector3.up * stumpHeight;
             var renderers = GetComponentsInChildren<Renderer>();
             MatchTwigs(renderers);
             var block = new MaterialPropertyBlock();
 
-            // with a described trunk the cut is made through the real wood
+            // The cut is made through the real generated trunk when its typed spine is available.
             bool real = _link != null && _link.spine != null && _link.spine.Length > 1;
             float cut = 0f;
             Vector3 cutLocal = Vector3.zero;
@@ -199,78 +219,170 @@ namespace KAVS.World.Trees.Chopping
                 var rings = ToSpace(_link.Span(0f, cut), foot, yaw);
                 stump = ChopStump.Create(profile, foot, yaw, radius, stumpHeight,
                     ChopMeshes.TrunkStump(profile, rings, Random.Range(0, 1000)), ChopMeshes.TrunkHull(rings));
-                // the falling tree gives up the wood below the cut: the stump is exactly that piece
                 Block(renderers, block, "_CutHeight", material => cutLocal.y);
                 face = CutFace(cut);
             }
-            else stump = ChopStump.Create(profile, foot, yaw, radius, stumpHeight);
-            ChopFx.Burst(ChopFx.ChipShape(profile), pivot, radius, profile.logChips, profile.sapwood, profile.ring, direction * 0.4f, 3f, 0.18f);
-
-            // close up mesh for the fall: its rings are the ones the logs are made of
-            var lods = GetComponent<LODGroup>();
-            if (lods != null) SetLodOverride(real ? 0 : Mathf.Min(1, lods.lodCount - 1));
-
-            const float lean = 0.14f;
-            float duration = Mathf.Max(0.3f, profile.fallDuration);
-            float time = 0f, angle = 0f, previous = 0f, omega = 0f;
-            Quaternion tilt = Quaternion.identity;
-            float end = real ? _link.LogEnd(cut, _link.height * profile.logShare) : 0f;
-            float floor = foot.y, contact = -2.5f;
-            while (time < lean + duration)
+            else
             {
-                yield return null;
-                time = Mathf.Min(time + Time.deltaTime, lean + duration);
-                // a small lean back, then an accelerating fall
-                if (time < lean) angle = -2.5f * Mathf.Sin(time / lean * Mathf.PI * 0.5f);
-                else angle = Mathf.Lerp(-2.5f, profile.breakAngle, Mathf.Pow((time - lean) / duration, 2.3f));
-                // calm the wind as the fall starts; its phase depends on the position, which is about to move
-                float calm = 1f - Mathf.Clamp01(time / (lean * 2f));
-                Block(renderers, block, "_WindAmount", material => material.GetFloat("_WindAmount") * calm);
-                if (Time.deltaTime > 0f) omega = (angle - previous) * Mathf.Deg2Rad / Time.deltaTime;
-                previous = angle;
-
-                // never past the moment the wood meets the ground: the logs start exactly where the tree was
-                bool landed = real && angle > contact && Touches(Quaternion.AngleAxis(angle, axis), pivot, standing, cutLocal, cut, end, floor);
-                if (landed)
-                {
-                    float low = contact, high = angle;
-                    for (int i = 0; i < 12; i++)
-                    {
-                        float mid = (low + high) * 0.5f;
-                        if (Touches(Quaternion.AngleAxis(mid, axis), pivot, standing, cutLocal, cut, end, floor)) high = mid;
-                        else low = mid;
-                    }
-                    angle = low;
-                }
-                contact = angle;
-
-                tilt = Quaternion.AngleAxis(angle, axis);
-                if (real)
-                    // the tree turns about the middle of the cut
-                    transform.SetPositionAndRotation(pivot - tilt * (standing * (cutLocal * scale)), tilt * standing);
-                else
-                {
-                    // the trunk hops up onto the cut while it starts to move
-                    float lift = Mathf.SmoothStep(0f, 1f, time / (lean + duration * 0.35f));
-                    transform.SetPositionAndRotation(pivot - tilt * Vector3.up * (stumpHeight * (1f - lift)), tilt * standing);
-                }
-
-                if (landed) break;
-                if (!real && angle > 45f)
-                {
-                    Vector3 top = pivot + tilt * Vector3.up * (height * 0.6f);
-                    if (GroundProbe.Find(top, out float ground, out _) && top.y < ground + radius * 2f) break;
-                }
+                stump = ChopStump.Create(profile, foot, yaw, radius, stumpHeight);
             }
+
+            ChopFx.Burst(ChopFx.ChipShape(profile), pivot, radius, profile.logChips,
+                profile.sapwood, profile.ring, direction * 0.4f, 3f, 0.18f);
+
+            // Lock the high-detail trunk/crown while it moves and stop the standing-tree wind.
+            var lods = GetComponent<LODGroup>();
+            if (lods != null)
+                SetLodOverride(0);
+            Block(renderers, block, "_WindAmount", material => 0f);
+
+            // KAVSTreeInfo owns the four trunk-only capsules. Rebuild/synchronize them after
+            // OnDepleted disabled all colliders; foliage remains render-only and has no PhysX body.
+            var treeInfo = GetComponent<KAVS.World.Trees.KAVSTreeInfo>();
+            if (treeInfo != null)
+            {
+                treeInfo.SyncColliders();
+            }
+            else
+            {
+                var capsule = GetComponent<CapsuleCollider>();
+                if (capsule == null)
+                    capsule = gameObject.AddComponent<CapsuleCollider>();
+                float localScale = Mathf.Max(0.01f, Scale);
+                capsule.radius = radius * 1.2f / localScale;
+                capsule.height = Mathf.Max(height * 0.65f / localScale, capsule.radius * 2f);
+                capsule.center = new Vector3(0f, capsule.height * 0.5f, 0f);
+                capsule.enabled = true;
+            }
+
+            // The Rigidbody exists only during the fall. Choppable trees are static render
+            // objects while standing; adding this transient body keeps the usual forest cheap.
+            Rigidbody body = GetComponent<Rigidbody>();
+            bool createdBody = body == null;
+            if (createdBody)
+                body = gameObject.AddComponent<Rigidbody>();
+
+            bool previousKinematic = body.isKinematic;
+            bool previousGravity = body.useGravity;
+            float previousMass = body.mass;
+            Vector3 previousCenterOfMass = body.centerOfMass;
+            float previousLinearDamping = body.linearDamping;
+            float previousAngularDamping = body.angularDamping;
+            float previousMaxLinearVelocity = body.maxLinearVelocity;
+            float previousMaxAngularVelocity = body.maxAngularVelocity;
+            float previousMaxDepenetrationVelocity = body.maxDepenetrationVelocity;
+            int previousSolverIterations = body.solverIterations;
+            int previousSolverVelocityIterations = body.solverVelocityIterations;
+            CollisionDetectionMode previousCollisionMode = body.collisionDetectionMode;
+            RigidbodyInterpolation previousInterpolation = body.interpolation;
+            Vector3 previousLinearVelocity = body.linearVelocity;
+            Vector3 previousAngularVelocity = body.angularVelocity;
+
+            float localHeight = height / Mathf.Max(0.01f, scale);
+            body.mass = Mathf.Clamp(Mathf.PI * radius * radius * height * 80f, 60f, 1200f);
+            body.centerOfMass = Vector3.up * (localHeight * 0.45f);
+            body.useGravity = true;
+            body.isKinematic = false;
+            body.linearDamping = 0.2f;
+            body.angularDamping = 1.1f;
+            body.maxLinearVelocity = 8f;
+            body.maxAngularVelocity = 4f;
+            body.maxDepenetrationVelocity = 2.5f;
+            body.solverIterations = 12;
+            body.solverVelocityIterations = 8;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+            body.WakeUp();
+
+            // A controlled rotational impulse starts the fall away from the hit direction.
+            // Ground contact and settling, not a Transform animation, decide when the tree breaks.
+            _lastFallContactFixedTime = -100f;
+            body.AddTorque(fallAxis * body.mass * height * 3f, ForceMode.Impulse);
+            body.AddForce(direction * body.mass * 0.12f, ForceMode.Impulse);
+
+            float minimumFallTime = Mathf.Max(Time.fixedDeltaTime, profile.fallDuration);
+            float maximumFallTime = Mathf.Max(4f, minimumFallTime * 4f);
+            float elapsed = 0f;
+            float settledTime = 0f;
+            float peakAngularSpeed = 0f;
+            while (elapsed < maximumFallTime)
+            {
+                yield return new WaitForFixedUpdate();
+                if (body == null)
+                    yield break;
+
+                elapsed += Time.fixedDeltaTime;
+                peakAngularSpeed = Mathf.Max(peakAngularSpeed,
+                    Mathf.Abs(Vector3.Dot(body.angularVelocity, fallAxis)));
+
+                bool touching = Time.fixedTime - _lastFallContactFixedTime <= 0.18f;
+                bool settled = body.linearVelocity.sqrMagnitude < 0.09f &&
+                               body.angularVelocity.sqrMagnitude < 0.09f;
+                if (elapsed >= minimumFallTime && touching && settled)
+                    settledTime += Time.fixedDeltaTime;
+                else
+                    settledTime = 0f;
+
+                if (settledTime >= 0.35f)
+                    break;
+            }
+
+            // Use the physical pose at rest to place the logs and crown. The pivot may move
+            // slightly while the trunk settles, so it must be sampled from the final Transform.
+            Quaternion finalRotation = transform.rotation;
+            Quaternion tilt = finalRotation * Quaternion.Inverse(standing);
+            Vector3 finalPivot = real
+                ? transform.TransformPoint(cutLocal)
+                : transform.TransformPoint(Vector3.up * (stumpHeight / Mathf.Max(0.01f, scale)));
+
             if (face != null)
             {
                 face.SetActive(false);
                 Destroy(face);
             }
-            // the logs take over the wood this very frame; only the crown is left to shrink away
-            if (real) Block(renderers, block, "_CutHeight", material => 1e6f);
-            if (real) BreakAlongTrunk(pivot, tilt, axis, direction, omega, stump, cut);
-            else Break(pivot, tilt, axis, direction, omega, stump);
+
+            if (real)
+                Block(renderers, block, "_CutHeight", material => 1e6f);
+
+            // Stop the temporary body before creating independent log Rigidbodies and shrinking the crown.
+            body.isKinematic = true;
+            body.useGravity = false;
+            body.linearVelocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+
+            foreach (var collider in GetComponentsInChildren<Collider>(true))
+                collider.enabled = false;
+            if (treeInfo != null)
+                treeInfo.SetCollidersEnabled(false);
+
+            if (createdBody)
+            {
+                Destroy(body);
+            }
+            else
+            {
+                body.mass = previousMass;
+                body.centerOfMass = previousCenterOfMass;
+                body.linearDamping = previousLinearDamping;
+                body.angularDamping = previousAngularDamping;
+                body.maxLinearVelocity = previousMaxLinearVelocity;
+                body.maxAngularVelocity = previousMaxAngularVelocity;
+                body.maxDepenetrationVelocity = previousMaxDepenetrationVelocity;
+                body.solverIterations = previousSolverIterations;
+                body.solverVelocityIterations = previousSolverVelocityIterations;
+                body.collisionDetectionMode = previousCollisionMode;
+                body.interpolation = previousInterpolation;
+                body.useGravity = previousGravity;
+                body.linearVelocity = previousLinearVelocity;
+                body.angularVelocity = previousAngularVelocity;
+                body.isKinematic = previousKinematic;
+            }
+
+            float omega = peakAngularSpeed;
+            if (real)
+                BreakAlongTrunk(finalPivot, tilt, fallAxis, direction, omega, stump, cut);
+            else
+                Break(finalPivot, tilt, fallAxis, direction, omega, stump);
         }
 
         /// <summary>Closes the sawn butt of the falling tree, which would otherwise look into a hollow tube.</summary>
@@ -283,27 +395,6 @@ namespace KAVS.World.Trees.Chopping
             ChopAssets.AddMesh(face, mesh, ChopAssets.Surfaces(profile).Wood(mesh.subMeshCount));
             return face;
         }
-
-        /// <summary>Would the trunk, tilted like this, reach into the ground?</summary>
-        private bool Touches(Quaternion tilt, Vector3 pivot, Quaternion standing, Vector3 cutLocal, float cut, float end, float floor)
-        {
-            float scale = Scale;
-            Quaternion rotation = tilt * standing;
-            float step = 0.4f / scale;
-            // the butt end beside the pivot may dig in: physics eases it out, it must not stop the fall
-            for (float d = cut + _link.trunkRadius * 2.5f; d < end + step; d += step)
-            {
-                var ring = _link.At(Mathf.Min(d, end));
-                Vector3 p = pivot + rotation * ((ring.center - cutLocal) * scale);
-                float ground = GroundProbe.Find(p, out float g, out _) ? g : floor;
-                if (p.y - Reach(rotation * ring.side, rotation * ring.up, ring.radius * scale) < ground) return true;
-            }
-            return false;
-        }
-
-        /// <summary>How far a ring reaches below its centre.</summary>
-        private static float Reach(Vector3 side, Vector3 up, float radius) =>
-            radius * Mathf.Sqrt(side.y * side.y + up.y * up.y);
 
         /// <summary>Rings of the tree as it stands now, in the space of a new object at origin.</summary>
         private List<TrunkRing> ToSpace(List<TrunkRing> rings, Vector3 origin, Quaternion rotation)
