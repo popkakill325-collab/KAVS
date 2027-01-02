@@ -22,6 +22,8 @@ namespace KAVS.World
         public int alphaResolution;
         public int candidateCount;
         public float3 terrainSize;
+        public float2 groundUvTileSize;
+        public float2 groundUvTileOffset;
         public float densityCutoff;
         public float minimumUpDot;
         public float2 lengthMapping;
@@ -54,11 +56,14 @@ namespace KAVS.World
 
                 // Match the vendor Terrain path: blade length uses the cutoff-normalized grass mask.
                 float bladeLength = math.lerp(lengthMapping.x, lengthMapping.y, bladeMask);
+                float2 groundUv = new float2(position.x, position.z) /
+                                  math.max(groundUvTileSize, new float2(0.001f)) +
+                                  groundUvTileOffset;
                 var point = new PointGrassCommon.MeshPoint(
                     new UnityEngine.Vector3(position.x, position.y, position.z),
                     new UnityEngine.Vector3(normal.x, normal.y, normal.z),
                     UnityEngine.Color.white,
-                    new UnityEngine.Vector4(position.x, position.z, bladeLength, random.NextFloat()));
+                    new UnityEngine.Vector4(groundUv.x, groundUv.y, bladeLength, random.NextFloat()));
 
                 points[accepted++] = point;
             }
