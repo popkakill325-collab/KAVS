@@ -255,9 +255,9 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 - [x] Harness: ClearAll между alphamap completion и SyncHeightmap удаляет неготовый chunk и очищает sync queue/set.
 - [x] Harness: SyncHeightmap failure уничтожает неготовый chunk и ставит retry.
 - [ ] Повторить эти critical cases в Unity Play Mode с реальным TerrainData, Job System и NativeArray safety checks.
-- [ ] Тест: ClearAll/OnDisable при записях в каждой стадии не оставляет pending sets/queues/pool duplicates.
-- [ ] Тест: повторный rebuild во время active registry scan корректно отменяет scan до изменения active dictionary.
-- [ ] Проверить, что после каждого abort case все queue heads/sets согласованы и система снова доходит до settled state.
+- [x] Harness: ClearAll/OnDisable при pending Job, partial alphamap apply и pending SyncHeightmap drains every owner/set/queue/head; buffers are disposed or returned once with no duplicate pool references.
+- [x] Harness: ClearAll during an active registry scan cancels the enumerator before resident dictionary mutation.
+- [x] Harness: after each abort/cleanup scenario all Terrain queue heads/sets/owners return to the expected empty state; no stuck staging entry remains.
 
 ### P3 — Контракт владения и проектирование
 

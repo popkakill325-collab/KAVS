@@ -431,6 +431,70 @@ public static class Program
         Set(terrain, "queueHead", 0);
     }
 
+    static int ReadIntProperty(object instance, string name)
+    {
+        var property = instance.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (property == null) throw new Exception("Missing property: " + name);
+        return (int)property.GetValue(instance);
+    }
+
+    static bool ReadBoolProperty(object instance, string name)
+    {
+        var property = instance.GetType().GetProperty(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (property == null) throw new Exception("Missing property: " + name);
+        return (bool)property.GetValue(instance);
+    }
+
+    static bool HasDuplicateReferences(object collection)
+    {
+        var seen = new ArrayList();
+        foreach (object item in (IEnumerable)collection)
+        {
+            if (seen.Contains(item)) return true;
+            seen.Add(item);
+        }
+        return false;
+    }
+
+    static bool TerrainQueuesAndOwnersAreReset(bool expectTerrainPoolEmpty)
+    {
+        object registry = Get(terrain, "chunkRegistry");
+        bool queuesAndSetsEmpty =
+            Count(Get(terrain, "pending")) == 0 &&
+            Count(Get(terrain, "pendingSet")) == 0 &&
+            Count(Get(terrain, "propPending")) == 0 &&
+            Count(Get(terrain, "propPendingSet")) == 0 &&
+            Count(Get(terrain, "queue")) == 0 &&
+            Count(Get(terrain, "propQueue")) == 0 &&
+            Count(Get(terrain, "treeSpawnQueue")) == 0 &&
+            Count(Get(terrain, "treeSpawnQueued")) == 0 &&
+            Count(Get(terrain, "terrainAlphamapApplyQueue")) == 0 &&
+            Count(Get(terrain, "terrainAlphamapApplySet")) == 0 &&
+            Count(Get(terrain, "terrainHeightmapSyncQueue")) == 0 &&
+            Count(Get(terrain, "terrainHeightmapSyncSet")) == 0 &&
+            Count(Get(terrain, "terrainNeighborRefreshQueue")) == 0 &&
+            Count(Get(terrain, "terrainNeighborRefreshSet")) == 0 &&
+            Count(Get(terrain, "terrainLodRefreshQueue")) == 0 &&
+            Count(Get(terrain, "terrainLodRefreshSet")) == 0 &&
+            (int)Get(terrain, "queueHead") == 0 &&
+            (int)Get(terrain, "propQueueHead") == 0 &&
+            (int)Get(terrain, "terrainAlphamapApplyHead") == 0 &&
+            (int)Get(terrain, "terrainHeightmapSyncHead") == 0 &&
+            (int)Get(terrain, "terrainNeighborRefreshHead") == 0 &&
+            (int)Get(terrain, "terrainLodRefreshHead") == 0 &&
+            !(bool)Get(terrain, "jobsScheduledThisFrame") &&
+            ReadIntProperty(registry, "Count") == 0 &&
+            ReadIntProperty(registry, "PoolCount") == 0 &&
+            !ReadBoolProperty(registry, "IsActiveScanInProgress") &&
+            Count(Get(terrain, "propBufferPool")) == 0;
+
+        int terrainPoolCount = Count(Get(terrain, "terrainBufferPool"));
+        return queuesAndSetsEmpty &&
+               (!expectTerrainPoolEmpty || terrainPoolCount == 0) &&
+               !HasDuplicateReferences(Get(terrain, "terrainBufferPool")) &&
+               !HasDuplicateReferences(Get(terrain, "propBufferPool"));
+    }
+
     static void TerrainCompletionFailureRecoveryTest()
     {
         Call("OnEnable");
@@ -725,7 +789,60 @@ public static class Program
         terrain.mainThreadWorkBudgetMilliseconds = previousBudget;
         ResetTerrainQueue();
         Call("ClearAll", true);
+        Check("ClearAll after abort leaves all Terrain queue heads, sets and owners reset",
+            TerrainQueuesAndOwnersAreReset(true),
+            "all pending/staging/refresh collections drained; buffer pools have no duplicate references");
         Call("OnDisable");
+
+        // OnDisable with a partially uploaded alphamap must dispose its buffers and clear all staging state.
+        Call("OnEnable");
+        Call("Setup");
+        var disableApply = CreateStagedTerrainApply(new Unity.Mathematics.int2(0, 0));
+        object disableBuffers = Get(disableApply, "buffers");
+        var disableData = Get(Get(disableApply, "chunk"), "terrainData") as TerrainData;
+        BeginTerrainApplyBudget(1f, 0.002f);
+        Call("PumpTerrainAlphamapApply");
+        bool disableApplyWasPartial = disableData.alphamapRowsUploaded == 32 &&
+                                      Count(Get(terrain, "terrainAlphamapApplyQueue")) == 1;
+        Call("OnDisable");
+        Check("OnDisable disposes partial alphamap staging and resets every queue/set/head",
+            disableApplyWasPartial &&
+            TerrainBuffersAreDisposed(disableBuffers) &&
+            TerrainQueuesAndOwnersAreReset(true),
+            "one batch had uploaded; OnDisable disposed its owner and left no queued or pooled duplicate");
+
+        // Rebuild while a multi-frame active registry scan is in flight.
+        Call("OnEnable");
+        Call("Setup");
+        object registry = Get(terrain, "chunkRegistry");
+        var activeChunk = Call("RentChunk", new Unity.Mathematics.int2(3, 3));
+        registry.GetType().GetMethod("Publish", Flags).Invoke(registry, new[] { activeChunk });
+        registry.GetType().GetMethod("BeginActiveScan", Flags).Invoke(registry, null);
+        bool scanWasLive = ReadBoolProperty(registry, "IsActiveScanInProgress");
+        Call("ClearAll", false);
+        Check("rebuild ClearAll cancels the active registry scan before removing resident chunks",
+            scanWasLive &&
+            !ReadBoolProperty(registry, "IsActiveScanInProgress") &&
+            TerrainQueuesAndOwnersAreReset(false),
+            "active scan disposed before dictionary removal; resident and pooled registries are empty");
+
+        // OnDisable at the post-alphamap/pre-SyncHeightmap stage must release the sync queue owner.
+        var disableSyncApply = CreateStagedTerrainApply(new Unity.Mathematics.int2(0, 1));
+        object disableSyncBuffers = Get(disableSyncApply, "buffers");
+        BeginTerrainApplyBudget(4f, 0f);
+        Call("PumpTerrainAlphamapApply");
+        bool disableSyncWasQueued = Count(Get(terrain, "terrainHeightmapSyncQueue")) == 1 &&
+                                    Count(Get(terrain, "terrainHeightmapSyncSet")) == 1 &&
+                                    CollectionContains(Get(terrain, "terrainBufferPool"), disableSyncBuffers);
+        Call("OnDisable");
+        Check("OnDisable at heightmap-sync staging disposes buffers and drains all cleanup state",
+            disableSyncWasQueued &&
+            TerrainBuffersAreDisposed(disableSyncBuffers) &&
+            TerrainQueuesAndOwnersAreReset(true),
+            "unsynchronized chunk destroyed; sync queue/head/set and both pools cleared");
+
+        TerrainData.SetAlphamapsTimeAdvanceSeconds = 0f;
+        terrain.mainThreadWorkBudgetMilliseconds = previousBudget;
     }
 
     static void TerrainStreamingTest()
