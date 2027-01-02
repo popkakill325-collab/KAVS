@@ -108,7 +108,7 @@ namespace KAVS.World
         public Color fogColor = new Color(0.72f, 0.84f, 0.95f);
         public bool tintCameraBackground = true;
 
-        sealed class Chunk
+        internal sealed class Chunk
         {
             public int2 coord;
             public int version;
@@ -152,7 +152,7 @@ namespace KAVS.World
         }
         sealed class PendingProps { public int2 coord; public int version; public bool individualTrees; public int felledTreeVersion; public JobHandle handle; public PropBuffers buffers; }
 
-        readonly Dictionary<int2, Chunk> active = new Dictionary<int2, Chunk>();
+        readonly TerrainChunkRegistry chunkRegistry = new TerrainChunkRegistry();
         readonly List<PendingJob> pending = new List<PendingJob>();
         readonly HashSet<int2> pendingSet = new HashSet<int2>();
         // Alphamaps are uploaded in bounded row batches so TerrainData never receives a full
@@ -164,7 +164,6 @@ namespace KAVS.World
         readonly List<Chunk> terrainHeightmapSyncQueue = new List<Chunk>();
         readonly HashSet<int2> terrainHeightmapSyncSet = new HashSet<int2>();
         int terrainHeightmapSyncHead;
-        readonly Stack<Chunk> chunkPool = new Stack<Chunk>();
         readonly Stack<TerrainJobBuffers> terrainBufferPool = new Stack<TerrainJobBuffers>();
         readonly List<int2> ringOffsets = new List<int2>();
         readonly List<int2> queue = new List<int2>();
@@ -174,8 +173,6 @@ namespace KAVS.World
         bool refreshInProgress;
         bool refreshActiveScanStarted;
         bool refreshActiveScanCompleted;
-        bool refreshActiveEnumeratorValid;
-        Dictionary<int2, Chunk>.Enumerator refreshActiveEnumerator;
         // Neighbor links are refreshed once per affected tile at the end of the frame.
         readonly List<int2> terrainNeighborRefreshQueue = new List<int2>();
         readonly HashSet<int2> terrainNeighborRefreshSet = new HashSet<int2>();
@@ -219,7 +216,7 @@ namespace KAVS.World
             get
             {
                 int count = 0;
-                foreach (Chunk chunk in active.Values)
+                foreach (Chunk chunk in chunkRegistry.Values)
                     if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy &&
                         chunk.treeChunk != null &&
                         (chunk.treeChunk.RuntimeTreeCount > 0 || chunk.treeChunk.PendingTreeCount > 0))
@@ -233,7 +230,7 @@ namespace KAVS.World
             get
             {
                 int count = 0;
-                foreach (Chunk chunk in active.Values)
+                foreach (Chunk chunk in chunkRegistry.Values)
                     if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy && chunk.treeChunk != null)
                         count += chunk.treeChunk.RuntimeTreeCount;
                 return count;
@@ -245,7 +242,7 @@ namespace KAVS.World
             get
             {
                 int count = 0;
-                foreach (Chunk chunk in active.Values)
+                foreach (Chunk chunk in chunkRegistry.Values)
                     if (chunk != null && chunk.go != null && chunk.go.activeInHierarchy && chunk.treeChunk != null)
                         count += chunk.treeChunk.PendingTreeCount;
                 return count;
@@ -313,7 +310,7 @@ namespace KAVS.World
         bool lastHasCollisionAnchor;
         bool requestRebuild = true, first = true;
 
-        public int ActiveChunks => active.Count;
+        public int ActiveChunks => chunkRegistry.Count;
 
         // ---------- источник данных для травы (KavsGrass) ----------
 
@@ -335,7 +332,7 @@ namespace KAVS.World
         internal TerrainData GetGrassTerrainData(int2 coord, out Vector3 terrainPosition)
         {
             terrainPosition = default;
-            if (!active.TryGetValue(coord, out Chunk chunk) || chunk.go == null || !chunk.go.activeSelf)
+            if (!chunkRegistry.TryGetValue(coord, out Chunk chunk) || chunk.go == null || !chunk.go.activeSelf)
                 return null;
             terrainPosition = chunk.terrainGO.transform.position;
             return chunk.terrainData;
@@ -361,7 +358,7 @@ namespace KAVS.World
 
             // Active chunks have already completed SyncHeightmap. Sample their canonical heightmap
             // instead of evaluating the full procedural noise stack again for every physics probe.
-            if (active.TryGetValue(coord, out Chunk chunk) && chunk.terrainData != null)
+            if (chunkRegistry.TryGetValue(coord, out Chunk chunk) && chunk.terrainData != null)
             {
                 float originX = (float)WorldGrid.ChunkOrigin(coord.x, chunkSizeUnits);
                 float originZ = (float)WorldGrid.ChunkOrigin(coord.y, chunkSizeUnits);
@@ -382,7 +379,7 @@ namespace KAVS.World
         {
             Vector3 local = transform.InverseTransformPoint(new Vector3(worldX, transform.position.y, worldZ));
             int2 coord = new int2(Mathf.FloorToInt(local.x / chunkSize), Mathf.FloorToInt(local.z / chunkSize));
-            return active.TryGetValue(coord, out Chunk chunk) &&
+            return chunkRegistry.TryGetValue(coord, out Chunk chunk) &&
                    chunk.terrainCollider != null &&
                    chunk.terrainCollider.enabled &&
                    chunk.terrainData != null;
@@ -528,7 +525,7 @@ namespace KAVS.World
             PumpTerrainAlphamapApply();
             // The refresh pass walks the active dictionary over multiple frames.
             // Do not publish into that dictionary until its enumerator has finished.
-            if (!refreshActiveEnumeratorValid)
+            if (!chunkRegistry.IsActiveScanInProgress)
                 PumpTerrainHeightmapSync();
             PumpTerrainLodRefreshQueue();
             FlushTerrainNeighborRefreshQueue();
@@ -635,7 +632,7 @@ namespace KAVS.World
         {
             // Inactive resident chunks are queued too, so their old links are cleared
             // under the same per-frame budget as the adjacent active chunks.
-            if (active.TryGetValue(c, out Chunk chunk) &&
+            if (chunkRegistry.TryGetValue(c, out Chunk chunk) &&
                 chunk.terrain != null && chunk.go != null &&
                 terrainNeighborRefreshSet.Add(c))
                 terrainNeighborRefreshQueue.Add(c);
@@ -658,7 +655,7 @@ namespace KAVS.World
 
         void QueueTerrainLodRefresh(int2 coord)
         {
-            if (active.TryGetValue(coord, out Chunk chunk) &&
+            if (chunkRegistry.TryGetValue(coord, out Chunk chunk) &&
                 chunk.terrain != null && chunk.go != null &&
                 terrainLodRefreshSet.Add(coord))
                 terrainLodRefreshQueue.Add(coord);
@@ -674,7 +671,7 @@ namespace KAVS.World
             {
                 int2 coord = terrainLodRefreshQueue[terrainLodRefreshHead++];
                 if (!terrainLodRefreshSet.Remove(coord) ||
-                    !active.TryGetValue(coord, out Chunk chunk) ||
+                    !chunkRegistry.TryGetValue(coord, out Chunk chunk) ||
                     chunk.terrain == null)
                     continue;
 
@@ -728,7 +725,7 @@ namespace KAVS.World
 
         void RefreshTerrainNeighbors(int2 c)
         {
-            if (!active.TryGetValue(c, out var ch) || ch.terrain == null || ch.go == null)
+            if (!chunkRegistry.TryGetValue(c, out var ch) || ch.terrain == null || ch.go == null)
                 return;
 
             if (!ch.go.activeSelf)
@@ -746,7 +743,7 @@ namespace KAVS.World
 
         Terrain GetTerrainAt(int2 c)
         {
-            return active.TryGetValue(c, out var ch) &&
+            return chunkRegistry.TryGetValue(c, out var ch) &&
                    ch.go != null && ch.go.activeSelf
                 ? ch.terrain
                 : null;
@@ -845,7 +842,7 @@ namespace KAVS.World
             // interaction anchor to the chunk AABB, then apply hysteresis to the published mode.
             // A near chunk exits at 190 m; a far chunk re-enters at 180 m. While a new
             // representation is staged, the old published mode remains the hysteresis owner.
-            bool hasPublishedRepresentation = active.TryGetValue(coord, out Chunk chunk) &&
+            bool hasPublishedRepresentation = chunkRegistry.TryGetValue(coord, out Chunk chunk) &&
                                               chunk != null && chunk.hasProps;
             bool currentlyIndividual = hasPublishedRepresentation && chunk.hasIndividualTrees;
             double radiusMeters = currentlyIndividual
@@ -913,8 +910,7 @@ namespace KAVS.World
 
             refreshRingOffsetCursor = 0;
             refreshRecycleCursor = 0;
-            refreshActiveEnumerator = default;
-            refreshActiveEnumeratorValid = false;
+            chunkRegistry.CancelActiveScan();
             refreshActiveScanStarted = false;
             refreshActiveScanCompleted = false;
             refreshInProgress = true;
@@ -961,7 +957,7 @@ namespace KAVS.World
                     int2 coord = lastCenter + offset;
                     double distanceSquared = D2(coord, lastCenter);
                     bool keepForCollision = IsWithinCollisionAnchorArea(coord);
-                    bool hasActive = active.TryGetValue(coord, out Chunk chunk);
+                    bool hasActive = chunkRegistry.TryGetValue(coord, out Chunk chunk);
                     bool keepForFelling = hasActive && chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees;
                     bool shouldBeVisible = distanceSquared <= visible2 || keepForFelling;
                     bool shouldStayLoaded = shouldBeVisible || keepForCollision;
@@ -1036,26 +1032,21 @@ namespace KAVS.World
             {
                 tmpKeys.Clear();
                 refreshRecycleCursor = 0;
-                refreshActiveEnumerator = active.GetEnumerator();
-                refreshActiveEnumeratorValid = active.Count > 0;
+                chunkRegistry.BeginActiveScan();
                 refreshActiveScanStarted = true;
-                refreshActiveScanCompleted = !refreshActiveEnumeratorValid;
+                refreshActiveScanCompleted = !chunkRegistry.IsActiveScanInProgress;
             }
 
             using (RefreshActiveMarker.Auto())
             {
-                while (refreshActiveEnumeratorValid &&
+                while (chunkRegistry.IsActiveScanInProgress &&
                        HasRefreshWorkBudget(refreshStartTime))
                 {
-                    if (!refreshActiveEnumerator.MoveNext())
+                    if (!chunkRegistry.TryMoveNextActive(out KeyValuePair<int2, Chunk> entry))
                     {
-                        refreshActiveEnumerator = default;
-                        refreshActiveEnumeratorValid = false;
                         refreshActiveScanCompleted = true;
                         break;
                     }
-
-                    KeyValuePair<int2, Chunk> entry = refreshActiveEnumerator.Current;
                     double distanceSquared = D2(entry.Key, lastCenter);
                     Chunk chunk = entry.Value;
                     bool keepForCollision = IsWithinCollisionAnchorArea(entry.Key);
@@ -1223,7 +1214,7 @@ namespace KAVS.World
                    queueHead < queue.Count)
             {
                 int2 coord = queue[queueHead];
-                if (active.ContainsKey(coord) || pendingSet.Contains(coord))
+                if (chunkRegistry.ContainsKey(coord) || pendingSet.Contains(coord))
                 {
                     queueHead++;
                     continue;
@@ -1392,7 +1383,7 @@ namespace KAVS.World
         {
             using var finishSample = FinishTerrainMarker.Auto();
             bool valid = D2(j.coord, lastCenter) <= EffectivePreloadRadius * EffectivePreloadRadius &&
-                         !active.ContainsKey(j.coord);
+                         !chunkRegistry.ContainsKey(j.coord);
             if (!valid)
             {
                 ReturnTerrainJobBuffers(j.buffers);
@@ -1468,7 +1459,7 @@ namespace KAVS.World
                 Chunk ch = apply.chunk;
                 int2 coord = apply.coord;
                 if (ch == null || ch.go == null || !terrainAlphamapApplySet.Contains(coord) ||
-                    active.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
+                    chunkRegistry.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
                 {
                     terrainAlphamapApplySet.Remove(coord);
                     ReturnTerrainJobBuffers(apply.buffers);
@@ -1479,7 +1470,7 @@ namespace KAVS.World
                         if (ch.go != null)
                         {
                             ch.go.SetActive(false);
-                            chunkPool.Push(ch);
+                            chunkRegistry.ReturnPooled(ch);
                         }
                         else
                         {
@@ -1550,19 +1541,19 @@ namespace KAVS.World
                     if (ch.go != null)
                     {
                         ch.go.SetActive(false);
-                        chunkPool.Push(ch);
+                        chunkRegistry.ReturnPooled(ch);
                     }
                     continue;
                 }
 
-                if (active.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
+                if (chunkRegistry.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
                 {
                     if (ch.terrainCollider != null)
                         ch.terrainCollider.enabled = false;
                     if (ch.go != null)
                     {
                         ch.go.SetActive(false);
-                        chunkPool.Push(ch);
+                        chunkRegistry.ReturnPooled(ch);
                     }
                     else
                     {
@@ -1597,7 +1588,7 @@ namespace KAVS.World
                 if (ch.terrainCollider != null)
                     ch.terrainCollider.enabled = false;
                 ch.go.SetActive(visible);
-                active[coord] = ch;
+                chunkRegistry.Publish(ch);
                 UpdateCollider(ch, lastCenter);
                 if (visible)
                 {
@@ -1731,7 +1722,7 @@ namespace KAVS.World
                    propQueueHead < propQueue.Count)
             {
                 int2 c = propQueue[propQueueHead];
-                if (!active.TryGetValue(c, out var ch) ||
+                if (!chunkRegistry.TryGetValue(c, out var ch) ||
                     ch.go == null || !ch.go.activeSelf ||
                     propPendingSet.Contains(c))
                 {
@@ -1869,7 +1860,7 @@ namespace KAVS.World
             bool withinInteractiveAnchor = j.individualTrees &&
                                            IsWithinCollisionAnchorArea(j.coord) &&
                                            wantsIndividualTrees;
-            if (!active.TryGetValue(j.coord, out var ch) || ch.version != j.version ||
+            if (!chunkRegistry.TryGetValue(j.coord, out var ch) || ch.version != j.version ||
                 ch.go == null || !ch.go.activeSelf ||
                 (D2(j.coord, lastCenter) > lim * lim && !withinInteractiveAnchor) ||
                 j.individualTrees != wantsIndividualTrees ||
@@ -1993,7 +1984,7 @@ namespace KAVS.World
 
         void QueueTerrain(int2 coord)
         {
-            if (active.ContainsKey(coord) ||
+            if (chunkRegistry.ContainsKey(coord) ||
                 pendingSet.Contains(coord) ||
                 terrainAlphamapApplySet.Contains(coord) ||
                 terrainHeightmapSyncSet.Contains(coord) ||
@@ -2015,7 +2006,7 @@ namespace KAVS.World
                                            IsWithinCollisionAnchorArea(coord) &&
                                            IsIndividualTreesWanted(coord);
             if (!(trees || rocks) ||
-                !active.TryGetValue(coord, out var chunk) ||
+                !chunkRegistry.TryGetValue(coord, out var chunk) ||
                 chunk.go == null || !chunk.go.activeSelf ||
                 propPendingSet.Contains(coord) ||
                 (!withinVisualPropsRadius && !withinInteractiveAnchor))
@@ -2105,13 +2096,13 @@ namespace KAVS.World
             if (treeChunk == null)
                 return;
 
-            foreach (var pair in active)
+            foreach (Chunk chunk in chunkRegistry.Values)
             {
-                if (pair.Value.treeChunk != treeChunk)
+                if (chunk.treeChunk != treeChunk)
                     continue;
 
                 nextPropsApplyRetryTime = Time.unscaledTime + 1f;
-                QueueProps(pair.Key);
+                QueueProps(chunk.coord);
                 return;
             }
         }
@@ -2173,11 +2164,7 @@ namespace KAVS.World
         Chunk RentChunk(int2 c)
         {
             Chunk ch;
-            if (chunkPool.Count > 0)
-            {
-                ch = chunkPool.Pop();
-            }
-            else
+            if (!chunkRegistry.TryTakePooled(out ch))
             {
                 var go = new GameObject("Chunk");
                 go.transform.SetParent(transform, false);
@@ -2278,14 +2265,14 @@ namespace KAVS.World
         {
             using var sample = RecycleChunkMarker.Auto();
             if (IsWithinCollisionAnchorArea(c)) return;
-            if (!active.TryGetValue(c, out var chunk)) return;
+            if (!chunkRegistry.TryGetValue(c, out var chunk)) return;
             if (chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees) return;
-            active.Remove(c);
+            chunkRegistry.Remove(c);
             chunk.version++;
             ClearProps(chunk);
             if (chunk.terrainCollider != null) chunk.terrainCollider.enabled = false;
             chunk.go.SetActive(false);
-            chunkPool.Push(chunk);
+            chunkRegistry.ReturnPooled(chunk);
             QueueTerrainNeighborsAround(c, false);
         }
 
@@ -2310,8 +2297,7 @@ namespace KAVS.World
             refreshRecycleCursor = 0;
             refreshActiveScanStarted = false;
             refreshActiveScanCompleted = false;
-            refreshActiveEnumeratorValid = false;
-            refreshActiveEnumerator = default;
+            chunkRegistry.CancelActiveScan();
             tmpKeys.Clear();
 
             for (int i = 0; i < pending.Count; i++)
@@ -2354,7 +2340,7 @@ namespace KAVS.World
             propPending.Clear();
             propPendingSet.Clear();
 
-            // These chunks are not yet in active or chunkPool; release them before rebuilding.
+            // These chunks are not yet in the active registry or its pool; release them before rebuilding.
             for (int i = terrainAlphamapApplyHead; i < terrainAlphamapApplyQueue.Count; i++)
             {
                 PendingTerrainApply apply = terrainAlphamapApplyQueue[i];
@@ -2377,9 +2363,8 @@ namespace KAVS.World
             terrainHeightmapSyncSet.Clear();
             terrainHeightmapSyncHead = 0;
 
-            foreach (var kv in active) DestroyChunk(kv.Value);
-            active.Clear();
-            while (chunkPool.Count > 0) DestroyChunk(chunkPool.Pop());
+            while (chunkRegistry.TryTakeAnyActive(out Chunk activeChunk)) DestroyChunk(activeChunk);
+            while (chunkRegistry.TryTakePooled(out Chunk pooledChunk)) DestroyChunk(pooledChunk);
             for (int i = 0; i < propBufferPool.Count; i++)
                 propBufferPool[i].Dispose();
             propBufferPool.Clear();
