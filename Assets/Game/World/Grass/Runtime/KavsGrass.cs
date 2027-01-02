@@ -765,14 +765,14 @@ namespace KAVS.World
         // while the extra four near blades fill the gaps instead of forming another regular ring.
         static readonly float2[] BladeRootLayout =
         {
-            new float2(-0.076f, -0.024f),
-            new float2( 0.032f, -0.083f),
-            new float2( 0.091f,  0.018f),
-            new float2(-0.018f,  0.071f),
-            new float2(-0.119f,  0.047f),
-            new float2( 0.055f,  0.112f),
-            new float2( 0.126f, -0.063f),
-            new float2(-0.057f, -0.119f)
+            new float2(-0.092f, -0.052f),
+            new float2( 0.008f, -0.124f),
+            new float2( 0.105f, -0.012f),
+            new float2(-0.030f,  0.038f),
+            new float2(-0.125f,  0.055f),
+            new float2( 0.055f,  0.118f),
+            new float2( 0.133f, -0.067f),
+            new float2(-0.060f, -0.125f)
         };
 
         static Mesh BuildBladeMesh(int bladesPerClump, int segments)
