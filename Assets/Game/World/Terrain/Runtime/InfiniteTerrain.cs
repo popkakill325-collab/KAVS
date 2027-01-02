@@ -2096,7 +2096,7 @@ namespace KAVS.World
             if (treeChunk == null)
                 return;
 
-            foreach (var pair in active)
+            foreach (var pair in chunkRegistry.Values)
             {
                 if (pair.Value.treeChunk != treeChunk)
                     continue;
