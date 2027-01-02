@@ -739,12 +739,6 @@ namespace KAVS.World
                 : Vector3.forward;
 
             windOffset += windScroll * Time.deltaTime;
-            // The simplex permutation repeats every 289 lattice cells. Keep the offset bounded
-            // without changing the sampled field or introducing a reset/pop.
-            windOffset.x = Mathf.Repeat(windOffset.x, 289f);
-            windOffset.y = Mathf.Repeat(windOffset.y, 289f);
-            windOffset.z = Mathf.Repeat(windOffset.z, 289f);
-
             material.SetVector("_GrassWindVectorA",
                 new Vector4(windDirection.x, windDirection.y, windDirection.z, windNoiseRange.x));
             material.SetVector("_GrassWindVectorB",
