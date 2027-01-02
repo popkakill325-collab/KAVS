@@ -182,6 +182,11 @@ namespace KAVS.World
                 !IsFinite(profile.windScroll.x) || !IsFinite(profile.windScroll.y) ||
                 !IsFinite(profile.windScroll.z) ||
                 !IsFinite(profile.maximumBladeHeight) || profile.maximumBladeHeight <= 0f ||
+                !IsFinite(profile.topBrightness) || profile.topBrightness < 1f || profile.topBrightness > 2f ||
+                !IsFinite(profile.subsurfaceDistance) || profile.subsurfaceDistance < 0f || profile.subsurfaceDistance > 2f ||
+                !IsFinite(profile.subsurfacePower) || profile.subsurfacePower < 0.5f || profile.subsurfacePower > 4f ||
+                !IsFinite(profile.lodFadeStart) || profile.lodFadeStart < 0.6f || profile.lodFadeStart > 0.95f ||
+                !IsFinite(profile.farBladeWidthScale) || profile.farBladeWidthScale < 1f || profile.farBladeWidthScale > 1.5f ||
                 !IsFinite(profile.windBoundsPadding) || profile.windBoundsPadding < 0.5f)
             {
                 Debug.LogError("[KAVS Point Grass] Profile density, slope or length settings are invalid.", this);
@@ -207,6 +212,21 @@ namespace KAVS.World
 
                 if (ground != null && runtimeMaterials[i].HasProperty("_GroundTex"))
                     runtimeMaterials[i].SetTexture("_GroundTex", ground);
+
+                // Reintroduce the old KAVS visual response through vendor Shader Graph properties:
+                // shaded green roots, more saturated sunlit tips and a restrained subsurface tint.
+                if (runtimeMaterials[i].HasProperty("_BottomCol"))
+                    runtimeMaterials[i].SetColor("_BottomCol", profile.rootTint);
+                if (runtimeMaterials[i].HasProperty("_TopCol"))
+                    runtimeMaterials[i].SetColor("_TopCol", profile.tipTint);
+                if (runtimeMaterials[i].HasProperty("_TopBright"))
+                    runtimeMaterials[i].SetFloat("_TopBright", profile.topBrightness);
+                if (runtimeMaterials[i].HasProperty("_SubsurfaceCol"))
+                    runtimeMaterials[i].SetColor("_SubsurfaceCol", profile.subsurfaceTint);
+                if (runtimeMaterials[i].HasProperty("_SubsurfaceDist"))
+                    runtimeMaterials[i].SetFloat("_SubsurfaceDist", profile.subsurfaceDistance);
+                if (runtimeMaterials[i].HasProperty("_SubsurfacePow"))
+                    runtimeMaterials[i].SetFloat("_SubsurfacePow", profile.subsurfacePower);
             }
         }
 
@@ -712,6 +732,7 @@ namespace KAVS.World
                 if (!configured)
                     return true;
 
+                renderer.SetBladeWidthScale(1f);
                 renderer.SetBoundingBoxOffset(new Bounds(
                     Vector3.zero,
                     new Vector3(
@@ -800,10 +821,15 @@ namespace KAVS.World
                     continue;
 
                 float distance = NearestDistance(tile.terrainPosition, tile.source.size, eye);
-                float fadeStart = radius * 0.55f;
+                // Hold full visual density through most of the playable radius. The previous
+                // 0.55 start point thinned the field too early and made distant grass look sparse.
+                float fadeStart = radius * profile.lodFadeStart;
                 float fadeEnd = radius + ChunkUnloadHysteresis;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(fadeStart, fadeEnd, distance));
                 tile.renderer.SetPointLODFactor(Mathf.Lerp(1f, 0f, t));
+                // Slightly widen surviving blades as density fades; this is a coverage LOD,
+                // not a substitute for a future lower-triangle mesh LOD.
+                tile.renderer.SetBladeWidthScale(Mathf.Lerp(1f, profile.farBladeWidthScale, t));
             }
         }
 
