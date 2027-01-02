@@ -53,6 +53,7 @@ Shader "KAVS/Grass"
             float2 part : TEXCOORD3;  // x = часть меша, y = цвет цветка
             float fogFactor : TEXCOORD4;
             half3 ground : TEXCOORD5;
+            half rootOcclusion : TEXCOORD6;
         };
 
         // KAVS-owned 3D simplex noise field. The moving world-space field follows the
@@ -175,6 +176,12 @@ Shader "KAVS/Grass"
             root.xz += rootOffset;
             root.y -= dot(groundNormal.xz, rootOffset) / max(groundNormal.y, 0.5) + 0.02;
 
+            // Cheap clump-scale AO: the lowest blade section darkens, with a little extra
+            // cavity shade for blades rooted nearer the centre of the tuft.
+            float centreOcclusion = 1.0 - saturate(length(IN.root.xy) / 0.17);
+            float rootFade = 1.0 - smoothstep(0.04, 0.56, t);
+            float rootOcclusion = 1.0 - rootFade * (0.11 + centreOcclusion * 0.09);
+
             float height = (flower ? _Shape.x * 1.15 : _Shape.x * IN.root.w) * g.height * alive * grown;
 
             // Continuous world-space wind field: neighbouring clumps and Terrain tiles
@@ -236,8 +243,9 @@ Shader "KAVS/Grass"
             {
                 // Вдали травинки шире — меньше ряби и дыр при меньшем числе.
                 float widen = 1.0 + (1.0 / sqrt(keep) - 1.0) + smoothstep(12.0, 40.0, distanceXZ) * 0.6;
-                float taper = 1.0 - arc * 0.50; // Keep a little more width through the upper blade.
-                float width = _Shape.y * g.width * widen * taper * step(0.001, alive);
+                float taper = 1.0 - arc * 0.42;
+                float bladeWidthVariation = flower ? 1.0 : max(IN.extra.w, 0.82);
+                float width = _Shape.y * g.width * widen * taper * bladeWidthVariation * step(0.001, alive);
                 positionWS = spine + right * (IN.positionOS.x * 0.5 * width);
 
                 float3 tangent = float3(bend.x * 2.0 * t * 0.85, 1.0, bend.y * 2.0 * t * 0.85);
@@ -254,6 +262,7 @@ Shader "KAVS/Grass"
             o.part = float2(part, g.kind);
             o.fogFactor = ComputeFogFactor(o.positionCS.z);
             o.ground = SAMPLE_TEXTURE2D_LOD(_GroundMap, sampler_KavsGrass_linear_clamp, float2(0.5, 0.5), _GroundMip).rgb;
+            o.rootOcclusion = rootOcclusion;
             return o;
         }
         ENDHLSL
@@ -282,7 +291,7 @@ Shader "KAVS/Grass"
                 half3 tip = i.ground * _TipTint.rgb;
                 tip = lerp(tip, tip * _SunTint.rgb, i.data.y);
                 half3 albedo = lerp(root, tip, smoothstep(0.1, 1.0, t));
-                albedo *= lerp(0.86, 1.0, saturate(t * 2.5));  // мягкая тень у корней
+                albedo *= lerp(0.86, 1.0, saturate(t * 2.5));
 
                 if (i.part.x > 1.5)
                     albedo = i.part.y < 1.5 ? half3(1.0, 0.62, 0.05) : half3(0.55, 0.28, 0.03);
@@ -295,14 +304,23 @@ Shader "KAVS/Grass"
                     else albedo = half3(0.88, 0.26, 0.40);
                 }
 
+                // Keep flower colours untouched; grass roots receive the local clump AO.
+                if (i.part.y < 0.5)
+                    albedo *= i.rootOcclusion;
+
                 float3 normalWS = normalize(i.normalWS);
                 float3 viewWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 half3 sun = mainLight.color * mainLight.shadowAttenuation * mainLight.distanceAttenuation;
                 half3 lit = SampleSH(normalWS) + sun * saturate(dot(normalWS, mainLight.direction));
-                // Просвет на контровом солнце.
-                half back = pow(saturate(dot(viewWS, -mainLight.direction)), 4.0);
-                lit += sun * back * t * 0.45;
+                // Restrained foliage transmission: visible only when the main light is behind
+                // the blade from the camera's point of view, and stronger toward the upper leaf.
+                float viewBacklight = saturate(dot(viewWS, -mainLight.direction));
+                float leafBacklight = saturate(dot(-normalWS, mainLight.direction));
+                float transmission = pow(viewBacklight, 5.0)
+                    * lerp(0.30, 1.0, leafBacklight)
+                    * smoothstep(0.12, 0.92, t);
+                lit += sun * half3(0.78, 0.90, 0.64) * transmission * 0.22;
 
             #if defined(_ADDITIONAL_LIGHTS)
                 InputData inputData = (InputData)0;
