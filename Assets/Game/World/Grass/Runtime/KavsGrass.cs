@@ -5,6 +5,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.Profiling;
 using UnityEngine;
+using UnityEngine.Rendering;
 using MicahW.PointGrass;
 
 namespace KAVS.World
@@ -27,8 +28,7 @@ namespace KAVS.World
         static readonly ProfilerMarker ScheduleMarker = new ProfilerMarker("KAVS.PointGrass.Schedule");
         static readonly ProfilerMarker ApplyMarker = new ProfilerMarker("KAVS.PointGrass.Apply");
         static readonly ProfilerMarker UnloadMarker = new ProfilerMarker("KAVS.PointGrass.Unload");
-        static readonly ProfilerMarker GroundColorMarker = new ProfilerMarker("KAVS.PointGrass.GroundColorBake");
-        static readonly ProfilerMarker TextureCopyMarker = new ProfilerMarker("KAVS.PointGrass.TextureCopy");
+        static readonly ProfilerMarker GroundTextureRequestMarker = new ProfilerMarker("KAVS.PointGrass.GroundTextureRequest");
 
         sealed class Pending
         {
@@ -51,6 +51,17 @@ namespace KAVS.World
             public PointGrassRenderer renderer;
         }
 
+        sealed class GroundTextureCache
+        {
+            public Texture2D source;
+            public NativeArray<float4> pixels;
+            public RenderTexture readbackTarget;
+            public bool readbackPending;
+            public bool ready;
+            public bool cancelled;
+            public int size;
+        }
+
         InfiniteTerrain terrain;
         KavsPointGrassProfile profile;
         PointGrassWind pointWind;
@@ -66,10 +77,7 @@ namespace KAVS.World
         readonly Dictionary<int2, Pending> pending = new Dictionary<int2, Pending>();
         readonly Queue<Tile> pendingRelease = new Queue<Tile>();
         readonly List<int2> scratch = new List<int2>();
-        readonly Dictionary<EntityId, Texture2D> textureCopies = new Dictionary<EntityId, Texture2D>();
-        readonly Texture2D[] groundTextureSamples = new Texture2D[TerrainColor.LayerCount];
-        readonly Vector2[] groundLayerTileSizes = new Vector2[TerrainColor.LayerCount];
-        readonly Vector2[] groundLayerOffsets = new Vector2[TerrainColor.LayerCount];
+        GroundTextureCache groundTextureCache;
 
         int worldVersion = -1;
         int graphicsPreset = -1;
@@ -105,7 +113,7 @@ namespace KAVS.World
         {
             Clear(true);
             DestroyPlayerDisplacer();
-            ReleaseTextureCopies();
+            ReleaseGroundTextureCache();
             ReleaseRuntimeMaterials();
 
             if (ownsDisplacementManager && displacementManager != null)
@@ -378,7 +386,7 @@ namespace KAVS.World
             // Texture copies are valid across graphics-preset changes; only discard them
             // when the Terrain source or world transform actually changes.
             if (sourceChanged)
-                ReleaseTextureCopies();
+                ReleaseGroundTextureCache();
 
             worldVersion = terrain.WorldVersion;
             graphicsPreset = currentPreset;
@@ -428,6 +436,19 @@ namespace KAVS.World
                         if (NearestDistance(terrainPosition, data.size, camera.transform.position) > radius)
                             continue;
 
+                        TerrainLayer[] terrainLayers = data.terrainLayers;
+                        int grassLayerIndex = Mathf.Clamp(TerrainColor.LayerGrass, 0, data.alphamapLayers - 1);
+                        Texture2D grassAlbedo = terrainLayers != null && grassLayerIndex < terrainLayers.Length &&
+                                                terrainLayers[grassLayerIndex] != null
+                            ? terrainLayers[grassLayerIndex].diffuseTexture
+                            : null;
+
+                        // Readback is asynchronous. Do not start a tile job until the small,
+                        // shared grass albedo sample is ready; this prevents a GPU->CPU stall
+                        // during streaming and avoids baking five terrain layers per chunk.
+                        if (!EnsureGroundTextureCache(grassAlbedo))
+                            return false;
+
                         Schedule(key, data, terrainPosition);
                         return true;
                     }
@@ -447,10 +468,18 @@ namespace KAVS.World
             float[,] managedHeights = data.GetHeights(0, 0, heightResolution, heightResolution);
             float[,,] alphamaps = data.GetAlphamaps(0, 0, alphaResolution, alphaResolution);
             TerrainLayer[] layers = data.terrainLayers;
+            if (groundTextureCache == null || !groundTextureCache.ready || !groundTextureCache.pixels.IsCreated)
+                throw new InvalidOperationException("Point Grass ground texture cache is not ready.");
+
+            int grassLayer = Mathf.Clamp(TerrainColor.LayerGrass, 0, data.alphamapLayers - 1);
+            TerrainLayer grassTerrainLayer = layers != null && grassLayer < layers.Length ? layers[grassLayer] : null;
+            Vector2 groundTileSize = grassTerrainLayer != null
+                ? new Vector2(Mathf.Max(0.001f, grassTerrainLayer.tileSize.x), Mathf.Max(0.001f, grassTerrainLayer.tileSize.y))
+                : Vector2.one;
+            Vector2 groundTileOffset = grassTerrainLayer != null ? grassTerrainLayer.tileOffset : Vector2.zero;
 
             NativeArray<float> heights = default;
             NativeArray<float> grassWeights = default;
-            NativeArray<float4> groundColors = default;
             NativeArray<PointGrassCommon.MeshPoint> points = default;
             NativeArray<int> outputCount = default;
             JobHandle handle = default;
@@ -463,15 +492,10 @@ namespace KAVS.World
 
                 heights = new NativeArray<float>(heightSampleCount, Allocator.Persistent);
                 grassWeights = new NativeArray<float>(alphaSampleCount, Allocator.Persistent);
-                groundColors = new NativeArray<float4>(heightSampleCount, Allocator.Persistent);
 
-                int grassLayer = Mathf.Clamp(TerrainColor.LayerGrass, 0, data.alphamapLayers - 1);
                 for (int z = 0; z < alphaResolution; z++)
                     for (int x = 0; x < alphaResolution; x++)
                         grassWeights[z * alphaResolution + x] = alphamaps[z, x, grassLayer];
-
-                using (GroundColorMarker.Auto())
-                    BuildGroundColorSamples(data, layers, alphamaps, heightResolution, alphaResolution, groundColors);
 
                 float minimumTerrainHeight = float.MaxValue;
                 float maximumTerrainHeight = float.MinValue;
@@ -506,7 +530,10 @@ namespace KAVS.World
                 {
                     heights = heights,
                     grassWeights = grassWeights,
-                    groundColors = groundColors,
+                    groundTexturePixels = groundTextureCache.pixels,
+                    groundTextureSize = groundTextureCache.size,
+                    groundTextureTileSize = new float2(groundTileSize.x, groundTileSize.y),
+                    groundTextureTileOffset = new float2(groundTileOffset.x, groundTileOffset.y),
                     points = points,
                     outputCount = outputCount,
                     heightResolution = heightResolution,
@@ -547,7 +574,6 @@ namespace KAVS.World
                 {
                     if (heights.IsCreated) heights.Dispose();
                     if (grassWeights.IsCreated) grassWeights.Dispose();
-                    if (groundColors.IsCreated) groundColors.Dispose();
                     if (points.IsCreated) points.Dispose();
                     if (outputCount.IsCreated) outputCount.Dispose();
                 }
@@ -556,106 +582,141 @@ namespace KAVS.World
             }
         }
 
-        void BuildGroundColorSamples(
-            TerrainData data,
-            TerrainLayer[] layers,
-            float[,,] alphamaps,
-            int heightResolution,
-            int alphaResolution,
-            NativeArray<float4> destination)
+        bool EnsureGroundTextureCache(Texture2D source)
         {
-            int layerCount = Mathf.Min(
-                TerrainColor.LayerCount,
-                Mathf.Min(data.alphamapLayers, layers != null ? layers.Length : 0));
+            if (groundTextureCache != null && !groundTextureCache.cancelled &&
+                groundTextureCache.source == source)
+                return groundTextureCache.ready;
 
-            for (int i = 0; i < layerCount; i++)
+            ReleaseGroundTextureCache();
+            var cache = new GroundTextureCache
             {
-                TerrainLayer layer = layers[i];
-                groundTextureSamples[i] = layer != null ? GetTextureCopy(layer.diffuseTexture) : null;
-                groundLayerTileSizes[i] = layer != null
-                    ? new Vector2(Mathf.Max(0.001f, layer.tileSize.x), Mathf.Max(0.001f, layer.tileSize.y))
-                    : Vector2.one;
-                groundLayerOffsets[i] = layer != null ? layer.tileOffset : Vector2.zero;
+                source = source,
+                size = GroundTextureSampleSize
+            };
+            groundTextureCache = cache;
+
+            if (source == null)
+            {
+                CreateWhiteGroundTextureCache(cache);
+                return true;
             }
 
-            for (int z = 0; z < heightResolution; z++)
+            // Readable assets can be sampled directly once. Non-readable assets use async GPU
+            // readback of a 32x32 linear copy, never Texture2D.ReadPixels/RenderTexture.active.
+            if (source.isReadable)
             {
-                float v = z / (float)(heightResolution - 1);
-                int alphaZ = Mathf.Clamp(Mathf.FloorToInt(v * (alphaResolution - 1)), 0, alphaResolution - 1);
-                float localZ = v * data.size.z;
-
-                for (int x = 0; x < heightResolution; x++)
+                cache.pixels = new NativeArray<float4>(
+                    GroundTextureSampleSize * GroundTextureSampleSize, Allocator.Persistent);
+                for (int y = 0; y < GroundTextureSampleSize; y++)
                 {
-                    float u = x / (float)(heightResolution - 1);
-                    int alphaX = Mathf.Clamp(Mathf.FloorToInt(u * (alphaResolution - 1)), 0, alphaResolution - 1);
-                    float localX = u * data.size.x;
-                    Color blended = Color.black;
-
-                    for (int layerIndex = 0; layerIndex < layerCount; layerIndex++)
+                    float v = (y + 0.5f) / GroundTextureSampleSize;
+                    for (int x = 0; x < GroundTextureSampleSize; x++)
                     {
-                        Texture2D texture = groundTextureSamples[layerIndex];
-                        if (texture == null)
-                            continue;
-
-                        float weight = alphamaps[alphaZ, alphaX, layerIndex];
-                        if (weight <= 0.0001f)
-                            continue;
-
-                        Vector2 uv = new Vector2(
-                            localX / groundLayerTileSizes[layerIndex].x + groundLayerOffsets[layerIndex].x,
-                            localZ / groundLayerTileSizes[layerIndex].y + groundLayerOffsets[layerIndex].y);
-                        blended += texture.GetPixelBilinear(uv.x, uv.y) * weight;
+                        float u = (x + 0.5f) / GroundTextureSampleSize;
+                        Color c = source.GetPixelBilinear(u, v);
+                        cache.pixels[y * GroundTextureSampleSize + x] = new float4(c.r, c.g, c.b, c.a);
                     }
+                }
 
-                    if (blended.maxColorComponent <= 0.001f)
-                        blended = Color.white;
+                cache.ready = true;
+                return true;
+            }
 
-                    destination[z * heightResolution + x] = new float4(
-                        blended.r, blended.g, blended.b, blended.a);
+            if (!SystemInfo.supportsAsyncGPUReadback)
+            {
+                Debug.LogWarning(
+                    "[KAVS Point Grass] Async GPU readback is unsupported and the grass albedo is not readable; using neutral tint.",
+                    this);
+                CreateWhiteGroundTextureCache(cache);
+                return true;
+            }
+
+            using (GroundTextureRequestMarker.Auto())
+            {
+                RenderTexture target = null;
+                try
+                {
+                    target = RenderTexture.GetTemporary(
+                        GroundTextureSampleSize,
+                        GroundTextureSampleSize,
+                        0,
+                        RenderTextureFormat.ARGB32,
+                        RenderTextureReadWrite.Linear);
+                    Graphics.Blit(source, target);
+                    cache.readbackTarget = target;
+                    cache.readbackPending = true;
+                    AsyncGPUReadback.Request(
+                        target,
+                        0,
+                        TextureFormat.RGBAFloat,
+                        request => CompleteGroundTextureReadback(cache, request));
+                }
+                catch (Exception exception)
+                {
+                    if (target != null)
+                        RenderTexture.ReleaseTemporary(target);
+                    cache.readbackTarget = null;
+                    cache.readbackPending = false;
+                    Debug.LogWarning(
+                        "[KAVS Point Grass] Grass albedo readback could not be started; using neutral tint. " +
+                        exception.Message,
+                        this);
+                    CreateWhiteGroundTextureCache(cache);
+                    return true;
                 }
             }
+
+            return false;
         }
 
-        Texture2D GetTextureCopy(Texture2D source)
+        void CompleteGroundTextureReadback(GroundTextureCache cache, AsyncGPUReadbackRequest request)
         {
-            if (source == null)
-                return null;
-
-            EntityId id = source.GetEntityId();
-            if (textureCopies.TryGetValue(id, out Texture2D cached) && cached != null)
-                return cached;
-
-            using var sample = TextureCopyMarker.Auto();
-            const int size = GroundTextureSampleSize;
-            RenderTexture temporary = RenderTexture.GetTemporary(
-                size, size, 0, RenderTextureFormat.Default, RenderTextureReadWrite.Linear);
-            RenderTexture previous = RenderTexture.active;
-            Texture2D copy = null;
-
-            try
+            if (cache.readbackTarget != null)
             {
-                Graphics.Blit(source, temporary);
-                RenderTexture.active = temporary;
-                copy = new Texture2D(size, size, TextureFormat.RGB24, false)
-                {
-                    name = source.name + " (Point Grass Sample)"
-                };
-                copy.ReadPixels(new Rect(0, 0, size, size), 0, 0);
-                copy.Apply(false, false);
-                textureCopies[id] = copy;
-                return copy;
+                RenderTexture.ReleaseTemporary(cache.readbackTarget);
+                cache.readbackTarget = null;
             }
-            catch
+            cache.readbackPending = false;
+
+            if (cache.cancelled || groundTextureCache != cache)
+                return;
+
+            if (request.hasError)
             {
-                if (copy != null)
-                    Destroy(copy);
-                throw;
+                Debug.LogWarning("[KAVS Point Grass] Grass albedo readback failed; using neutral tint.", this);
+                CreateWhiteGroundTextureCache(cache);
+                return;
             }
-            finally
+
+            NativeArray<Color> sourcePixels = request.GetData<Color>();
+            int expected = GroundTextureSampleSize * GroundTextureSampleSize;
+            if (sourcePixels.Length < expected)
             {
-                RenderTexture.active = previous;
-                RenderTexture.ReleaseTemporary(temporary);
+                Debug.LogWarning("[KAVS Point Grass] Grass albedo readback returned an incomplete sample; using neutral tint.", this);
+                CreateWhiteGroundTextureCache(cache);
+                return;
             }
+
+            cache.pixels = new NativeArray<float4>(expected, Allocator.Persistent);
+            for (int i = 0; i < expected; i++)
+            {
+                Color c = sourcePixels[i];
+                cache.pixels[i] = new float4(c.r, c.g, c.b, c.a);
+            }
+
+            cache.ready = true;
+        }
+
+        static void CreateWhiteGroundTextureCache(GroundTextureCache cache)
+        {
+            if (cache.pixels.IsCreated)
+                cache.pixels.Dispose();
+
+            cache.size = 1;
+            cache.pixels = new NativeArray<float4>(1, Allocator.Persistent);
+            cache.pixels[0] = new float4(1f, 1f, 1f, 1f);
+            cache.ready = true;
         }
 
         /// <summary>Publishes one completed tile into the vendor renderer and transfers the GPU draw ownership.</summary>
@@ -905,12 +966,23 @@ namespace KAVS.World
             Destroy(tile.gameObject);
         }
 
-        void ReleaseTextureCopies()
+        void ReleaseGroundTextureCache()
         {
-            foreach (Texture2D copy in textureCopies.Values)
-                if (copy != null)
-                    Destroy(copy);
-            textureCopies.Clear();
+            GroundTextureCache cache = groundTextureCache;
+            groundTextureCache = null;
+            if (cache == null)
+                return;
+
+            cache.cancelled = true;
+            if (cache.pixels.IsCreated)
+                cache.pixels.Dispose();
+
+            // An in-flight readback still owns its temporary RT. Its callback releases it.
+            if (!cache.readbackPending && cache.readbackTarget != null)
+            {
+                RenderTexture.ReleaseTemporary(cache.readbackTarget);
+                cache.readbackTarget = null;
+            }
         }
     }
 }
