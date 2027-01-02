@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 namespace KAVS.World
 {
     /// <summary>
-    /// GPU-инстансированная трава и цветы поверх Unity Terrain: ветер волнами, примятые следы,
+    /// GPU-инстансированная трава и цветы поверх Unity Terrain: пространственный ветер, примятые следы,
     /// покос с отрастанием. Добавляется к InfiniteTerrain автоматически.
     /// </summary>
     [DisallowMultipleComponent]
@@ -30,8 +30,10 @@ namespace KAVS.World
 
         [Header("Ветер")]
         [Range(0f, 1f)] public float windStrength = 0.45f;
-        [Range(0.2f, 6f)] public float windSpeed = 2.2f;
-        [Range(4f, 40f)] public float gustSize = 14f;
+        [Range(0.05f, 1f)] public float windNoiseScale = 0.25f;
+        public Vector2 windNoiseRange = new Vector2(-0.45f, 1f);
+        [Tooltip("Скорость смещения 3D шумового поля в мировых координатах за секунду.")]
+        public Vector3 windScroll = new Vector3(0.75f, -0.1f, 0.25f);
 
         [Header("Покос")]
         [Min(1f)] public float regrowDelay = 90f;
@@ -112,6 +114,7 @@ namespace KAVS.World
         readonly List<GrassCut> cuts = new List<GrassCut>(); // центры в XZ относительно позиции корня
         readonly Vector4[] trail = new Vector4[TrailLength]; // xyz = точка, w = время
         int trailHead;
+        Vector3 windOffset;
         int worldVersion = -1, preset = -1;
         Matrix4x4 worldMatrix;
 
@@ -224,7 +227,11 @@ namespace KAVS.World
             Matrix4x4 matrix = transform.localToWorldMatrix;
             if (terrain.WorldVersion == worldVersion && currentPreset == preset && matrix == worldMatrix) return;
 
-            if (terrain.WorldVersion != worldVersion) cuts.Clear();
+            if (terrain.WorldVersion != worldVersion)
+            {
+                cuts.Clear();
+                windOffset = Vector3.zero;
+            }
             Clear();
             worldVersion = terrain.WorldVersion;
             preset = currentPreset;
@@ -726,8 +733,25 @@ namespace KAVS.World
         void UpdateMaterial(float radius)
         {
             Vector2 wind = terrain.WindDirection;
-            material.SetVector("_WindParams", new Vector4(wind.x, wind.y, windStrength, windSpeed));
-            material.SetVector("_Shape", new Vector4(bladeHeight, bladeWidth, radius, gustSize));
+            Vector3 windDirection = new Vector3(wind.x, -0.1f, wind.y);
+            windDirection = windDirection.sqrMagnitude > 1e-4f
+                ? windDirection.normalized
+                : Vector3.forward;
+
+            windOffset += windScroll * Time.deltaTime;
+            // The simplex permutation repeats every 289 lattice cells. Keep the offset bounded
+            // without changing the sampled field or introducing a reset/pop.
+            windOffset.x = Mathf.Repeat(windOffset.x, 289f);
+            windOffset.y = Mathf.Repeat(windOffset.y, 289f);
+            windOffset.z = Mathf.Repeat(windOffset.z, 289f);
+
+            material.SetVector("_GrassWindVectorA",
+                new Vector4(windDirection.x, windDirection.y, windDirection.z, windNoiseRange.x));
+            material.SetVector("_GrassWindVectorB",
+                new Vector4(windOffset.x, windOffset.y, windOffset.z, windNoiseRange.y));
+            material.SetFloat("_GrassWindScale", windNoiseScale);
+            material.SetFloat("_GrassWindStrength", windStrength);
+            material.SetVector("_Shape", new Vector4(bladeHeight, bladeWidth, radius, 0f));
             material.SetVector("_Regrow", new Vector4(regrowDelay, regrowDuration, TrailLife, 0f));
             // Это множители в линейном пространстве, поэтому SetVector без конвертации.
             material.SetVector("_RootTint", rootTint);
