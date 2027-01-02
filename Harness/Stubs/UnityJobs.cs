@@ -54,8 +54,18 @@ namespace Unity.Jobs
 
     public struct JobHandle
     {
+        public static int CompleteFailuresRemaining { get; set; }
         public bool IsCompleted => true;
-        public void Complete() { }
+
+        public void Complete()
+        {
+            if (CompleteFailuresRemaining > 0)
+            {
+                CompleteFailuresRemaining--;
+                throw new InvalidOperationException("Injected JobHandle.Complete failure for Terrain lifecycle tests.");
+            }
+        }
+
         public static void ScheduleBatchedJobs() { }
         public static JobHandle CombineDependencies(JobHandle a, JobHandle b) => default;
     }
@@ -68,8 +78,18 @@ namespace Unity.Jobs
 
     public static class IJobParallelForExtensions
     {
+        public static int ScheduleCallCount { get; set; }
+        public static int FailAtScheduleCall { get; set; }
+
         public static JobHandle Schedule<T>(this T job, int n, int batch, JobHandle dependency = default) where T : struct, IJobParallelFor
         {
+            ScheduleCallCount++;
+            if (FailAtScheduleCall > 0 && ScheduleCallCount == FailAtScheduleCall)
+            {
+                FailAtScheduleCall = 0;
+                throw new InvalidOperationException("Injected IJobParallelFor.Schedule failure for Terrain lifecycle tests.");
+            }
+
             for (int i = 0; i < n; i++) job.Execute(i);
             return default;
         }

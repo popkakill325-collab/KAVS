@@ -243,11 +243,11 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 
 ### P2 — Укрепить тесты отказных переходов
 
-- [ ] Ввести narrow failure seam только если нужен для deterministic fault injection; не создавать универсальный dependency injection framework.
-- [ ] Инжектировать отказ строго после успешного `heightJob.Schedule()` и до/во время `alphaJob.Schedule()`; проверить, что завершается handle всей уже запланированной цепочки: `heightHandle` до alpha scheduling или конечный `alphaHandle` после него.
-- [ ] Добавить одно состояние `PendingCompletionCleanup` (либо эквивалентное `Faulted`) и счётчик recovery attempts непосредственно в существующую запись владельца coord/buffers/handle. Не добавлять отдельную cleanup queue, shadow pool или универсальный resource manager. При ошибке Complete запись остаётся в текущем pending/ownership registry, не возвращается в pool и не ставится на обычный retry.
-- [ ] Инжектировать исключение из `Complete()` как минимум в трёх точках: Schedule-failure catch, normal `PumpJobs` completion и `ClearAll` / `OnDisable`. Проверить, что ни один путь не вызывает Return/Dispose до подтверждённого completion и что успешное восстановление освобождает буферы ровно один раз.
-- [ ] Проверить cleanup lifecycle: `ClearAll(true)` / `OnDisable` после ограниченного числа recovery attempts завершают handle и Dispose-ят буферы; rebuild через `ClearAll(false)` может вернуть успешно завершённые буферы в штатный pool. Если handle остаётся неразрешимым, не Dispose-ить массивы вслепую — выдать Development/Editor error с coord, состоянием и числом попыток; не терять запись до этого решения.
+- [x] Для deterministic fault injection добавлены только test hooks в Harness JobHandle/Schedule stubs; production runtime не получил DI callbacks или универсальный framework.
+- [x] Harness инжектирует отказ после успешного `heightJob.Schedule()` и до зависимого `alphaJob.Schedule()`; проверен выбор `heightHandle` как completion barrier.
+- [x] В существующей `PendingJob` добавлены `PendingCompletionCleanup`, счётчик recovery attempts и disposition-флаг. Отдельная cleanup queue, shadow pool и resource manager не добавлялись; при ошибке Complete запись остаётся в `pending` / `pendingSet`, а буферы не возвращаются в pool.
+- [x] Harness инжектирует исключения из `Complete()` в Schedule rollback, normal `PumpJobs`, `ClearAll(false)` и `OnDisable`; проверяется удержание владельца и recovery.
+- [x] Harness проверяет bounded recovery, отсутствие Return/Dispose до успешного Complete, возврат в pool после rebuild и Dispose после disable. **Остаётся открытым:** повторить fault-injection сценарии в Unity Play Mode с реальными Jobs/NativeArray safety checks.
 - [ ] Проверить, что после успешного completion backing NativeArrays безопасно переиспользуются; после unresolved failure не происходит ни повторной аренды, ни постановки той же координаты в обычный retry. Повторить critical cases в Unity Play Mode с реальным Job System, поскольку Harness stubs не моделируют worker lifetime.
 - [ ] Тест: stale coordinate после job completion не публикуется и корректно освобождает staging.
 - [ ] Тест: исключение на частичном alphamap upload освобождает ровно один раз и retry ставится.

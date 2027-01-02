@@ -144,11 +144,22 @@ namespace KAVS.World
             }
         }
 
+        enum PendingJobState
+        {
+            Scheduled,
+            PendingCompletionCleanup
+        }
+
         sealed class PendingJob
         {
             public int2 coord;
             public JobHandle handle;
             public TerrainJobBuffers buffers;
+            public PendingJobState state;
+            public int completionRecoveryAttempts;
+            public bool retryAfterCleanup;
+            public bool disposeAfterCleanup;
+            public bool completionRecoveryExhaustedLogged;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             public double scheduledAt;
 #endif
@@ -262,6 +273,7 @@ namespace KAVS.World
         const int UnityTerrainHeightmapResolution = 65;
         const int UnityTerrainAlphamapResolution = 128;
         const int TerrainAlphamapRowsPerBatch = 32;
+        const int TerrainCompletionRecoveryAttemptLimit = 3;
         const int MaxRefreshOffsetsPerFrame = 64;
         const int MaxTreeSpawnsPerFrame = 24;
         // Chunk residency is separate from visual ownership. Keep a 10 m hysteresis band
@@ -1353,6 +1365,71 @@ namespace KAVS.World
             return elapsedMilliseconds < mainThreadWorkBudgetMilliseconds;
         }
 
+        bool TryCompleteTerrainJob(PendingJob job, string phase)
+        {
+            if (job == null) return true;
+            if (job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit)
+            {
+                if (!job.completionRecoveryExhaustedLogged)
+                {
+                    job.completionRecoveryExhaustedLogged = true;
+                    Debug.LogError($"[KAVS] Terrain completion remains unresolved for chunk {job.coord.x},{job.coord.y} after {job.completionRecoveryAttempts} attempts during {phase}; NativeArray buffers remain owned and were not returned or disposed.", this);
+                }
+                return false;
+            }
+
+            try
+            {
+                job.handle.Complete();
+                return true;
+            }
+            catch (Exception exception)
+            {
+                bool firstFailure = job.state != PendingJobState.PendingCompletionCleanup;
+                job.state = PendingJobState.PendingCompletionCleanup;
+                job.retryAfterCleanup = true;
+                job.completionRecoveryAttempts++;
+                if (firstFailure) RecordTerrainRetry();
+                nextScheduleRetryTime = Time.unscaledTime + 1f;
+
+                bool exhausted = job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit;
+                if (firstFailure || exhausted)
+                {
+                    string outcome = exhausted
+                        ? "recovery attempts exhausted; buffers remain owned and were not released"
+                        : "retaining buffers and retrying the completion barrier";
+                    Debug.LogError($"[KAVS] Terrain JobHandle.Complete failed for chunk {job.coord.x},{job.coord.y} during {phase} (attempt {job.completionRecoveryAttempts}/{TerrainCompletionRecoveryAttemptLimit}); {outcome}.", this);
+                    Debug.LogException(exception, this);
+                }
+
+                if (exhausted)
+                    job.completionRecoveryExhaustedLogged = true;
+                return false;
+            }
+        }
+
+        void ReleasePendingTerrainJobBuffers(PendingJob job)
+        {
+            if (job == null || job.buffers == null) return;
+
+            TerrainJobBuffers buffers = job.buffers;
+            if (job.disposeAfterCleanup)
+                buffers.Dispose();
+            else
+                ReturnTerrainJobBuffers(buffers);
+            job.buffers = null;
+        }
+
+        void FinishPendingTerrainCleanup(PendingJob job)
+        {
+            if (job == null) return;
+            int2 coord = job.coord;
+            bool queueRetry = job.retryAfterCleanup && isActiveAndEnabled;
+            ReleasePendingTerrainJobBuffers(job);
+            if (queueRetry)
+                QueueTerrain(coord);
+        }
+
         void PumpJobs()
         {
             using var pumpSample = PumpJobsMarker.Auto();
@@ -1395,29 +1472,37 @@ namespace KAVS.World
                             HasMainThreadWorkBudget();)
             {
                 PendingJob job = pending[i];
+                if (job.state == PendingJobState.PendingCompletionCleanup)
+                {
+                    bool recovered;
+                    using (CompleteTerrainJobMarker.Auto())
+                        recovered = TryCompleteTerrainJob(job, "PumpJobs cleanup recovery");
+
+                    if (recovered)
+                    {
+                        pending.RemoveAt(i);
+                        pendingSet.Remove(job.coord);
+                        FinishPendingTerrainCleanup(job);
+                    }
+                    else i++;
+                    continue;
+                }
+
                 if (job.handle.IsCompleted)
                 {
-                    pending.RemoveAt(i);
-                    pendingSet.Remove(job.coord);
-                    bool completed = false;
-                    try
+                    bool completed;
+                    using (CompleteTerrainJobMarker.Auto())
+                        completed = TryCompleteTerrainJob(job, "PumpJobs completion");
+
+                    if (completed)
                     {
-                        using (CompleteTerrainJobMarker.Auto())
-                            job.handle.Complete();
-                        completed = true;
+                        pending.RemoveAt(i);
+                        pendingSet.Remove(job.coord);
+                        FinishTerrain(job);
+                        applied++;
+                        applicationsThisFrame++;
                     }
-                    catch (Exception exception)
-                    {
-                        RecordTerrainRetry();
-                        ReturnTerrainJobBuffers(job.buffers);
-                        nextScheduleRetryTime = Time.unscaledTime + 1f;
-                        QueueTerrain(job.coord);
-                        Debug.LogError($"[KAVS] Terrain job failed for chunk {job.coord.x},{job.coord.y}; retrying.", this);
-                        Debug.LogException(exception, this);
-                    }
-                    if (completed) FinishTerrain(job);
-                    applied++;
-                    applicationsThisFrame++;
+                    else i++;
                 }
                 else i++;
             }
@@ -1519,21 +1604,29 @@ namespace KAVS.World
 #endif
                 return pendingJob;
             }
-            catch
+            catch (Exception scheduleException)
             {
-                // A dependent job owns the arrays once scheduled; complete it before releasing any memory.
-                // Keep disposal in finally so a job exception cannot leak Persistent allocations.
-                try
+                if (alphaScheduled || heightScheduled)
                 {
-                    if (alphaScheduled)
-                        alphaHandle.Complete();
-                    else if (heightScheduled)
-                        heightHandle.Complete();
+                    var cleanupJob = new PendingJob
+                    {
+                        coord = coord,
+                        buffers = buffers,
+                        handle = alphaScheduled ? alphaHandle : heightHandle,
+                        retryAfterCleanup = true
+                    };
+
+                    if (!TryCompleteTerrainJob(cleanupJob, "Schedule rollback"))
+                    {
+                        Debug.LogError($"[KAVS] Terrain scheduling failed for chunk {coord.x},{coord.y}; completion is not confirmed, so its buffers are retained in PendingCompletionCleanup.", this);
+                        Debug.LogException(scheduleException, this);
+                        return cleanupJob;
+                    }
                 }
-                finally
-                {
-                    ReturnTerrainJobBuffers(buffers);
-                }
+
+                // No scheduled job can access these buffers now; a confirmed completion barrier
+                // allows the normal return path. Never release them from a failed Complete().
+                ReturnTerrainJobBuffers(buffers);
                 throw;
             }
         }
@@ -2510,25 +2603,33 @@ namespace KAVS.World
             {
                 using (ClearAllCompleteTerrainJobsMarker.Auto())
                 {
-                    for (int i = 0; i < pending.Count; i++)
+                    for (int i = 0; i < pending.Count;)
                     {
                         PendingJob job = pending[i];
-                        try
+                        job.retryAfterCleanup = true;
+                        job.disposeAfterCleanup = releaseTerrainBuffers;
+
+                        bool completed = false;
+                        while (!completed &&
+                               job.completionRecoveryAttempts < TerrainCompletionRecoveryAttemptLimit)
                         {
-                            job.handle.Complete();
+                            using (CompleteTerrainJobMarker.Auto())
+                                completed = TryCompleteTerrainJob(job, "ClearAll");
                         }
-                        catch (Exception exception)
+
+                        if (completed)
                         {
-                            Debug.LogError($"[KAVS] Terrain job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
-                            Debug.LogException(exception, this);
+                            pending.RemoveAt(i);
+                            pendingSet.Remove(job.coord);
+                            ReleasePendingTerrainJobBuffers(job);
                         }
-                        finally
+                        else
                         {
-                            ReturnTerrainJobBuffers(job.buffers);
+                            // Keep the original owner record and its buffers visible to the next
+                            // lifecycle pass. Do not clear pendingSet or hand these arrays to the pool.
+                            i++;
                         }
                     }
-                    pending.Clear();
-                    pendingSet.Clear();
                 }
 
                 using (ClearAllCompletePropsJobsMarker.Auto())

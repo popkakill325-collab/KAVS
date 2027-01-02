@@ -380,6 +380,169 @@ public static class Program
         }
     }
 
+    static bool CollectionContains(object collection, object value)
+    {
+        var method = collection.GetType().GetMethod("Contains", new[] { value.GetType() });
+        if (method == null) throw new Exception("Collection does not expose Contains for " + value.GetType().Name);
+        return (bool)method.Invoke(collection, new[] { value });
+    }
+
+    static bool NativeArrayIsCreated(object value)
+    {
+        var property = value.GetType().GetProperty("IsCreated");
+        if (property == null) throw new Exception("NativeArray stub is missing IsCreated.");
+        return (bool)property.GetValue(value);
+    }
+
+    static bool TerrainBuffersAreCreated(object buffers)
+    {
+        return buffers != null &&
+               NativeArrayIsCreated(Get(buffers, "heights")) &&
+               NativeArrayIsCreated(Get(buffers, "alpha0")) &&
+               NativeArrayIsCreated(Get(buffers, "alpha1"));
+    }
+
+    static bool TerrainBuffersAreDisposed(object buffers)
+    {
+        return buffers != null &&
+               !NativeArrayIsCreated(Get(buffers, "heights")) &&
+               !NativeArrayIsCreated(Get(buffers, "alpha0")) &&
+               !NativeArrayIsCreated(Get(buffers, "alpha1"));
+    }
+
+    static void TrackPendingTerrainJob(object job)
+    {
+        ((IList)Get(terrain, "pending")).Add(job);
+        object pendingSet = Get(terrain, "pendingSet");
+        object coord = Get(job, "coord");
+        var add = pendingSet.GetType().GetMethod("Add", new[] { coord.GetType() });
+        if (add == null) throw new Exception("pendingSet does not expose Add for its coordinate type.");
+        add.Invoke(pendingSet, new[] { coord });
+    }
+
+    static void ResetTerrainQueue()
+    {
+        ((IList)Get(terrain, "queue")).Clear();
+        Set(terrain, "queueHead", 0);
+    }
+
+    static void TerrainCompletionFailureRecoveryTest()
+    {
+        Call("OnEnable");
+        Call("ClearAll", true);
+        terrain.maxTotalJobsInFlight = 24;
+        ResetTerrainQueue();
+
+        // The second parallel-for Schedule is the dependent alphamap job. Fail it after
+        // the height job has successfully scheduled, then fail its first Complete barrier.
+        Unity.Jobs.IJobParallelForExtensions.ScheduleCallCount = 0;
+        Unity.Jobs.IJobParallelForExtensions.FailAtScheduleCall = 2;
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 1;
+        var scheduleFault = (object)Call("Schedule", new Unity.Mathematics.int2(1, 1));
+        object scheduleFaultBuffers = Get(scheduleFault, "buffers");
+        TrackPendingTerrainJob(scheduleFault);
+        Check("height Schedule rollback retains a PendingCompletionCleanup owner when Complete fails",
+            Get(scheduleFault, "state").ToString() == "PendingCompletionCleanup" &&
+            (int)Get(scheduleFault, "completionRecoveryAttempts") == 1 &&
+            TerrainBuffersAreCreated(scheduleFaultBuffers) &&
+            Count(Get(terrain, "terrainBufferPool")) == 0,
+            "height handle was retained; its NativeArrays were neither returned nor disposed");
+
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpJobs");
+        Check("Schedule rollback recovery completes before returning its buffers",
+            Count(Get(terrain, "pending")) == 0 &&
+            !CollectionContains(Get(terrain, "pendingSet"), Get(scheduleFault, "coord")) &&
+            Count(Get(terrain, "terrainBufferPool")) == 1 &&
+            TerrainBuffersAreCreated(scheduleFaultBuffers),
+            "owner record drained only after the later Complete succeeded");
+        ResetTerrainQueue();
+
+        // Normal PumpJobs completion failure must not remove the owner record or pool the arrays.
+        var normalFault = Call("Schedule", new Unity.Mathematics.int2(2, 1));
+        object normalFaultBuffers = Get(normalFault, "buffers");
+        TrackPendingTerrainJob(normalFault);
+        int poolBeforeFailedComplete = Count(Get(terrain, "terrainBufferPool"));
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 1;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpJobs");
+        Check("PumpJobs retains pending ownership when normal Complete throws",
+            Count(Get(terrain, "pending")) == 1 &&
+            CollectionContains(Get(terrain, "pendingSet"), Get(normalFault, "coord")) &&
+            Get(normalFault, "state").ToString() == "PendingCompletionCleanup" &&
+            TerrainBuffersAreCreated(normalFaultBuffers) &&
+            Count(Get(terrain, "terrainBufferPool")) == poolBeforeFailedComplete,
+            "failed completion did not recycle or dispose the in-use arrays");
+
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpJobs");
+        Check("PumpJobs recovery drains the record and then re-queues the coordinate",
+            Count(Get(terrain, "pending")) == 0 &&
+            !CollectionContains(Get(terrain, "pendingSet"), Get(normalFault, "coord")) &&
+            Count(Get(terrain, "terrainBufferPool")) == poolBeforeFailedComplete + 1 &&
+            TerrainBuffersAreCreated(normalFaultBuffers),
+            "buffers returned only after recovery; generation retry is queued afterwards");
+        ResetTerrainQueue();
+
+        // Rebuild cleanup may keep safely completed arrays in the regular pool.
+        var rebuildFault = Call("Schedule", new Unity.Mathematics.int2(3, 1));
+        object rebuildFaultBuffers = Get(rebuildFault, "buffers");
+        TrackPendingTerrainJob(rebuildFault);
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 3;
+        Call("ClearAll", false);
+        Check("ClearAll(false) keeps unresolved owner records instead of clearing pending state",
+            Count(Get(terrain, "pending")) == 1 &&
+            CollectionContains(Get(terrain, "pendingSet"), Get(rebuildFault, "coord")) &&
+            Get(rebuildFault, "state").ToString() == "PendingCompletionCleanup" &&
+            (int)Get(rebuildFault, "completionRecoveryAttempts") == 3 &&
+            TerrainBuffersAreCreated(rebuildFaultBuffers) &&
+            Count(Get(terrain, "terrainBufferPool")) == 0,
+            "three failed barriers leave the same owner record and live NativeArrays intact");
+
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpJobs");
+        Check("ClearAll(false) recovery returns completed buffers to the normal pool",
+            Count(Get(terrain, "pending")) == 0 &&
+            !CollectionContains(Get(terrain, "pendingSet"), Get(rebuildFault, "coord")) &&
+            Count(Get(terrain, "terrainBufferPool")) == 1 &&
+            TerrainBuffersAreCreated(rebuildFaultBuffers),
+            "rebuild recovery preserves the existing buffer-pool policy");
+        ResetTerrainQueue();
+
+        // OnDisable uses the same bounded barrier, but recovered buffers must be disposed.
+        var disableFault = Call("Schedule", new Unity.Mathematics.int2(4, 1));
+        object disableFaultBuffers = Get(disableFault, "buffers");
+        TrackPendingTerrainJob(disableFault);
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 3;
+        Call("OnDisable");
+        Check("OnDisable retains an unresolved PendingJob and never disposes its live arrays",
+            Count(Get(terrain, "pending")) == 1 &&
+            CollectionContains(Get(terrain, "pendingSet"), Get(disableFault, "coord")) &&
+            TerrainBuffersAreCreated(disableFaultBuffers) &&
+            Count(Get(terrain, "terrainBufferPool")) == 0,
+            "unresolved completion is visible and safely retained instead of lost");
+
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        Call("OnEnable");
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpJobs");
+        Check("re-enabled owner completes its barrier before disposing disable-time buffers",
+            Count(Get(terrain, "pending")) == 0 &&
+            !CollectionContains(Get(terrain, "pendingSet"), Get(disableFault, "coord")) &&
+            TerrainBuffersAreDisposed(disableFaultBuffers) &&
+            Count(Get(terrain, "terrainBufferPool")) == 0,
+            "the retained record owns the arrays until Complete succeeds, then Dispose runs");
+
+        ResetTerrainQueue();
+        Call("OnDisable");
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        Unity.Jobs.IJobParallelForExtensions.FailAtScheduleCall = 0;
+        terrain.maxTotalJobsInFlight = 12;
+    }
+
     static void TerrainStreamingTest()
     {
         var worldObject = new GameObject("TerrainWorld");
@@ -677,6 +840,8 @@ public static class Program
         for (int i = 0; i < propsPool.Count; i++)
             ((PropBuffers)propsPool[i]).Dispose();
         propsPool.Clear();
+
+        TerrainCompletionFailureRecoveryTest();
     }
 
     public static void Main()
