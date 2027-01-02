@@ -135,6 +135,9 @@ namespace KAVS.World
             public void Dispose()
             {
                 using var disposeSample = DisposeTerrainJobBuffersMarker.Auto();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                TerrainBufferDisposeCountCounter.Value++;
+#endif
                 if (heights.IsCreated) heights.Dispose();
                 if (alpha0.IsCreated) alpha0.Dispose();
                 if (alpha1.IsCreated) alpha1.Dispose();
@@ -304,10 +307,12 @@ namespace KAVS.World
         static readonly ProfilerMarker PumpTerrainAlphamapApplyMarker = new ProfilerMarker("KAVS.Terrain.PumpAlphamapApply");
         static readonly ProfilerMarker PumpTerrainHeightmapSyncMarker = new ProfilerMarker("KAVS.Terrain.PumpHeightmapSync");
         static readonly ProfilerMarker ClearAllMarker = new ProfilerMarker("KAVS.Terrain.ClearAll");
+        static readonly ProfilerMarker ClearAllCompleteJobsMarker = new ProfilerMarker("KAVS.Terrain.ClearAll.CompleteJobs");
         static readonly ProfilerMarker ClearAllCompleteTerrainJobsMarker = new ProfilerMarker("KAVS.Terrain.ClearAll.CompleteTerrainJobs");
         static readonly ProfilerMarker ClearAllCompletePropsJobsMarker = new ProfilerMarker("KAVS.Props.ClearAll.CompleteJobs");
         static readonly ProfilerMarker ClearAllStagingReleaseMarker = new ProfilerMarker("KAVS.Terrain.ClearAll.StagingRelease");
         static readonly ProfilerMarker ClearAllTerrainBufferPoolReleaseMarker = new ProfilerMarker("KAVS.Terrain.ClearAll.BufferPoolRelease");
+        static readonly ProfilerMarker RentTerrainJobBuffersMarker = new ProfilerMarker("KAVS.Terrain.RentBuffers");
         static readonly ProfilerMarker ReturnTerrainJobBuffersMarker = new ProfilerMarker("KAVS.Terrain.ReturnBuffers");
         static readonly ProfilerMarker DisposeTerrainJobBuffersMarker = new ProfilerMarker("KAVS.Terrain.DisposeBuffers");
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
@@ -330,6 +335,15 @@ namespace KAVS.World
             ProfilerCounterOptions.FlushOnEndOfFrame);
         static readonly ProfilerCounterValue<int> TerrainBufferPoolCountCounter = new ProfilerCounterValue<int>(
             ProfilerCategory.Scripts, "KAVS Terrain Buffer Pool", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainBufferPoolReuseCountCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Buffer Pool Reuse Count", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainBufferAllocationCountCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Buffer Allocation Count", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainBufferDisposeCountCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Buffer Dispose Count", ProfilerMarkerDataUnit.Count,
             ProfilerCounterOptions.FlushOnEndOfFrame);
         static readonly ProfilerCounterValue<int> PipelineTotalPendingWorkCounter = new ProfilerCounterValue<int>(
             ProfilerCategory.Scripts, "KAVS Pipeline Total Pending Work", ProfilerMarkerDataUnit.Count,
@@ -1833,6 +1847,7 @@ namespace KAVS.World
 
         TerrainJobBuffers RentTerrainJobBuffers(int alphaResolution)
         {
+            using var rentSample = RentTerrainJobBuffersMarker.Auto();
             // The pool may contain buffers from a previous platform/quality configuration.
             // Reuse only an exact match; never hand a smaller control map to a larger job.
             while (terrainBufferPool.Count > 0)
@@ -1843,7 +1858,12 @@ namespace KAVS.World
                     pooled.alpha0.IsCreated && pooled.alpha1.IsCreated &&
                     pooled.alpha0.Length == alphaResolution * alphaResolution &&
                     pooled.alpha1.Length == alphaResolution * alphaResolution)
+                {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    TerrainBufferPoolReuseCountCounter.Value++;
+#endif
                     return pooled;
+                }
 
                 pooled.Dispose();
             }
@@ -1860,6 +1880,9 @@ namespace KAVS.World
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 buffers.alpha1 = new NativeArray<float4>(
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                TerrainBufferAllocationCountCounter.Value++;
+#endif
                 return buffers;
             }
             catch
@@ -2481,50 +2504,53 @@ namespace KAVS.World
             chunkRegistry.CancelActiveScan();
             tmpKeys.Clear();
 
-            using (ClearAllCompleteTerrainJobsMarker.Auto())
+            using (ClearAllCompleteJobsMarker.Auto())
             {
-                for (int i = 0; i < pending.Count; i++)
+                using (ClearAllCompleteTerrainJobsMarker.Auto())
                 {
-                    PendingJob job = pending[i];
-                    try
+                    for (int i = 0; i < pending.Count; i++)
                     {
-                        job.handle.Complete();
+                        PendingJob job = pending[i];
+                        try
+                        {
+                            job.handle.Complete();
+                        }
+                        catch (Exception exception)
+                        {
+                            Debug.LogError($"[KAVS] Terrain job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
+                            Debug.LogException(exception, this);
+                        }
+                        finally
+                        {
+                            ReturnTerrainJobBuffers(job.buffers);
+                        }
                     }
-                    catch (Exception exception)
-                    {
-                        Debug.LogError($"[KAVS] Terrain job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
-                        Debug.LogException(exception, this);
-                    }
-                    finally
-                    {
-                        ReturnTerrainJobBuffers(job.buffers);
-                    }
+                    pending.Clear();
+                    pendingSet.Clear();
                 }
-                pending.Clear();
-                pendingSet.Clear();
-            }
 
-            using (ClearAllCompletePropsJobsMarker.Auto())
-            {
-                for (int i = 0; i < propPending.Count; i++)
+                using (ClearAllCompletePropsJobsMarker.Auto())
                 {
-                    PendingProps job = propPending[i];
-                    try
+                    for (int i = 0; i < propPending.Count; i++)
                     {
-                        job.handle.Complete();
+                        PendingProps job = propPending[i];
+                        try
+                        {
+                            job.handle.Complete();
+                        }
+                        catch (Exception exception)
+                        {
+                            Debug.LogError($"[KAVS] Props job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
+                            Debug.LogException(exception, this);
+                        }
+                        finally
+                        {
+                            job.buffers.Dispose();
+                        }
                     }
-                    catch (Exception exception)
-                    {
-                        Debug.LogError($"[KAVS] Props job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
-                        Debug.LogException(exception, this);
-                    }
-                    finally
-                    {
-                        job.buffers.Dispose();
-                    }
+                    propPending.Clear();
+                    propPendingSet.Clear();
                 }
-                propPending.Clear();
-                propPendingSet.Clear();
             }
 
             using (ClearAllStagingReleaseMarker.Auto())
