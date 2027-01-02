@@ -20,7 +20,7 @@ Vendor source находится в `Assets/ThirdParty/PointGrassRenderer/`. П�
 
 `InfiniteTerrain.PumpGrass` продолжает управлять job/application budget. `KavsGrass` выбирает ближайшие полностью активные 64 м Terrain chunks, берёт heightmap + alphamap и строит deterministic point buffer через Burst. Результат загружается в vendor `PointGrassRenderer` в формате 56-byte `MeshPoint`. Для каждого Terrain chunk создаётся отдельный renderer child, который владеет GPU buffer этого chunk. В активном профиле оставлен один mesh/material variant (один draw submission на renderer).
 
-Покрытие фильтруется по Terrain GRAS alphamap и уклону. Vendor Shader Graph, wind path и исходные blade meshes не переписаны. Runtime material — копия исходного sample material с KAVS tint properties. Цвет каждой точки берётся из diffuse texture именно GRAS TerrainLayer, а не из смеси всех пяти Terrain layers.
+Покрытие фильтруется по Terrain GRAS alphamap и уклону. Vendor Shader Graph, wind path и исходные blade meshes не переписаны. Runtime material — копия исходного `PGDemo_MeshBlades_Brightened.mat` с KAVS tint properties. Включённый vendor `Use Ground Colour` считывает `_GroundTex`, куда KAVS назначает diffuse texture именно GRAS TerrainLayer; цвет не вычисляется на CPU и не смешивается из всех пяти Terrain layers.
 
 ## Изменения vendor source
 
@@ -64,8 +64,9 @@ Runtime asmdef ссылается на `Unity.Collections`, потому что 
 
 - Profile density: 16 точек/м²; multipliers пресетов 0.5 / 0.7 / 1.0 / 1.15; density cutoff 0.18.
 - Второй mesh/material variant убран из profile до проверки submesh preview. Это предотвращает его появление в травяном поле, пока нежелательный силуэт не подтверждён как отдельный asset. Утверждать, что конкретный fileID точно является ромашкой, нельзя до импорта FBX в Unity.
-- Runtime material copy получает root/tip/subsurface colors и TopBright из KAVSPointGrassProfile. Vendor material/Shader Graph asset остаётся неизменённым.
-- Grass diffuse texture cache имеет размер 32×32. Для non-readable texture данные запрашиваются через AsyncGPUReadback; в Burst Job выполняется bilinear sample per point. Per-chunk bake через множество Texture2D.GetPixelBilinear и sync ReadPixels path удалены.
+- Активный runtime material — vendor `PGDemo_MeshBlades_Brightened.mat` с включённым `Use Ground Colour`; KAVS назначает GRAS diffuse texture в `_GroundTex`.
+- Runtime material copy получает root/tip/subsurface colors и `TopBright` из `KAVSPointGrassProfile`. Vendor material/Shader Graph asset остаётся неизменённым.
+- `KavsGrassJob` записывает белый цвет точки. CPU ground-texture cache, per-point texture sampling, `ReadPixels` и `AsyncGPUReadback` отсутствуют; ground colour формируется оригинальным Shader Graph на GPU.
 - InfiniteTerrain.PumpGrass планирует максимум один grass chunk и применяет максимум один готовый ComputeBuffer upload за кадр.
 - Coverage fade начинается с 78% радиуса; оставшиеся blades слегка расширяются до 1.14. Это distance density/width LOD, не geometry LOD.
 
