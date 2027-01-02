@@ -12,7 +12,7 @@ namespace KAVS.World
         [Header("Vendor blade set")]
         public Mesh[] bladeMeshes;
         public Material[] bladeMaterials;
-        public float[] meshDensityWeights = { 1f, 0.025f };
+        public float[] meshDensityWeights = { 1f };
 
         [Header("Distribution")]
         [Range(1f, 30f)] public float pointsPerSquareMetre = 16f;
