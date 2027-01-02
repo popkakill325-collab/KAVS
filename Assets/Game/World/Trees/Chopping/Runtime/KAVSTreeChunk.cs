@@ -992,7 +992,7 @@ namespace KAVS.World.Trees.Chopping
                 return;
 
             bool enable = slot.published && slot.choppable != null &&
-                          (slot.choppable.IsFelling || (_collisionsEnabled && slot.choppable.IsAlive));
+                          (slot.choppable.IsPhysicsFalling || (_collisionsEnabled && slot.choppable.IsAlive));
             var treeInfo = slot.root.GetComponent<KAVSTreeInfo>();
             if (treeInfo != null)
             {
