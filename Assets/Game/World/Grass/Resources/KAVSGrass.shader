@@ -319,7 +319,8 @@ Shader "KAVS/Grass"
                 float leafBacklight = saturate(dot(-normalWS, mainLight.direction));
                 float transmission = pow(viewBacklight, 5.0)
                     * lerp(0.30, 1.0, leafBacklight)
-                    * smoothstep(0.12, 0.92, t);
+                    * smoothstep(0.58, 0.98, t)
+                    * (i.part.y < 0.5 ? 1.0 : 0.0);
                 lit += sun * half3(0.78, 0.90, 0.64) * transmission * 0.22;
 
             #if defined(_ADDITIONAL_LIGHTS)
