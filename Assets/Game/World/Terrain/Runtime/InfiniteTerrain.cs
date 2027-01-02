@@ -1616,7 +1616,11 @@ namespace KAVS.World
                                  TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                                  grass.TryScheduleNext(maxJobsInFlight);
                 if (scheduled)
+                {
                     JobHandle.ScheduleBatchedJobs();
+                    // Do not combine TerrainData reads and a GPU buffer upload in one frame.
+                    return;
+                }
 
                 if (applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24) &&
                     HasMainThreadWorkBudget() && grass.TryApplyNext())
