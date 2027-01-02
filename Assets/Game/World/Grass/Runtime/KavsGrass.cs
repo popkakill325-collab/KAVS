@@ -383,8 +383,8 @@ namespace KAVS.World
                 return;
 
             Clear(false);
-            // Texture copies are valid across graphics-preset changes; only discard them
-            // when the Terrain source or world transform actually changes.
+            // The shared grass albedo cache survives graphics-preset changes; discard it
+            // only when the Terrain source or world transform actually changes.
             if (sourceChanged)
                 ReleaseGroundTextureCache();
 
@@ -603,7 +603,7 @@ namespace KAVS.World
             }
 
             // Readable assets can be sampled directly once. Non-readable assets use async GPU
-            // readback of a 32x32 linear copy, never Texture2D.ReadPixels/RenderTexture.active.
+            // readback of a 32x32 linear copy without a synchronous GPU-to-CPU wait.
             if (source.isReadable)
             {
                 cache.pixels = new NativeArray<float4>(
