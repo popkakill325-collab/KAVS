@@ -72,6 +72,23 @@ namespace KAVS.World.Trees.Editor
                 { "Bake the selected set into a new isolated generation. Validation runs before the stable runtime Kit reference is switched.", "Соберите выбранный набор в отдельную новую папку. Проверка завершится до переключения стабильной ссылки игрового набора." },
                 { "In Play Mode, inspect the exact TreeKit captured by each InfiniteTerrain during Setup. Edit Mode only shows the next run.", "В режиме игры отображается именно тот TreeKit, который каждый InfiniteTerrain получил при Setup. В редакторе показан набор для следующего запуска." },
                 { "Audit old generated tree assets. Only files with no external asset dependencies can be deleted.", "Проверьте старые сгенерированные ассеты деревьев. Удалять можно только файлы, на которые нет внешних ссылок." },
+                { "A Library Preset stores editable TreeSettings. A Baked Tree Asset is a separate prefab with four LOD meshes, materials and tree data.", "Пресет библиотеки хранит редактируемые TreeSettings. Запечённая модель — отдельный prefab с четырьмя LOD, мешами, материалами и данными дерева." },
+                { "Baked Tree Asset", "Запечённая модель дерева" },
+                { "This entry is a Library Preset only. Create a standalone prefab to save its meshes, materials, tree data and four LOD levels as project assets.", "Здесь пока только пресет. Создайте отдельный prefab, чтобы сохранить меши, материалы, данные дерева и четыре уровня LOD в проекте." },
+                { "No standalone model has been generated for this preset.", "Для этого пресета ещё не создан отдельный объект модели." },
+                { "Create model from preset", "Создать модель из пресета" },
+                { "Rebuild model", "Пересобрать модель" },
+                { "Delete model asset", "Удалить модель" },
+                { "Saved standalone prefab", "Prefab модели сохранён" },
+                { "The standalone model is used by another Library entry and cannot be deleted here.", "Эта модель используется другой записью библиотеки и не может быть удалена отсюда." },
+                { "A model rebuild creates a new generation. The previous generation is retained for dependency review and safe cleanup.", "Пересборка создаёт новое поколение модели. Предыдущее сохраняется для проверки зависимостей и безопасной очистки." },
+                { "Build input · Active Set", "Входные данные сборки · Active Set" },
+                { "Build has no separate selection list. It always bakes the eight variants shown here and in Active Set; both views share the same saved slot IDs.", "У сборки нет отдельного списка выбора. Она всегда использует восемь вариантов, показанных здесь и в Active Set; оба раздела используют одни и те же сохранённые ID слотов." },
+                { "Standalone prefabs are reusable Library assets. Runtime Bake still builds its own isolated Kit from the selected TreeSettings.", "Отдельные prefab — самостоятельные ассеты библиотеки. Runtime Bake по-прежнему собирает собственный изолированный Kit из выбранных TreeSettings." },
+                { "Preset only", "Только пресет" },
+                { "Prefab ready", "Prefab готов" },
+                { "Missing preset", "Пресет отсутствует" },
+                { "Library model references are saved in the project Library file and are preserved across the v3 → v4 format upgrade.", "Ссылки на модели хранятся в файле библиотеки проекта и сохраняются при переходе формата v3 → v4." },
                 { "Open library", "Открыть библиотеку" },
                 { "Configure Active Set", "Настроить активный набор" },
                 { "Build Active Set", "Собрать активный набор" },
@@ -797,21 +814,316 @@ namespace KAVS.World.Trees.Editor
                 LabelField("Selected variant", EditorStyles.boldLabel);
                 LabelField(SpeciesLabel(selectedEntry.settings.species) + "  ·  " + Tr("seed") + " " + selectedEntry.settings.seed);
                 LabelField("Library ID", selectedEntry.id, EditorStyles.miniLabel);
-                using (new EditorGUI.DisabledScope(Application.isPlaying || IsActiveLibraryEntry(selectedEntry.id)))
+
+                DrawLibraryModelAssetControls(selectedEntry);
+
+                bool inActiveSet = IsActiveLibraryEntry(selectedEntry.id);
+                if (inActiveSet)
+                    HelpBox("This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", MessageType.None);
+
+                using (new EditorGUI.DisabledScope(Application.isPlaying || inActiveSet))
                 {
                     if (Button("Remove from Library"))
-                    {
-                        library.entries.Remove(selectedEntry);
-                        selectedLibraryId = null;
-                        SaveLibrary();
-                    }
+                        RemoveLibraryEntry(selectedEntry);
                 }
-                if (IsActiveLibraryEntry(selectedEntry.id))
-                    HelpBox("This variant is assigned to an Active Set slot. Replace that slot before removing it from the Library.", MessageType.None);
             }
 
             if (!string.IsNullOrEmpty(statusMessage))
                 HelpBox(statusMessage, MessageType.None);
+        }
+
+        private static string ResolveLibraryModelAssetPath(LibraryEntry entry)
+        {
+            if (entry == null)
+                return string.Empty;
+
+            if (!string.IsNullOrEmpty(entry.modelAssetGuid))
+            {
+                string guidPath = AssetDatabase.GUIDToAssetPath(entry.modelAssetGuid);
+                if (!string.IsNullOrEmpty(guidPath))
+                    return guidPath.Replace('\\', '/');
+            }
+
+            return string.IsNullOrEmpty(entry.modelAssetPath)
+                ? string.Empty
+                : entry.modelAssetPath.Replace('\\', '/');
+        }
+
+        private static bool IsManagedLibraryModelPath(string path)
+        {
+            string normalized = string.IsNullOrEmpty(path) ? string.Empty : path.Replace('\\', '/');
+            if (string.IsNullOrEmpty(normalized) ||
+                !normalized.StartsWith(TreeKitBuilder.LibraryModelRoot + "/Variant_", StringComparison.Ordinal))
+                return false;
+
+            string generationRoot = (Path.GetDirectoryName(normalized) ?? string.Empty).Replace('\\', '/');
+            return string.Equals(
+                (Path.GetDirectoryName(generationRoot) ?? string.Empty).Replace('\\', '/'),
+                TreeKitBuilder.LibraryModelRoot,
+                StringComparison.Ordinal);
+        }
+
+        private List<string> GetLibraryModelPaths()
+        {
+            var paths = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            if (library == null || library.entries == null)
+                return paths;
+
+            foreach (LibraryEntry entry in library.entries)
+            {
+                string modelPath = ResolveLibraryModelAssetPath(entry);
+                if (!IsManagedLibraryModelPath(modelPath) ||
+                    AssetDatabase.LoadAssetAtPath<GameObject>(modelPath) == null)
+                    continue;
+
+                string generationRoot = Path.GetDirectoryName(modelPath).Replace('\\', '/');
+                if (seen.Add(generationRoot))
+                    paths.Add(modelPath);
+            }
+            return paths;
+        }
+
+        private bool IsLibraryModelUsedByAnotherEntry(LibraryEntry owner, string modelPath)
+        {
+            if (library == null || library.entries == null || !IsManagedLibraryModelPath(modelPath))
+                return false;
+
+            string generationRoot = Path.GetDirectoryName(modelPath).Replace('\\', '/');
+            foreach (LibraryEntry entry in library.entries)
+            {
+                if (entry == null || ReferenceEquals(entry, owner))
+                    continue;
+
+                string otherPath = ResolveLibraryModelAssetPath(entry);
+                if (!string.IsNullOrEmpty(otherPath) &&
+                    IsManagedLibraryModelPath(otherPath) &&
+                    string.Equals(Path.GetDirectoryName(otherPath).Replace('\\', '/'),
+                        generationRoot, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        private void DrawLibraryModelAssetControls(LibraryEntry entry)
+        {
+            EditorGUILayout.Space(8f);
+            LabelField(Tr("Baked Tree Asset"), EditorStyles.boldLabel);
+            HelpBox(
+                "A Library Preset stores editable TreeSettings. A Baked Tree Asset is a separate prefab with four LOD meshes, materials and tree data.",
+                MessageType.Info);
+
+            string modelPath = ResolveLibraryModelAssetPath(entry);
+            GameObject prefab = !string.IsNullOrEmpty(modelPath)
+                ? AssetDatabase.LoadAssetAtPath<GameObject>(modelPath)
+                : null;
+
+            if (prefab == null)
+            {
+                HelpBox(
+                    "This entry is a Library Preset only. Create a standalone prefab to save its meshes, materials, tree data and four LOD levels as project assets.",
+                    MessageType.Info);
+                HelpBox("No standalone model has been generated for this preset.", MessageType.Warning);
+            }
+            else
+            {
+                ObjectField("Saved prefab", prefab, typeof(GameObject), false);
+                LabelField("Asset path", modelPath, EditorStyles.miniLabel);
+                if (Button(IsRussian ? "Выбрать prefab в Project" : "Ping prefab", GUILayout.Height(22f)))
+                {
+                    EditorGUIUtility.PingObject(prefab);
+                    Selection.activeObject = prefab;
+                }
+            }
+
+            using (new EditorGUI.DisabledScope(Application.isPlaying))
+            {
+                if (Button(prefab == null ? "Create model from preset" : "Rebuild model",
+                        GUILayout.Height(26f)))
+                {
+                    if (RebuildLibraryModelAsset(entry, out string error))
+                        statusMessage = prefab == null
+                            ? "Saved standalone prefab."
+                            : "Model rebuilt as a new generation.";
+                    else
+                        statusMessage = "Model generation failed: " + error;
+                }
+
+                bool sharedByLibrary = prefab != null && IsLibraryModelUsedByAnotherEntry(entry, modelPath);
+                using (new EditorGUI.DisabledScope(prefab == null || sharedByLibrary))
+                {
+                    if (Button("Delete model asset", GUILayout.Height(24f)))
+                        DeleteLibraryModelReference(entry, modelPath);
+                }
+
+                if (sharedByLibrary)
+                    HelpBox("The standalone model is used by another Library entry and cannot be deleted here.", MessageType.Warning);
+            }
+
+            HelpBox(
+                "A model rebuild creates a new generation. The previous generation is retained for dependency review and safe cleanup.",
+                MessageType.None);
+        }
+
+        private bool RebuildLibraryModelAsset(LibraryEntry entry, out string error)
+        {
+            error = string.Empty;
+            if (entry == null || entry.settings == null)
+            {
+                error = "The Library entry or its settings are missing.";
+                return false;
+            }
+            if (Application.isPlaying)
+            {
+                error = "Stop Play Mode before generating a Library model.";
+                return false;
+            }
+
+            GameObject prefab = TreeKitBuilder.BuildLibraryVariant(
+                entry.settings.Clone(), entry.id, out string nextPath, out error);
+            if (prefab == null)
+                return false;
+
+            nextPath = (AssetDatabase.GetAssetPath(prefab) ?? string.Empty).Replace('\\', '/');
+            string nextGuid = string.IsNullOrEmpty(nextPath)
+                ? string.Empty
+                : AssetDatabase.AssetPathToGUID(nextPath);
+            if (!IsManagedLibraryModelPath(nextPath) || string.IsNullOrEmpty(nextGuid) ||
+                AssetDatabase.LoadAssetAtPath<GameObject>(nextPath) == null)
+            {
+                error = "Unity did not return a valid managed prefab path and GUID.";
+                if (IsManagedLibraryModelPath(nextPath))
+                    TreeKitBuilder.DeleteLibraryModelAsset(nextPath, out _);
+                return false;
+            }
+
+            string previousPath = entry.modelAssetPath;
+            string previousGuid = entry.modelAssetGuid;
+            entry.modelAssetPath = nextPath;
+            entry.modelAssetGuid = nextGuid;
+            if (!SaveLibrary())
+            {
+                entry.modelAssetPath = previousPath;
+                entry.modelAssetGuid = previousGuid;
+                TreeKitBuilder.DeleteLibraryModelAsset(nextPath, out _);
+                error = "The Library file could not be saved. The previous preset/model link was restored.";
+                return false;
+            }
+
+            return true;
+        }
+
+        private void DeleteLibraryModelReference(LibraryEntry entry, string modelPath)
+        {
+            if (entry == null || string.IsNullOrEmpty(modelPath))
+                return;
+
+            if (IsLibraryModelUsedByAnotherEntry(entry, modelPath))
+            {
+                statusMessage = "Another Library entry still uses this model. The model was kept.";
+                return;
+            }
+
+            string previousPath = entry.modelAssetPath;
+            string previousGuid = entry.modelAssetGuid;
+            entry.modelAssetPath = string.Empty;
+            entry.modelAssetGuid = string.Empty;
+            if (!SaveLibrary())
+            {
+                entry.modelAssetPath = previousPath;
+                entry.modelAssetGuid = previousGuid;
+                statusMessage = "Library save failed. The model reference was restored; no model was deleted.";
+                return;
+            }
+
+            if (!TreeKitBuilder.DeleteLibraryModelAsset(modelPath, out string message))
+            {
+                entry.modelAssetPath = previousPath;
+                entry.modelAssetGuid = previousGuid;
+                if (!SaveLibrary())
+                    message += " The previous Library link could not be restored; inspect the Library JSON before continuing.";
+                statusMessage = "Model was kept because the dependency audit did not permit deletion. " + message;
+                return;
+            }
+
+            statusMessage = "Standalone model asset deleted.";
+        }
+
+        private void RemoveLibraryEntry(LibraryEntry entry)
+        {
+            if (entry == null || library == null || IsActiveLibraryEntry(entry.id))
+                return;
+
+            int previousIndex = library.entries.IndexOf(entry);
+            if (previousIndex < 0)
+                return;
+
+            string modelPath = ResolveLibraryModelAssetPath(entry);
+            library.entries.RemoveAt(previousIndex);
+            if (!SaveLibrary())
+            {
+                library.entries.Insert(previousIndex, entry);
+                statusMessage = "Library save failed. The preset and its model link were restored.";
+                return;
+            }
+
+            ReleaseLibraryThumbnail(entry.id);
+            selectedLibraryId = null;
+
+            if (!string.IsNullOrEmpty(modelPath) &&
+                !IsLibraryModelUsedByAnotherEntry(null, modelPath) &&
+                !TreeKitBuilder.DeleteLibraryModelAsset(modelPath, out string message))
+            {
+                statusMessage = "Preset removed; its standalone model was kept by the dependency guard. " + message;
+            }
+            else
+            {
+                statusMessage = "Preset removed from Library.";
+            }
+        }
+
+        private void DrawBuildInputSummary()
+        {
+            LabelField("Build input · Active Set", EditorStyles.boldLabel);
+            HelpBox(
+                "Build has no separate selection list. It always bakes the eight variants shown here and in Active Set; both views share the same saved slot IDs.",
+                MessageType.Info);
+
+            if (library == null || library.activeIds == null ||
+                library.activeIds.Count != ForestLayout.VariantCount)
+            {
+                HelpBox("Active Set must contain exactly " + ForestLayout.VariantCount +
+                        " ordered slots before a Build can be prepared.", MessageType.Warning);
+                return;
+            }
+
+            for (int i = 0; i < ForestLayout.VariantCount; i++)
+            {
+                string id = library.activeIds[i];
+                LibraryEntry entry = FindLibraryEntry(id);
+                if (entry == null || entry.settings == null)
+                {
+                    HelpBox("Slot " + (i + 1) + " has no valid Library preset.", MessageType.Error);
+                    continue;
+                }
+
+                TreeSpecies species = (TreeSpecies)ForestLayout.GetSpeciesIndexForVariant(i);
+                string modelPath = ResolveLibraryModelAssetPath(entry);
+                bool hasPrefab = !string.IsNullOrEmpty(modelPath) &&
+                                 AssetDatabase.LoadAssetAtPath<GameObject>(modelPath) != null;
+                string state = hasPrefab ? Tr("Prefab ready") : Tr("Preset only");
+                using (new EditorGUILayout.HorizontalScope(EditorStyles.helpBox))
+                {
+                    LabelField(Tr("Slot ") + (i + 1) + " · " + SpeciesLabel(species), EditorStyles.boldLabel, GUILayout.Width(150f));
+                    LabelField("Seed " + entry.settings.seed + " · " + id, EditorStyles.miniLabel);
+                    GUILayout.FlexibleSpace();
+                    LabelField(state, EditorStyles.miniLabel, GUILayout.Width(88f));
+                }
+            }
+
+            HelpBox(
+                "Standalone prefabs are reusable Library assets. Runtime Bake still builds its own isolated Kit from the selected TreeSettings.",
+                MessageType.None);
         }
 
         private bool MatchesLibraryFilter(LibraryEntry entry)
@@ -957,6 +1269,8 @@ namespace KAVS.World.Trees.Editor
 
         private void DrawRuntimePanel()
         {
+            DrawBuildInputSummary();
+            EditorGUILayout.Space(7f);
             LabelField("Runtime Tree Kit", EditorStyles.boldLabel);
             TreeKit nextKit = LoadNextRunKit();
             string currentFingerprint = CalculateActiveFingerprint();
@@ -1114,7 +1428,7 @@ namespace KAVS.World.Trees.Editor
                                     "Delete selected", "Cancel");
                                 if (confirm)
                                 {
-                                    int deleted = TreeKitBuilder.DeleteSafeGroups(cleanupReport, cleanupSelection);
+                                    int deleted = TreeKitBuilder.DeleteSafeGroups(cleanupReport, cleanupSelection, GetLibraryModelPaths());
                                     cleanupSelection.Clear();
                                     statusMessage = Tr("Removed ") + deleted + " " + Tr("assets from selected obsolete generations.");
                                     AnalyzeCleanup();
@@ -1218,7 +1532,7 @@ namespace KAVS.World.Trees.Editor
             cleanupSelection.Clear();
             try
             {
-                cleanupReport = TreeKitBuilder.AnalyzeCleanup();
+                cleanupReport = TreeKitBuilder.AnalyzeCleanup(GetLibraryModelPaths());
             }
             catch (Exception exception)
             {
@@ -1691,7 +2005,7 @@ namespace KAVS.World.Trees.Editor
             bool legacyLibrary = data.version < 3;
             if (!legacyLibrary && (data.entries == null || data.activeIds == null))
             {
-                error = "The version 3 Tree Studio Library is missing its entries or Active Set data.";
+                error = "The current Tree Studio Library is missing its entries or Active Set data.";
                 return false;
             }
 
