@@ -39,7 +39,9 @@ namespace KAVS.World
             {
                 // A deterministic R2 sequence avoids visible rows while keeping each tile reproducible.
                 float2 uv = math.frac(start + (i + 1) * new float2(0.7548776662f, 0.5698402910f));
-                uv = math.saturate(uv + (random.NextFloat2() - 0.5f) * 0.012f);
+                // Keep jitter far below the point spacing. A 0.012 UV offset displaced candidates
+                // by up to 0.384 m per axis on a 64 m tile, creating clusters and visible bare gaps.
+                uv = math.saturate(uv + (random.NextFloat2() - 0.5f) * 0.001f);
 
                 if (!TrySample(uv, out float3 position, out float3 normal, out float cover))
                     continue;
