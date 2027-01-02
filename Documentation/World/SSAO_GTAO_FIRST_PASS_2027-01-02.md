@@ -56,6 +56,7 @@ The project uses custom lighting paths, so the Volume Override alone would not e
 `KAVSTreeCards.shader` and `KAVSTreeChopLeaf.shader` already compiled the `_SCREEN_SPACE_OCCLUSION` variant. Their shared `KAVSTreeCommon.hlsl` now calls `GetScreenSpaceAmbientOcclusion`.
 
 The toon path:
+- Receives the fragment `SV_POSITION` from each Forward pass and normalizes it with URP's `GetNormalizedScreenSpaceUV(positionCS)` helper. This is intentional: URP's helper expects fragment screen coordinates, not clip-space coordinates reconstructed from World Position.
 - Applies the returned direct AO factor to the direct-light/shade term.
 - Applies the indirect AO factor to the existing spherical-harmonic ambient term.
 - Blends the indirect screen-space AO contribution toward neutral on leaves with a weight of 0.55. This keeps local authored canopy AO as the main small-scale crown signal and limits card-to-card darkening.
