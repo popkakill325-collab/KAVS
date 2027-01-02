@@ -103,6 +103,7 @@ namespace KAVS.World
         {
             EnsureNoActiveScan("clear resident chunks");
 
+            KeyValuePair<int2, InfiniteTerrain.Chunk> entry;
             using (var iterator = active.GetEnumerator())
             {
                 if (!iterator.MoveNext())
@@ -111,11 +112,13 @@ namespace KAVS.World
                     return false;
                 }
 
-                KeyValuePair<int2, InfiniteTerrain.Chunk> entry = iterator.Current;
-                active.Remove(entry.Key);
-                chunk = entry.Value;
-                return true;
+                entry = iterator.Current;
             }
+
+            // Dispose the short-lived enumerator before changing the dictionary version.
+            active.Remove(entry.Key);
+            chunk = entry.Value;
+            return true;
         }
 
         void EnsureNoActiveScan(string operation)
