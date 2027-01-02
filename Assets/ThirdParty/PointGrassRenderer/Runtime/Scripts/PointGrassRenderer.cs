@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 using UnityEngine;
 using Unity.Collections;
+using Unity.Profiling;
 
 namespace MicahW.PointGrass {
     using static DistributePointsAlongMesh;
@@ -10,6 +11,9 @@ namespace MicahW.PointGrass {
 
     [ExecuteAlways]
     public class PointGrassRenderer : MonoBehaviour {
+        private static readonly ProfilerMarker DrawMarker = new ProfilerMarker("PointGrassRenderer.Draw");
+        private static readonly ProfilerMarker ExternalBufferUploadMarker = new ProfilerMarker("PointGrassRenderer.ExternalBufferUpload");
+
         [Header("Distribution Parameters")]
         public DistributionSource distSource = DistributionSource.Mesh;
         public Mesh baseMesh = default;
@@ -180,7 +184,10 @@ namespace MicahW.PointGrass {
         private void OnDisable() { ClearBuffers(); }
 
         // TODO : Point Grass Renderer - Look into implementing the drawing routine as a custom renderer so the grass will still be drawn while the game is paused in the editor
-        private void LateUpdate() { DrawGrass(); }
+        private void LateUpdate() {
+            using var sample = DrawMarker.Auto();
+            DrawGrass();
+        }
 
         /// <summary>Checks if the system supports the necessary features used by the point grass</summary>
         /// <returns><c>bool</c> - Equals <c>true</c> if the system supports all the required features</returns>
@@ -660,6 +667,7 @@ namespace MicahW.PointGrass {
             int dataPointer = 0;
             try
             {
+                using var uploadSample = ExternalBufferUploadMarker.Auto();
                 for (int i = 0; i < meshes.Length; i++)
                 {
                     float weight = Mathf.Max(0f, densityWeights[i]);
