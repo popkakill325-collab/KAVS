@@ -65,6 +65,8 @@ namespace MicahW.PointGrass {
         private ComputeBuffer[] pointBuffers;
         private MaterialPropertyBlock[] materialBlocks;
         private Bounds[] boundingBoxes;
+        private float baseBladeWidth = 0.075f;
+        private float[] baseBladeWidths;
 
         [Header("Projection Parameters")]
         public ProjectionType projectType;
@@ -174,8 +176,13 @@ namespace MicahW.PointGrass {
             // Find the property IDs if they haven't been found yet
             if (!PropertyIDsInitialized) { FindPropertyIDs(); }
 
-            // External KAVS tiles already own their points and use the vendor's exact mesh/shader path.
-            if (externalPointSource) return;
+            // KAVS supplies point buffers, but Flat/Cylindrical still need the vendor-generated blade geometry.
+            if (externalPointSource) {
+                if ((bladeType == BladeType.Flat && grassMeshFlat == null) ||
+                    (bladeType == BladeType.Cylindrical && grassMeshCyl == null))
+                    GenerateGrassMeshes();
+                return;
+            }
 
             // Generate the grass blade mesh if it isn't active
             if (grassMeshFlat == null || grassMeshCyl == null) { GenerateGrassMeshes(); }
@@ -396,6 +403,8 @@ namespace MicahW.PointGrass {
             materialBlock = null;
             materialBlocks = null;
             boundingBoxes = null;
+            baseBladeWidth = 0.075f;
+            baseBladeWidths = null;
         }
 
         /// <summary>Creates a compute buffer and material property block from an array of type <c>MeshPoint</c></summary>
@@ -652,6 +661,10 @@ namespace MicahW.PointGrass {
             materials = drawMaterials;
             multipleMaterials = drawMaterials.Length > 1;
             meshDensityValues = densityWeights;
+            baseBladeWidths = new float[drawMaterials.Length];
+            for (int i = 0; i < drawMaterials.Length; i++)
+                baseBladeWidths[i] = GetBaseBladeWidth(drawMaterials[i]);
+            baseBladeWidth = baseBladeWidths[0];
             boundingBox = localBounds;
             boundingBoxes = null;
             pointLODFactor = 1f;
@@ -696,6 +709,66 @@ namespace MicahW.PointGrass {
                 ClearBuffers();
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Installs KAVS streamed points with the vendor's own procedural Flat blade geometry.
+        /// No FBX blade mesh or per-mesh point splitting is used by this path.
+        /// </summary>
+        public bool SetExternalFlatPointData(
+            Material drawMaterial,
+            NativeArray<MeshPoint> points,
+            int pointCount,
+            Bounds localBounds)
+        {
+            if (drawMaterial == null || !points.IsCreated || pointCount <= 0 || pointCount > points.Length)
+                return false;
+
+            ClearBuffers();
+            externalPointSource = true;
+            distSource = DistributionSource.Mesh;
+            baseMesh = null;
+            bladeType = BladeType.Flat;
+            grassBladeMesh = null;
+            grassBladeMeshes = new Mesh[0];
+            multipleMeshes = false;
+            meshDensityValues = new float[0];
+            material = drawMaterial;
+            materials = new Material[0];
+            multipleMaterials = false;
+            baseBladeWidth = GetBaseBladeWidth(drawMaterial);
+            baseBladeWidths = null;
+            boundingBox = localBounds;
+            boundingBoxes = null;
+            pointLODFactor = 1f;
+            shadowMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderLayer.Set(gameObject.layer);
+
+            if (!PropertyIDsInitialized)
+                FindPropertyIDs();
+            if (grassMeshFlat == null)
+                GenerateGrassMeshes();
+
+            try
+            {
+                using var uploadSample = ExternalBufferUploadMarker.Auto();
+                pointBuffer = new ComputeBuffer(pointCount, MeshPoint.stride);
+                pointBuffer.SetData(points, 0, 0, pointCount);
+                materialBlock = CreateMaterialPropertyBlock(pointBuffer);
+                return true;
+            }
+            catch
+            {
+                ClearBuffers();
+                throw;
+            }
+        }
+
+        static float GetBaseBladeWidth(Material source)
+        {
+            return source != null && source.HasProperty(ID_Width)
+                ? Mathf.Max(0.0001f, source.GetFloat(ID_Width))
+                : 0.075f;
         }
 
         public void SetDistributionSource(Mesh mesh) {
@@ -776,16 +849,21 @@ namespace MicahW.PointGrass {
         }
         public void SetPointLODFactor(float value) { pointLODFactor = Mathf.Clamp01(value); }
 
-        /// <summary>Updates the vendor Shader Graph blade width without allocating a new property block.</summary>
+        /// <summary>Scales the source material's authored blade width without allocating a property block.</summary>
         public void SetBladeWidthScale(float value)
         {
             value = Mathf.Clamp(value, 0.75f, 1.5f);
             if (materialBlock != null)
-                materialBlock.SetFloat(ID_Width, value);
+                materialBlock.SetFloat(ID_Width, baseBladeWidth * value);
             if (materialBlocks != null)
                 for (int i = 0; i < materialBlocks.Length; i++)
                     if (materialBlocks[i] != null)
-                        materialBlocks[i].SetFloat(ID_Width, value);
+                    {
+                        float sourceWidth = baseBladeWidths != null && i < baseBladeWidths.Length
+                            ? baseBladeWidths[i]
+                            : baseBladeWidth;
+                        materialBlocks[i].SetFloat(ID_Width, sourceWidth * value);
+                    }
         }
 
         public void SetSeed(int seed) { randomiseSeed = false; this.seed = seed; }
