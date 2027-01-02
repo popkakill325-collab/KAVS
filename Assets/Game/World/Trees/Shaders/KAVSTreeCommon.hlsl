@@ -54,8 +54,15 @@ float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
     // Foliage keeps a higher cool-shade floor and gentler AO than bark. This prevents
     // lower/overlapping cards from collapsing into near-black layers under the watercolor grade.
     float3 shadeBase = leaf ? float3(0.72, 0.78, 0.88) : float3(0.6, 0.68, 0.84);
-    float3 color = albedo * lerp(shadeBase, float3(1.08, 1.08, 1.08), lit) * tint;
-    color += albedo * max(SampleSH(n), 0.0) * (leaf ? 0.16 : 0.12);
+    float2 screenUV = GetNormalizedScreenSpaceUV(TransformWorldToHClip(positionWS));
+    AmbientOcclusionFactor screenAO = GetScreenSpaceAmbientOcclusion(screenUV, false);
+    float3 color = albedo * lerp(shadeBase, float3(1.08, 1.08, 1.08), lit) *
+                   tint * screenAO.directAmbientOcclusion;
+    // Keep screen-space occlusion restrained on dense leaf cards; authored canopy AO
+    // remains the primary small-scale shading signal inside the crown.
+    float foliageAOWeight = leaf ? 0.55 : 1.0;
+    float indirectAO = lerp(1.0, screenAO.indirectAmbientOcclusion, foliageAOWeight);
+    color += albedo * max(SampleSH(n), 0.0) * (leaf ? 0.16 : 0.12) * indirectAO;
     color *= leaf ? lerp(0.84, 1.0, ao) : lerp(0.72, 1.0, ao);
 
     if (leaf)
