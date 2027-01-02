@@ -67,7 +67,8 @@ Shader "KAVS/World/Trees/Impostor"
                                 float3(0, input.positionOS.y, 0);
             float3 positionWS = TransformObjectToWorld(positionOS);
             float sway = pow(saturate(input.uv.y), 1.8);
-            positionWS += SPWindOffset(positionWS, float4(sway, sway * 0.25, 0, 0), _WindAmount);
+            float3 treeOriginWS = TransformObjectToWorld(input.treeData.xyz);
+            positionWS += SPWindOffset(positionWS, float4(sway, sway * 0.25, 0, 0), _WindAmount, treeOriginWS);
 
             // The eight-view atlas was baked in the tree's local orientation. Undo each
             // tree's yaw for view selection without rotating the billboard away from camera.
@@ -85,7 +86,7 @@ Shader "KAVS/World/Trees/Impostor"
             float v = (input.row.x + input.uv.y) / input.row.y;
             o.uv = float4((viewA + input.uv.x) / 8.0, v, (viewB + input.uv.x) / 8.0, v);
             o.treeYaw = input.treeData.w;
-            o.treeOriginWS = TransformObjectToWorld(input.treeData.xyz);
+            o.treeOriginWS = treeOriginWS;
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
             o.fog = ComputeFogFactor(o.positionCS.z);
