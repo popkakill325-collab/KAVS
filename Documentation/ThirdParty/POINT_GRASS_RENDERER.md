@@ -67,7 +67,7 @@ Runtime asmdef ссылается на `Unity.Collections`, потому что 
 - Активный runtime material — vendor `PGDemo_MeshBlades_Brightened.mat` с включённым `Use Ground Colour`; KAVS назначает GRAS diffuse texture в `_GroundTex`.
 - Runtime material copy получает root/tip/subsurface colors и `TopBright` из `KAVSPointGrassProfile`. Vendor material/Shader Graph asset остаётся неизменённым.
 - `KavsGrassJob` записывает белый цвет точки. CPU ground-texture cache, per-point texture sampling, `ReadPixels` и `AsyncGPUReadback` отсутствуют; ground colour формируется оригинальным Shader Graph на GPU.
-- InfiniteTerrain.PumpGrass планирует максимум один grass chunk и применяет максимум один готовый ComputeBuffer upload за кадр.
+- InfiniteTerrain.PumpGrass выполняет максимум одну тяжёлую grass main-thread операцию за кадр: Terrain read/schedule или GPU ComputeBuffer upload; они не объединяются в одном кадре.
 - Profiler markers `KAVS.PointGrass.ReadHeights`, `ReadAlphamaps`, `CopyTerrainInputs`, `PointGrassRenderer.ExternalBufferUpload` и `PointGrassRenderer.Draw` позволяют локализовать main-thread / draw submission cost.
 - Coverage fade начинается с 78% радиуса; оставшиеся blades слегка расширяются до 1.14. Это distance density/width LOD, не geometry LOD.
 
