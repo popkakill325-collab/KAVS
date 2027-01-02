@@ -1,7 +1,7 @@
 # KAVS — Terrain Generation Pipeline: аудит и мастер-план
 
 **Дата аудита:** 2 января 2027 года  
-**Статус:** SOURCE AUDIT + P1 DIAGNOSTICS — Editor/Development instrumentation added; generation behavior unchanged  
+**Статус:** SOURCE + HARNESS HARDENING; full Unity Linux Player baseline passed; local Editor/Play Mode and Profiler captures remain open  
 **Repository:** `popkakill325-collab/KAVS`  
 **Audited base:** `main` @ `d3807c7fa1ce9c1dd8a97e2a89b4eb65f53d325f`  
 **Unity:** `6000.7.0f1` · **URP:** `17.7.0`  
@@ -38,6 +38,18 @@ CI:
 - Full Player job имеет условие `github.event_name == 'workflow_dispatch'`; обычный push его не запускает. Успешный Harness нельзя выдавать за успешную Unity Player build.
 - Root `README.md` и `Harness/README.md` корректно оговаривают, что stubs не подтверждают настоящий TerrainData, Play Mode, Physics, Burst, URP/GPU и производительность.
 - GitHub branches API на момент аудита сообщает `main.protected == false`; обязательные status checks не enforced. В рамках аудита настройки GitHub не менялись.
+
+### Последний полный CI baseline — Run #1160
+
+- [Run #1160](https://github.com/popkakill325-collab/KAVS/actions/runs/53314043017), commit `2daa62bf8b0ebab040a80a977d93e99783d38904`, branch `audit/terrain-generation-pipeline-2027-01-02`: **overall success**.
+- Unity `6000.7.0f1` Linux x86_64 Player: **Build succeeded**, duration `00:41:42.1885410`, `Warnings: 37`, `Errors: 0`, Player size 383,391,075 bytes.
+- Core Terrain Harness: **ALL OK**; Terrain streaming Integration Harness: **ALL OK**; ShoreLine water noise: **ALL PASS**; water-stamp CPU parity: **ALL PASS**.
+- Сохранён Unity `Library` cache: `unity-library-Linux-6000.7.0f1-c9c006ff3561aa58d44c7f9d3c130cde2430489e9857330c12cf4d0365f7a46c` (~1.22 GB). Следующий запуск с совместимым ключом должен восстановить cache; точное время повторной сборки не гарантируется.
+- Загружен artifact `kavs-unity-harness-validation` (214,779,872 bytes; artifact ID `18473708754`; expiry 2027-01-16): [download](https://github.com/popkakill325-collab/KAVS/actions/runs/53314043017/artifacts/18473708754).
+- Build warnings требуют отдельной классификации: устаревшие `DEVELOPMENT_BUILD` директивы в `InfiniteTerrain.cs`, obsolete Android symbols API внутри embedded GameCI Editor code и shader compiler warnings для `KAVS/Terrain Lit Triplanar`, `KAVS/World/Trees/Cards`, `KAVS/World/Trees/Impostor`. Предупреждения XKB/xkbcomp в Linux окружении идут отдельно от Unity Player build summary.
+- Сообщение `[KAVS Water] Не найден материал воды` в Integration Harness было ложным: Harness `Resources.Load<T>` всегда возвращал `null`, в то время как `Assets/Game/World/Water/Resources/KAVS_Water_Desktop.mat` присутствует в проекте. Test stub теперь моделирует этот реальный Resource path; production water runtime не меняется.
+- **Граница доказательств:** Run #1160 доказывает компиляцию/линковку Player и прохождение этих CPU Harness checks. Он не выполняет настоящий Editor Play Mode, не проверяет визуальную воду/деревья и не является Unity Profiler Timeline capture.
+
 
 ## 3. Фактический жизненный цикл Terrain chunk
 
@@ -225,7 +237,7 @@ Branches API на момент аудита вернул `protected: false`; req
 - [x] Добавлены Profiler scopes для `ClearAll`, completion Terrain/Props Jobs в ClearAll, staged chunk release, Terrain buffer pool release/return/dispose и трёх Terrain queue pump stages.
 - [x] Добавлены Editor/Development Profiler counters: schedule backlog, pending Terrain Jobs, alphamap queue, heightmap sync queue, staged chunks, Terrain buffer pool, total pending work, pending Props Jobs, `applicationsThisFrame`, per-frame `SetAlphamaps` / `SyncHeightmap` calls, retry/stale-drop totals и age старейшей staging-записи.
 - [x] `applicationsThisFrame` сохранён с прежней семантикой: каждая фактическая completion-barrier попытка расходует application slot независимо от успеха; исчерпавший recovery limit owner пропускается без повторного `Complete()` и без расхода quota. Количество точек инкремента и условия бюджетирования сохранены. Новые counters независимы от квот и scheduling.
-- [ ] Unity Editor smoke test on the project's Unity `6000.7.0f1` baseline (Unity 6.7 LTS): verify the `UNITY_EDITOR` path compiles; inspect ProfilerCounterValue/ProfilerMarker registration, confirm all counters appear after a short recording, and check that `SampleTerrainPipelineCounters` (scoped as `KAVS.Terrain.SamplePipelineCounters`) plus the oldest-staging-age scan do not allocate managed memory per frame after one-time type/counter initialization.
+- [ ] Unity Editor smoke test on the project's Unity `6000.7.0f1` baseline (Unity 6.7 LTS): verify the `UNITY_EDITOR` path compiles; inspect ProfilerCounterValue/ProfilerMarker registration, confirm all counters appear after a short recording, and check that `SampleTerrainPipelineCounters` (scoped as `KAVS.Terrain.SamplePipelineCounters`) plus the oldest-staging-age scan do not allocate managed memory per frame after one-time type/counter initialization. Подготовлен runbook: `Documentation/Terrain/TERRAIN_EDITOR_ACCEPTANCE_CAPTURE_RUNBOOK_2027-01-02.md`.
 - [ ] Capture all four scenarios below using one fixed capture protocol. Keep seed, view distance, graphics preset, build type, camera path/speed, capture target (Editor or Development Player), resolution and graphics API identical across runs.
 - [ ] Export/record CPU frame time and the duration distribution for `KAVS.Terrain.SetAlphamaps`, `KAVS.Terrain.SyncHeightmap` and `KAVS.Terrain.ClearAll.CompleteJobs`; report median, p95 and max. Also record queue-depth peaks, per-frame batch/sync counts and per-scenario deltas for cumulative retry/stale-drop and buffer lifecycle counters.
 - [ ] Make no `SetAlphamaps` / `SyncHeightmap` count-cap or quota changes until the captures have been compared. A single slow-looking call is not enough evidence for a new cap.
@@ -255,7 +267,7 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 - [x] Harness: ClearAll после 0/1/3 alphamap batches очищает staging sets/queues/chunks и возвращает один комплект буферов.
 - [x] Harness: ClearAll между alphamap completion и SyncHeightmap удаляет неготовый chunk и очищает sync queue/set.
 - [x] Harness: SyncHeightmap failure уничтожает неготовый chunk и ставит retry.
-- [ ] Повторить Terrain и Props critical cases в Unity Play Mode с реальными TerrainData, Job System и NativeArray safety checks.
+- [ ] Повторить Terrain и Props critical cases в Unity Play Mode с реальными TerrainData, Job System и NativeArray safety checks. Проверка должна выполняться в Editor с `Enable Jobs Debugger` ON и Leak Detection `Enabled`; Harness stubs не подтверждают lifetime worker-thread jobs.
 - [x] Harness: ClearAll/OnDisable при pending Job, partial alphamap apply и pending SyncHeightmap drains every owner/set/queue/head; buffers are disposed or returned once with no duplicate pool references.
 - [x] Harness: ClearAll during an active registry scan cancels the enumerator before resident dictionary mutation.
 - [x] Harness: after each abort/cleanup scenario all Terrain queue heads/sets/owners return to the expected empty state; a full subsequent stream also settles with resident chunks and no pending/staging work.
@@ -306,6 +318,7 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 - [ ] Не менять count caps для `SetAlphamaps` / `SyncHeightmap` по одиночному тяжёлому sample; решение принимается только по воспроизводимым Timeline captures, распределению median/p95/max, очередям и игровому результату.
 - [ ] Сравнить baseline и изменения на одном seed, preset, camera path, Player/Editor mode. Не считать Harness доказательством производительности.
 - [ ] Не принимать изменение, если оно улучшает цифры за счёт снижения визуального качества, плотности или расстояния видимости.
+- [ ] Порядок запуска и именование четырёх `.data` capture описаны в `Documentation/Terrain/TERRAIN_EDITOR_ACCEPTANCE_CAPTURE_RUNBOOK_2027-01-02.md`; не подменять отсутствие Timeline данными Linux Player build.
 
 ## 10. Критерии готовности к merge
 

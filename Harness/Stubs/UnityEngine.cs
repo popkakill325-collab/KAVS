@@ -291,7 +291,22 @@ namespace UnityEngine
     public class Physics { }
 
     public static class GraphicsSettings { public static Rendering.RenderPipelineAsset currentRenderPipeline => null; }
-    public static class Resources { public static T Load<T>(string path) where T : Object => null; }
+    public static class Resources
+    {
+        public static T Load<T>(string path) where T : Object
+        {
+            if (typeof(T) == typeof(Material) &&
+                (path == "KAVS_Water_Desktop" ||
+                 path == "KAVS_Water_Desktop_Low" ||
+                 path == "KAVS_Water_Desktop_Medium"))
+            {
+                var material = new Material(Shader.Find("KAVS/Water/Desktop")) { name = path };
+                return (T)(Object)material;
+            }
+
+            return null;
+        }
+    }
 }
 
 namespace UnityEngine.Rendering

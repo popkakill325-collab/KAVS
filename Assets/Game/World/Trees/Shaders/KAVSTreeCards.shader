@@ -130,16 +130,21 @@ Shader "KAVS/World/Trees/Cards"
             LODFadeCrossFade(input.positionCS);
             bool leaf = input.uv.z > 0.5;
             bool painted = leaf && input.uv.x >= 0.0;
+            float shade = 1.0;
+
             if (painted)
             {
                 float4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv.xy);
+                shade = tex.r * _ShadeScale;
                 clip(tex.a - _Cutoff);
-                return tex.r * _ShadeScale;
+            }
+            else
+            {
+                // Solid palm geometry has no atlas coverage; bark still respects the chop plane.
+                clip(leaf ? 1.0 : input.heightOS - _CutHeight);
             }
 
-            // Solid palm geometry has no atlas coverage; bark still respects the chop plane.
-            clip(leaf ? 1.0 : input.heightOS - _CutHeight);
-            return 1.0;
+            return shade;
         }
 
         float4 SampleBarkAlbedo(Varyings input)

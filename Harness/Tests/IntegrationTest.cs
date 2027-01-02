@@ -1344,6 +1344,10 @@ public static class Program
 
     public static void Main()
     {
+        Check("Harness resolves the packaged KAVS desktop water material",
+            Resources.Load<Material>("KAVS_Water_Desktop") != null,
+            "matches Assets/Game/World/Water/Resources/KAVS_Water_Desktop.mat");
+
         TerrainChunkRegistryTest();
         TerrainMaterialMappingTest();
         TerrainStreamingTest();

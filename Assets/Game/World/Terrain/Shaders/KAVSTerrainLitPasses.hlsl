@@ -218,28 +218,35 @@ half3 KAVSSampleRockNormalWS(float3 p, half3 n)
 {
     float3 w = KAVSTerrainTriWeights(n);
     float3 s = step(0.0, (float3)n) * 2.0 - 1.0;
+    half3 result = normalize(n);
+
     if (w.y > 0.985)
     {
         half3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVY(p, s.y)), _NormalScale2);
-        return normalize(half3(ny.x, s.y * ny.z, -s.y * ny.y));
+        result = normalize(half3(ny.x, s.y * ny.z, -s.y * ny.y));
     }
-    if (w.x > 0.985)
+    else if (w.x > 0.985)
     {
         half3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVX(p, s.x)), _NormalScale2);
-        return normalize(half3(s.x * nx.z, -nx.y, s.x * nx.x));
+        result = normalize(half3(s.x * nx.z, -nx.y, s.x * nx.x));
     }
-    if (w.z > 0.985)
+    else if (w.z > 0.985)
     {
         half3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVZ(p, s.z)), _NormalScale2);
-        return normalize(half3(s.z * nz.x, nz.y, s.z * nz.z));
+        result = normalize(half3(s.z * nz.x, nz.y, s.z * nz.z));
     }
-    half3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVX(p, s.x)), _NormalScale2);
-    half3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVY(p, s.y)), _NormalScale2);
-    half3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVZ(p, s.z)), _NormalScale2);
-    half3 wx = half3(s.x * nx.z, -nx.y, s.x * nx.x);
-    half3 wy = half3(ny.x, s.y * ny.z, -s.y * ny.y);
-    half3 wz = half3(s.z * nz.x, nz.y, s.z * nz.z);
-    return normalize(wx * w.x + wy * w.y + wz * w.z);
+    else
+    {
+        half3 nx = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVX(p, s.x)), _NormalScale2);
+        half3 ny = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVY(p, s.y)), _NormalScale2);
+        half3 nz = UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal2, sampler_Normal0, KAVSTerrainRockUVZ(p, s.z)), _NormalScale2);
+        half3 wx = half3(s.x * nx.z, -nx.y, s.x * nx.x);
+        half3 wy = half3(ny.x, s.y * ny.z, -s.y * ny.y);
+        half3 wz = half3(s.z * nz.x, nz.y, s.z * nz.z);
+        result = normalize(wx * w.x + wy * w.y + wz * w.z);
+    }
+
+    return result;
 }
 
 half3 KAVSGetTerrainGeometricNormal(Varyings IN, half rockWeight)

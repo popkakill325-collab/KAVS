@@ -122,7 +122,7 @@ namespace KAVS.World
             public Terrain terrain;
             public TerrainCollider terrainCollider;
             public TerrainData terrainData;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             public double terrainStagingStartedAt;
 #endif
         }
@@ -135,7 +135,7 @@ namespace KAVS.World
             public void Dispose()
             {
                 using var disposeSample = DisposeTerrainJobBuffersMarker.Auto();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                 TerrainBufferDisposeCountCounter.Value++;
 #endif
                 if (heights.IsCreated) heights.Dispose();
@@ -160,7 +160,7 @@ namespace KAVS.World
             public bool retryAfterCleanup;
             public bool disposeAfterCleanup;
             public bool completionRecoveryExhaustedLogged;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             public double scheduledAt;
 #endif
         }
@@ -342,7 +342,7 @@ namespace KAVS.World
         static readonly ProfilerMarker DisposeTerrainJobBuffersMarker = new ProfilerMarker("KAVS.Terrain.DisposeBuffers");
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
         static readonly ProfilerMarker SampleTerrainPipelineCountersMarker = new ProfilerMarker("KAVS.Terrain.SamplePipelineCounters");
         static readonly ProfilerCounterValue<int> TerrainScheduleQueueDepthCounter = new ProfilerCounterValue<int>(
             ProfilerCategory.Scripts, "KAVS Terrain Schedule Queue", ProfilerMarkerDataUnit.Count,
@@ -605,7 +605,7 @@ namespace KAVS.World
             PumpRefreshWanted();
 
             applicationsThisFrame = 0;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             TerrainAlphamapBatchesPerFrameCounter.Value = 0;
             TerrainHeightmapSyncCallsPerFrameCounter.Value = 0;
 #endif
@@ -1256,10 +1256,10 @@ namespace KAVS.World
             (grass != null ? grass.PendingJobCount : 0);
 
         [System.Diagnostics.Conditional("UNITY_EDITOR")]
-        [System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        [System.Diagnostics.Conditional("UNITY_INCLUDE_INSTRUMENTATION")]
         void SampleTerrainPipelineCounters()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             using var sample = SampleTerrainPipelineCountersMarker.Auto();
             TerrainScheduleQueueDepthCounter.Value = Mathf.Max(0, queue.Count - queueHead);
             TerrainPendingJobsCounter.Value = pending.Count;
@@ -1305,19 +1305,19 @@ namespace KAVS.World
         }
 
         [System.Diagnostics.Conditional("UNITY_EDITOR")]
-        [System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        [System.Diagnostics.Conditional("UNITY_INCLUDE_INSTRUMENTATION")]
         void RecordTerrainRetry()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             TerrainRetryCountCounter.Value++;
 #endif
         }
 
         [System.Diagnostics.Conditional("UNITY_EDITOR")]
-        [System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        [System.Diagnostics.Conditional("UNITY_INCLUDE_INSTRUMENTATION")]
         void RecordTerrainStaleDrop()
         {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             TerrainStaleDropCountCounter.Value++;
 #endif
         }
@@ -1569,7 +1569,7 @@ namespace KAVS.World
         PendingJob Schedule(int2 coord)
         {
             using var scheduleSample = ScheduleTerrainMarker.Auto();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             double scheduledAt = Time.realtimeSinceStartupAsDouble;
 #endif
             int resolution = UnityTerrainHeightmapResolution;
@@ -1626,7 +1626,7 @@ namespace KAVS.World
                     buffers = buffers,
                     handle = alphaHandle
                 };
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                 pendingJob.scheduledAt = scheduledAt;
 #endif
                 return pendingJob;
@@ -1642,7 +1642,7 @@ namespace KAVS.World
                         handle = alphaScheduled ? alphaHandle : heightHandle,
                         retryAfterCleanup = true
                     };
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                     cleanupJob.scheduledAt = scheduledAt;
 #endif
 
@@ -1680,7 +1680,7 @@ namespace KAVS.World
                 // Terrain creation and height upload stay on the main thread. The larger
                 // control-map conversion/upload is moved into the budgeted apply queue below.
                 ch = RentChunk(j.coord);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                 ch.terrainStagingStartedAt = j.scheduledAt;
 #endif
                 if (ch.terrainData == null || ch.terrain == null)
@@ -1755,7 +1755,7 @@ namespace KAVS.World
                     ReturnTerrainJobBuffers(apply.buffers);
                     if (ch != null)
                     {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                         ch.terrainStagingStartedAt = 0.0;
 #endif
                         if (ch.terrainCollider != null)
@@ -1836,7 +1836,7 @@ namespace KAVS.World
                 if (!terrainHeightmapSyncSet.Remove(coord))
                 {
                     RecordTerrainStaleDrop();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                     ch.terrainStagingStartedAt = 0.0;
 #endif
                     // A stale queue entry must never retain or re-publish an already released chunk.
@@ -1851,7 +1851,7 @@ namespace KAVS.World
                 if (chunkRegistry.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
                 {
                     RecordTerrainStaleDrop();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                     ch.terrainStagingStartedAt = 0.0;
 #endif
                     if (ch.terrainCollider != null)
@@ -1872,7 +1872,7 @@ namespace KAVS.World
                 {
                     using (SyncHeightmapMarker.Auto())
                     {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                         TerrainHeightmapSyncCallsPerFrameCounter.Value++;
 #endif
                         ch.terrainData.SyncHeightmap();
@@ -1893,7 +1893,7 @@ namespace KAVS.World
 
                 // Publish only after heightmap and alphamap are complete. Chunks outside
                 // the visible radius stay inactive but resident in the prepared Terrain set.
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                 ch.terrainStagingStartedAt = 0.0;
 #endif
                 bool visible = D2(coord, lastCenter) <= visibleRadiusSquared;
@@ -1963,7 +1963,7 @@ namespace KAVS.World
                 }
             }
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
             TerrainAlphamapBatchesPerFrameCounter.Value++;
 #endif
             data.SetAlphamaps(0, apply.nextRow, alphamapScratch);
@@ -1984,7 +1984,7 @@ namespace KAVS.World
                     pooled.alpha0.Length == alphaResolution * alphaResolution &&
                     pooled.alpha1.Length == alphaResolution * alphaResolution)
                 {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                     TerrainBufferPoolReuseCountCounter.Value++;
 #endif
                     return pooled;
@@ -2005,7 +2005,7 @@ namespace KAVS.World
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
                 buffers.alpha1 = new NativeArray<float4>(
                     alphaLength, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+#if UNITY_EDITOR || UNITY_INCLUDE_INSTRUMENTATION
                 TerrainBufferAllocationCountCounter.Value++;
 #endif
                 return buffers;

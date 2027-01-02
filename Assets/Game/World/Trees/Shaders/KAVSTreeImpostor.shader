@@ -118,6 +118,7 @@ Shader "KAVS/World/Trees/Impostor"
             LODFadeCrossFade(input.positionCS);
             float2 uvA = input.uv.xy * _AtlasScale.xy;
             float2 uvB = input.uv.zw * _AtlasScale.xy;
+            dominant = uvA;
             // The view blend is non-zero only in a narrow angular window between atlas views.
             // Outside that window one view is exact, so perform only the single required texture fetch.
             if (input.blend <= 0.0)
