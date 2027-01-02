@@ -89,7 +89,8 @@ Shader "KAVS/World/Trees/Cards"
                 normalWS = KAVSTreeCanopyNormal(input.positionOS.xyz, input.crownVolume,
                                                 normalWS, _VolumeShading);
 
-            positionWS += SPWindOffset(positionWS, input.wind, _WindAmount);
+            float3 treeOriginWS = TransformObjectToWorld(float3(0, 0, 0));
+            positionWS += SPWindOffset(positionWS, input.wind, _WindAmount, treeOriginWS);
             if (card > 0.5)
             {
                 // every card shivers a little around its centre
