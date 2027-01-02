@@ -39,7 +39,7 @@ The GitHub issue search returned 9 open issues in the requested date range.
 |---|---|---|---|
 | #12 | Terrain refresh / grass release spikes | Both paths are now budgeted in current source: `PumpRefreshWanted` limits ring offsets and the active scan by time budget; `KavsGrass` queues releases and disposes one tile per frame. This does not prove runtime performance. | Compare current implementation with issue snapshot; require Unity Profiler evidence and repeated chunk-transition validation before closure. |
 | #13 | Mixed Terrain LOD / triangular mountain artifacts | **Publication-order mitigation added statically in audit branch.** Newly activated visible tiles are kept out of `drawHeightmap` until their center and adjacent `SetNeighbors` queue is drained. | Unity PlayMode validation on mountain silhouettes, all four edges, pooled reuse, rapid direction changes and long-distance LOD remains required. |
-| #26 | Physical tree fall and crown breakup | Current `ChoppableTree.Fall` is a Transform coroutine; `OnDepleted` disables the colliders. No Rigidbody is added to the falling tree. The trunk-only collider data already exists in `KAVSTreeInfo`. | Design a transient physical fall using the existing trunk capsules; keep leaves non-physical and preserve the current log/stump transfer and streamed-tree ownership. Requires Unity validation. |
+| #26 | Physical tree fall and crown breakup | **Physical fall implemented statically in audit branch.** A temporary Rigidbody drives the trunk-only capsule compound; the body is removed after settling and the existing spine/log/stump/crown transfer uses the resulting pose. Terrain collision and trunk colliders are retained while falling. | Unity PlayMode validation is required for impulse direction, ground contact, stump collision, streamed reuse and no Rigidbody/collider residue after pooling. |
 | #30 | One-sided trunk wind offset | **Fixed statically in audit branch.** Removed the +0.6 DC bias from trunk sway; sine frequency and 0.5 amplitude are retained. | Unity PlayMode visual check for all tree species/LODs remains required. |
 | #31 | Missing controllable tree wind in GameWorld | **Connected statically in audit branch.** `GameWorld.unity` now has one root `KAVS Global Wind` object with the `KAVSTreeWind` script and an inspector strength of 0.5. | Confirm scene deserialization, live direction/strength control and `OnDisable` reset in Unity. |
 | #32 | Shared wind phase in far impostor batches | **Fixed statically in audit branch.** `SPWindOffset` now accepts explicit world-space tree origin; individual cards pass their object origin and combined impostors pass their per-tree vertex pivot. | Unity PlayMode validation across near/far handoff and multiple trees in one far batch remains required. |
@@ -148,3 +148,27 @@ Static call-site review:
 - deactivation and recycle continue using the existing neighbor invalidation queue.
 
 Validation not performed: mountain-island PlayMode traversal, all four chunk edges, rapid reversals, pooled chunk reuse, and visual inspection for a temporary tile hole or seam. This issue remains open pending those tests.
+
+
+## Audit update — physical tree felling (#26)
+
+The previous fall path moved the root Transform in a coroutine and then used a mathematical ground-contact estimate. That path has been replaced in the audit branch:
+
+- `ChoppableTree.Fall` now creates a temporary Rigidbody only after the tree is felled.
+- The existing `KAVSTreeInfo` trunk-only capsule chain is synchronized and enabled for PhysX. The canopy remains render-only; no leaf/crown collision mesh was introduced.
+- A directional torque and a small horizontal impulse start the fall. The coroutine waits for actual collision contact and a settled velocity, with a bounded timeout.
+- The final world pose is sampled and passed to the existing spine-based `BreakAlongTrunk` / fallback `Break` path. Stump, logs, branch drops, crown burst and world-felled identity are retained.
+- The temporary body is stopped and removed before the original tree is shrunk/returned to the pool. The usual standing tree does not carry a permanent Rigidbody.
+- `KAVSTreeChunk.ApplyCollisionState` preserves trunk colliders only while `IsPhysicsFalling`; after physics settles the old pooling/collision path resumes.
+- `InfiniteTerrain.IsCollisionWanted` keeps the Terrain collider alive for chunks containing a felling tree until the felling lifecycle completes, even after the player leaves the normal collision radius.
+- The previous `Touches` / `Reach` transform-fall helpers were removed because the Rigidbody contacts the real Terrain collider.
+
+Audit-branch implementation commits:
+- `796d1a62dd23546d0af0e555086cf01c951c886c` — transient Rigidbody fall and final-pose log transfer.
+- `6de62bdef206070c195b42dd9804bc6be5741149` — separate active physics-fall state from the felling/pool lifetime.
+- `abac476ea209ba2b9e15fa43bbae8d3619f00903` — retain tree trunk collision during physical fall.
+- `345d49737e232f4ebd0a7d0631aa7c77e980ba98` — retain ground Terrain collision while a tree is physically falling.
+
+Remaining verification and data note:
+- Unity PlayMode has not been run here. Verify the direction/sign of rotation, trunk contact, stump interaction, no tunneling, and no leftover Rigidbody/colliders after pooling.
+- `TreeProfile.breakAngle` remains serialized but is no longer consumed by the physics-driven fall; it is a candidate legacy field. Do not remove until old profile assets, Tree Studio UI and external user-authored profiles are checked. `fallDuration` is still used as the minimum fall time.
