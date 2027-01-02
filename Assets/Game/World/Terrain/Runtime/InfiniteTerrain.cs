@@ -2155,13 +2155,8 @@ namespace KAVS.World
                         FinishPendingPropsCleanup(job);
                     }
                     else i++;
-
-                    applied++;
-                    applicationsThisFrame++;
-                    continue;
                 }
-
-                if (job.handle.IsCompleted)
+                else if (job.handle.IsCompleted)
                 {
                     bool completed;
                     using (CompletePropsJobMarker.Auto())
@@ -2174,11 +2169,15 @@ namespace KAVS.World
                         FinishProps(job);
                     }
                     else i++;
-
-                    applied++;
-                    applicationsThisFrame++;
                 }
-                else i++;
+                else
+                {
+                    i++;
+                    continue;
+                }
+
+                applied++;
+                applicationsThisFrame++;
             }
         }
 
@@ -2772,6 +2771,10 @@ namespace KAVS.World
                         }
                         else
                         {
+                            // ClearAll is terminal, so a later successful completion disposes
+                            // this record rather than queueing another generation pass.
+                            job.retryAfterCleanup = false;
+                            job.disposeAfterCleanup = true;
                             // Keep the original record and PropBuffers rooted in the active owner
                             // collection; never clear the set or Dispose memory still owned by a Job.
                             i++;
