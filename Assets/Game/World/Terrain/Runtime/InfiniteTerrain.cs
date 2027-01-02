@@ -1164,7 +1164,15 @@ namespace KAVS.World
 
         bool IsCollisionWanted(Chunk chunk, int2 visualCenter)
         {
-            if (!colliders || chunk == null || chunk.go == null || !chunk.go.activeSelf)
+            if (chunk == null || chunk.go == null || !chunk.go.activeSelf)
+                return false;
+
+            // A tree already in its physical fall must retain the ground collider until it
+            // settles and returns to the pool, even when the player leaves colliderRadius.
+            if (chunk.treeChunk != null && chunk.treeChunk.HasFellingTrees)
+                return true;
+
+            if (!colliders)
                 return false;
 
             double radiusSquared = colliderRadius * colliderRadius;
