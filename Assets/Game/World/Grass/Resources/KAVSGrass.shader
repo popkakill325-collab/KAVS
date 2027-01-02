@@ -236,7 +236,7 @@ Shader "KAVS/Grass"
             {
                 // Вдали травинки шире — меньше ряби и дыр при меньшем числе.
                 float widen = 1.0 + (1.0 / sqrt(keep) - 1.0) + smoothstep(12.0, 40.0, distanceXZ) * 0.6;
-                float taper = 1.0 - arc * 0.55;
+                float taper = 1.0 - arc * 0.50; // Keep a little more width through the upper blade.
                 float width = _Shape.y * g.width * widen * taper * step(0.001, alive);
                 positionWS = spine + right * (IN.positionOS.x * 0.5 * width);
 
