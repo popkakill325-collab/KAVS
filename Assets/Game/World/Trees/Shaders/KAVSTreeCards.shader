@@ -208,7 +208,7 @@ Shader "KAVS/World/Trees/Cards"
                     // Foliage normals are fully described by the card/canopy data; no bark-array fetch is needed.
                     float3 n = SurfaceNormal(input, float4(0, 0, 0, 0));
                     float3 albedo = SPToLinear(saturate(input.color.rgb * shade));
-                    color = SPToon(albedo, n, input.positionWS, input.color.a, true,
+                    color = SPToon(albedo, n, input.positionWS, input.positionCS, input.color.a, true,
                                    _ShadowStrength, _Translucency);
                 }
                 else if (_UseAuthoredBark > 0.5)

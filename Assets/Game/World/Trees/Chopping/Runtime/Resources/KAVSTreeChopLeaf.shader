@@ -85,7 +85,7 @@ Shader "KAVS/World/Trees/Chopping/Leaf"
                     float3 albedo = SRGBToLinear(srgb) * _Tint.rgb;
                 #endif
                 float3 n = normalize(input.normalWS) * IS_FRONT_VFACE(face, 1.0, -1.0);
-                float3 color = SPToon(albedo, n, input.positionWS, 1.0, true,
+                float3 color = SPToon(albedo, n, input.positionWS, input.positionCS, 1.0, true,
                                       _ShadowStrength, _Translucency);
                 return half4(MixFog(color, InitializeInputDataFog(float4(input.positionWS, 1), input.fog)), 1);
             }
