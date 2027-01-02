@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using KinematicCharacterController;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -10,7 +11,7 @@ using UnityEngine.Rendering;
 namespace KAVS.World
 {
     /// <summary>
-    /// GPU-инстансированная трава и цветы поверх Unity Terrain: пространственный ветер, примятые следы,
+    /// GPU-инстансированная трава и цветы поверх Unity Terrain: пространственный ветер, локальный контакт игрока,
     /// покос с отрастанием. Добавляется к InfiniteTerrain автоматически.
     /// </summary>
     [DisallowMultipleComponent]
@@ -35,6 +36,10 @@ namespace KAVS.World
         [Tooltip("Скорость смещения 3D шумового поля в мировых координатах за секунду.")]
         public Vector3 windScroll = new Vector3(0.75f, -0.1f, 0.25f);
 
+        [Header("Контакт с игроком")]
+        [Min(0.1f)] public float playerContactRadius = 0.8f;
+        [Range(0f, 1f)] public float playerContactStrength = 0.9f;
+
         [Header("Покос")]
         [Min(1f)] public float regrowDelay = 90f;
         [Min(1f)] public float regrowDuration = 60f;
@@ -42,12 +47,9 @@ namespace KAVS.World
         public bool debugMowKey = true;
 
         const int TilesPerChunk = 4;
-        const int TrailLength = 8;
         // A 75 m grass radius can intersect up to a 4x4 neighborhood of 64 m Terrain chunks.
         // Retain that full neighborhood so interleaved tile scheduling does not reread the same heightmaps.
         const int MaxCachedHeightmaps = 16;
-        const float TrailStep = 0.45f;
-        const float TrailLife = 2.5f;
 
         // Радиус (м) и доля плотности для пресетов графики 0..3.
         static readonly float[] PresetRadius = { 28f, 40f, 55f, 75f };
@@ -112,8 +114,9 @@ namespace KAVS.World
         int heightmapCacheClock;
         int cutRevision;
         readonly List<GrassCut> cuts = new List<GrassCut>(); // центры в XZ относительно позиции корня
-        readonly Vector4[] trail = new Vector4[TrailLength]; // xyz = точка, w = время
-        int trailHead;
+        Transform contactTarget;
+        KinematicCharacterMotor contactMotor;
+        Vector4 grassContact; // xyz = точка контакта в мире, w = сила (0 вне устойчивого контакта)
         Vector3 windOffset;
         int worldVersion = -1, preset = -1;
         Matrix4x4 worldMatrix;
@@ -132,7 +135,6 @@ namespace KAVS.World
             nearMesh = BuildBladeMesh(8, 4);
             farMesh = BuildBladeMesh(4, 3);
             flowerMesh = BuildFlowerMesh();
-            for (int i = 0; i < TrailLength; i++) trail[i] = new Vector4(0f, 0f, 0f, -100f);
         }
 
         void OnDisable()
@@ -205,7 +207,7 @@ namespace KAVS.World
 
             Unload(eye, terrain.chunkSize / TilesPerChunk, radius);
             PumpTileReleases();
-            UpdateTrail();
+            UpdatePlayerContact();
             UpdateMaterial(radius);
 
             if (debugMowKey && Debug.isDebugBuild && Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
@@ -710,19 +712,27 @@ namespace KAVS.World
             }
         }
 
-        void UpdateTrail()
+        void UpdatePlayerContact()
         {
-            if (terrain.target == null) return;
-            Vector3 p = terrain.target.position;
-            float ground = terrain.SampleHeight(p.x, p.z);
-            // Высоко над землёй (полёт, прыжок со скалы) траву не мнём.
-            if (p.y - ground > 2.6f) return;
-            p.y = ground;
-            float now = Time.time;
-            Vector4 last = trail[trailHead];
-            if (((Vector3)last - p).sqrMagnitude > TrailStep * TrailStep)
-                trailHead = (trailHead + 1) % TrailLength;
-            trail[trailHead] = new Vector4(p.x, p.y, p.z, now);
+            Transform target = terrain != null ? terrain.target : null;
+            if (target != contactTarget)
+            {
+                contactTarget = target;
+                contactMotor = target != null
+                    ? target.GetComponentInParent<KinematicCharacterMotor>()
+                    : null;
+            }
+
+            // No history: jump, fall, disabled motor or missing target removes contact this frame.
+            grassContact = Vector4.zero;
+            if (target == null || contactMotor == null || !contactMotor.enabled ||
+                contactMotor.Capsule == null || !contactMotor.GroundingStatus.IsStableOnGround)
+                return;
+
+            Vector3 position = target.position;
+            position.y = terrain.SampleHeight(position.x, position.z) + 0.05f;
+            grassContact = new Vector4(position.x, position.y, position.z,
+                Mathf.Clamp01(playerContactStrength));
         }
 
         static float SafeGroundMip(Texture texture)
@@ -746,12 +756,13 @@ namespace KAVS.World
             material.SetFloat("_GrassWindScale", windNoiseScale);
             material.SetFloat("_GrassWindStrength", windStrength);
             material.SetVector("_Shape", new Vector4(bladeHeight, bladeWidth, radius, 0f));
-            material.SetVector("_Regrow", new Vector4(regrowDelay, regrowDuration, TrailLife, 0f));
+            material.SetVector("_Regrow", new Vector4(regrowDelay, regrowDuration, 0f, 0f));
+            material.SetVector("_GrassContact", grassContact);
+            material.SetFloat("_GrassContactRadius", Mathf.Max(0.1f, playerContactRadius));
             // Это множители в линейном пространстве, поэтому SetVector без конвертации.
             material.SetVector("_RootTint", rootTint);
             material.SetVector("_TipTint", tipTint);
             material.SetVector("_SunTint", sunPatchTint);
-            material.SetVectorArray("_Trail", trail);
             Texture grass = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
             material.SetTexture("_GroundMap", grass);
             material.SetFloat("_GroundMip", SafeGroundMip(grass));
