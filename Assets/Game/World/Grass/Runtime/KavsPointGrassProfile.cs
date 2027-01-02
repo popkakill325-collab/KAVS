@@ -15,10 +15,22 @@ namespace KAVS.World
         public float[] meshDensityWeights = { 1f, 0.025f };
 
         [Header("Distribution")]
-        [Range(1f, 30f)] public float pointsPerSquareMetre = 10f;
-        [Range(0f, 0.95f)] public float densityCutoff = 0.25f;
+        [Range(1f, 30f)] public float pointsPerSquareMetre = 16f;
+        [Range(0f, 0.95f)] public float densityCutoff = 0.18f;
         [Range(0.5f, 1f)] public float minimumUpDot = 0.7f;
         public Vector2 lengthMapping = new Vector2(0.3104456f, 1f);
+
+        [Header("KAVS colour response")]
+        [ColorUsage(false, true)] public Color rootTint = new Color(0.48f, 0.67f, 0.32f, 1f);
+        [ColorUsage(false, true)] public Color tipTint = new Color(1.2f, 1.45f, 0.72f, 1f);
+        [ColorUsage(false, true)] public Color subsurfaceTint = new Color(0.22f, 0.40f, 0.14f, 1f);
+        [Range(1f, 2f)] public float topBrightness = 1.45f;
+        [Range(0f, 2f)] public float subsurfaceDistance = 0.85f;
+        [Range(0.5f, 4f)] public float subsurfacePower = 2f;
+
+        [Header("Distance coverage")]
+        [Range(0.6f, 0.95f)] public float lodFadeStart = 0.78f;
+        [Range(1f, 1.5f)] public float farBladeWidthScale = 1.14f;
 
         [Header("Vendor wind")]
         public float windScale = 0.25f;
