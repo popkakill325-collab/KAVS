@@ -28,8 +28,9 @@ Shader "KAVS/Grass"
         float _GrassWindScale;
         float _GrassWindStrength;
         float4 _Shape;       // x = высота, y = ширина, z = радиус
-        float4 _Regrow;      // x = пауза, y = отрастание, z = жизнь следа
-        float4 _Trail[8];    // xyz = точка, w = время
+        float4 _Regrow;      // x = пауза, y = отрастание
+        float4 _GrassContact; // xyz = grounded player contact in world space, w = strength
+        float _GrassContactRadius;
         half4 _RootTint, _TipTint, _SunTint;
         // Albedo-текстуры травы самого Terrain: младший mip = их средний цвет, без чтения на CPU.
         TEXTURE2D(_GroundMap);
@@ -200,23 +201,20 @@ Shader "KAVS/Grass"
             float3 right = float3(bc, 0.0, -bs);
             bend += forward * IN.extra.x;
 
-            // Следы: трава отклоняется от игрока и постепенно распрямляется.
-            float flatten = 0.0;
-            for (int i = 0; i < 8; i++)
+            // Point Grass model: one live world-space contact source with a radial falloff.
+            // No stored footprints or time-based trail; the field follows a grounded player.
+            if (!flower && _GrassContact.w > 0.001)
             {
-                float2 away = root.xz - _Trail[i].xz;
-                float distanceSq = dot(away, away);
-                if (distanceSq >= 0.7225 || abs(root.y - _Trail[i].y) > 1.5)
-                    continue;
+                float3 contactOffset = root - _GrassContact.xyz;
+                float contactDistance = length(contactOffset);
+                float contactRadius = max(_GrassContactRadius, 0.1);
+                float contactFalloff = 1.0 - smoothstep(0.0, contactRadius, contactDistance);
+                float contactForce = contactFalloff * saturate(_GrassContact.w);
+                float2 contactAway = contactOffset.xz;
+                float contactAwayLengthSq = dot(contactAway, contactAway);
 
-                float d = sqrt(distanceSq);
-                float fresh = saturate(1.0 - (_Time.y - _Trail[i].w) / _Regrow.z);
-                float force = saturate(1.0 - d / 0.85) * fresh;
-                if (force > flatten)
-                {
-                    flatten = force;
-                    bend = lerp(bend, away / max(d, 0.05) * 1.5, saturate(force * 1.6));
-                }
+                if (contactForce > 0.001 && contactAwayLengthSq > 1e-5)
+                    bend += contactAway * rsqrt(contactAwayLengthSq) * contactForce;
             }
 
             float bendLength = length(bend);
