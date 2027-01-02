@@ -55,6 +55,14 @@ No blanket deletion was made. Vendor package content, sample scenes, demo script
 - Several large runtime classes (notably `InfiniteTerrain`, `KAVSTreeChunk`, `TreeStudioWindow`) are large but have clear existing ownership boundaries. Splitting them solely by line count would increase coupling and is not justified by this audit.
 - This repository inspection is static. No local Unity Editor, scene import, Play Mode, PhysX, Burst, URP render or GPU performance validation is claimed.
 
+### Source scan notes
+
+- The project-owned C# source was inspected across runtime, editor and tool areas; no project-owned `TODO`, `FIXME` or `HACK` markers were found by the source scan.
+- Remaining TODO comments found in Point Grass Renderer belong to the isolated vendor source (density-aware point distribution, cache preparation and data packing). They are not KAVS-owned unfinished tasks and were not edited.
+- The Kinematic Character Controller Core contains upstream TODO comments about internal motor simplification and mass handling. The package is vendored; do not modify those without a separate upstream compatibility review.
+- Third-party Vefects and ShoreLine sources contain expected guarded edit-mode destruction and package diagnostics. No KAVS-specific dead-code removal was justified there.
+- The standalone FlowerForge scripts are not part of Unity's `Assets/` import tree. Their warning logs describe authoring/setup validation, not runtime KAVS diagnostics.
+
 ## Cleanup policy applied
 
 Only remove code/assets when both ownership and non-use are demonstrated, including serialized Unity references, Resources loading, reflection, editor menu entry points, build settings, package restore and external vendor obligations. Ambiguous candidates stay in place and are documented here.
