@@ -199,7 +199,7 @@ Shader "KAVS/World/Trees/Impostor"
                 float3 color;
                 if (data.b > 0.5)
                 {
-                    color = SPToon(albedo, n, input.positionWS, data.a, true,
+                    color = SPToon(albedo, n, input.positionWS, input.positionCS, data.a, true,
                                    _ShadowStrength, _Translucency);
                 }
                 else
