@@ -34,7 +34,9 @@ GameWorld содержит камеру, Terrain/world generator, свет, volu
 
 Ключевые файлы находятся в `Assets/Game/World/Terrain/`:
 
-- `InfiniteTerrain.cs` — стриминг Unity Terrain, чанки, коллайдеры и окружение.
+- `InfiniteTerrain.cs` — стриминг Unity Terrain, управление жизненным циклом чанков, коллайдеров и объектов окружения.
+- `TerrainOceanRuntime.cs` — владение ShoreLine `WaterSurface`, runtime-экземпляром материала воды и детерминированным профилем волн от seed.
+- `TerrainMaterialRuntime.cs` — создание, повторное использование и освобождение пяти runtime `TerrainLayer`, fallback diffuse-текстур, PBR mask maps и runtime-материала Terrain.
 - `WorldField.cs` и `WorldNoise.cs` — единое поле высот и шумовая модель.
 - `ChunkJobs.cs` — Jobs/Burst для heightmap, alphamap и геометрии окружения.
 - `TerrainPalette.cs` — палитра и фиксированный порядок пяти runtime слоёв.
