@@ -17,6 +17,65 @@ public static class Program
         if (!ok) fails++;
     }
 
+    static void TerrainChunkRegistryTest()
+    {
+        var registry = new TerrainChunkRegistry();
+        var firstCoord = new Unity.Mathematics.int2(2, -3);
+        var secondCoord = new Unity.Mathematics.int2(-4, 5);
+        var first = new InfiniteTerrain.Chunk { coord = firstCoord };
+        var second = new InfiniteTerrain.Chunk { coord = secondCoord };
+
+        registry.Publish(first);
+        bool lookupWorks = registry.Count == 1 &&
+                           registry.TryGetValue(firstCoord, out var found) &&
+                           ReferenceEquals(found, first);
+
+        registry.BeginActiveScan();
+        bool scanStarted = registry.IsActiveScanInProgress;
+        bool firstEntryVisited = registry.TryMoveNextActive(out var entry) &&
+                                 entry.Key.Equals(firstCoord) &&
+                                 ReferenceEquals(entry.Value, first);
+
+        bool publicationBlockedDuringScan = false;
+        try
+        {
+            registry.Publish(second);
+        }
+        catch (InvalidOperationException)
+        {
+            publicationBlockedDuringScan = true;
+        }
+
+        bool scanFinished = !registry.TryMoveNextActive(out _) &&
+                            !registry.IsActiveScanInProgress;
+        bool publicationAllowedAfterScan = false;
+        try
+        {
+            registry.Publish(second);
+            publicationAllowedAfterScan = registry.Count == 2;
+        }
+        catch (InvalidOperationException)
+        {
+            publicationAllowedAfterScan = false;
+        }
+
+        bool removedFirst = registry.Remove(firstCoord);
+        bool removedSecond = registry.Remove(secondCoord);
+        registry.ReturnPooled(second);
+        bool poolRoundTrip = registry.PoolCount == 1 &&
+                             registry.TryTakePooled(out var pooled) &&
+                             ReferenceEquals(pooled, second) &&
+                             registry.PoolCount == 0;
+
+        Check("resident chunk registry guards its multi-frame dictionary scan",
+            lookupWorks && scanStarted && firstEntryVisited &&
+            publicationBlockedDuringScan && scanFinished && publicationAllowedAfterScan &&
+            removedFirst && removedSecond,
+            "publication/removal is locked only while the active dictionary enumerator is alive");
+        Check("resident chunk registry preserves pooled chunk identity",
+            poolRoundTrip, "a retired chunk is returned and rented without replacement");
+    }
+
     static object Get(object instance, string name)
     {
         var field = instance.GetType().GetField(name, Flags);
@@ -163,7 +222,7 @@ public static class Program
 
     static void TreeRepresentationHysteresisTest()
     {
-        var active = (IDictionary)Get(terrain, "active");
+        var active = (IDictionary)Get(Get(terrain, "chunkRegistry"), "active");
         var coord = new Unity.Mathematics.int2(0, 0);
         if (!active.Contains(coord))
         {
@@ -218,7 +277,7 @@ public static class Program
 
     static void TreeRepresentationRefreshQueueTest()
     {
-        var active = (IDictionary)Get(terrain, "active");
+        var active = (IDictionary)Get(Get(terrain, "chunkRegistry"), "active");
         var coord = new Unity.Mathematics.int2(0, 0);
         if (!active.Contains(coord))
         {
@@ -367,7 +426,7 @@ public static class Program
         Check("Terrain staging pool respects the in-flight job limit",
             pooledTerrainBuffers <= terrain.maxTotalJobsInFlight,
             "pooled=" + pooledTerrainBuffers + " max jobs=" + terrain.maxTotalJobsInFlight);
-        var preparedActive = (IDictionary)Get(terrain, "active");
+        var preparedActive = (IDictionary)Get(Get(terrain, "chunkRegistry"), "active");
         var preparedChunk = preparedActive[new Unity.Mathematics.int2(6, 0)];
         var preparedObject = Get(preparedChunk, "go") as GameObject;
         var preparedData = Get(preparedChunk, "terrainData");
@@ -381,7 +440,7 @@ public static class Program
 
         target.transform.position = new Vector3(104f, 60f, 40f);
         bool movedAndSettled = Settle(900);
-        var movedActive = (IDictionary)Get(terrain, "active");
+        var movedActive = (IDictionary)Get(Get(terrain, "chunkRegistry"), "active");
         bool preparedTileReusedOnReveal = movedActive.Contains(new Unity.Mathematics.int2(6, 0)) &&
             ReferenceEquals(movedActive[new Unity.Mathematics.int2(6, 0)], preparedChunk) &&
             preparedObject != null && preparedObject.activeSelf;
@@ -399,7 +458,7 @@ public static class Program
         target.transform.position = new Vector3(40f, 60f, 40f);
         Settle(900);
 
-        var active = (IDictionary)Get(terrain, "active");
+        var active = (IDictionary)Get(Get(terrain, "chunkRegistry"), "active");
         int expectedVisibleTiles = 0;
         int expectedPreloadTiles = 0;
         int maximumRetainedTiles = 0;
@@ -612,6 +671,7 @@ public static class Program
 
     public static void Main()
     {
+        TerrainChunkRegistryTest();
         TerrainMaterialMappingTest();
         TerrainStreamingTest();
         Console.WriteLine(fails == 0 ? "ALL OK" : ("FAILED: " + fails));
