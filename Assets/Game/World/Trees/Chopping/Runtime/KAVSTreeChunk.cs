@@ -991,8 +991,8 @@ namespace KAVS.World.Trees.Chopping
             if (slot == null || !slot.published || slot.root == null || !slot.root.activeInHierarchy)
                 return;
 
-            bool enable = _collisionsEnabled && slot.published &&
-                          slot.choppable != null && slot.choppable.IsAlive;
+            bool enable = slot.published && slot.choppable != null &&
+                          (slot.choppable.IsFelling || (_collisionsEnabled && slot.choppable.IsAlive));
             var treeInfo = slot.root.GetComponent<KAVSTreeInfo>();
             if (treeInfo != null)
             {
