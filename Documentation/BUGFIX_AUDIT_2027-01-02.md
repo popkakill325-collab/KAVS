@@ -41,11 +41,11 @@ The GitHub issue search returned 9 open issues in the requested date range.
 | #13 | Mixed Terrain LOD / triangular mountain artifacts | Still a real publication-order risk: newly visible chunks are activated/rendered before the budgeted neighbor queue has completed `SetNeighbors`. | Add a publication/visibility gate around neighbor relinking and validate all four edges, pooled reuse and mountain silhouettes in PlayMode. |
 | #26 | Physical tree fall and crown breakup | Current `ChoppableTree.Fall` is a Transform coroutine; `OnDepleted` disables the colliders. No Rigidbody is added to the falling tree. The trunk-only collider data already exists in `KAVSTreeInfo`. | Design a transient physical fall using the existing trunk capsules; keep leaves non-physical and preserve the current log/stump transfer and streamed-tree ownership. Requires Unity validation. |
 | #30 | One-sided trunk wind offset | **Fixed statically in audit branch.** Removed the +0.6 DC bias from trunk sway; sine frequency and 0.5 amplitude are retained. | Unity PlayMode visual check for all tree species/LODs remains required. |
-| #31 | Missing controllable tree wind in GameWorld | Confirmed statically: `KAVSTreeWind` exists and Tree Studio demo build creates one, but `GameWorld.unity` has no serialized instance. Shader fallback masks the absence. | Add exactly one world-level wind owner to GameWorld and verify global wind enable/disable and inspector controls. |
+| #31 | Missing controllable tree wind in GameWorld | **Connected statically in audit branch.** `GameWorld.unity` now has one root `KAVS Global Wind` object with the `KAVSTreeWind` script and an inspector strength of 0.5. | Confirm scene deserialization, live direction/strength control and `OnDisable` reset in Unity. |
 | #32 | Shared wind phase in far impostor batches | **Fixed statically in audit branch.** `SPWindOffset` now accepts explicit world-space tree origin; individual cards pass their object origin and combined impostors pass their per-tree vertex pivot. | Unity PlayMode validation across near/far handoff and multiple trees in one far batch remains required. |
 | #33 | Unity Editor / EditMode CI coverage | Confirmed infrastructure gap: fast Harness compiles selected code against stubs; full Unity job is a manual Player build and does not report Editor tests. | Inspect test-framework package availability and CI licensing; add truthful Editor compile/EditMode gates without mislabeling skipped jobs as passes. |
 | #34 | Tree Studio Library / Active Set / Build workflow | Current code builds from `library.activeIds` via `TryGetActiveVariants`; no separate ad-hoc Build selection is present. Existing UI has a validation block but must communicate the preset → Active Set → Bake boundary more clearly. | Compare current UI/spec and clarify the single-source-of-truth flow; do not create a second conflicting selection model. |
-| #35 | Cleanup misses dependencies between candidate generations | Confirmed in `TreeKitBuilder.AnalyzeCleanup`: it excludes every candidate generation from the dependency-source scan, so candidate B referencing candidate A can be missed. | Rework dependency audit per generation (including other candidate generations) and recheck immediately before deletion. Add an Editor regression test if test infrastructure is available. |
+| #35 | Cleanup misses dependencies between candidate generations | **Fixed statically in audit branch.** Dependency scans now include other candidate generations as sources, while excluding internal references from the same generation. Two Editor regression tests cover B → A and same-generation-only references. | Run the Editor tests in Unity and verify that cleanup UI marks A protected when B references it; no generated assets were deleted. |
 
 ## Guardrails
 
@@ -90,3 +90,39 @@ Static invariants checked after the edits:
 - no wind strength, frequency, foliage density, geometry budget or LOD threshold was reduced.
 
 Validation not performed here: Unity shader compilation, PlayMode wind animation, and visual inspection of near/far transition. Issues #30 and #32 remain open pending that validation.
+
+
+## Audit update — Tree Studio dependency cleanup (#35)
+
+Changed in the audit branch:
+
+- `TreeKitBuilder.AnalyzeCleanup` now calls `FindReferencedCandidatePaths`.
+- The helper first collects dependencies from all non-candidate project assets, as before.
+- It then queries each candidate generation once and compares its dependency set against the assets of every other generation.
+- Dependencies within the same generation do not count as external; dependencies from generation B to generation A do.
+- `DeleteSafeGroups` still reruns `AnalyzeCleanup` immediately before deletion. No generated tree generation or asset was removed by this audit.
+
+Regression tests added under `Assets/Game/World/Trees/Editor/Tests/`:
+- `OtherCandidateGenerationProtectsReferencedAsset`
+- `ReferencesInsideSameGenerationDoNotProtectGeneration`
+
+The tests use temporary Mesh and Prefab assets under `Assets/__KAVSCleanupDependencyTests`, and remove that temporary folder in TearDown. Unity Test Framework is already present in `Packages/packages-lock.json`. These tests are authored but have **not** been run in Unity in this environment.
+
+Audit-branch implementation commits:
+- `6d1f2676583be0d2d1edcbe33bfdf9546a83847c` — initial cross-generation dependency detection.
+- `3fab0b508e7f5e12adda1a61b4ec8cc34144b8dc` — remove unused local from the helper.
+- `d52ba83318fb16c808eb5b93db97c398dccf35b3` — Editor test assembly.
+- `7caa1af881d7d47d42d18b9d884f22bad295eaca` — regression tests.
+- `fe1b6c12add3def6b4bc4f064289929e55bd2e0d`, `6e6c613276b42614736da2fbaefc60e886a9d254`, `4f7afe5568ba08fd8f3dc25b6c000cb51b88361e` — Unity metadata for test folder/assets.
+
+## Audit update — GameWorld global tree wind (#31)
+
+- Added one root object named `KAVS Global Wind` to `Assets/Game/Scenes/GameWorld.unity`.
+- The serialized script reference uses the verified `KAVSTreeWind.cs.meta` GUID `7e3d0525a1e3ff07d480cd77c58652b0`.
+- The object has a neutral world rotation (forward = +Z) and default strength 0.5, editable in the Inspector.
+- Static scene scan shows exactly one object name and one script GUID reference. No per-tree wind component or second runtime wind loop was introduced.
+
+Audit-branch commit:
+- `2faf9dfceb6992103cc446f37437763baabcb56f` — add GameWorld wind controller.
+
+Unity scene import and wind behavior are still unverified.
