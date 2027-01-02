@@ -244,30 +244,48 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 ### P2 — Укрепить тесты отказных переходов
 
 - [x] Для deterministic fault injection добавлены только test hooks в Harness JobHandle/Schedule stubs; production runtime не получил DI callbacks или универсальный framework.
+- [x] Harness injects JobHandle.Complete failures into Terrain Schedule rollback, PumpJobs, ClearAll and OnDisable, and Props PumpProps, ClearAll and OnDisable.
 - [x] Harness инжектирует отказ после успешного `heightJob.Schedule()` и до зависимого `alphaJob.Schedule()`; проверен выбор `heightHandle` как completion barrier.
 - [x] В существующей `PendingJob` добавлены `PendingCompletionCleanup`, счётчик recovery attempts и disposition-флаг. Отдельная cleanup queue, shadow pool и resource manager не добавлялись; при ошибке Complete запись остаётся в `pending` / `pendingSet`, а буферы не возвращаются в pool.
 - [x] Harness инжектирует исключения из `Complete()` в Schedule rollback, normal `PumpJobs`, `ClearAll(false)` и `OnDisable`; проверяется удержание владельца и recovery.
-- [x] Harness проверяет bounded recovery, отсутствие Return/Dispose до успешного Complete, возврат в pool после rebuild и Dispose после disable. Лимит в три попытки применяется к одному явному cleanup pass; после исчерпания автоматический per-frame retry прекращается, а новый явный ClearAll открывает следующий ограниченный recovery pass. Dispose intent от OnDisable не может быть понижен последующим ClearAll(false). **Остаётся открытым:** повторить fault-injection сценарии в Unity Play Mode с реальными Jobs/NativeArray safety checks.
+- [x] Harness verifies bounded recovery, no Return/Dispose before successful Complete, and exactly-once Props buffer disposition. Terrain rebuild returns safe buffers to its pool; Props ClearAll retains its existing dispose-on-clear policy. The three-attempt limit applies per explicit cleanup pass; later ClearAll opens a new bounded pass, and OnDisable disposal intent cannot be downgraded by ClearAll(false). **Still open:** repeat all fault-injection cases in Unity Play Mode with real Jobs/NativeArray safety checks.
 - [x] Проверить backing NativeArrays после recovery: переиспользование возможно только после успешного completion; при unresolved failure запись остаётся в pending owner и блокирует повторную аренду/обычный retry.
 - [x] Harness: stale coordinate как после Job completion (до создания Terrain), так и во время alphamap staging не публикуется и корректно возвращает staging.
 - [x] Harness: исключение после одного успешного alphamap batch освобождает буферы один раз и ставит coordinate на retry.
 - [x] Harness: ClearAll после 0/1/3 alphamap batches очищает staging sets/queues/chunks и возвращает один комплект буферов.
 - [x] Harness: ClearAll между alphamap completion и SyncHeightmap удаляет неготовый chunk и очищает sync queue/set.
 - [x] Harness: SyncHeightmap failure уничтожает неготовый chunk и ставит retry.
-- [ ] Повторить эти critical cases в Unity Play Mode с реальным TerrainData, Job System и NativeArray safety checks.
+- [ ] Повторить Terrain и Props critical cases в Unity Play Mode с реальными TerrainData, Job System и NativeArray safety checks.
 - [x] Harness: ClearAll/OnDisable при pending Job, partial alphamap apply и pending SyncHeightmap drains every owner/set/queue/head; buffers are disposed or returned once with no duplicate pool references.
 - [x] Harness: ClearAll during an active registry scan cancels the enumerator before resident dictionary mutation.
 - [x] Harness: after each abort/cleanup scenario all Terrain queue heads/sets/owners return to the expected empty state; a full subsequent stream also settles with resident chunks and no pending/staging work.
 
 ### P3 — Контракт владения и проектирование
 
-- [ ] Составить таблицу owner для каждого состояния: Job owner, apply record, sync queue, resident registry, pool, dispose/destroy; для неразрешённого completion указать тот же owner record со state `PendingCompletionCleanup` / `Faulted` и recovery-attempt counter.
-- [ ] Не создавать отдельный shadow pool/cleanup queue: fault state и recovery counter живут в существующей записи coord/buffers/handle и проходят через те же `PumpJobs` и `ClearAll` lifecycle paths.
-- [ ] Сделать transfer rules явными и проверяемыми; буфер/chunk должен переходить ровно в одного владельца. Dispose разрешён только после completion barrier; при полном disable после успешного Complete — Dispose, при rebuild — возврат в штатный pool согласно текущей политике.
-- [ ] Для неразрешимого handle определить конечный Development/Editor diagnostic path: координата, handle/state, recovery attempts и факт намеренно не выполненного Dispose из-за safety. Не скрывать такой случай в пуле и не допускать бесконечного retry.
-- [ ] Определить API coordinator ↔ candidate Pipeline: schedule coordinate, pump budget, receive ready/failure, cancel/clear.
-- [ ] Не менять высоты, палитру, seed determinism, чанки 64 m, heightmap 65², alphamap 128², density, LOD, culling или collider radius.
-- [ ] Вынести решение о классе на review: если граница не уменьшает зависимости и не улучшает fault isolation, оставить Pipeline внутри `InfiniteTerrain`.
+- [x] Составить и зафиксировать owner matrix для Terrain Jobs, PendingCompletionCleanup, alphamap apply, heightmap sync staging, resident registry, chunk pool, Terrain buffer pool, Props Jobs, published props/tree representation и Props buffer pool (таблица ниже).
+- [x] Не создавать отдельный shadow pool/cleanup queue: fault state и recovery counter живут в исходных `PendingJob` / `PendingProps`; обе системы используют свои существующие pending list/set и те же Pump/ClearAll lifecycle paths.
+- [x] Зафиксировать transfer rules: каждый Job record владеет своим набором NativeArrays до успешного Complete; затем buffers переходят в apply record / FinishProps / pool / Dispose ровно один раз. Alphamap apply владеет TerrainJobBuffers и staging chunk до окончания всех строк; sync queue владеет chunk после alpha upload; resident registry — единственный владелец опубликованного chunk.
+- [x] Для unresolved completion задан конечный путь: три попытки на один явный Pump/ClearAll pass, после exhaustion автоматический повтор прекращается; Dev/Editor error содержит coord, stage, attempts и факт retained buffers. Следующий явный ClearAll открывает новый ограниченный pass. Неуспешный handle не помещается в pool и не приводит к Dispose.
+- [x] Решение по coordinator/API: не добавлять новый Pipeline/coordinator class на текущем доказательном этапе. `InfiniteTerrain` сейчас совместно владеет world parameters, scheduling quotas, Terrain/Props queues, chunk registry, material setup, TreeKit/props publication and retries. Экстракция потребовала бы широкого mutable state/delegate API и добавила coupling вместо isolation. Сохранить `TerrainChunkRegistry` единственным отдельным владельцем resident dictionary/pool; вернуться к extraction только если P1/P5 Timeline/PlayMode покажут реально изолируемую границу.
+- [x] Зафиксировано сохранение высот, палитры, seed determinism, 64 m chunks, heightmap 65², alphamap 128², density, LOD, culling and collider radius: изменений этих параметров/алгоритмов в P1/P2 patch set не было.
+- [x] Решение о классе: пока оставить Pipeline в `InfiniteTerrain`; не дробить по queue/set/head и не вводить класс ради размера файла.
+
+| Состояние | Единственный владелец | Transfer / release rule |
+|---|---|---|
+| Terrain scheduled / unresolved Job | `pending` + `pendingSet` via `PendingJob` | Handle must Complete before buffer transfer. On failure retain same record in `PendingCompletionCleanup`. |
+| Terrain alphamap staging | `terrainAlphamapApplyQueue` + set via `PendingTerrainApply` | Owns chunk + TerrainJobBuffers until all rows uploaded or abort/cancel; then buffers return once and chunk is destroyed or moves to heightmap sync. |
+| Terrain heightmap sync | `terrainHeightmapSyncQueue` + set | Owns fully height/alpha prepared but unpublished chunk until SyncHeightmap success or destroy/retry. |
+| Resident Terrain chunk | `TerrainChunkRegistry.active` | Single authoritative owner after publish; removed before transfer to chunk pool/destroy. |
+| Reusable Terrain chunk | `TerrainChunkRegistry.pool` | Reused only after hidden/deactivated and neighbour links detached; disposed/destroyed on ClearAll. |
+| Reusable Terrain buffers | `terrainBufferPool` | Accepts buffers only after Job completion and CPU alpha copy has finished; disposed on ClearAll(true)/capacity mismatch. |
+| Props scheduled / unresolved Job | `propPending` + `propPendingSet` via `PendingProps` | Handle must Complete before FinishProps/Return/Dispose. On failure retain same owner record in `PendingCompletionCleanup`. |
+| Published props / trees | chunk-owned `propMesh` / `treeChunk` under `TerrainChunkRegistry.active` | Finished job copies CPU NativeArray output to mesh/tree staging; Props buffers release only after successful Complete. |
+| Reusable Props buffers | `propBufferPool` | Receives only completed job buffers; pool entries disposed during every ClearAll under current policy. |
+| Unresolved completion | original Terrain/Props Pending record | Retained and counted; never placed in pool or disposed while handle completion is unconfirmed. |
+
+**Ограничение проверки:** owner rules сейчас подтверждены static review и deterministic Harness faults. Unity Job System/NativeArray safety-check validation остаётся P2/P5 gate; Harness stubs do not model worker lifetime.
+
+
 
 ### P4 — Возможная реализация (только после P1–P3)
 

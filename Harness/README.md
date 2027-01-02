@@ -50,7 +50,7 @@ Relative arguments are resolved from the directory where the command is run. Gen
 ## Test coverage
 
 - CoreTest.cs: world-grid alignment, Terrain heightmap edge continuity and normalization, five-layer palette weights, material blending, all six user presets, and near/far tree render-mode generation.
-- IntegrationTest.cs: PC Terrain streaming, generated heightmaps, incremental 32-row/five-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, preload radius, radius cap, buffer reuse, and deterministic fault-injection coverage for Terrain schedule/completion cleanup, stale staging, partial alphamap upload, 0/1/3-batch ClearAll, and SyncHeightmap retry. The fault hooks are Harness-only; real Unity Jobs and TerrainData lifecycle validation remains a Play Mode requirement.
+- IntegrationTest.cs: PC Terrain streaming, generated heightmaps, incremental 32-row/five-layer alphamap uploads, budgeted per-tile LOD and neighbor refresh, preload radius, radius cap, buffer reuse, and deterministic fault-injection coverage for Terrain and Props schedule/completion cleanup, stale staging, partial alphamap upload, 0/1/3-batch ClearAll, SyncHeightmap retry, and post-abort settled streaming. The fault hooks are Harness-only; real Unity Jobs and TerrainData lifecycle validation remains a Play Mode requirement.
 
 ## Scope and limitations
 

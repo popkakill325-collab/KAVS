@@ -415,6 +415,40 @@ public static class Program
                !NativeArrayIsCreated(Get(buffers, "alpha1"));
     }
 
+    static bool PropBuffersAreCreated(object buffers)
+    {
+        if (buffers == null) return false;
+        string[] fields = { "vertices", "normals", "colors", "uvs", "indices", "info", "trees", "treeInfo", "felledIds" };
+        foreach (string field in fields)
+            if (!NativeArrayIsCreated(Get(buffers, field))) return false;
+        return true;
+    }
+
+    static bool PropBuffersAreDisposed(object buffers)
+    {
+        if (buffers == null) return false;
+        string[] fields = { "vertices", "normals", "colors", "uvs", "indices", "info", "trees", "treeInfo", "felledIds" };
+        foreach (string field in fields)
+            if (NativeArrayIsCreated(Get(buffers, field))) return false;
+        return true;
+    }
+
+    static void TrackPendingPropsJob(object job)
+    {
+        ((IList)Get(terrain, "propPending")).Add(job);
+        object pendingSet = Get(terrain, "propPendingSet");
+        object coord = Get(job, "coord");
+        var add = pendingSet.GetType().GetMethod("Add", new[] { coord.GetType() });
+        if (add == null) throw new Exception("propPendingSet does not expose Add for its coordinate type.");
+        add.Invoke(pendingSet, new[] { coord });
+    }
+
+    static void ResetPropsQueue()
+    {
+        ((IList)Get(terrain, "propQueue")).Clear();
+        Set(terrain, "propQueueHead", 0);
+    }
+
     static void TrackPendingTerrainJob(object job)
     {
         ((IList)Get(terrain, "pending")).Add(job);
@@ -635,6 +669,113 @@ public static class Program
         terrain.mainThreadWorkBudgetMilliseconds = milliseconds;
         Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
         TerrainData.SetAlphamapsTimeAdvanceSeconds = timeAdvancePerBatch;
+    }
+
+    static object CreatePendingPropsJob(Unity.Mathematics.int2 coord)
+    {
+        ResetPropsQueue();
+        Set(terrain, "lastCenter", coord);
+        object chunk = Call("RentChunk", coord);
+        var go = Get(chunk, "go") as GameObject;
+        if (go == null) throw new Exception("RentChunk did not create a GameObject.");
+        go.SetActive(true);
+
+        object registry = Get(terrain, "chunkRegistry");
+        registry.GetType().GetMethod("Publish", Flags).Invoke(registry, new[] { chunk });
+
+        object job = Call("ScheduleProps", chunk);
+        TrackPendingPropsJob(job);
+        return job;
+    }
+
+    static void PropsCompletionFailureRecoveryTest()
+    {
+        Call("OnEnable");
+        Call("ClearAll", true);
+        Call("Setup");
+        terrain.maxTotalJobsInFlight = 24;
+        ResetPropsQueue();
+
+        // Normal PumpProps completion failure must retain the exact record and NativeArrays.
+        object pumpFault = CreatePendingPropsJob(new Unity.Mathematics.int2(12, 4));
+        object pumpBuffers = Get(pumpFault, "buffers");
+        int poolBefore = Count(Get(terrain, "propBufferPool"));
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 1;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpProps");
+        Check("PumpProps retains PropBuffers and the owner record when Complete throws",
+            Count(Get(terrain, "propPending")) == 1 &&
+            CollectionContains(Get(terrain, "propPendingSet"), Get(pumpFault, "coord")) &&
+            Get(pumpFault, "state").ToString() == "PendingCompletionCleanup" &&
+            PropBuffersAreCreated(pumpBuffers) &&
+            Count(Get(terrain, "propBufferPool")) == poolBefore &&
+            !CollectionContains(Get(terrain, "propBufferPool"), pumpBuffers),
+            "failed completion kept the PropBuffers out of the reuse pool and preserved propPending ownership");
+
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpProps");
+        Check("PumpProps recovery returns Props buffers only after a successful Complete",
+            Count(Get(terrain, "propPending")) == 0 &&
+            !CollectionContains(Get(terrain, "propPendingSet"), Get(pumpFault, "coord")) &&
+            Count(Get(terrain, "propBufferPool")) == poolBefore + 1 &&
+            CollectionContains(Get(terrain, "propBufferPool"), pumpBuffers) &&
+            PropBuffersAreCreated(pumpBuffers) &&
+            CollectionContains(Get(terrain, "propQueue"), Get(pumpFault, "coord")),
+            "recovered buffers returned once and coordinate was re-queued for a fresh Props generation");
+
+        // ClearAll must retain Props owners through repeated Complete failure and dispose only
+        // after a later explicit cleanup pass can cross the completion barrier.
+        Call("ClearAll", true);
+        Call("Setup");
+        object clearFault = CreatePendingPropsJob(new Unity.Mathematics.int2(13, 4));
+        object clearBuffers = Get(clearFault, "buffers");
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 3;
+        Call("ClearAll", false);
+        Check("ClearAll(false) retains unresolved Props owner and live arrays",
+            Count(Get(terrain, "propPending")) == 1 &&
+            CollectionContains(Get(terrain, "propPendingSet"), Get(clearFault, "coord")) &&
+            Get(clearFault, "state").ToString() == "PendingCompletionCleanup" &&
+            (int)Get(clearFault, "completionRecoveryAttempts") == 3 &&
+            PropBuffersAreCreated(clearBuffers) &&
+            !CollectionContains(Get(terrain, "propBufferPool"), clearBuffers),
+            "bounded failures leave PendingProps as the sole live NativeArray owner");
+
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        Call("ClearAll", false);
+        Check("later ClearAll disposes Props arrays after completion instead of losing the owner",
+            Count(Get(terrain, "propPending")) == 0 &&
+            Count(Get(terrain, "propPendingSet")) == 0 &&
+            PropBuffersAreDisposed(clearBuffers) &&
+            Count(Get(terrain, "propBufferPool")) == 0,
+            "the prior ClearAll disposal intent survived; buffers disposed only after Complete succeeded");
+
+        // The disable path must keep the same disposition across a subsequent enable/rebuild.
+        Call("Setup");
+        object disableFault = CreatePendingPropsJob(new Unity.Mathematics.int2(14, 4));
+        object disableBuffers = Get(disableFault, "buffers");
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 3;
+        Call("OnDisable");
+        Check("OnDisable retains unresolved Props owner instead of disposing live arrays",
+            Count(Get(terrain, "propPending")) == 1 &&
+            CollectionContains(Get(terrain, "propPendingSet"), Get(disableFault, "coord")) &&
+            PropBuffersAreCreated(disableBuffers) &&
+            !CollectionContains(Get(terrain, "propBufferPool"), disableBuffers),
+            "failed OnDisable completion left its original PendingProps record and backing arrays intact");
+
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        Call("OnEnable");
+        Call("ClearAll", false);
+        Check("re-enabled ClearAll disposes Props arrays after recovering the retained owner",
+            Count(Get(terrain, "propPending")) == 0 &&
+            Count(Get(terrain, "propPendingSet")) == 0 &&
+            PropBuffersAreDisposed(disableBuffers) &&
+            Count(Get(terrain, "propBufferPool")) == 0,
+            "OnDisable dispose intent survived the next rebuild cleanup pass");
+
+        ResetPropsQueue();
+        Call("OnDisable");
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
     }
 
     static void TerrainStagingFailureAndClearTests()
@@ -1168,6 +1309,7 @@ public static class Program
 
         TerrainCompletionFailureRecoveryTest();
         TerrainStagingFailureAndClearTests();
+        PropsCompletionFailureRecoveryTest();
     }
 
     public static void Main()

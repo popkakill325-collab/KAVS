@@ -171,7 +171,20 @@ namespace KAVS.World
             public TerrainJobBuffers buffers;
             public int nextRow;
         }
-        sealed class PendingProps { public int2 coord; public int version; public bool individualTrees; public int felledTreeVersion; public JobHandle handle; public PropBuffers buffers; }
+        sealed class PendingProps
+        {
+            public int2 coord;
+            public int version;
+            public bool individualTrees;
+            public int felledTreeVersion;
+            public JobHandle handle;
+            public PropBuffers buffers;
+            public PendingJobState state;
+            public int completionRecoveryAttempts;
+            public bool retryAfterCleanup;
+            public bool disposeAfterCleanup;
+            public bool completionRecoveryExhaustedLogged;
+        }
 
         readonly TerrainChunkRegistry chunkRegistry = new TerrainChunkRegistry();
         readonly List<PendingJob> pending = new List<PendingJob>();
@@ -2012,6 +2025,70 @@ namespace KAVS.World
 
         // ---------- деревья, кусты, камни ----------
 
+        bool TryCompletePropsJob(PendingProps job, string phase)
+        {
+            if (job == null) return true;
+            if (job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit)
+            {
+                if (!job.completionRecoveryExhaustedLogged)
+                {
+                    job.completionRecoveryExhaustedLogged = true;
+                    Debug.LogError($"[KAVS] Props completion remains unresolved for chunk {job.coord.x},{job.coord.y} after {job.completionRecoveryAttempts} attempts during {phase}; PropBuffers remain owned and were not returned or disposed.", this);
+                }
+                return false;
+            }
+
+            try
+            {
+                job.handle.Complete();
+                return true;
+            }
+            catch (Exception exception)
+            {
+                bool firstFailure = job.state != PendingJobState.PendingCompletionCleanup;
+                job.state = PendingJobState.PendingCompletionCleanup;
+                job.retryAfterCleanup = true;
+                job.completionRecoveryAttempts++;
+                nextPropsApplyRetryTime = Time.unscaledTime + 1f;
+
+                bool exhausted = job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit;
+                if (firstFailure || exhausted)
+                {
+                    string outcome = exhausted
+                        ? "recovery attempts exhausted; buffers remain owned and were not released"
+                        : "retaining buffers and retrying the completion barrier";
+                    Debug.LogError($"[KAVS] Props JobHandle.Complete failed for chunk {job.coord.x},{job.coord.y} during {phase} (attempt {job.completionRecoveryAttempts}/{TerrainCompletionRecoveryAttemptLimit}); {outcome}.", this);
+                    Debug.LogException(exception, this);
+                }
+
+                if (exhausted)
+                    job.completionRecoveryExhaustedLogged = true;
+                return false;
+            }
+        }
+
+        void ReleasePendingPropsJobBuffers(PendingProps job)
+        {
+            if (job == null || job.buffers == null) return;
+
+            PropBuffers buffers = job.buffers;
+            if (job.disposeAfterCleanup)
+                buffers.Dispose();
+            else
+                ReturnPropBuffers(buffers);
+            job.buffers = null;
+        }
+
+        void FinishPendingPropsCleanup(PendingProps job)
+        {
+            if (job == null) return;
+            int2 coord = job.coord;
+            bool queueRetry = job.retryAfterCleanup && isActiveAndEnabled;
+            ReleasePendingPropsJobBuffers(job);
+            if (queueRetry)
+                QueueProps(coord);
+        }
+
         void PumpProps()
         {
             int maxProps = GetJobQuota(1);
@@ -2064,27 +2141,40 @@ namespace KAVS.World
                             applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24) &&
                             HasMainThreadWorkBudget();)
             {
-                var j = propPending[i];
-                if (j.handle.IsCompleted)
+                PendingProps job = propPending[i];
+                if (job.state == PendingJobState.PendingCompletionCleanup)
                 {
-                    propPending.RemoveAt(i);
-                    propPendingSet.Remove(j.coord);
-                    bool completed = false;
-                    try
+                    bool recovered;
+                    using (CompletePropsJobMarker.Auto())
+                        recovered = TryCompletePropsJob(job, "PumpProps cleanup recovery");
+
+                    if (recovered)
                     {
-                        using (CompletePropsJobMarker.Auto())
-                            j.handle.Complete();
-                        completed = true;
+                        propPending.RemoveAt(i);
+                        propPendingSet.Remove(job.coord);
+                        FinishPendingPropsCleanup(job);
                     }
-                    catch (Exception exception)
+                    else i++;
+
+                    applied++;
+                    applicationsThisFrame++;
+                    continue;
+                }
+
+                if (job.handle.IsCompleted)
+                {
+                    bool completed;
+                    using (CompletePropsJobMarker.Auto())
+                        completed = TryCompletePropsJob(job, "PumpProps completion");
+
+                    if (completed)
                     {
-                        ReturnPropBuffers(j.buffers);
-                        nextPropsApplyRetryTime = Time.unscaledTime + 1f;
-                        QueueProps(j.coord);
-                        Debug.LogError($"[KAVS] Props job failed for chunk {j.coord.x},{j.coord.y}; retrying.", this);
-                        Debug.LogException(exception, this);
+                        propPending.RemoveAt(i);
+                        propPendingSet.Remove(job.coord);
+                        FinishProps(job);
                     }
-                    if (completed) FinishProps(j);
+                    else i++;
+
                     applied++;
                     applicationsThisFrame++;
                 }
@@ -2103,51 +2193,51 @@ namespace KAVS.World
             int felledCount = felledTreeIdsSorted.Count;
             int felledCapacity = Mathf.NextPowerOfTwo(Mathf.Max(1, felledCount));
             var buf = RentPropBuffers(cap, treeCapacity, felledCapacity);
-            for (int i = 0; i < felledCount; i++)
-                buf.felledIds[i] = felledTreeIdsSorted[i];
-            var job = new BuildPropsJob
-            {
-                coord = ch.coord,
-                chunkSize = chunkSize,
-                cells = cells,
-                seed = seed,
-                treeDensity = treeDensity,
-                rockDensity = rockDensity,
-                makeTrees = trees,
-                makeRocks = rocks,
-                noiseP = noiseParams,
-                pal = paletteParams,
-                trees = buf.trees,
-                treeInfo = buf.treeInfo,
-                felledIds = buf.felledIds,
-                felledCount = felledCount,
-                vertices = buf.vertices,
-                normals = buf.normals,
-                colors = buf.colors,
-                uvs = buf.uvs,
-                indices = buf.indices,
-                info = buf.info
-            };
-            JobHandle handle = default;
-            bool scheduled = false;
             try
             {
-                handle = job.Schedule();
-                scheduled = true;
-                return new PendingProps { coord = ch.coord, version = ch.version, individualTrees = individualTrees, felledTreeVersion = felledTreeVersion, buffers = buf, handle = handle };
+                for (int i = 0; i < felledCount; i++)
+                    buf.felledIds[i] = felledTreeIdsSorted[i];
+                var job = new BuildPropsJob
+                {
+                    coord = ch.coord,
+                    chunkSize = chunkSize,
+                    cells = cells,
+                    seed = seed,
+                    treeDensity = treeDensity,
+                    rockDensity = rockDensity,
+                    makeTrees = trees,
+                    makeRocks = rocks,
+                    noiseP = noiseParams,
+                    pal = paletteParams,
+                    trees = buf.trees,
+                    treeInfo = buf.treeInfo,
+                    felledIds = buf.felledIds,
+                    felledCount = felledCount,
+                    vertices = buf.vertices,
+                    normals = buf.normals,
+                    colors = buf.colors,
+                    uvs = buf.uvs,
+                    indices = buf.indices,
+                    info = buf.info
+                };
+
+                // Allocate the owner record before scheduling so there is no allocation window
+                // after the Job has acquired the NativeArrays but before an owner can be returned.
+                var pendingJob = new PendingProps
+                {
+                    coord = ch.coord,
+                    version = ch.version,
+                    individualTrees = individualTrees,
+                    felledTreeVersion = felledTreeVersion,
+                    buffers = buf
+                };
+                pendingJob.handle = job.Schedule();
+                return pendingJob;
             }
             catch
             {
-                // The job owns these NativeArrays as soon as Schedule succeeds. Complete it
-                // before returning the buffers to the pool, even if the pending wrapper fails.
-                try
-                {
-                    if (scheduled) handle.Complete();
-                }
-                finally
-                {
-                    ReturnPropBuffers(buf);
-                }
+                // Schedule throws before returning a handle, so no JobHandle owns these arrays.
+                ReturnPropBuffers(buf);
                 throw;
             }
         }
@@ -2650,25 +2740,43 @@ namespace KAVS.World
 
                 using (ClearAllCompletePropsJobsMarker.Auto())
                 {
-                    for (int i = 0; i < propPending.Count; i++)
+                    for (int i = 0; i < propPending.Count;)
                     {
                         PendingProps job = propPending[i];
-                        try
+
+                        // ClearAll is a terminal disposition for pending Props jobs: completed
+                        // buffers are disposed, never returned to the Props reuse pool.
+                        if (job.state == PendingJobState.PendingCompletionCleanup &&
+                            job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit)
                         {
-                            job.handle.Complete();
+                            job.completionRecoveryAttempts = 0;
+                            job.completionRecoveryExhaustedLogged = false;
                         }
-                        catch (Exception exception)
+
+                        job.retryAfterCleanup = false;
+                        job.disposeAfterCleanup = true;
+
+                        bool completed = false;
+                        while (!completed &&
+                               job.completionRecoveryAttempts < TerrainCompletionRecoveryAttemptLimit)
                         {
-                            Debug.LogError($"[KAVS] Props job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
-                            Debug.LogException(exception, this);
+                            using (CompletePropsJobMarker.Auto())
+                                completed = TryCompletePropsJob(job, "ClearAll");
                         }
-                        finally
+
+                        if (completed)
                         {
-                            job.buffers.Dispose();
+                            propPending.RemoveAt(i);
+                            propPendingSet.Remove(job.coord);
+                            ReleasePendingPropsJobBuffers(job);
+                        }
+                        else
+                        {
+                            // Keep the original record and PropBuffers rooted in the active owner
+                            // collection; never clear the set or Dispose memory still owned by a Job.
+                            i++;
                         }
                     }
-                    propPending.Clear();
-                    propPendingSet.Clear();
                 }
             }
 
