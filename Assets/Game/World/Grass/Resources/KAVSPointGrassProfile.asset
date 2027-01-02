@@ -12,20 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a83f5c2d9e7b4a1f92d6c3e8b5017a44, type: 3}
   m_Name: KAVSPointGrassProfile
   m_EditorClassIdentifier: 
-  bladeMeshes:
-  - {fileID: -7426583211642308163, guid: 002bf449675252849a29782b177a97f2, type: 3}
-  bladeMaterials:
-  - {fileID: 2100000, guid: a6800ec55fd981a458a652a6c9eb55c1, type: 2}
-  meshDensityWeights:
-  - 1
-  pointsPerSquareMetre: 16
+  bladeMaterial: {fileID: 2100000, guid: f7bc96225726e0641a6653092cea035f, type: 2}
+  bladeWidthScale: 1.15
+  pointsPerSquareMetre: 64
   densityCutoff: 0.18
   minimumUpDot: 0.7
   lengthMapping: {x: 0.3104456, y: 1}
-  rootTint: {r: 0.48, g: 0.67, b: 0.32, a: 1}
-  tipTint: {r: 1.2, g: 1.45, b: 0.72, a: 1}
-  subsurfaceTint: {r: 0.22, g: 0.4, b: 0.14, a: 1}
-  topBrightness: 1.45
+  rootTint: {r: 0.1625, g: 0.65, b: 0.20983009, a: 1}
+  tipTint: {r: 0.37500006, g: 1, b: 0.25, a: 1}
+  subsurfaceTint: {r: 0.34210524, g: 0.5, b: 0.13157892, a: 1}
+  topBrightness: 1
   subsurfaceDistance: 0.85
   subsurfacePower: 2
   lodFadeStart: 0.78
