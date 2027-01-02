@@ -1,0 +1,14 @@
+{
+  "name": "KAVSTree.Editor.Tests",
+  "rootNamespace": "KAVS.World.Trees.Editor.Tests",
+  "references": [
+    "KAVSTrees.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}
