@@ -534,13 +534,8 @@ namespace KAVS.World.Trees.Editor
                     externalAssets.Add(normalized);
             }
 
-            var externallyReferenced = new HashSet<string>();
-            if (externalAssets.Count > 0)
-            {
-                // Recursive dependencies catch scene -> prefab -> mesh/material/texture references.
-                foreach (string dependency in AssetDatabase.GetDependencies(externalAssets.ToArray(), true))
-                    externallyReferenced.Add(NormalizePath(dependency));
-            }
+            HashSet<string> externallyReferenced =
+                FindReferencedCandidatePaths(candidatesByRoot, externalAssets);
 
             foreach (KeyValuePair<string, List<string>> group in candidatesByRoot)
             {
@@ -581,6 +576,74 @@ namespace KAVS.World.Trees.Editor
             report.safeGroups.Sort((a, c) => string.CompareOrdinal(a.root, c.root));
             report.protectedGroups.Sort((a, c) => string.CompareOrdinal(a.root, c.root));
             return report;
+        }
+
+        /// <summary>
+        /// Finds candidate assets with incoming dependencies from outside their own generation.
+        /// Other candidate generations are valid dependency sources too: excluding every candidate
+        /// at once can otherwise delete generation A while an unselected generation B still uses it.
+        /// </summary>
+        public static HashSet<string> FindReferencedCandidatePaths(
+            IDictionary<string, List<string>> candidatesByRoot, IList<string> externalAssets)
+        {
+            var referenced = new HashSet<string>(StringComparer.Ordinal);
+            if (candidatesByRoot == null || candidatesByRoot.Count == 0)
+                return referenced;
+
+            var externalDependencies = new HashSet<string>(StringComparer.Ordinal);
+            if (externalAssets != null && externalAssets.Count > 0)
+            {
+                foreach (string dependency in AssetDatabase.GetDependencies(externalAssets.ToArray(), true))
+                    externalDependencies.Add(NormalizePath(dependency));
+            }
+
+            // Query each candidate generation once, then compare its dependency set against
+            // every other generation. This keeps the scan bounded by the number of generations
+            // rather than rescanning the entire project once per candidate asset.
+            var dependenciesByRoot = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, List<string>> source in candidatesByRoot)
+            {
+                if (source.Value == null || source.Value.Count == 0)
+                {
+                    dependenciesByRoot[source.Key] = new HashSet<string>(StringComparer.Ordinal);
+                    continue;
+                }
+
+                var dependencies = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string dependency in AssetDatabase.GetDependencies(source.Value.ToArray(), true))
+                    dependencies.Add(NormalizePath(dependency));
+                dependenciesByRoot[source.Key] = dependencies;
+            }
+
+            foreach (KeyValuePair<string, List<string>> target in candidatesByRoot)
+            {
+                if (target.Value == null || target.Value.Count == 0)
+                    continue;
+
+                var targetPaths = new HashSet<string>(target.Value, StringComparer.Ordinal);
+                foreach (string candidate in target.Value)
+                {
+                    if (externalDependencies.Contains(candidate))
+                    {
+                        referenced.Add(candidate);
+                        continue;
+                    }
+
+                    foreach (KeyValuePair<string, HashSet<string>> source in dependenciesByRoot)
+                    {
+                        if (string.Equals(source.Key, target.Key, StringComparison.Ordinal))
+                            continue;
+
+                        if (source.Value.Contains(candidate))
+                        {
+                            referenced.Add(candidate);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return referenced;
         }
 
         /// <summary>
