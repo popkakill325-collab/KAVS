@@ -56,6 +56,8 @@ namespace KAVS.World
 
                 // Match the vendor Terrain path: blade length uses the cutoff-normalized grass mask.
                 float bladeLength = math.lerp(lengthMapping.x, lengthMapping.y, bladeMask);
+                // PG_VertexCommon.Mesh_UV feeds PG_SampleAlbedo.Ground_UV in the vendor graph.
+                // Match Unity Terrain sampling instead of passing raw metre coordinates.
                 float2 groundUv = new float2(position.x, position.z) /
                                   math.max(groundUvTileSize, new float2(0.001f)) +
                                   groundUvTileOffset;
