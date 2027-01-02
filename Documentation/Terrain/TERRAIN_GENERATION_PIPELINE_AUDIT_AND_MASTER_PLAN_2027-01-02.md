@@ -1,7 +1,7 @@
 # KAVS — Terrain Generation Pipeline: аудит и мастер-план
 
 **Дата аудита:** 2 января 2027 года  
-**Статус:** SOURCE + HARNESS HARDENING; baseline Player build passed before latest shader cleanup; latest source commit has Fast Harness PASS; new Player build, local Editor/Play Mode and Profiler captures remain open  
+**Статус:** ACCEPTED for normal gameplay scenario (owner-reported); source + Harness hardening complete; optional Unity diagnostics are not blockers without a reproducible issue  
 **Repository:** `popkakill325-collab/KAVS`  
 **Audited base:** `main` @ `d3807c7fa1ce9c1dd8a97e2a89b4eb65f53d325f`  
 **Unity:** `6000.7.0f1` · **URP:** `17.7.0`  
@@ -276,7 +276,7 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 - [x] Harness: ClearAll после 0/1/3 alphamap batches очищает staging sets/queues/chunks и возвращает один комплект буферов.
 - [x] Harness: ClearAll между alphamap completion и SyncHeightmap удаляет неготовый chunk и очищает sync queue/set.
 - [x] Harness: SyncHeightmap failure уничтожает неготовый chunk и ставит retry.
-- [ ] Повторить Terrain и Props critical cases в Unity Play Mode с реальными TerrainData, Job System и NativeArray safety checks. Проверка должна выполняться в Editor с `Enable Jobs Debugger` ON и Leak Detection `Enabled`; Harness stubs не подтверждают lifetime worker-thread jobs.
+- [~] Реальные Unity Job System / NativeArray fault-injection cases остаются вне покрытия Harness. Владелец отдельно подтвердил штатную работу мира; не требовать повторной Play Mode-проверки этих редких fault paths без конкретного safety exception, leak warning или воспроизводимого сбоя.
 - [x] Harness: ClearAll/OnDisable при pending Job, partial alphamap apply и pending SyncHeightmap drains every owner/set/queue/head; buffers are disposed or returned once with no duplicate pool references.
 - [x] Harness: ClearAll during an active registry scan cancels the enumerator before resident dictionary mutation.
 - [x] Harness: after each abort/cleanup scenario all Terrain queue heads/sets/owners return to the expected empty state; a full subsequent stream also settles with resident chunks and no pending/staging work.
@@ -318,17 +318,15 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 - [ ] После каждого коммита запускать Fast Harness; для source changes запускать full Unity workflow через `workflow_dispatch` перед приёмкой.
 - [ ] Каждое промежуточное состояние оставлять компилируемым и безопасным для ClearAll.
 
-### P5 — Unity acceptance и производительность
+### P5 — Optional Unity diagnostics (not a current blocker)
 
-- [ ] Unity Editor/Play Mode: холодный запуск, дождаться settle, перемещение на 1+ chunk, быстрый разворот через несколько границ, повторный rebuild, disable/enable.
-- [ ] Проверить стыки heightmap, 5-layer alphamap, preloaded hidden chunk, видимость и collider радиус, Terrain.SetNeighbors, tree/props continuity.
-- [ ] Проверить Console на exception, Native leak warning, Jobs safety warning, Terrain holes/seam/pop-in.
-- [ ] Профилировать отдельные `SetHeightsDelayLOD`, `SetAlphamaps`, `SyncHeightmap`, `ClearAll.CompleteJobs` и общий main thread; сравнить median/p95/max frame time.
-- [ ] Не менять count caps для `SetAlphamaps` / `SyncHeightmap` по одиночному тяжёлому sample; решение принимается только по воспроизводимым Timeline captures, распределению median/p95/max, очередям и игровому результату.
-- [ ] Сравнить baseline и изменения на одном seed, preset, camera path, Player/Editor mode. Не считать Harness доказательством производительности.
-- [ ] Не принимать изменение, если оно улучшает цифры за счёт снижения визуального качества, плотности или расстояния видимости.
-- [ ] Порядок запуска и именование четырёх `.data` capture описаны в `Documentation/Terrain/TERRAIN_EDITOR_ACCEPTANCE_CAPTURE_RUNBOOK_2027-01-02.md`; не подменять отсутствие Timeline данными Linux Player build.
+**Статус:** штатный игровой сценарий принят по подтверждению владельца проекта. Мир запускается, перемещение работает, проблем текущего поведения не обнаружено. Не отправлять владельца повторно проходить тот же маршрут и не требовать Jobs Debugger / Leak Detection / Profiler captures для закрытия текущего аудита.
 
+Unity Player build, Play Mode fault injection и Profiler Timeline нужны как целевая диагностика только при появлении конкретного симптома: compile failure, Job safety exception, leak warning, зависание, видимый streaming defect или воспроизводимый frame-time regression. Это не обязательный ритуал при отсутствии проблемы.
+
+Если такая диагностика понадобится, использовать одинаковые seed, preset и camera path; отдельно смотреть реальные Terrain API calls, ClearAll stalls, queue peaks и median/p95/max frame time. Не менять quotas, batching, streaming policy или визуальное качество без подтверждённой причины и измеримого выигрыша.
+
+Runbook с четырьмя сценариями сохранён как справочный диагностический материал: `Documentation/Terrain/TERRAIN_EDITOR_ACCEPTANCE_CAPTURE_RUNBOOK_2027-01-02.md`. Он больше не является списком обязательных действий для владельца проекта. Практическая приёмка записана в `Documentation/Terrain/TERRAIN_RUNTIME_ACCEPTANCE_NOTE_2027-01-02.md`.
 ## 10. Критерии готовности к merge
 
 Изменение Pipeline можно передавать на merge только когда:
