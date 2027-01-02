@@ -117,3 +117,17 @@ Asset Store listing указывает Point Grass Renderer 1.1.0 (послед�
 5. Снять Unity Profiler/Frame Debugger A/B на одном seed и camera path: `KAVS.PointGrass.ReadHeights`, `ReadAlphamaps`, `CopyTerrainInputs`, `PointGrassRenderer.ExternalBufferUpload`, `PointGrassRenderer.Draw`, Apply, Render Thread, GPU, triangles, vertices, draw submissions, allocations и ComputeBuffer memory.
 
 Текущая итерация не заявляет подтверждённый FPS/микрофриз fix до реального Unity Play Mode и Profiler capture. `GetHeights` / `GetAlphamaps`, managed-to-Native копирование и `ComputeBuffer.SetData` всё ещё выполняются на main thread; ограничение в один schedule и один apply за кадр уменьшает burstiness, но не гарантирует, что каждый отдельный вызов укладывается в бюджет.
+
+
+## Итерация 3 — процедурная трава PGDemo_Blade
+
+Эта итерация заменяет предыдущий mesh-пучок на тот же procedural Flat blade path, который поставщик использует в своём preset:
+
+- Активный режим — `BladeType.Flat`; геометрию создаёт `PointGrassCommon.GenerateGrassMeshes()`, а не FBX. Внешний KAVS API теперь передаёт один vendor `MeshPoint` buffer в `PointGrassRenderer` без mesh-splitting.
+- Активный исходный материал — `PGDemo_Blade.mat` (GUID `f7bc96225726e0641a6653092cea035f`). Shader Graph и исходный material asset не изменены; runtime создаёт копию и задаёт KAVS root/tip/subsurface цвета от базовых значений оригинального материала.
+- Плотность профиля увеличена с 16 до 64 кандидатов на м²; graphics multipliers остаются 0.5 / 0.7 / 1.0 / 1.15, то есть 32 / 44.8 / 64 / 73.6 точек/м² на полностью покрытой горизонтальной поверхности. Допустимый предел профиля — 96 точек/м².
+- Ширина задаётся как множитель исходного `_Width` материала. Начальное значение — 1.15× от штатной ширины `PGDemo_Blade`; distance coverage multiplier остаётся максимум 1.14×.
+- Исправлен слишком крупный positional jitter в Burst Job: прежние 0.012 UV означали смещение до ±0.384 м по каждой оси на 64-метровом Terrain chunk. Это превышало межточечное расстояние при целевой плотности и могло создавать скопления с оголёнными промежутками. Теперь perturbation уменьшена до 0.001 UV (до ±0.032 м по каждой оси).
+- KAVS продолжает фильтровать точки по GRAS alphamap и допустимому уклону. Если в Terrain GRAS-слое нарисованы реальные пустые участки, система по-прежнему оставляет их пустыми.
+
+**Не подтверждено:** Unity Editor compile, реальная плотность и перекрытие листьев под камерой GameWorld, поведение материала/ветра в URP 17.7, CPU/GPU время и память ComputeBuffer. Профиль 64/м² намеренно prioritizes сплошное покрытие; замеры и последующая оптимизация выполняются без снижения качества по умолчанию.
