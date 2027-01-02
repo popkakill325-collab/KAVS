@@ -23,6 +23,8 @@
 
 ## Аудиты и контрольные точки
 
+- [Аудит main: cleanup, legacy и документация, 2 Jan 2027](AUDIT_MAIN_CLEANUP_2027-01-02.md) — проверка дерева репозитория, Unity metadata, системных границ, legacy-кандидатов и ограничений безопасной очистки.
+
 - [Аудит основной ветки main, 29 Dec 2026](AUDIT_MAIN_2026-12-29.md) — актуальная проверка Git history, CI, Unity project settings, package lock, Unity metadata, документации и оставшихся runtime-проверок.
 - [Runtime и repository hygiene audit, 28 Dec 2026](AUDIT_RUNTIME_2026-12-28.md) — предыдущий подробный source audit; исторический снимок, не текущий HEAD.
 - [Исторический аудит удаления Starter Assets и KCC baseline, 27 Dec 2026](AUDIT_PLAYER_REMOVAL_KCC_2026-12-27.md) — исходная контрольная точка и последующие уточнения.
