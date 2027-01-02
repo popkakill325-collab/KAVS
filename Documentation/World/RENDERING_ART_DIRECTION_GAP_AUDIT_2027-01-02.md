@@ -10,7 +10,7 @@
 
 This is a running checklist of rendering and art-direction capabilities that KAVS already has, has only partially implemented, or does not yet have in its checked-in configuration. It is intended to prevent us from repeatedly overlooking major image-quality controls while iterating on individual materials.
 
-The target is not a generic post-processing stack. The target is a coherent, painterly, natural island image: lush readable foliage, soft contact with the ground, believable light passing through leaves, atmospheric depth, and restrained color separation.
+The target is not a generic post-processing stack. The target is a coherent, painterly, natural island image: lush readable foliage, soft contact with the ground, atmospheric depth, and restrained color separation. Rendering techniques must fit KAVS's own custom tree and foliage representation rather than assuming conventional translucent-leaf behavior.
 
 ## Status legend
 
@@ -30,29 +30,28 @@ The target is not a generic post-processing stack. The target is a coherent, pai
 | Basic color grading | Color Adjustments active; Contrast +10, Saturation +10, Post Exposure 0. |
 | Sky and atmospheric distance | Procedural watercolor sky and linear scene fog are configured. Fog starts at 260 m and ends at 900 m; Main Camera far clip is 1000 m. |
 | Realtime shadows | Main-light shadows, four cascades and soft shadows are supported in the PC URP asset. |
-| Screen-space ambient occlusion | `PC_Renderer` has an active `ScreenSpaceAmbientOcclusion` Renderer Feature, and `KAVS_GlobalVolumeProfile` now contains an active GTAO Volume Override (High quality; intensity 0.28; radius 0.24 m; direct-light strength 0.08; falloff 42 m; minimum radius 12 px). The matching asset is used by GameWorld and the PC URP asset. Actual rendering and visual acceptance still require Unity Editor / Play Mode verification. |
+| Screen-space ambient occlusion | `PC_Renderer` has an active `ScreenSpaceAmbientOcclusion` Renderer Feature, and `KAVS_GlobalVolumeProfile` now contains an active GTAO Volume Override (High quality; intensity 0.28; radius 0.24 m; direct-light strength 0.08; falloff 42 m; minimum radius 12 px). The matching asset is used by GameWorld and the PC URP asset. The user reported roughly 10 FPS lower in a forest after its introduction; GTAO is parked for now pending a controlled GPU-time comparison. |
 | Reflection-probe support | Reflection-probe blending, box projection and atlas support are enabled in the PC URP asset. This confirms pipeline support, not that every region has a correctly placed/baked probe. |
 | Water transmission | ShoreLine water shader has a stylized subsurface/crest-lighting term. The desktop water material sets `_SubsurfaceColor` with strength 0.50. |
-| Tree/grass light-through approximations | Tree shader has a leaf backlight term; grass shader has restrained directional transmission and local root AO. |
+| Tree/grass light-through approximations | Source-level backlight/transmission approximations exist in tree and grass shaders, but their visible value is not established for the current scene. A separate SSS-like experiment was reviewed and deferred; see `FOLIAGE_TRANSMISSION_EVALUATION_2027-01-02.md`. |
 | Local vegetation AO | Grass has analytical clump/root darkening. Tree cards and impostors use authored/geometric canopy AO data. |
 
 ## 2. Important gaps and partial systems
 
 ### A. Organic-material light transport
 
-**Status: Partial / approximation. Full SSS is not implemented in the inspected foliage shaders.**
+**Status: DEFERRED / no demonstrated value for the current KAVS tree architecture. Full SSS is not implemented, and the recent SSS-like experiment produced no noticeable visual difference in the user's scene.**
 
 Existing:
-- `KAVSTreeCommon.hlsl` adds a view/light-direction-dependent backlight contribution to leaves through the `SPToon` path.
-- `KAVSGrass.shader` adds a restrained directional transmission term near the blade tips.
+- Tree and grass shaders contain code-level backlight / transmission approximations.
 - The ShoreLine water shader has its own stylized subsurface-like lighting for wave crests and shallow water.
 
-Missing:
-- A material-thickness-driven subsurface model for foliage.
-- More convincing light transport through dense leaf clusters, with transmission shaped by thickness, orientation and light direction.
-- A consistent set of artist-facing controls shared by tree cards, impostors and grass.
+Evaluation outcome (2027-01-02): the experimental foliage-transmission pass was tested visually in the KAVS scene and the user saw no noticeable difference. It is considered useless for the current setup and is not approved for production. KAVS trees use a custom rendering approach with deliberately dense, fully filled stylized crowns; visibly transmitting light through the crown is not part of their intended appearance. Do not treat this as a defect that needs to be corrected.
 
-**Recommended direction:** build a controlled foliage-transmission model, not an expensive generic skin SSS system. Start with tree cards and compare front-lit, back-lit, dense overlapping and underside views. Keep the existing canopy volume shading and avoid a glowing/neon leaf rim. Make the impostor bake/runtime path reproduce the same light response closely enough to avoid LOD color pops.
+Missing (only if this ever becomes an explicit visual requirement):
+- A renderer architecture capable of expressing useful per-leaf thickness and transmission for the custom KAVS tree representation.
+
+**Decision:** do not continue SSS / foliage transmission work for the current tree system. Do not add shader complexity, thickness textures, transmission buffers, or extra render passes without a demonstrable visual target. Do not alter crown density, tree geometry, palette, or the custom tree architecture to accommodate this effect. Reconsider only after a future change establishes an actual need and a scene test shows a clear improvement. The experiment and rationale are recorded in `FOLIAGE_TRANSMISSION_EVALUATION_2027-01-02.md`.
 
 ### B. Dynamic indirect illumination / bounced light
 
@@ -144,8 +143,8 @@ These are not priorities for the regular gameplay camera. Depth of Field may be 
 
 | Priority | Work item | Expected visual improvement | Main risk / validation |
 |---:|---|---|---|
-| 1 | Visually accept the new GTAO integration and tune only if needed | Better grounding of grass, trunks, rocks and props without dirty foliage | Halos, dirty darkening, double AO, GPU cost |
-| 2 | Improve foliage transmission / SSS approximation | Leaves and grass feel less flat when back-lit | Glowing crowns, LOD mismatch, over-bright tips |
+| 1 | Revisit GTAO only after a controlled performance comparison (parked) | Decide whether its grounding benefit justifies the reported forest FPS cost | GPU frame time, 1% lows, dense-forest cost |
+| 2 | Foliage transmission / SSS — deferred; no demonstrated value for current tree architecture | No current target benefit established | Do not spend further work unless a future renderer change creates a clear need |
 | 3 | Establish a controlled color-grading workflow | More consistent painterly palette across biomes and lighting | Global grade hides incorrect materials |
 | 4 | Evaluate streamed-world indirect illumination | More natural light in shade and between objects | Bake/probe workflow, runtime memory, procedural terrain |
 | 5 | Evaluate spatial volumetric atmosphere | Forest depth, soft shafts, distance separation | Cost, noise, fog flattening the watercolor palette |
@@ -156,7 +155,7 @@ These are not priorities for the regular gameplay camera. Depth of Field may be 
 
 1. Preserve the existing painterly palette and material identity. Do not use global post-processing to hide a shader/material problem.
 2. Do not indiscriminately strengthen SSAO or realtime shadows. Dense foliage can turn into disconnected black layers.
-3. Foliage transmission should be broad and soft, not a sharp glowing rim. Test the underside and interior of dense crowns, not only isolated leaves.
+3. Do not add foliage transmission or SSS to the current custom tree system by default. The current crowns are deliberately dense and opaque in appearance; a technique without a visible target is not justified. Any future proposal must first demonstrate a meaningful result in KAVS's own renderer.
 4. Any new screen-space effect must have a fallback path and must be checked at the target QHD resolution.
 5. The world is streamed and partly procedural. Any GI, volumetric or reflection system must be evaluated against runtime generation and unloading, not only a static demo scene.
 6. Keep cinematic-only effects out of the default gameplay camera unless a deliberate art-direction decision is made.
@@ -167,7 +166,7 @@ These are not priorities for the regular gameplay camera. Depth of Field may be 
 This audit is a static repository inspection, not a rendered-image acceptance test. Before changing priorities, capture the same fixed GameWorld view and compare:
 
 - SSAO on/off, including a close foliage view, tree roots, rocks and terrain contact.
-- Tree and grass transmission in front-lit, back-lit and overcast lighting.
+- Tree and grass transmission only if the feature is reconsidered after a future renderer change; it is not an active validation task.
 - Cards versus impostors during LOD transition, including crown underside.
 - Water, wet ground and rough surfaces with their current reflection settings.
 - Near, middle and distant terrain under the current fog.
