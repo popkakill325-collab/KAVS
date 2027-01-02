@@ -25,10 +25,12 @@ namespace KAVS.World.Trees.Chopping
         private int _pendingLodOverride;
         private bool _hasRendererOverrides;
         private bool _isFelling;
+        private bool _isPhysicsFalling;
         private float _lastFallContactFixedTime = -100f;
 
         public bool WasFelled => _worldFelled;
         public bool IsFelling => _isFelling;
+        public bool IsPhysicsFalling => _isPhysicsFalling;
         public ulong WorldTreeId => _worldTreeId;
 
         /// <summary>Assigns stable world identity and pool callbacks before this instance can be chopped.</summary>
@@ -41,6 +43,7 @@ namespace KAVS.World.Trees.Chopping
             _hasWorldIdentity = true;
             _worldFelled = false;
             _isFelling = false;
+            _isPhysicsFalling = false;
             _onWorldTreeFelled = onFelled;
             _onWorldTreeReturned = onReturned;
             ResetTargetState();
@@ -283,6 +286,7 @@ namespace KAVS.World.Trees.Chopping
             body.centerOfMass = Vector3.up * (localHeight * 0.45f);
             body.useGravity = true;
             body.isKinematic = false;
+            _isPhysicsFalling = true;
             body.linearDamping = 0.2f;
             body.angularDamping = 1.1f;
             body.maxLinearVelocity = 8f;
@@ -349,6 +353,7 @@ namespace KAVS.World.Trees.Chopping
             body.useGravity = false;
             body.linearVelocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
+            _isPhysicsFalling = false;
 
             foreach (var collider in GetComponentsInChildren<Collider>(true))
                 collider.enabled = false;
