@@ -257,7 +257,7 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 - [ ] Повторить эти critical cases в Unity Play Mode с реальным TerrainData, Job System и NativeArray safety checks.
 - [x] Harness: ClearAll/OnDisable при pending Job, partial alphamap apply и pending SyncHeightmap drains every owner/set/queue/head; buffers are disposed or returned once with no duplicate pool references.
 - [x] Harness: ClearAll during an active registry scan cancels the enumerator before resident dictionary mutation.
-- [x] Harness: after each abort/cleanup scenario all Terrain queue heads/sets/owners return to the expected empty state; no stuck staging entry remains.
+- [x] Harness: after each abort/cleanup scenario all Terrain queue heads/sets/owners return to the expected empty state; a full subsequent stream also settles with resident chunks and no pending/staging work.
 
 ### P3 — Контракт владения и проектирование
 

@@ -843,6 +843,29 @@ public static class Program
 
         TerrainData.SetAlphamapsTimeAdvanceSeconds = 0f;
         terrain.mainThreadWorkBudgetMilliseconds = previousBudget;
+
+        // After all injected abort and teardown cases, the same runtime must stream again to a stable state.
+        Call("OnEnable");
+        bool resettled = Settle(900);
+        bool noRemainingSurfaceOrStagingWork =
+            Pending() == 0 &&
+            (int)Get(terrain, "queueHead") >= Count(Get(terrain, "queue")) &&
+            (int)Get(terrain, "propQueueHead") >= Count(Get(terrain, "propQueue")) &&
+            Count(Get(terrain, "terrainAlphamapApplyQueue")) == 0 &&
+            Count(Get(terrain, "terrainAlphamapApplySet")) == 0 &&
+            Count(Get(terrain, "terrainHeightmapSyncQueue")) == 0 &&
+            Count(Get(terrain, "terrainHeightmapSyncSet")) == 0 &&
+            Count(Get(terrain, "terrainNeighborRefreshQueue")) == 0 &&
+            Count(Get(terrain, "terrainLodRefreshQueue")) == 0 &&
+            ReadIntProperty(Get(terrain, "chunkRegistry"), "Count") > 0;
+        Check("Terrain runtime returns to a settled streamed world after all injected aborts",
+            resettled && noRemainingSurfaceOrStagingWork,
+            "resident chunks rebuilt; no pending jobs, surface/props work, alphamap or heightmap sync staging");
+
+        Call("OnDisable");
+        Check("final OnDisable after recovered streaming leaves every owner and pool clean",
+            TerrainQueuesAndOwnersAreReset(true),
+            "all queues/sets/heads and registry records cleared; no pooled duplicates or live Terrain buffers");
     }
 
     static void TerrainStreamingTest()
