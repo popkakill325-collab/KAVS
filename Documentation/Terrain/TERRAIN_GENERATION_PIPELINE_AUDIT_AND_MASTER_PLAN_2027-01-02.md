@@ -1,7 +1,7 @@
 # KAVS — Terrain Generation Pipeline: аудит и мастер-план
 
 **Дата аудита:** 2 января 2027 года  
-**Статус:** STATIC SOURCE AUDIT / MASTER PLAN — реализация Pipeline не менялась  
+**Статус:** SOURCE AUDIT + P1 DIAGNOSTICS — Editor/Development instrumentation added; generation behavior unchanged  
 **Repository:** `popkakill325-collab/KAVS`  
 **Audited base:** `main` @ `d3807c7fa1ce9c1dd8a97e2a89b4eb65f53d325f`  
 **Unity:** `6000.7.0f1` · **URP:** `17.7.0`  
@@ -222,11 +222,13 @@ Branches API на момент аудита вернул `protected: false`; req
 
 ### P1 — Диагностика, без изменения алгоритма
 
-- [ ] Добавить Profiler scopes для `ClearAll`, ожидания job completion в ClearAll, staging release/dispose и queue pump stages.
-- [ ] Добавить development counters: длина каждой очереди, активные pending Jobs, staged chunks, pool count, batches-per-frame, retries/stale drops, age старейшего staging entry.
-- [ ] Снимать `applicationsThisFrame` как telemetry без изменения его текущих точек инкремента/условий. Отдельными read-only counters учитывать количество `SetAlphamaps` batches и `SyncHeightmap` calls за кадр; не подключать эти значения к квотам на этапе диагностики.
+- [x] Добавлены Profiler scopes для `ClearAll`, completion Terrain/Props Jobs в ClearAll, staged chunk release, Terrain buffer pool release/return/dispose и трёх Terrain queue pump stages.
+- [x] Добавлены Editor/Development Profiler counters: schedule backlog, pending Terrain Jobs, alphamap queue, heightmap sync queue, staged chunks, Terrain buffer pool, total pending work, pending Props Jobs, `applicationsThisFrame`, per-frame `SetAlphamaps` / `SyncHeightmap` calls, retry/stale-drop totals и age старейшей staging-записи.
+- [x] `applicationsThisFrame` оставлен без изменения: все точки инкремента и условия бюджетирования сохранены. Новые counters независимы от квот и scheduling.
 - [ ] Снять исходный CPU Timeline в Unity Editor/Player при холодной загрузке, перемещении через границу чанка, rebuild и disable с незавершёнными Jobs.
 - [ ] Сохранить seed, view distance, graphics preset, camera path и build type для повторяемого A/B.
+
+**Instrumentation notes:** Counters and lifetime timestamps are compiled only in Editor/Development builds and are published under the Scripts profiler category. Per-frame batch/sync counters reset at the start of `LateUpdate`; queue-depth and lifetime gauges are sampled after the pumps. The oldest staging age begins at Terrain job scheduling and follows the chunk through alphamap apply and heightmap sync. No queue, budget, quota, scheduling order or `applicationsThisFrame` semantics are changed. Select these counters from the Profiler Module Editor's User counters after recording a Development capture.
 
 ### P2 — Укрепить тесты отказных переходов
 
@@ -294,5 +296,7 @@ Branches API на момент аудита вернул `protected: false`; req
 - [JobHandle.IsCompleted](https://docs.unity.com/en-us/engine/6000.7/script-reference/unity/jobs/jobhandle/iscompleted) и [JobHandle.Complete](https://docs.unity.com/en-us/engine/6000.7/script-reference/unity/jobs/jobhandle/complete) — проверка completion и завершение handle/dependencies перед безопасным обращением к результатам.
 - [Job dependencies](https://docs.unity.com/en-us/engine/6000.7/manual/scripting/programming-distribute-work-threads/job-system/job-dependencies) и [NativeContainer safety](https://docs.unity.com/en-us/engine/6000.7/manual/scripting/programming-distribute-work-threads/job-system/thread-safe-types/native-container) — зависимость producer/consumer jobs и ограничения доступа к NativeContainers.
 - [Allocator overview](https://docs.unity.com/en-us/engine/6000.7/manual/analysis/performance-memory/collections/allocation/allocator-overview) — отличие TempJob/Persistent и временные ограничения allocator.
+- [ProfilerMarker](https://docs.unity.com/en-us/engine/6000.7/script-reference/unity/profiling/profilermarker) — named CPU samples and scoped profiling markers.
+- [Adding profiling information to your code](https://docs.unity.com/en-us/engine/6000.7/manual/analysis/profiler/customizing/adding-information-code/intro) and [visualizing custom profiler counters](https://docs.unity.com/en-us/engine/6000.7/manual/analysis/profiler/customizing/adding-information-code/creating-custom-counters) — development counters and the Profiler Module Editor's User counter list.
 
 Эти ссылки относятся к Unity 6000.7. Фактический package lock KAVS указан в разделе 2; не обновлять пакеты в рамках этого audit-документа.

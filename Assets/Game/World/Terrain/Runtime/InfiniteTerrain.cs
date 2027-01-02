@@ -122,6 +122,9 @@ namespace KAVS.World
             public Terrain terrain;
             public TerrainCollider terrainCollider;
             public TerrainData terrainData;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            public double terrainStagingStartedAt;
+#endif
         }
         sealed class TerrainJobBuffers
         {
@@ -131,6 +134,7 @@ namespace KAVS.World
 
             public void Dispose()
             {
+                using var disposeSample = DisposeTerrainJobBuffersMarker.Auto();
                 if (heights.IsCreated) heights.Dispose();
                 if (alpha0.IsCreated) alpha0.Dispose();
                 if (alpha1.IsCreated) alpha1.Dispose();
@@ -142,6 +146,9 @@ namespace KAVS.World
             public int2 coord;
             public JobHandle handle;
             public TerrainJobBuffers buffers;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            public double scheduledAt;
+#endif
         }
         sealed class PendingTerrainApply
         {
@@ -293,7 +300,62 @@ namespace KAVS.World
         static readonly ProfilerMarker SyncHeightmapMarker = new ProfilerMarker("KAVS.Terrain.SyncHeightmap");
         static readonly ProfilerMarker UpdateColliderMarker = new ProfilerMarker("KAVS.Terrain.UpdateCollider");
         static readonly ProfilerMarker SetAlphamapsMarker = new ProfilerMarker("KAVS.Terrain.SetAlphamaps");
+        static readonly ProfilerMarker PumpJobsMarker = new ProfilerMarker("KAVS.Terrain.PumpJobs");
+        static readonly ProfilerMarker PumpTerrainAlphamapApplyMarker = new ProfilerMarker("KAVS.Terrain.PumpAlphamapApply");
+        static readonly ProfilerMarker PumpTerrainHeightmapSyncMarker = new ProfilerMarker("KAVS.Terrain.PumpHeightmapSync");
+        static readonly ProfilerMarker ClearAllMarker = new ProfilerMarker("KAVS.Terrain.ClearAll");
+        static readonly ProfilerMarker ClearAllCompleteTerrainJobsMarker = new ProfilerMarker("KAVS.Terrain.ClearAll.CompleteTerrainJobs");
+        static readonly ProfilerMarker ClearAllCompletePropsJobsMarker = new ProfilerMarker("KAVS.Props.ClearAll.CompleteJobs");
+        static readonly ProfilerMarker ClearAllStagingReleaseMarker = new ProfilerMarker("KAVS.Terrain.ClearAll.StagingRelease");
+        static readonly ProfilerMarker ClearAllTerrainBufferPoolReleaseMarker = new ProfilerMarker("KAVS.Terrain.ClearAll.BufferPoolRelease");
+        static readonly ProfilerMarker ReturnTerrainJobBuffersMarker = new ProfilerMarker("KAVS.Terrain.ReturnBuffers");
+        static readonly ProfilerMarker DisposeTerrainJobBuffersMarker = new ProfilerMarker("KAVS.Terrain.DisposeBuffers");
         static readonly ProfilerMarker FinishPropsMarker = new ProfilerMarker("KAVS.Props.Finish");
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        static readonly ProfilerCounterValue<int> TerrainScheduleQueueDepthCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Schedule Queue", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainPendingJobsCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Pending Jobs", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainAlphamapQueueDepthCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Alphamap Queue", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainHeightmapSyncQueueDepthCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Heightmap Sync Queue", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainStagedChunksCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Staged Chunks", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainBufferPoolCountCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Buffer Pool", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> PipelineTotalPendingWorkCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Pipeline Total Pending Work", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> PipelinePendingPropsJobsCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Pipeline Pending Props Jobs", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> PipelineApplicationsThisFrameCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Pipeline Applications This Frame", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainAlphamapBatchesPerFrameCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Alphamap Batches Per Frame", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainHeightmapSyncCallsPerFrameCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain SyncHeightmap Calls Per Frame", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainRetryCountCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Retry Count", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<int> TerrainStaleDropCountCounter = new ProfilerCounterValue<int>(
+            ProfilerCategory.Scripts, "KAVS Terrain Stale Drop Count", ProfilerMarkerDataUnit.Count,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+        static readonly ProfilerCounterValue<long> TerrainOldestStagingAgeCounter = new ProfilerCounterValue<long>(
+            ProfilerCategory.Scripts, "KAVS Terrain Oldest Staging Age", ProfilerMarkerDataUnit.TimeNanoseconds,
+            ProfilerCounterOptions.FlushOnEndOfFrame);
+#endif
         static readonly ProfilerMarker ClearPropsMarker = new ProfilerMarker("KAVS.Props.Clear");
         static readonly ProfilerMarker CreatePropsObjectMarker = new ProfilerMarker("KAVS.Props.CreateObject");
         static readonly ProfilerMarker UploadPropsMeshMarker = new ProfilerMarker("KAVS.Props.UploadMesh");
@@ -503,6 +565,10 @@ namespace KAVS.World
             PumpRefreshWanted();
 
             applicationsThisFrame = 0;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            TerrainAlphamapBatchesPerFrameCounter.Value = 0;
+            TerrainHeightmapSyncCallsPerFrameCounter.Value = 0;
+#endif
             jobsScheduledThisFrame = false;
             switch (pumpRotation)
             {
@@ -531,6 +597,7 @@ namespace KAVS.World
             FlushTerrainNeighborRefreshQueue();
             PumpGrass();
             PumpTreeSpawnQueue();
+            SampleTerrainPipelineCounters();
 
             pumpRotation = (pumpRotation + 1) % 2;
             jobBudgetRotation = (jobBudgetRotation + 1) % 2;
@@ -1148,6 +1215,72 @@ namespace KAVS.World
             pending.Count + propPending.Count + PendingTerrainAlphamapApplies + PendingTerrainHeightmapSyncs +
             (grass != null ? grass.PendingJobCount : 0);
 
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        [System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        void SampleTerrainPipelineCounters()
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            TerrainScheduleQueueDepthCounter.Value = Mathf.Max(0, queue.Count - queueHead);
+            TerrainPendingJobsCounter.Value = pending.Count;
+            TerrainAlphamapQueueDepthCounter.Value = PendingTerrainAlphamapApplies;
+            TerrainHeightmapSyncQueueDepthCounter.Value = PendingTerrainHeightmapSyncs;
+            TerrainStagedChunksCounter.Value = PendingTerrainAlphamapApplies + PendingTerrainHeightmapSyncs;
+            TerrainBufferPoolCountCounter.Value = terrainBufferPool.Count;
+            PipelineTotalPendingWorkCounter.Value = TotalPendingJobs;
+            PipelinePendingPropsJobsCounter.Value = propPending.Count;
+            PipelineApplicationsThisFrameCounter.Value = applicationsThisFrame;
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            double oldestStartedAt = double.MaxValue;
+            for (int i = 0; i < pending.Count; i++)
+            {
+                PendingJob job = pending[i];
+                if (job != null && job.scheduledAt > 0.0 && job.scheduledAt < oldestStartedAt)
+                    oldestStartedAt = job.scheduledAt;
+            }
+
+            for (int i = terrainAlphamapApplyHead; i < terrainAlphamapApplyQueue.Count; i++)
+            {
+                PendingTerrainApply apply = terrainAlphamapApplyQueue[i];
+                double startedAt = apply != null && apply.chunk != null
+                    ? apply.chunk.terrainStagingStartedAt
+                    : 0.0;
+                if (startedAt > 0.0 && startedAt < oldestStartedAt)
+                    oldestStartedAt = startedAt;
+            }
+
+            for (int i = terrainHeightmapSyncHead; i < terrainHeightmapSyncQueue.Count; i++)
+            {
+                Chunk chunk = terrainHeightmapSyncQueue[i];
+                double startedAt = chunk != null ? chunk.terrainStagingStartedAt : 0.0;
+                if (startedAt > 0.0 && startedAt < oldestStartedAt)
+                    oldestStartedAt = startedAt;
+            }
+
+            TerrainOldestStagingAgeCounter.Value = oldestStartedAt < double.MaxValue
+                ? (long)Math.Max(0.0, (now - oldestStartedAt) * 1_000_000_000.0)
+                : 0L;
+#endif
+        }
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        [System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        void RecordTerrainRetry()
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            TerrainRetryCountCounter.Value++;
+#endif
+        }
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        [System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        void RecordTerrainStaleDrop()
+        {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            TerrainStaleDropCountCounter.Value++;
+#endif
+        }
+
         void DeferScheduleRetry(string system, Exception exception)
         {
             nextScheduleRetryTime = Time.unscaledTime + 1f;
@@ -1206,6 +1339,7 @@ namespace KAVS.World
 
         void PumpJobs()
         {
+            using var pumpSample = PumpJobsMarker.Auto();
             int scheduleQuota = GetJobQuota(0);
             while (Time.unscaledTime >= nextScheduleRetryTime &&
                    HasMainThreadWorkBudget() &&
@@ -1227,6 +1361,7 @@ namespace KAVS.World
                 }
                 catch (Exception exception)
                 {
+                    RecordTerrainRetry();
                     DeferScheduleRetry("Terrain chunk", exception);
                     break;
                 }
@@ -1257,6 +1392,7 @@ namespace KAVS.World
                     }
                     catch (Exception exception)
                     {
+                        RecordTerrainRetry();
                         ReturnTerrainJobBuffers(job.buffers);
                         nextScheduleRetryTime = Time.unscaledTime + 1f;
                         QueueTerrain(job.coord);
@@ -1305,6 +1441,9 @@ namespace KAVS.World
         PendingJob Schedule(int2 coord)
         {
             using var scheduleSample = ScheduleTerrainMarker.Auto();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            double scheduledAt = Time.realtimeSinceStartupAsDouble;
+#endif
             int resolution = UnityTerrainHeightmapResolution;
             int alphaRes = GetTerrainAlphamapResolution();
             int terrainStep = chunkSizeUnits / (resolution - 1);
@@ -1353,12 +1492,16 @@ namespace KAVS.World
                 alphaHandle = alphaJob.Schedule(alpha0.Length, 64, heightHandle);
                 alphaScheduled = true;
 
-                return new PendingJob
+                var pendingJob = new PendingJob
                 {
                     coord = coord,
                     buffers = buffers,
                     handle = alphaHandle
                 };
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                pendingJob.scheduledAt = scheduledAt;
+#endif
+                return pendingJob;
             }
             catch
             {
@@ -1386,6 +1529,7 @@ namespace KAVS.World
                          !chunkRegistry.ContainsKey(j.coord);
             if (!valid)
             {
+                RecordTerrainStaleDrop();
                 ReturnTerrainJobBuffers(j.buffers);
                 return;
             }
@@ -1397,6 +1541,9 @@ namespace KAVS.World
                 // Terrain creation and height upload stay on the main thread. The larger
                 // control-map conversion/upload is moved into the budgeted apply queue below.
                 ch = RentChunk(j.coord);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                ch.terrainStagingStartedAt = j.scheduledAt;
+#endif
                 if (ch.terrainData == null || ch.terrain == null)
                     throw new InvalidOperationException("Unity Terrain chunk was not initialized.");
 
@@ -1427,6 +1574,7 @@ namespace KAVS.World
             }
             catch (Exception exception)
             {
+                RecordTerrainRetry();
                 terrainAlphamapApplySet.Remove(j.coord);
                 if (ch != null) DestroyChunk(ch);
                 nextScheduleRetryTime = Time.unscaledTime + 1f;
@@ -1443,6 +1591,7 @@ namespace KAVS.World
 
         void PumpTerrainAlphamapApply()
         {
+            using var pumpSample = PumpTerrainAlphamapApplyMarker.Auto();
             int radiusSquared = EffectivePreloadRadius * EffectivePreloadRadius;
             int resolution = GetTerrainAlphamapResolution();
 
@@ -1452,6 +1601,7 @@ namespace KAVS.World
                 PendingTerrainApply apply = terrainAlphamapApplyQueue[terrainAlphamapApplyHead];
                 if (apply == null)
                 {
+                    RecordTerrainStaleDrop();
                     terrainAlphamapApplyHead++;
                     continue;
                 }
@@ -1461,10 +1611,14 @@ namespace KAVS.World
                 if (ch == null || ch.go == null || !terrainAlphamapApplySet.Contains(coord) ||
                     chunkRegistry.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
                 {
+                    RecordTerrainStaleDrop();
                     terrainAlphamapApplySet.Remove(coord);
                     ReturnTerrainJobBuffers(apply.buffers);
                     if (ch != null)
                     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                        ch.terrainStagingStartedAt = 0.0;
+#endif
                         if (ch.terrainCollider != null)
                             ch.terrainCollider.enabled = false;
                         if (ch.go != null)
@@ -1487,6 +1641,7 @@ namespace KAVS.World
                 }
                 catch (Exception exception)
                 {
+                    RecordTerrainRetry();
                     terrainAlphamapApplySet.Remove(coord);
                     ReturnTerrainJobBuffers(apply.buffers);
                     DestroyChunk(ch);
@@ -1522,6 +1677,7 @@ namespace KAVS.World
 
         void PumpTerrainHeightmapSync()
         {
+            using var pumpSample = PumpTerrainHeightmapSyncMarker.Auto();
             int syncBudget = Mathf.Clamp(maxTerrainHeightmapSyncsPerFrame, 1, 4);
             int synced = 0;
             int radiusSquared = EffectivePreloadRadius * EffectivePreloadRadius;
@@ -1532,11 +1688,18 @@ namespace KAVS.World
             {
                 Chunk ch = terrainHeightmapSyncQueue[terrainHeightmapSyncHead++];
                 if (ch == null)
+                {
+                    RecordTerrainStaleDrop();
                     continue;
+                }
 
                 int2 coord = ch.coord;
                 if (!terrainHeightmapSyncSet.Remove(coord))
                 {
+                    RecordTerrainStaleDrop();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    ch.terrainStagingStartedAt = 0.0;
+#endif
                     // A stale queue entry must never retain or re-publish an already released chunk.
                     if (ch.go != null)
                     {
@@ -1548,6 +1711,10 @@ namespace KAVS.World
 
                 if (chunkRegistry.ContainsKey(coord) || D2(coord, lastCenter) > radiusSquared)
                 {
+                    RecordTerrainStaleDrop();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                    ch.terrainStagingStartedAt = 0.0;
+#endif
                     if (ch.terrainCollider != null)
                         ch.terrainCollider.enabled = false;
                     if (ch.go != null)
@@ -1565,10 +1732,16 @@ namespace KAVS.World
                 try
                 {
                     using (SyncHeightmapMarker.Auto())
+                    {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                        TerrainHeightmapSyncCallsPerFrameCounter.Value++;
+#endif
                         ch.terrainData.SyncHeightmap();
+                    }
                 }
                 catch (Exception exception)
                 {
+                    RecordTerrainRetry();
                     if (ch != null)
                         DestroyChunk(ch);
                     nextScheduleRetryTime = Time.unscaledTime + 1f;
@@ -1581,6 +1754,9 @@ namespace KAVS.World
 
                 // Publish only after heightmap and alphamap are complete. Chunks outside
                 // the visible radius stay inactive but resident in the prepared Terrain set.
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                ch.terrainStagingStartedAt = 0.0;
+#endif
                 bool visible = D2(coord, lastCenter) <= visibleRadiusSquared;
                 // A newly created TerrainCollider defaults to enabled. Keep it disabled before
                 // activating the chunk root so chunks outside colliderRadius are never briefly
@@ -1648,6 +1824,9 @@ namespace KAVS.World
                 }
             }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            TerrainAlphamapBatchesPerFrameCounter.Value++;
+#endif
             data.SetAlphamaps(0, apply.nextRow, alphamapScratch);
             apply.nextRow += rows;
         }
@@ -1692,6 +1871,7 @@ namespace KAVS.World
 
         void ReturnTerrainJobBuffers(TerrainJobBuffers buffers)
         {
+            using var returnSample = ReturnTerrainJobBuffersMarker.Auto();
             if (buffers == null) return;
             if (buffers.alphamapResolution != GetTerrainAlphamapResolution())
             {
@@ -2291,6 +2471,7 @@ namespace KAVS.World
 
         void ClearAll(bool releaseTerrainBuffers)
         {
+            using var clearSample = ClearAllMarker.Auto();
             // Invalidate any multi-frame refresh before clearing the active dictionary.
             refreshInProgress = false;
             refreshRingOffsetCursor = 0;
@@ -2300,76 +2481,89 @@ namespace KAVS.World
             chunkRegistry.CancelActiveScan();
             tmpKeys.Clear();
 
-            for (int i = 0; i < pending.Count; i++)
+            using (ClearAllCompleteTerrainJobsMarker.Auto())
             {
-                PendingJob job = pending[i];
-                try
+                for (int i = 0; i < pending.Count; i++)
                 {
-                    job.handle.Complete();
+                    PendingJob job = pending[i];
+                    try
+                    {
+                        job.handle.Complete();
+                    }
+                    catch (Exception exception)
+                    {
+                        Debug.LogError($"[KAVS] Terrain job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
+                        Debug.LogException(exception, this);
+                    }
+                    finally
+                    {
+                        ReturnTerrainJobBuffers(job.buffers);
+                    }
                 }
-                catch (Exception exception)
-                {
-                    Debug.LogError($"[KAVS] Terrain job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
-                    Debug.LogException(exception, this);
-                }
-                finally
-                {
-                    ReturnTerrainJobBuffers(job.buffers);
-                }
+                pending.Clear();
+                pendingSet.Clear();
             }
-            pending.Clear();
-            pendingSet.Clear();
 
-            for (int i = 0; i < propPending.Count; i++)
+            using (ClearAllCompletePropsJobsMarker.Auto())
             {
-                PendingProps job = propPending[i];
-                try
+                for (int i = 0; i < propPending.Count; i++)
                 {
-                    job.handle.Complete();
+                    PendingProps job = propPending[i];
+                    try
+                    {
+                        job.handle.Complete();
+                    }
+                    catch (Exception exception)
+                    {
+                        Debug.LogError($"[KAVS] Props job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
+                        Debug.LogException(exception, this);
+                    }
+                    finally
+                    {
+                        job.buffers.Dispose();
+                    }
                 }
-                catch (Exception exception)
-                {
-                    Debug.LogError($"[KAVS] Props job failed while clearing chunk {job.coord.x},{job.coord.y}.", this);
-                    Debug.LogException(exception, this);
-                }
-                finally
-                {
-                    job.buffers.Dispose();
-                }
+                propPending.Clear();
+                propPendingSet.Clear();
             }
-            propPending.Clear();
-            propPendingSet.Clear();
 
-            // These chunks are not yet in the active registry or its pool; release them before rebuilding.
-            for (int i = terrainAlphamapApplyHead; i < terrainAlphamapApplyQueue.Count; i++)
+            using (ClearAllStagingReleaseMarker.Auto())
             {
-                PendingTerrainApply apply = terrainAlphamapApplyQueue[i];
-                if (apply == null) continue;
-                ReturnTerrainJobBuffers(apply.buffers);
-                if (apply.chunk != null)
-                    DestroyChunk(apply.chunk);
-            }
-            terrainAlphamapApplyQueue.Clear();
-            terrainAlphamapApplySet.Clear();
-            terrainAlphamapApplyHead = 0;
+                // These chunks are not yet in the active registry or its pool; release them before rebuilding.
+                for (int i = terrainAlphamapApplyHead; i < terrainAlphamapApplyQueue.Count; i++)
+                {
+                    PendingTerrainApply apply = terrainAlphamapApplyQueue[i];
+                    if (apply == null) continue;
+                    ReturnTerrainJobBuffers(apply.buffers);
+                    if (apply.chunk != null)
+                        DestroyChunk(apply.chunk);
+                }
+                terrainAlphamapApplyQueue.Clear();
+                terrainAlphamapApplySet.Clear();
+                terrainAlphamapApplyHead = 0;
 
-            for (int i = terrainHeightmapSyncHead; i < terrainHeightmapSyncQueue.Count; i++)
-            {
-                Chunk ch = terrainHeightmapSyncQueue[i];
-                if (ch != null)
-                    DestroyChunk(ch);
-            }
-            terrainHeightmapSyncQueue.Clear();
-            terrainHeightmapSyncSet.Clear();
-            terrainHeightmapSyncHead = 0;
+                for (int i = terrainHeightmapSyncHead; i < terrainHeightmapSyncQueue.Count; i++)
+                {
+                    Chunk ch = terrainHeightmapSyncQueue[i];
+                    if (ch != null)
+                        DestroyChunk(ch);
+                }
+                terrainHeightmapSyncQueue.Clear();
+                terrainHeightmapSyncSet.Clear();
+                terrainHeightmapSyncHead = 0;
 
-            while (chunkRegistry.TryTakeAnyActive(out Chunk activeChunk)) DestroyChunk(activeChunk);
-            while (chunkRegistry.TryTakePooled(out Chunk pooledChunk)) DestroyChunk(pooledChunk);
+                while (chunkRegistry.TryTakeAnyActive(out Chunk activeChunk)) DestroyChunk(activeChunk);
+                while (chunkRegistry.TryTakePooled(out Chunk pooledChunk)) DestroyChunk(pooledChunk);
+
+            }
             for (int i = 0; i < propBufferPool.Count; i++)
                 propBufferPool[i].Dispose();
             propBufferPool.Clear();
             if (releaseTerrainBuffers)
+            {
+                using var poolReleaseSample = ClearAllTerrainBufferPoolReleaseMarker.Auto();
                 while (terrainBufferPool.Count > 0) terrainBufferPool.Pop().Dispose();
+            }
 
             queue.Clear(); queueHead = 0;
             propQueue.Clear(); propQueueHead = 0;
