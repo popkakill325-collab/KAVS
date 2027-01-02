@@ -9,7 +9,7 @@
 
 Point Grass Renderer uses a continuously scrolling 3D simplex-noise field. Its wind controller advances a world-space noise offset every frame; its Shader Graph samples the field at world position plus surface normal, scales the coordinates, remaps noise to a signed range, and applies the result along a wind direction. This produces coherent moving gust regions shared by nearby blades and Terrain chunks.
 
-KAVS now uses that same spatial-field principle in its own grass shader. The 3D simplex function and uniforms are KAVS-owned; the grass does not depend on the vendor renderer, material, Shader Graph, geometry, or displacement manager. The direction still comes from `InfiniteTerrain.WindDirection`, preserving the seeded world direction. The noise offset advances on the CPU and wraps at the simplex permutation period (289 lattice cells), avoiding unbounded float growth without a visible phase reset.
+KAVS now uses that same spatial-field principle in its own grass shader. The 3D simplex function and uniforms are KAVS-owned; the grass does not depend on the vendor renderer, material, Shader Graph, geometry, or displacement manager. The direction still comes from `InfiniteTerrain.WindDirection`, preserving the seeded world direction. The noise offset advances continuously on the CPU, matching the vendor controller; no component-wise modulo is applied because the simplex lattice is skewed and such a wrap could introduce a phase discontinuity.
 
 Inspector controls:
 - `windStrength`: bend amplitude.
