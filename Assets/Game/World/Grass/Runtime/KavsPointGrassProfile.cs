@@ -3,28 +3,27 @@ using UnityEngine;
 namespace KAVS.World
 {
     /// <summary>
-    /// Runtime references and tuning for the imported Point Grass Renderer vegetation set.
-    /// Keep vendor meshes, materials and Shader Graph assets in their original third-party folder.
+    /// Runtime tuning for Point Grass Renderer using its generated procedural Flat blade.
+    /// The vendor material and Shader Graph remain in their original third-party folder.
     /// </summary>
     [CreateAssetMenu(menuName = "KAVS/World/Point Grass Profile", fileName = "KAVSPointGrassProfile")]
     public sealed class KavsPointGrassProfile : ScriptableObject
     {
-        [Header("Vendor blade set")]
-        public Mesh[] bladeMeshes;
-        public Material[] bladeMaterials;
-        public float[] meshDensityWeights = { 1f };
+        [Header("Vendor procedural blade")]
+        public Material bladeMaterial;
+        [Range(0.75f, 1.5f)] public float bladeWidthScale = 1.15f;
 
         [Header("Distribution")]
-        [Range(1f, 30f)] public float pointsPerSquareMetre = 16f;
+        [Range(1f, 96f)] public float pointsPerSquareMetre = 64f;
         [Range(0f, 0.95f)] public float densityCutoff = 0.18f;
         [Range(0.5f, 1f)] public float minimumUpDot = 0.7f;
         public Vector2 lengthMapping = new Vector2(0.3104456f, 1f);
 
         [Header("KAVS colour response")]
-        [ColorUsage(false, true)] public Color rootTint = new Color(0.48f, 0.67f, 0.32f, 1f);
-        [ColorUsage(false, true)] public Color tipTint = new Color(1.2f, 1.45f, 0.72f, 1f);
-        [ColorUsage(false, true)] public Color subsurfaceTint = new Color(0.22f, 0.40f, 0.14f, 1f);
-        [Range(1f, 2f)] public float topBrightness = 1.45f;
+        [ColorUsage(false, true)] public Color rootTint = new Color(0.1625f, 0.65f, 0.20983009f, 1f);
+        [ColorUsage(false, true)] public Color tipTint = new Color(0.37500006f, 1f, 0.25f, 1f);
+        [ColorUsage(false, true)] public Color subsurfaceTint = new Color(0.34210524f, 0.5f, 0.13157892f, 1f);
+        [Range(1f, 2f)] public float topBrightness = 1f;
         [Range(0f, 2f)] public float subsurfaceDistance = 0.85f;
         [Range(0.5f, 4f)] public float subsurfacePower = 2f;
 
