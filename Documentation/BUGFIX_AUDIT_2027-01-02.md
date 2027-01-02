@@ -38,7 +38,7 @@ The GitHub issue search returned 9 open issues in the requested date range.
 | Issue | Topic | Initial static status | Required next step |
 |---|---|---|---|
 | #12 | Terrain refresh / grass release spikes | Both paths are now budgeted in current source: `PumpRefreshWanted` limits ring offsets and the active scan by time budget; `KavsGrass` queues releases and disposes one tile per frame. This does not prove runtime performance. | Compare current implementation with issue snapshot; require Unity Profiler evidence and repeated chunk-transition validation before closure. |
-| #13 | Mixed Terrain LOD / triangular mountain artifacts | Still a real publication-order risk: newly visible chunks are activated/rendered before the budgeted neighbor queue has completed `SetNeighbors`. | Add a publication/visibility gate around neighbor relinking and validate all four edges, pooled reuse and mountain silhouettes in PlayMode. |
+| #13 | Mixed Terrain LOD / triangular mountain artifacts | **Publication-order mitigation added statically in audit branch.** Newly activated visible tiles are kept out of `drawHeightmap` until their center and adjacent `SetNeighbors` queue is drained. | Unity PlayMode validation on mountain silhouettes, all four edges, pooled reuse, rapid direction changes and long-distance LOD remains required. |
 | #26 | Physical tree fall and crown breakup | Current `ChoppableTree.Fall` is a Transform coroutine; `OnDepleted` disables the colliders. No Rigidbody is added to the falling tree. The trunk-only collider data already exists in `KAVSTreeInfo`. | Design a transient physical fall using the existing trunk capsules; keep leaves non-physical and preserve the current log/stump transfer and streamed-tree ownership. Requires Unity validation. |
 | #30 | One-sided trunk wind offset | **Fixed statically in audit branch.** Removed the +0.6 DC bias from trunk sway; sine frequency and 0.5 amplitude are retained. | Unity PlayMode visual check for all tree species/LODs remains required. |
 | #31 | Missing controllable tree wind in GameWorld | **Connected statically in audit branch.** `GameWorld.unity` now has one root `KAVS Global Wind` object with the `KAVSTreeWind` script and an inspector strength of 0.5. | Confirm scene deserialization, live direction/strength control and `OnDisable` reset in Unity. |
@@ -126,3 +126,25 @@ Audit-branch commit:
 - `2faf9dfceb6992103cc446f37437763baabcb56f` — add GameWorld wind controller.
 
 Unity scene import and wind behavior are still unverified.
+
+
+## Audit update — Terrain neighbor publication barrier (#13)
+
+Changed in the audit branch:
+
+- Newly activated visible chunks are added to `terrainNeighborPendingVisibility`.
+- Their own and the four adjacent resident Terrain coordinates are queued through the existing deduplicated, time-budgeted neighbor queue.
+- `SetChunkVisualsEnabled` keeps `Terrain.drawHeightmap` false for a pending chunk; props and tree rendering remain governed by the existing visibility rules.
+- When the neighbor queue drains, each still-active pending chunk restores visibility from `IsChunkVisuallyWanted`. Chunks unloaded or recycled while waiting are ignored.
+- `ClearAll` clears the pending set together with the other neighbor queues.
+- The barrier does not change TerrainData, heightmap resolution, LOD thresholds, view radius or geometry.
+
+Audit-branch commit:
+- `98c6abb52daf0a6aaa237ad61f7dd0ac4eaff7de` — gate visible Terrain until neighbor relinking completes.
+
+Static call-site review:
+- both active-dictionary reactivation paths use `QueueTerrainActivationNeighbors`;
+- newly synchronized Terrain uses the same activation helper and immediately applies `SetChunkVisualsEnabled`;
+- deactivation and recycle continue using the existing neighbor invalidation queue.
+
+Validation not performed: mountain-island PlayMode traversal, all four chunk edges, rapid reversals, pooled chunk reuse, and visual inspection for a temporary tile hole or seam. This issue remains open pending those tests.
