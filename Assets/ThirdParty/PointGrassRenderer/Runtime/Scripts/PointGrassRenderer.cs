@@ -53,6 +53,7 @@ namespace MicahW.PointGrass {
         public Vector2 lengthMapping = new Vector2(0f, 1f);
 
         // Single Mesh Fields
+        private static readonly int ID_Width = Shader.PropertyToID("_Width");
         private ComputeBuffer pointBuffer;
         private MaterialPropertyBlock materialBlock;
         private Bounds boundingBox;
@@ -766,6 +767,18 @@ namespace MicahW.PointGrass {
             this.multiplyByArea = multiplyByArea;
         }
         public void SetPointLODFactor(float value) { pointLODFactor = Mathf.Clamp01(value); }
+
+        /// <summary>Updates the vendor Shader Graph blade width without allocating a new property block.</summary>
+        public void SetBladeWidthScale(float value)
+        {
+            value = Mathf.Clamp(value, 0.75f, 1.5f);
+            if (materialBlock != null)
+                materialBlock.SetFloat(ID_Width, value);
+            if (materialBlocks != null)
+                for (int i = 0; i < materialBlocks.Length; i++)
+                    if (materialBlocks[i] != null)
+                        materialBlocks[i].SetFloat(ID_Width, value);
+        }
 
         public void SetSeed(int seed) { randomiseSeed = false; this.seed = seed; }
         public void SetSeed(bool randomise) { randomiseSeed = randomise; }
