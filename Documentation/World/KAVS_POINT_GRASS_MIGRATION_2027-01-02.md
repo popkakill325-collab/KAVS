@@ -27,7 +27,7 @@
 - vertex deformation и wind;
 - объектным displacement через `PointGrassDisplacementManager` / `PointGrassDisplacer`.
 
-KAVS job пишет исходную раскладку vendor `PointGrassCommon.MeshPoint`: position, normal, color и extraData. Stride контракта — 56 байт. `extraData.xy` содержит Terrain-local XZ — ту же ground UV-конвенцию, которую vendor использует в своём `CreateMeshFromTerrainData`; `color` оставлен белым, поскольку активный Brightened material использует Ground Colour, а не Blade Colour. Вендорный Shader Graph не переписывается. Vendor integration также устраняет per-frame LINQ/ToArray allocation в displacement manager и временный массив восьми углов в каждом renderer LateUpdate.
+KAVS job пишет исходную раскладку vendor `PointGrassCommon.MeshPoint`: position, normal, color и extraData. Stride контракта — 56 байт. `extraData.xy` содержит GRAS TerrainLayer UV: `localXZ / tileSize + tileOffset`. Vendor `PG_VertexCommon.Mesh_UV` передаёт их в `PG_SampleAlbedo.Ground_UV`; `color` оставлен белым, поскольку активный Brightened material использует Ground Colour, а не Blade Colour. Масштаб и смещение совпадают с Unity TerrainLayer. Вендорный Shader Graph не переписывается. Vendor integration также устраняет per-frame LINQ/ToArray allocation в displacement manager и временный массив восьми углов в каждом renderer LateUpdate.
 
 ## Активные ресурсы профиля
 
