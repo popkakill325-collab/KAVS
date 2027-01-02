@@ -179,7 +179,7 @@ Shader "KAVS/Grass"
             // Cheap clump-scale AO: the lowest blade section darkens, with a little extra
             // cavity shade for blades rooted nearer the centre of the tuft.
             float centreOcclusion = 1.0 - saturate(length(IN.root.xy) / 0.17);
-            float rootFade = 1.0 - smoothstep(0.04, 0.56, t);
+            float rootFade = 1.0 - smoothstep(0.04, 0.44, t);
             float rootOcclusion = 1.0 - rootFade * (0.11 + centreOcclusion * 0.09);
 
             float height = (flower ? _Shape.x * 1.15 : _Shape.x * IN.root.w) * g.height * alive * grown;
