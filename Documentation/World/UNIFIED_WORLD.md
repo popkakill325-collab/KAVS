@@ -23,6 +23,8 @@
 
 Порядок должен совпадать в `TerrainPalette`, `TerrainColor`, TerrainLayer assignments, audio surface mapping и любых CPU alphamap queries. Не возвращайте старые восемь experimental layers как независимые runtime layers без пересмотра всей цепочки данных. Для утверждённого набора карт и материалов см. `Terrain/TERRAIN_MATERIALS.md`.
 
+`TerrainMaterialRuntime` создаёт и освобождает runtime `TerrainLayer`, fallback diffuse textures, packed mask maps и экземпляр Terrain shader material. Он получает упорядоченный массив пяти source materials; источником порядка остаётся `TerrainColor`, а не отдельная конфигурация helper-класса.
+
 Разрешение alphamap каждого тайла — 128 × 128 текселей. Для каждого текселя задача берёт высоту, уклон и влажность из общего `WorldField`/`WorldNoise` и записывает веса пяти слоёв. Покраска по треугольникам и mesh-вершинам в активном backend не используется.
 
 Радиус стриминга ограничен `terrainViewRadiusLimit` (по умолчанию 10 чанков): каждый тайл — отдельный `Terrain` с картой высот, alphamap и `TerrainCollider`. `viewRadius` задаёт желаемый радиус, а `EffectiveViewRadius` учитывает верхний предел. Внутреннюю экранную детализацию поверхности выбирает Unity Terrain; параметр `terrainHeightmapPixelError` управляет допустимой экранной ошибкой. Отдельных mesh-LOD объектов и ручного stitching в проектном коде больше нет.

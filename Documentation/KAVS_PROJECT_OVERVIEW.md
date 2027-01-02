@@ -36,6 +36,7 @@ GameWorld содержит камеру, Terrain/world generator, свет, volu
 
 - `InfiniteTerrain.cs` — streaming Unity Terrain, chunk residency, colliders and props coordination.
 - `TerrainOceanRuntime.cs` — world-scoped ShoreLine `WaterSurface`, per-world material instance and deterministic seeded wave profile.
+- `TerrainMaterialRuntime.cs` — ownership of the five runtime `TerrainLayer` objects, fallback textures, PBR mask maps and Terrain material instance.
 - `WorldField.cs` и `WorldNoise.cs` — единое поле высот и шумовая модель.
 - `ChunkJobs.cs` — Jobs/Burst для heightmap, alphamap и геометрии окружения.
 - `TerrainPalette.cs` — палитра и фиксированный порядок пяти runtime слоёв.

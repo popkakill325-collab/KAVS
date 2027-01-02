@@ -38,9 +38,9 @@ public static class Program
         return info.Invoke(terrain, args);
     }
 
-    static object CallStatic(string method, params object[] args)
+    static object CallMaterialStatic(string method, params object[] args)
     {
-        var info = typeof(InfiniteTerrain).GetMethod(method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        var info = typeof(TerrainMaterialRuntime).GetMethod(method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
         if (info == null) throw new Exception("Missing static method: " + method);
         return info.Invoke(null, args);
     }
@@ -48,11 +48,11 @@ public static class Program
     static void TerrainMaterialMappingTest()
     {
         const float chunkSize = 64f;
-        float standard = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 1f, 2048);
-        float halfScale = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 0.5f, 2048);
-        float doubleScale = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 2f, 2048);
-        float zeroScale = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 0f, 2048);
-        float lowerResolution = (float)CallStatic("GetAlignedTerrainTileSize", chunkSize, 1f, 1024);
+        float standard = (float)CallMaterialStatic("GetAlignedTerrainTileSize", chunkSize, 1f, 2048);
+        float halfScale = (float)CallMaterialStatic("GetAlignedTerrainTileSize", chunkSize, 0.5f, 2048);
+        float doubleScale = (float)CallMaterialStatic("GetAlignedTerrainTileSize", chunkSize, 2f, 2048);
+        float zeroScale = (float)CallMaterialStatic("GetAlignedTerrainTileSize", chunkSize, 0f, 2048);
+        float lowerResolution = (float)CallMaterialStatic("GetAlignedTerrainTileSize", chunkSize, 1f, 1024);
 
         bool aligned = true;
         float[] sizes = { standard, halfScale, doubleScale, zeroScale, lowerResolution };
@@ -82,7 +82,10 @@ public static class Program
         terrain.terrainGrassMaterial = source;
 
         Call("SetupUnityTerrain");
-        var layers = (TerrainLayer[])Get(terrain, "runtimeTerrainLayers");
+        var materialRuntime = Get(terrain, "terrainMaterialRuntime");
+        var layersProperty = materialRuntime.GetType().GetProperty("Layers", Flags);
+        if (layersProperty == null) throw new Exception("Missing TerrainMaterialRuntime.Layers property.");
+        var layers = (TerrainLayer[])layersProperty.GetValue(materialRuntime);
         TerrainLayer grass = layers[TerrainColor.LayerGrass];
         Check("runtime TerrainLayer preserves source textures, UV transforms and surface parameters",
             layers.Length == TerrainColor.LayerCount && layers.Length == 5 &&
