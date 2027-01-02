@@ -25,8 +25,8 @@ namespace KAVS.World
 
         [Header("Цвет (множители к цвету земли)")]
         [ColorUsage(false, true)] public Color rootTint = Color.white;
-        [ColorUsage(false, true)] public Color tipTint = new Color(1.55f, 1.65f, 1.05f);
-        [ColorUsage(false, true)] public Color sunPatchTint = new Color(1.35f, 1.15f, 0.6f);
+        [ColorUsage(false, true)] public Color tipTint = new Color(1.28f, 1.34f, 1.0f);
+        [ColorUsage(false, true)] public Color sunPatchTint = new Color(1.18f, 1.08f, 0.82f);
 
         [Header("Ветер")]
         [Range(0f, 1f)] public float windStrength = 0.45f;
