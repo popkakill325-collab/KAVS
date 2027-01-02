@@ -45,6 +45,8 @@
 
 Океан — отдельная поверхность ShoreLine (`WaterSurface`) в режиме Ocean Mode: её mesh следует за камерой, а вода не изменяет высоту суши. Используется актуальный ShoreLine water shader stack, а не удалённый `LowPoly/Water`.
 
+`TerrainOceanRuntime` владеет созданным ocean GameObject, экземпляром water material и lifecycle `WaterSurface`. `InfiniteTerrain` передаёт ему seed, уровень моря, effective view radius и target; океан не вводит собственный источник высоты и не меняет `WorldField`.
+
 ## 6. Чего здесь нет
 
 В текущей архитектуре отсутствуют:

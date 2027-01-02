@@ -8,7 +8,6 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using Unity.Profiling;
 using UnityEngine.Serialization;
-using HardArtcore.ShoreLine;
 using KAVS.World.Trees;
 using KAVS.World.Trees.Chopping;
 
@@ -305,10 +304,7 @@ namespace KAVS.World
         int chunkSizeUnits;
         float terrainMinHeight, terrainHeightRange;
         Material runtimePropsMat;
-        Material runtimeWaterMat;
         Material runtimeUnityTerrainMaterial;
-        GameObject shorelineWaterGO;
-        WaterSurface shorelineWaterSurface;
         Material activePropsMat;
         Texture2D[] runtimeTerrainLayerTextures;
         Texture2D[] runtimeTerrainMaskMaps;
@@ -317,6 +313,7 @@ namespace KAVS.World
         TerrainLayer[] runtimeTerrainLayers;
         float[,,] alphamapScratch;
         float[,] heightsScratch;
+        readonly TerrainOceanRuntime oceanRuntime = new TerrainOceanRuntime();
         static readonly ProfilerMarker TreeSpawnPumpMarker = new ProfilerMarker("KAVS.Trees.Spawn");
         static readonly ProfilerMarker RefreshWantedMarker = new ProfilerMarker("KAVS.Terrain.RefreshWanted");
         static readonly ProfilerMarker RefreshRecycleMarker = new ProfilerMarker("KAVS.Terrain.RefreshRecycle");
@@ -362,7 +359,7 @@ namespace KAVS.World
         /// <summary>Растёт при каждой перестройке мира.</summary>
         public int WorldVersion { get; private set; }
         /// <summary>Направление ветра: общее для волн и травы.</summary>
-        public Vector2 WindDirection { get; private set; } = new Vector2(0.86f, 0.5f);
+        public Vector2 WindDirection => oceanRuntime.WindDirection;
         internal bool IsGrassSourceReady => !requestRebuild && runtimeTerrainLayers != null && chunkSizeUnits > 0;
 
         internal void GetGrassParams(out NoiseParams noiseP, out PaletteParams pal, out float minHeight, out float range)
@@ -473,7 +470,7 @@ namespace KAVS.World
 
         void OnEnable()
         {
-            KavsGraphicsSettings.PresetChanged += ApplyGraphicsPresetToWater;
+            KavsGraphicsSettings.PresetChanged += oceanRuntime.ApplyGraphicsPreset;
             requestRebuild = true;
             grass = GetComponent<KavsGrass>();
             if (Application.isPlaying && grass == null)
@@ -482,15 +479,12 @@ namespace KAVS.World
 
         void OnDisable()
         {
-            KavsGraphicsSettings.PresetChanged -= ApplyGraphicsPresetToWater;
+            KavsGraphicsSettings.PresetChanged -= oceanRuntime.ApplyGraphicsPreset;
             ClearAll(true);
-            DestroyShorelineWater();
+            oceanRuntime.Dispose();
             DestroyRuntimeObject(runtimePropsMat);
             runtimePropsMat = null;
             activePropsMat = null;
-
-            DestroyRuntimeObject(runtimeWaterMat);
-            runtimeWaterMat = null;
 
             DestroyRuntimeObject(runtimeUnityTerrainMaterial);
             runtimeUnityTerrainMaterial = null;
@@ -637,7 +631,8 @@ namespace KAVS.World
                 runtimePropsMat.SetFloat("_Sway", treeSway);
             activePropsMat = runtimePropsMat;
             ConfigureFog();
-            SetupShorelineWater();
+            oceanRuntime.Setup(desktopWaterMaterial, transform, palette.waterLevel, seed,
+                hideChunksInHierarchy, EffectiveViewRadius, target);
             WorldVersion++;
         }
 
@@ -2765,157 +2760,6 @@ namespace KAVS.World
         }
 
 
-        // ---------- ShoreLine ocean ----------
 
-        void ApplyGraphicsPresetToWater(int presetIndex)
-        {
-            if (shorelineWaterGO == null)
-                return;
-            SetupShorelineWater();
-        }
-
-        void SetupShorelineWater()
-        {
-            Material desktopDefault = desktopWaterMaterial != null
-                ? desktopWaterMaterial
-                : Resources.Load<Material>("KAVS_Water_Desktop");
-            string presetName = KavsGraphicsSettings.GetDesktopWaterResourceName();
-            Material desktopPreset = string.IsNullOrEmpty(presetName)
-                ? null
-                : Resources.Load<Material>(presetName);
-            Material sourceMaterial = desktopPreset != null ? desktopPreset : desktopDefault;
-
-            if (sourceMaterial == null)
-            {
-                Debug.LogError("[KAVS Water] Не найден материал воды. Проверь Assets/Game/World/Water/Resources.");
-                return;
-            }
-
-            // Reuse the per-world instance across terrain rebuilds. Recreate it only when
-            // the selected preset uses a different shader; otherwise refresh its source
-            // properties before applying this world's deterministic wave profile.
-            if (runtimeWaterMat == null || runtimeWaterMat.shader != sourceMaterial.shader)
-            {
-                DestroyRuntimeObject(runtimeWaterMat);
-                runtimeWaterMat = new Material(sourceMaterial);
-            }
-            else
-            {
-                runtimeWaterMat.CopyPropertiesFromMaterial(sourceMaterial);
-            }
-
-            runtimeWaterMat.name = "KAVS Ocean (" + seed + ")";
-            // Never mutate the shared preset: each world gets a deterministic wave spectrum from its own seed.
-            ConfigureOceanWaveProfile(runtimeWaterMat, seed);
-
-            if (shorelineWaterGO == null)
-            {
-                shorelineWaterGO = new GameObject("KAVS Ocean");
-                if (hideChunksInHierarchy)
-                    shorelineWaterGO.hideFlags = HideFlags.HideInHierarchy;
-
-                shorelineWaterGO.AddComponent<MeshFilter>();
-                var renderer = shorelineWaterGO.AddComponent<MeshRenderer>();
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                renderer.receiveShadows = true;
-                renderer.sharedMaterial = runtimeWaterMat;
-
-                shorelineWaterSurface = shorelineWaterGO.AddComponent<WaterSurface>();
-            }
-            else
-            {
-                var renderer = shorelineWaterGO.GetComponent<MeshRenderer>();
-                if (renderer != null)
-                    renderer.sharedMaterial = runtimeWaterMat;
-            }
-
-            // Mean sea level is shared with terrain coast generation; the wave profile is evaluated around this datum.
-            Vector3 seaOrigin = transform.TransformPoint(new Vector3(0f, palette.waterLevel, 0f));
-            shorelineWaterGO.transform.position = seaOrigin;
-            shorelineWaterGO.transform.rotation = Quaternion.identity;
-            shorelineWaterGO.transform.localScale = Vector3.one;
-
-            if (shorelineWaterSurface == null)
-                shorelineWaterSurface = shorelineWaterGO.GetComponent<WaterSurface>();
-            if (shorelineWaterSurface == null)
-                shorelineWaterSurface = shorelineWaterGO.AddComponent<WaterSurface>();
-
-            Camera followCamera = target != null ? target.GetComponent<Camera>() : null;
-            if (followCamera == null)
-                followCamera = Camera.main;
-
-            shorelineWaterSurface.OceanMode = true;
-            shorelineWaterSurface.FollowCamera = followCamera;
-            // Match the ocean clipmap to the streamed terrain radius instead of always drawing the desktop 678 m layout.
-            // Medium covers up to 3 chunks; LongCompact keeps the same wave spacing through the full 6-chunk view.
-            var waveDistance = HardArtcore.ShoreLine.WaveDistance.Auto;
-            if (EffectiveViewRadius <= 3) waveDistance = HardArtcore.ShoreLine.WaveDistance.Medium;
-            else if (EffectiveViewRadius <= 6) waveDistance = HardArtcore.ShoreLine.WaveDistance.LongCompact;
-            shorelineWaterSurface.WaveDistance = waveDistance;
-            shorelineWaterSurface.MeshSource = HardArtcore.ShoreLine.MeshSource.Generated;
-            shorelineWaterSurface.RefreshWaveCache();
-
-        }
-
-        void ConfigureOceanWaveProfile(Material material, int worldSeed)
-        {
-            if (material == null || !material.HasProperty("_WaveA"))
-                return;
-
-            uint randomSeed = unchecked((uint)worldSeed * 747796405u + 2891336453u);
-            if (randomSeed == 0u) randomSeed = 1u;
-            var random = new Unity.Mathematics.Random(randomSeed);
-
-            // The KAVS ocean is a time-evolving, domain-warped noise field, not a directional sine-wave train.
-            // Layer layout: random domain offset X/Z, vertical amplitude, characteristic feature size (metres).
-            float[] amplitudes = { 0.43f, 0.25f, 0.13f, 0.06f };
-            float[] featureSizes = { 18f, 9f, 4.5f, 2.25f };
-            var layers = new Vector4[4];
-            for (int i = 0; i < layers.Length; i++)
-            {
-                layers[i] = new Vector4(
-                    random.NextFloat(-80f, 80f),
-                    random.NextFloat(-80f, 80f),
-                    amplitudes[i] * random.NextFloat(0.92f, 1.08f),
-                    featureSizes[i] * random.NextFloat(0.92f, 1.08f));
-            }
-
-            material.EnableKeyword("_HAW_WAVES");
-            material.EnableKeyword("_KAVS_NOISE_WAVES");
-            material.SetFloat("_KavsNoiseWaves", 1f);
-            material.SetVector("_WaveA", layers[0]);
-            material.SetVector("_WaveB", layers[1]);
-            material.SetVector("_WaveC", layers[2]);
-            material.SetVector("_WaveD", layers[3]);
-            const float waveCountLimit = 4f;
-            float authoredWaveCount = material.HasProperty("_WaveCount")
-                ? material.GetFloat("_WaveCount")
-                : waveCountLimit;
-            material.SetFloat("_WaveCount", Mathf.Clamp(authoredWaveCount, 1f, waveCountLimit));
-            material.SetFloat("_WaveSpeed", 1.4f);
-            material.SetVector("_WavePhase", new Vector4(
-                random.NextFloat(-100f, 100f),
-                random.NextFloat(-100f, 100f),
-                random.NextFloat(-100f, 100f),
-                random.NextFloat(-100f, 100f)));
-
-            // Drawn last, so existing seeds keep their wave layers and phases exactly.
-            float windAngle = random.NextFloat(0f, 2f * Mathf.PI);
-            WindDirection = new Vector2(Mathf.Cos(windAngle), Mathf.Sin(windAngle));
-            if (material.HasProperty("_KavsWind"))
-                material.SetVector("_KavsWind", new Vector4(Mathf.Cos(windAngle), Mathf.Sin(windAngle), 0f, 0f));
-        }
-
-        void DestroyShorelineWater()
-        {
-            if (shorelineWaterGO == null) return;
-
-            // WaterSurface unregisters in OnDisable; remove it from CPU queries immediately.
-            shorelineWaterGO.SetActive(false);
-            DestroyRuntimeObject(shorelineWaterGO);
-
-            shorelineWaterGO = null;
-            shorelineWaterSurface = null;
-        }
     }
 }
