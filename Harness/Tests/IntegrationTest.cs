@@ -382,6 +382,11 @@ public static class Program
 
     static bool CollectionContains(object collection, object value)
     {
+        if (collection is IDictionary dictionary)
+            return dictionary.Contains(value);
+        if (collection is IList list)
+            return list.Contains(value);
+
         var method = collection.GetType().GetMethod("Contains", new[] { value.GetType() });
         if (method == null) throw new Exception("Collection does not expose Contains for " + value.GetType().Name);
         return (bool)method.Invoke(collection, new[] { value });
@@ -572,6 +577,7 @@ public static class Program
     {
         Call("OnEnable");
         Call("ClearAll", true);
+        Call("Setup");
         terrain.maxTotalJobsInFlight = 12;
         float previousBudget = terrain.mainThreadWorkBudgetMilliseconds;
         TerrainData.SetAlphamapsTimeAdvanceSeconds = 0f;
