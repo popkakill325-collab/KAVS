@@ -50,6 +50,8 @@ namespace KAVS.World
             public Vector3 terrainPosition;
             public GameObject gameObject;
             public PointGrassRenderer renderer;
+            public float pointLodFactor = 1f;
+            public float bladeWidthScale = 1f;
         }
 
         InfiniteTerrain terrain;
@@ -688,7 +690,10 @@ namespace KAVS.World
                 // Remove draw submissions immediately; release the vendor ComputeBuffers
                 // one renderer per frame to bound chunk-transition cleanup cost.
                 if (tile.renderer != null)
+                {
                     tile.renderer.SetPointLODFactor(0f);
+                    tile.pointLodFactor = 0f;
+                }
                 pendingRelease.Enqueue(tile);
             }
         }
@@ -714,10 +719,21 @@ namespace KAVS.World
                 float fadeStart = radius * profile.lodFadeStart;
                 float fadeEnd = radius + ChunkUnloadHysteresis;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(fadeStart, fadeEnd, distance));
-                tile.renderer.SetPointLODFactor(Mathf.Lerp(1f, 0f, t));
+                float pointLodFactor = Mathf.Lerp(1f, 0f, t);
+                if (Mathf.Abs(pointLodFactor - tile.pointLodFactor) >= 0.005f)
+                {
+                    tile.renderer.SetPointLODFactor(pointLodFactor);
+                    tile.pointLodFactor = pointLodFactor;
+                }
+
                 // Slightly widen surviving blades as density fades; this is a coverage LOD,
                 // not a substitute for a future lower-triangle mesh LOD.
-                tile.renderer.SetBladeWidthScale(Mathf.Lerp(1f, profile.farBladeWidthScale, t));
+                float bladeWidthScale = Mathf.Lerp(1f, profile.farBladeWidthScale, t);
+                if (Mathf.Abs(bladeWidthScale - tile.bladeWidthScale) >= 0.005f)
+                {
+                    tile.renderer.SetBladeWidthScale(bladeWidthScale);
+                    tile.bladeWidthScale = bladeWidthScale;
+                }
             }
         }
 
@@ -748,7 +764,10 @@ namespace KAVS.World
                 else
                 {
                     if (tile.renderer != null)
+                    {
                         tile.renderer.SetPointLODFactor(0f);
+                        tile.pointLodFactor = 0f;
+                    }
                     pendingRelease.Enqueue(tile);
                 }
             }
