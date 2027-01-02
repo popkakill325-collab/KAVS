@@ -2606,8 +2606,21 @@ namespace KAVS.World
                     for (int i = 0; i < pending.Count;)
                     {
                         PendingJob job = pending[i];
+
+                        // Recovery is bounded per explicit cleanup pass. If a previous pass
+                        // exhausted its three attempts, a later ClearAll (for example the
+                        // OnEnable rebuild path) opens one new bounded recovery window.
+                        if (job.state == PendingJobState.PendingCompletionCleanup &&
+                            job.completionRecoveryAttempts >= TerrainCompletionRecoveryAttemptLimit)
+                        {
+                            job.completionRecoveryAttempts = 0;
+                            job.completionRecoveryExhaustedLogged = false;
+                        }
+
                         job.retryAfterCleanup = true;
-                        job.disposeAfterCleanup = releaseTerrainBuffers;
+                        // An OnDisable disposal request must survive a later ClearAll(false)
+                        // rebuild pass if the completion barrier was previously unresolved.
+                        job.disposeAfterCleanup |= releaseTerrainBuffers;
 
                         bool completed = false;
                         while (!completed &&

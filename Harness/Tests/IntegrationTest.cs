@@ -502,9 +502,8 @@ public static class Program
             "three failed barriers leave the same owner record and live NativeArrays intact");
 
         Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
-        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
-        Call("PumpJobs");
-        Check("ClearAll(false) recovery returns completed buffers to the normal pool",
+        Call("ClearAll", false);
+        Check("a later explicit ClearAll opens a new bounded recovery window and returns buffers to the pool",
             Count(Get(terrain, "pending")) == 0 &&
             !CollectionContains(Get(terrain, "pendingSet"), Get(rebuildFault, "coord")) &&
             Count(Get(terrain, "terrainBufferPool")) == 1 &&
@@ -527,9 +526,10 @@ public static class Program
 
         Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
         Call("OnEnable");
-        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
-        Call("PumpJobs");
-        Check("re-enabled owner completes its barrier before disposing disable-time buffers",
+        // OnEnable marks a rebuild; LateUpdate's first action is ClearAll(false).
+        // The original OnDisable disposal intent must not be downgraded by that pass.
+        Call("ClearAll", false);
+        Check("re-enabled cleanup completes its barrier before disposing disable-time buffers",
             Count(Get(terrain, "pending")) == 0 &&
             !CollectionContains(Get(terrain, "pendingSet"), Get(disableFault, "coord")) &&
             TerrainBuffersAreDisposed(disableFaultBuffers) &&
