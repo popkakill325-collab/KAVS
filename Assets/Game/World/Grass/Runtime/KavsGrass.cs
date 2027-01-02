@@ -25,6 +25,9 @@ namespace KAVS.World
         static readonly float[] PresetDensity = { 0.5f, 0.7f, 1f, 1.15f };
 
         static readonly ProfilerMarker ScheduleMarker = new ProfilerMarker("KAVS.PointGrass.Schedule");
+        static readonly ProfilerMarker TerrainHeightReadMarker = new ProfilerMarker("KAVS.PointGrass.ReadHeights");
+        static readonly ProfilerMarker TerrainAlphaReadMarker = new ProfilerMarker("KAVS.PointGrass.ReadAlphamaps");
+        static readonly ProfilerMarker NativeInputCopyMarker = new ProfilerMarker("KAVS.PointGrass.CopyTerrainInputs");
         static readonly ProfilerMarker ApplyMarker = new ProfilerMarker("KAVS.PointGrass.Apply");
         static readonly ProfilerMarker UnloadMarker = new ProfilerMarker("KAVS.PointGrass.Unload");
 
@@ -195,6 +198,7 @@ namespace KAVS.World
         {
             runtimeMaterials = new Material[profile.bladeMaterials.Length];
             Texture ground = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
+            boundGroundTexture = ground;
 
             for (int i = 0; i < runtimeMaterials.Length; i++)
             {
@@ -239,7 +243,7 @@ namespace KAVS.World
         void SyncGroundMaterial()
         {
             Texture ground = terrain.GetGrassLayerTexture(TerrainColor.LayerGrass);
-            if (ground == null || ground == boundGroundTexture || runtimeMaterials == null)
+            if (ground == boundGroundTexture || runtimeMaterials == null)
                 return;
 
             for (int i = 0; i < runtimeMaterials.Length; i++)
@@ -432,8 +436,12 @@ namespace KAVS.World
             if (heightResolution < 2 || alphaResolution < 2 || data.alphamapLayers <= 0)
                 throw new InvalidOperationException("Point Grass received TerrainData without valid height / alphamap data.");
 
-            float[,] managedHeights = data.GetHeights(0, 0, heightResolution, heightResolution);
-            float[,,] alphamaps = data.GetAlphamaps(0, 0, alphaResolution, alphaResolution);
+            float[,] managedHeights;
+            float[,,] alphamaps;
+            using (TerrainHeightReadMarker.Auto())
+                managedHeights = data.GetHeights(0, 0, heightResolution, heightResolution);
+            using (TerrainAlphaReadMarker.Auto())
+                alphamaps = data.GetAlphamaps(0, 0, alphaResolution, alphaResolution);
             int grassLayer = Mathf.Clamp(TerrainColor.LayerGrass, 0, data.alphamapLayers - 1);
             NativeArray<float> heights = default;
             NativeArray<float> grassWeights = default;
@@ -446,25 +454,28 @@ namespace KAVS.World
             {
                 int heightSampleCount = heightResolution * heightResolution;
                 int alphaSampleCount = alphaResolution * alphaResolution;
-
-                heights = new NativeArray<float>(heightSampleCount, Allocator.Persistent);
-                grassWeights = new NativeArray<float>(alphaSampleCount, Allocator.Persistent);
-
-                for (int z = 0; z < alphaResolution; z++)
-                    for (int x = 0; x < alphaResolution; x++)
-                        grassWeights[z * alphaResolution + x] = alphamaps[z, x, grassLayer];
-
                 float minimumTerrainHeight = float.MaxValue;
                 float maximumTerrainHeight = float.MinValue;
-                for (int z = 0; z < heightResolution; z++)
-                    for (int x = 0; x < heightResolution; x++)
-                    {
-                        float normalizedHeight = managedHeights[z, x];
-                        heights[z * heightResolution + x] = normalizedHeight;
-                        float localHeight = normalizedHeight * data.size.y;
-                        minimumTerrainHeight = Mathf.Min(minimumTerrainHeight, localHeight);
-                        maximumTerrainHeight = Mathf.Max(maximumTerrainHeight, localHeight);
-                    }
+
+                using (NativeInputCopyMarker.Auto())
+                {
+                    heights = new NativeArray<float>(heightSampleCount, Allocator.Persistent);
+                    grassWeights = new NativeArray<float>(alphaSampleCount, Allocator.Persistent);
+
+                    for (int z = 0; z < alphaResolution; z++)
+                        for (int x = 0; x < alphaResolution; x++)
+                            grassWeights[z * alphaResolution + x] = alphamaps[z, x, grassLayer];
+
+                    for (int z = 0; z < heightResolution; z++)
+                        for (int x = 0; x < heightResolution; x++)
+                        {
+                            float normalizedHeight = managedHeights[z, x];
+                            heights[z * heightResolution + x] = normalizedHeight;
+                            float localHeight = normalizedHeight * data.size.y;
+                            minimumTerrainHeight = Mathf.Min(minimumTerrainHeight, localHeight);
+                            maximumTerrainHeight = Mathf.Max(maximumTerrainHeight, localHeight);
+                        }
+                }
 
                 // Candidate capacity includes the steepest supported surface-area expansion.
                 // The job applies the corresponding bounded slope probability per accepted point.
