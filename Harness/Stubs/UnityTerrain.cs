@@ -32,6 +32,11 @@ namespace UnityEngine
         public float[,,] lastAlphamaps;
         public int alphamapUploadCalls;
         public int alphamapRowsUploaded;
+        public int alphamapUploadAttempts;
+        public int failAlphamapOnAttempt = -1;
+        public int syncHeightmapAttempts;
+        public int syncHeightmapFailuresRemaining;
+        public static float SetAlphamapsTimeAdvanceSeconds;
         public bool usedDelayedSetHeights;
         public bool heightmapSynchronized;
 
@@ -66,6 +71,12 @@ namespace UnityEngine
 
         public void SyncHeightmap()
         {
+            syncHeightmapAttempts++;
+            if (syncHeightmapFailuresRemaining > 0)
+            {
+                syncHeightmapFailuresRemaining--;
+                throw new InvalidOperationException("Injected TerrainData.SyncHeightmap failure for Terrain lifecycle tests.");
+            }
             if (!usedDelayedSetHeights)
                 throw new InvalidOperationException("SyncHeightmap requires SetHeightsDelayLOD in this harness.");
             heightmapSynchronized = true;
@@ -73,6 +84,9 @@ namespace UnityEngine
 
         public void SetAlphamaps(int x, int y, float[,,] map)
         {
+            alphamapUploadAttempts++;
+            if (failAlphamapOnAttempt > 0 && alphamapUploadAttempts == failAlphamapOnAttempt)
+                throw new InvalidOperationException("Injected TerrainData.SetAlphamaps failure for Terrain lifecycle tests.");
             if (map == null)
                 throw new ArgumentNullException(nameof(map));
             if (map.GetLength(2) != alphamapLayers)
@@ -96,6 +110,7 @@ namespace UnityEngine
 
             alphamapUploadCalls++;
             alphamapRowsUploaded += rows;
+            Time.unscaledTime += SetAlphamapsTimeAdvanceSeconds;
         }
     }
 

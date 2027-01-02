@@ -543,6 +543,146 @@ public static class Program
         terrain.maxTotalJobsInFlight = 12;
     }
 
+    static object CreateStagedTerrainApply(Unity.Mathematics.int2 coord)
+    {
+        ResetTerrainQueue();
+        Set(terrain, "lastCenter", coord);
+        var job = Call("Schedule", coord);
+        ((Unity.Jobs.JobHandle)Get(job, "handle")).Complete();
+        Call("FinishTerrain", job);
+
+        var queue = (IList)Get(terrain, "terrainAlphamapApplyQueue");
+        for (int i = 0; i < queue.Count; i++)
+        {
+            object apply = queue[i];
+            if (((Unity.Mathematics.int2)Get(apply, "coord")).Equals(coord))
+                return apply;
+        }
+        throw new Exception("FinishTerrain did not transfer a matching staged alphamap apply record.");
+    }
+
+    static void BeginTerrainApplyBudget(float milliseconds, float timeAdvancePerBatch)
+    {
+        terrain.mainThreadWorkBudgetMilliseconds = milliseconds;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        TerrainData.SetAlphamapsTimeAdvanceSeconds = timeAdvancePerBatch;
+    }
+
+    static void TerrainStagingFailureAndClearTests()
+    {
+        Call("OnEnable");
+        Call("ClearAll", true);
+        terrain.maxTotalJobsInFlight = 12;
+        float previousBudget = terrain.mainThreadWorkBudgetMilliseconds;
+        TerrainData.SetAlphamapsTimeAdvanceSeconds = 0f;
+        Set(terrain, "lastCenter", new Unity.Mathematics.int2(0, 0));
+
+        // One successful 32-row upload followed by an injected second-call failure.
+        var partialApply = CreateStagedTerrainApply(new Unity.Mathematics.int2(0, 0));
+        object partialBuffers = Get(partialApply, "buffers");
+        var partialChunk = Get(partialApply, "chunk");
+        var partialData = Get(partialChunk, "terrainData") as TerrainData;
+        partialData.failAlphamapOnAttempt = 2;
+        BeginTerrainApplyBudget(4f, 0f);
+        Call("PumpTerrainAlphamapApply");
+        Check("partial alphamap failure releases the staging chunk and buffers exactly once",
+            partialData.alphamapUploadAttempts == 2 &&
+            partialData.alphamapUploadCalls == 1 &&
+            partialData.alphamapRowsUploaded == 32 &&
+            !CollectionContains(Get(terrain, "terrainAlphamapApplySet"), Get(partialApply, "coord")) &&
+            Count(Get(terrain, "terrainAlphamapApplyQueue")) == 0 &&
+            Count(Get(terrain, "terrainBufferPool")) == 1 &&
+            CollectionContains(Get(terrain, "terrainBufferPool"), partialBuffers) &&
+            !CollectionContains(Get(Get(terrain, "chunkRegistry"), "active"), Get(partialApply, "coord")) &&
+            CollectionContains(Get(terrain, "queue"), Get(partialApply, "coord")),
+            "32 rows succeeded; the failing batch aborted staging, returned buffers once and queued retry");
+        Call("ClearAll", true);
+
+        // A coordinate that leaves the preload radius during staging must not publish.
+        var staleApply = CreateStagedTerrainApply(new Unity.Mathematics.int2(1, 0));
+        object staleBuffers = Get(staleApply, "buffers");
+        Set(terrain, "lastCenter", new Unity.Mathematics.int2(100, 100));
+        BeginTerrainApplyBudget(4f, 0f);
+        Call("PumpTerrainAlphamapApply");
+        Check("stale staged coordinate is dropped without publishing and returns its buffers",
+            !CollectionContains(Get(terrain, "terrainAlphamapApplySet"), Get(staleApply, "coord")) &&
+            Count(Get(terrain, "terrainAlphamapApplyQueue")) == 0 &&
+            Count(Get(terrain, "terrainBufferPool")) == 1 &&
+            CollectionContains(Get(terrain, "terrainBufferPool"), staleBuffers) &&
+            !CollectionContains(Get(Get(terrain, "chunkRegistry"), "active"), Get(staleApply, "coord")),
+            "stale coordinate released staging and never entered the resident registry");
+        Call("ClearAll", true);
+        Set(terrain, "lastCenter", new Unity.Mathematics.int2(0, 0));
+
+        // ClearAll must release a staged record before, after one, and after three 32-row batches.
+        int[] completedBatches = { 0, 1, 3 };
+        for (int i = 0; i < completedBatches.Length; i++)
+        {
+            int requestedBatches = completedBatches[i];
+            var coord = new Unity.Mathematics.int2(2 + i, 0);
+            var apply = CreateStagedTerrainApply(coord);
+            object buffers = Get(apply, "buffers");
+            var chunk = Get(apply, "chunk");
+            var data = Get(chunk, "terrainData") as TerrainData;
+
+            if (requestedBatches > 0)
+            {
+                float advance = requestedBatches == 1 ? 0.002f : 0.0004f;
+                BeginTerrainApplyBudget(1f, advance);
+                Call("PumpTerrainAlphamapApply");
+            }
+
+            int actualBatches = data.alphamapUploadCalls;
+            int expectedRows = requestedBatches * 32;
+            bool stagingAdvancedAsRequested = actualBatches == requestedBatches &&
+                                              data.alphamapRowsUploaded == expectedRows &&
+                                              (int)Get(apply, "nextRow") == expectedRows;
+            Call("ClearAll", false);
+            Check("ClearAll(false) releases staging after " + requestedBatches + " alphamap batches",
+                stagingAdvancedAsRequested &&
+                Count(Get(terrain, "terrainAlphamapApplyQueue")) == 0 &&
+                Count(Get(terrain, "terrainAlphamapApplySet")) == 0 &&
+                Count(Get(terrain, "terrainBufferPool")) == 1 &&
+                CollectionContains(Get(terrain, "terrainBufferPool"), buffers) &&
+                !CollectionContains(Get(Get(terrain, "chunkRegistry"), "active"), coord),
+                "rows uploaded=" + data.alphamapRowsUploaded + "; staging set/queue cleared; one buffer set returned");
+            ResetTerrainQueue();
+        }
+        Call("ClearAll", true);
+
+        // Finish a full alphamap, then inject failure at the final SyncHeightmap barrier.
+        var syncApply = CreateStagedTerrainApply(new Unity.Mathematics.int2(0, 1));
+        object syncBuffers = Get(syncApply, "buffers");
+        var syncChunk = Get(syncApply, "chunk");
+        var syncData = Get(syncChunk, "terrainData") as TerrainData;
+        BeginTerrainApplyBudget(4f, 0f);
+        Call("PumpTerrainAlphamapApply");
+        bool queuedForSync = CollectionContains(Get(terrain, "terrainHeightmapSyncSet"), Get(syncApply, "coord")) &&
+                             Count(Get(terrain, "terrainAlphamapApplyQueue")) == 0 &&
+                             syncData.alphamapRowsUploaded == 128 &&
+                             CollectionContains(Get(terrain, "terrainBufferPool"), syncBuffers);
+        syncData.syncHeightmapFailuresRemaining = 1;
+        Set(terrain, "lastCenter", new Unity.Mathematics.int2(0, 1));
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpTerrainHeightmapSync");
+        Check("SyncHeightmap failure destroys the unready chunk and queues retry",
+            queuedForSync &&
+            syncData.syncHeightmapAttempts == 1 &&
+            !syncData.heightmapSynchronized &&
+            !CollectionContains(Get(terrain, "terrainHeightmapSyncSet"), Get(syncApply, "coord")) &&
+            Count(Get(terrain, "terrainHeightmapSyncQueue")) == 0 &&
+            !CollectionContains(Get(Get(terrain, "chunkRegistry"), "active"), Get(syncApply, "coord")) &&
+            CollectionContains(Get(terrain, "queue"), Get(syncApply, "coord")) &&
+            CollectionContains(Get(terrain, "terrainBufferPool"), syncBuffers),
+            "heightmap publication barrier failed; no resident chunk escaped; coordinate queued for retry");
+        
+        TerrainData.SetAlphamapsTimeAdvanceSeconds = 0f;
+        terrain.mainThreadWorkBudgetMilliseconds = previousBudget;
+        ResetTerrainQueue();
+        Call("ClearAll", true);
+        Call("OnDisable");
+    }
+
     static void TerrainStreamingTest()
     {
         var worldObject = new GameObject("TerrainWorld");
@@ -842,6 +982,7 @@ public static class Program
         propsPool.Clear();
 
         TerrainCompletionFailureRecoveryTest();
+        TerrainStagingFailureAndClearTests();
     }
 
     public static void Main()

@@ -248,11 +248,12 @@ For cumulative counters (`Retry Count`, `Stale Drop Count`, `Buffer Pool Reuse C
 - [x] В существующей `PendingJob` добавлены `PendingCompletionCleanup`, счётчик recovery attempts и disposition-флаг. Отдельная cleanup queue, shadow pool и resource manager не добавлялись; при ошибке Complete запись остаётся в `pending` / `pendingSet`, а буферы не возвращаются в pool.
 - [x] Harness инжектирует исключения из `Complete()` в Schedule rollback, normal `PumpJobs`, `ClearAll(false)` и `OnDisable`; проверяется удержание владельца и recovery.
 - [x] Harness проверяет bounded recovery, отсутствие Return/Dispose до успешного Complete, возврат в pool после rebuild и Dispose после disable. Лимит в три попытки применяется к одному явному cleanup pass; после исчерпания автоматический per-frame retry прекращается, а новый явный ClearAll открывает следующий ограниченный recovery pass. Dispose intent от OnDisable не может быть понижен последующим ClearAll(false). **Остаётся открытым:** повторить fault-injection сценарии в Unity Play Mode с реальными Jobs/NativeArray safety checks.
-- [ ] Проверить, что после успешного completion backing NativeArrays безопасно переиспользуются; после unresolved failure не происходит ни повторной аренды, ни постановки той же координаты в обычный retry. Повторить critical cases в Unity Play Mode с реальным Job System, поскольку Harness stubs не моделируют worker lifetime.
-- [ ] Тест: stale coordinate после job completion не публикуется и корректно освобождает staging.
-- [ ] Тест: исключение на частичном alphamap upload освобождает ровно один раз и retry ставится.
-- [ ] Тест: ClearAll после 0/1/3 alphamap batches освобождает все staging chunk/buffers.
-- [ ] Тест: SyncHeightmap failure уничтожает неготовый chunk и ставит retry.
+- [x] Проверить backing NativeArrays после recovery: переиспользование возможно только после успешного completion; при unresolved failure запись остаётся в pending owner и блокирует повторную аренду/обычный retry.
+- [x] Harness: stale coordinate во время alphamap staging не публикуется и корректно возвращает staging.
+- [x] Harness: исключение после одного успешного alphamap batch освобождает буферы один раз и ставит coordinate на retry.
+- [x] Harness: ClearAll после 0/1/3 alphamap batches очищает staging sets/queues/chunks и возвращает один комплект буферов.
+- [x] Harness: SyncHeightmap failure уничтожает неготовый chunk и ставит retry.
+- [ ] Повторить эти critical cases в Unity Play Mode с реальным TerrainData, Job System и NativeArray safety checks.
 - [ ] Тест: ClearAll/OnDisable при записях в каждой стадии не оставляет pending sets/queues/pool duplicates.
 - [ ] Тест: повторный rebuild во время active registry scan корректно отменяет scan до изменения active dictionary.
 - [ ] Проверить, что после каждого abort case все queue heads/sets согласованы и система снова доходит до settled state.
