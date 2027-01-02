@@ -27,8 +27,8 @@ float3 SPWindOffset(float3 positionWS, float4 wind, float amount)
 
 // Painted toon light: a soft step from a cool shade to the sunlit colour. The crown gradient itself is
 // baked into vertex colours, so the picture stays close to the palette under any sun intensity.
-float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
-              float shadowStrength, float backLight)
+float3 SPToon(float3 albedo, float3 n, float3 positionWS, float4 positionCS,
+              float ao, bool leaf, float shadowStrength, float backLight)
 {
     float3 v = GetWorldSpaceNormalizeViewDir(positionWS);
     // Read the main-light direction from URP's frame globals. GetMainLight below
@@ -54,7 +54,7 @@ float3 SPToon(float3 albedo, float3 n, float3 positionWS, float ao, bool leaf,
     // Foliage keeps a higher cool-shade floor and gentler AO than bark. This prevents
     // lower/overlapping cards from collapsing into near-black layers under the watercolor grade.
     float3 shadeBase = leaf ? float3(0.72, 0.78, 0.88) : float3(0.6, 0.68, 0.84);
-    float2 screenUV = GetNormalizedScreenSpaceUV(TransformWorldToHClip(positionWS));
+    float2 screenUV = GetNormalizedScreenSpaceUV(positionCS);
     AmbientOcclusionFactor screenAO = GetScreenSpaceAmbientOcclusion(screenUV, false);
     float3 color = albedo * lerp(shadeBase, float3(1.08, 1.08, 1.08), lit) *
                    tint * screenAO.directAmbientOcclusion;
