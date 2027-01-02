@@ -25,8 +25,8 @@ namespace KAVS.World
 
         [Header("Цвет (множители к цвету земли)")]
         [ColorUsage(false, true)] public Color rootTint = Color.white;
-        [ColorUsage(false, true)] public Color tipTint = new Color(1.55f, 1.65f, 1.05f);
-        [ColorUsage(false, true)] public Color sunPatchTint = new Color(1.35f, 1.15f, 0.6f);
+        [ColorUsage(false, true)] public Color tipTint = new Color(1.28f, 1.34f, 1.0f);
+        [ColorUsage(false, true)] public Color sunPatchTint = new Color(1.18f, 1.08f, 0.82f);
 
         [Header("Ветер")]
         [Range(0f, 1f)] public float windStrength = 0.45f;
@@ -129,8 +129,8 @@ namespace KAVS.World
                 return;
             }
             material = new Material(shader) { name = "KAVS Grass (Runtime)" };
-            nearMesh = BuildBladeMesh(8, 4, 8);
-            farMesh = BuildBladeMesh(4, 2, 8);
+            nearMesh = BuildBladeMesh(8, 4);
+            farMesh = BuildBladeMesh(4, 3);
             flowerMesh = BuildFlowerMesh();
             for (int i = 0; i < TrailLength; i++) trail[i] = new Vector4(0f, 0f, 0f, -100f);
         }
@@ -761,24 +761,44 @@ namespace KAVS.World
 
         // vertex: x = сторона (-1..1), y = доля высоты. uv0: xy = корень в кустике (м), z = поворот, w = высота.
         // uv1: x = наклон, y = номер травинки, z = часть (0 лист/стебель, 1 лепесток, 2 сердцевина).
-        static Mesh BuildBladeMesh(int bladesPerClump, int segments, int distributionCount)
+        // Asymmetric, hand-spaced root layout. The first four roots are shared by both LODs,
+        // while the extra four near blades fill the gaps instead of forming another regular ring.
+        static readonly float2[] BladeRootLayout =
+        {
+            new float2(-0.092f, -0.052f),
+            new float2( 0.008f, -0.124f),
+            new float2( 0.105f, -0.012f),
+            new float2(-0.030f,  0.038f),
+            new float2(-0.125f,  0.055f),
+            new float2( 0.055f,  0.118f),
+            new float2( 0.133f, -0.067f),
+            new float2(-0.060f, -0.125f)
+        };
+
+        static Mesh BuildBladeMesh(int bladesPerClump, int segments)
         {
             var v = new List<Vector3>();
             var a = new List<Vector4>();
             var b = new List<Vector4>();
             var indices = new List<int>();
             var random = new Unity.Mathematics.Random(20261223u);
+            int bladeCount = Mathf.Min(bladesPerClump, BladeRootLayout.Length);
 
-            // Одинаковый seed и общий distributionCount: первые 4 травинки LOD-мешей совпадают.
-            for (int i = 0; i < bladesPerClump; i++)
+            // Re-seeded generation keeps the first four blade shapes identical between near and far LODs.
+            for (int i = 0; i < bladeCount; i++)
             {
-                float angle = i * 2.39996f;
-                float r = 0.035f + 0.11f * math.sqrt((i + 0.5f) / distributionCount);
-                var root = new Vector4(math.cos(angle) * r, math.sin(angle) * r,
-                    angle + random.NextFloat(-1f, 1f), random.NextFloat(0.65f, 1.15f));
-                var extra = new Vector4(random.NextFloat(0.18f, 0.55f), i, 0f, 0f);
+                float2 offset = BladeRootLayout[i];
+                float outwardAngle = math.atan2(offset.y, offset.x);
+                float yaw = outwardAngle + random.NextFloat(-0.78f, 0.78f);
+                float height = random.NextFloat(0.78f, 1.22f);
+                float width = random.NextFloat(0.84f, 1.18f);
+                float lean = random.NextFloat(0.14f, 0.48f);
+
+                var root = new Vector4(offset.x, offset.y, yaw, height);
+                var extra = new Vector4(lean, i, 0f, width);
                 AddStrip(v, a, b, indices, root, extra, segments, 1f, true);
             }
+
             return MakeMesh("KAVS Grass Clump", v, a, b, indices);
         }
 
@@ -792,7 +812,7 @@ namespace KAVS.World
                 // Grass blades have a subtly fuller middle and shoulders, tapering into a narrow root.
                 // Flower stems keep their original straight profile.
                 float profile = organicBladeProfile
-                    ? 0.90f + 0.10f * math.sqrt(math.saturate(math.sin(t * math.PI)))
+                    ? 0.72f + 0.28f * math.pow(math.saturate(math.sin(t * math.PI)), 0.72f)
                     : 1f;
                 float halfWidth = widthScale * profile;
                 v.Add(new Vector3(-halfWidth, t, 0f)); a.Add(root); b.Add(extra);
