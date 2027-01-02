@@ -17,6 +17,7 @@ namespace KAVS.World.Trees.Editor
         public const string DefaultFolder = "Assets/Game/World/Trees/Resources/KAVSTreeKit";
         public const string ActiveKitPath = DefaultFolder + "/ForestKit/Kit.asset";
         public const string GeneratedRoot = "Assets/Game/World/Trees/Generated/TreeKits";
+        public const string LibraryModelRoot = "Assets/Game/World/Trees/LibraryModels";
         // Increment whenever baked geometry, LOD thresholds, materials or shader contracts change.
         // Tree Studio includes this token in the Active Set fingerprint to reject stale prefabs.
         // r13: rebuild all impostor atlases and LOD4 meshes with a level, upright billboard projection.
@@ -73,6 +74,187 @@ namespace KAVS.World.Trees.Editor
 
         public static TreeKit Build(IList<TreeSettings> variants, string folder) =>
             BuildInternal(variants, folder, true);
+
+        /// <summary>
+        /// Bakes one Library preset into a standalone prefab generation. This does not publish
+        /// or mutate the active runtime Kit; only the prefab and its generated dependencies remain.
+        /// </summary>
+        public static GameObject BuildLibraryVariant(
+            TreeSettings variant, string variantId, out string prefabPath, out string error)
+        {
+            prefabPath = string.Empty;
+            error = string.Empty;
+            if (Application.isPlaying)
+            {
+                error = "Stop Play Mode before generating a Library model.";
+                return null;
+            }
+            if (!ValidateSettings(variant, out error))
+                return null;
+
+            string sourceId = string.IsNullOrWhiteSpace(variantId) ? "tree" : variantId;
+            int tokenLength = Math.Min(64, sourceId.Length);
+            var tokenCharacters = new char[tokenLength];
+            for (int i = 0; i < tokenLength; i++)
+            {
+                char character = sourceId[i];
+                tokenCharacters[i] = char.IsLetterOrDigit(character) ||
+                    character == '_' || character == '-' ? character : '_';
+            }
+
+            string token = tokenLength == 0 ? "tree" : new string(tokenCharacters);
+            string outputFolder = LibraryModelRoot + "/Variant_" + token + "_" +
+                DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + "_" +
+                Guid.NewGuid().ToString("N").Substring(0, 8);
+
+            try
+            {
+                Directory.CreateDirectory(LibraryModelRoot);
+                AssetDatabase.Refresh();
+
+                // Use the current main-branch builder and keep the generated model isolated.
+                // The temporary one-entry Kit is only a build container, not a runtime asset.
+                TreeKit kit = BuildInternal(new List<TreeSettings> { variant.Clone() }, outputFolder, false);
+                if (kit == null || kit.entries == null || kit.entries.Length != 1 ||
+                    kit.entries[0].prefab == null)
+                    throw new InvalidOperationException("The standalone Library model did not produce one valid prefab.");
+
+                ValidateBakedKit(kit, 1);
+                prefabPath = NormalizePath(AssetDatabase.GetAssetPath(kit.entries[0].prefab));
+                if (string.IsNullOrEmpty(prefabPath) ||
+                    !prefabPath.StartsWith(outputFolder + "/", StringComparison.Ordinal))
+                    throw new InvalidOperationException("The generated Library prefab is outside its managed model folder.");
+
+                string kitPath = NormalizePath(AssetDatabase.GetAssetPath(kit));
+                if (string.IsNullOrEmpty(kitPath) || !AssetDatabase.DeleteAsset(kitPath))
+                    throw new InvalidOperationException("Could not remove the temporary Library Kit wrapper.");
+
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+                GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+                if (prefab == null)
+                    throw new InvalidOperationException("The generated Library prefab could not be reloaded.");
+                return prefab;
+            }
+            catch (Exception exception)
+            {
+                if (AssetDatabase.IsValidFolder(outputFolder))
+                    AssetDatabase.DeleteAsset(outputFolder);
+                prefabPath = string.Empty;
+                error = exception.Message;
+                Debug.LogError("[KAVS Trees] Standalone Library model generation failed: " + exception);
+                return null;
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+                AssetDatabase.Refresh();
+            }
+        }
+
+        /// <summary>
+        /// Deletes one Library model generation only when no external asset or sibling generation
+        /// references any asset inside it. A failed dependency query always preserves the folder.
+        /// </summary>
+        public static bool DeleteLibraryModelAsset(string prefabPath, out string message)
+        {
+            message = string.Empty;
+            string normalizedPrefabPath = NormalizePath(prefabPath);
+            if (string.IsNullOrEmpty(normalizedPrefabPath) ||
+                !normalizedPrefabPath.StartsWith(LibraryModelRoot + "/Variant_", StringComparison.Ordinal))
+            {
+                message = "Refusing to delete an asset outside the managed Library model folder.";
+                return false;
+            }
+
+            string targetRoot = NormalizePath(Path.GetDirectoryName(normalizedPrefabPath));
+            if (string.IsNullOrEmpty(targetRoot) ||
+                !string.Equals(NormalizePath(Path.GetDirectoryName(targetRoot)), LibraryModelRoot, StringComparison.Ordinal) ||
+                !Path.GetFileName(targetRoot).StartsWith("Variant_", StringComparison.Ordinal))
+            {
+                message = "Refusing to delete a folder that is not a managed Library model generation.";
+                return false;
+            }
+            if (!AssetDatabase.IsValidFolder(targetRoot))
+                return true;
+
+            try
+            {
+                var candidatesByRoot = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+                var allCandidates = new HashSet<string>(StringComparer.Ordinal);
+                if (Directory.Exists(LibraryModelRoot))
+                {
+                    foreach (string directory in Directory.GetDirectories(LibraryModelRoot))
+                    {
+                        string root = NormalizePath(directory);
+                        if (!Path.GetFileName(root).StartsWith("Variant_", StringComparison.Ordinal) ||
+                            !AssetDatabase.IsValidFolder(root))
+                            continue;
+
+                        var assets = new List<string>();
+                        foreach (string guid in AssetDatabase.FindAssets(string.Empty, new[] { root }))
+                        {
+                            string assetPath = NormalizePath(AssetDatabase.GUIDToAssetPath(guid));
+                            if (string.IsNullOrEmpty(assetPath) || AssetDatabase.IsValidFolder(assetPath))
+                                continue;
+                            if (allCandidates.Add(assetPath))
+                                assets.Add(assetPath);
+                        }
+                        if (assets.Count > 0)
+                            candidatesByRoot[root] = assets;
+                    }
+                }
+
+                if (!candidatesByRoot.TryGetValue(targetRoot, out List<string> targetAssets))
+                {
+                    // A valid but empty generation contains no asset references to audit.
+                    if (!AssetDatabase.DeleteAsset(targetRoot))
+                    {
+                        message = "Unity could not delete the empty Library model generation.";
+                        return false;
+                    }
+                    AssetDatabase.SaveAssets();
+                    AssetDatabase.Refresh();
+                    return true;
+                }
+
+                var externalAssets = new List<string>();
+                foreach (string path in AssetDatabase.GetAllAssetPaths())
+                {
+                    string normalized = NormalizePath(path);
+                    if (string.IsNullOrEmpty(normalized) || AssetDatabase.IsValidFolder(normalized) ||
+                        allCandidates.Contains(normalized))
+                        continue;
+                    externalAssets.Add(normalized);
+                }
+
+                HashSet<string> referenced =
+                    FindReferencedCandidatePaths(candidatesByRoot, externalAssets);
+                foreach (string assetPath in targetAssets)
+                {
+                    if (!referenced.Contains(assetPath))
+                        continue;
+                    message = "Model generation is still referenced by an external asset or another Library model. The entire generation was kept.";
+                    return false;
+                }
+            }
+            catch (Exception exception)
+            {
+                message = "Dependency audit failed; the Library model was kept. " + exception.Message;
+                Debug.LogWarning("[KAVS Trees] Library model cleanup failed closed. " + exception);
+                return false;
+            }
+
+            if (!AssetDatabase.DeleteAsset(targetRoot))
+            {
+                message = "Unity could not delete the Library model generation.";
+                return false;
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            return true;
+        }
 
         private static TreeKit BuildInternal(IList<TreeSettings> variants, string folder, bool upgradePlacedTrees)
         {
@@ -474,37 +656,67 @@ namespace KAVS.World.Trees.Editor
         /// Audits only KAVS-generated Tree Kit locations. A generation is offered as one selection
         /// unit; if any asset in it is referenced from outside, the whole generation is protected.
         /// </summary>
-        public static CleanupReport AnalyzeCleanup()
+        public static CleanupReport AnalyzeCleanup(ICollection<string> protectedLibraryModelPaths = null)
         {
             var report = new CleanupReport();
             TreeKit activeKit = AssetDatabase.LoadAssetAtPath<TreeKit>(ActiveKitPath);
             string activeRoot = activeKit != null ? NormalizePath(activeKit.GeneratedRoot) : string.Empty;
-            if (activeKit == null || string.IsNullOrEmpty(activeKit.BuildId) ||
-                string.IsNullOrEmpty(activeRoot) || !AssetDatabase.IsValidFolder(activeRoot))
+            bool canInspectVersionedBuilds = activeKit != null &&
+                !string.IsNullOrEmpty(activeKit.BuildId) &&
+                !string.IsNullOrEmpty(activeRoot) &&
+                AssetDatabase.IsValidFolder(activeRoot);
+
+            // The Resources Kit and old legacy folder are never candidate assets. Versioned
+            // runtime generations are inspected only when the current active Kit identifies them.
+            // Standalone Library models are independent outputs and may be audited on their own.
+            var candidateRoots = new List<string>();
+            if (canInspectVersionedBuilds)
             {
-                report.blockingMessage =
-                    "Cleanup is locked until Tree Studio has successfully baked and activated a versioned Active Set.";
-                return report;
+                if (AssetDatabase.IsValidFolder(LegacyForestKitFolder))
+                    candidateRoots.Add(LegacyForestKitFolder);
+
+                if (Directory.Exists(GeneratedRoot))
+                {
+                    foreach (string directory in Directory.GetDirectories(GeneratedRoot))
+                    {
+                        string root = NormalizePath(directory);
+                        string prefix = GeneratedRoot + "/Build_";
+                        if (root.StartsWith(prefix, StringComparison.Ordinal) &&
+                            !string.Equals(root, activeRoot, StringComparison.Ordinal) &&
+                            AssetDatabase.IsValidFolder(root))
+                            candidateRoots.Add(root);
+                    }
+                }
             }
 
-            var candidateRoots = new List<string>();
-            if (AssetDatabase.IsValidFolder(LegacyForestKitFolder))
-                candidateRoots.Add(LegacyForestKitFolder);
-            if (Directory.Exists(GeneratedRoot))
+            var protectedModelRoots = new HashSet<string>(StringComparer.Ordinal);
+            if (protectedLibraryModelPaths != null)
             {
-                foreach (string directory in Directory.GetDirectories(GeneratedRoot))
+                foreach (string modelPath in protectedLibraryModelPaths)
+                {
+                    string normalized = NormalizePath(modelPath);
+                    if (string.IsNullOrEmpty(normalized))
+                        continue;
+                    string modelRoot = NormalizePath(Path.GetDirectoryName(normalized));
+                    if (!string.IsNullOrEmpty(modelRoot))
+                        protectedModelRoots.Add(modelRoot);
+                }
+            }
+
+            if (Directory.Exists(LibraryModelRoot))
+            {
+                foreach (string directory in Directory.GetDirectories(LibraryModelRoot))
                 {
                     string root = NormalizePath(directory);
-                    string prefix = GeneratedRoot + "/Build_";
-                    if (root.StartsWith(prefix, StringComparison.Ordinal) &&
-                        !string.Equals(root, activeRoot, StringComparison.Ordinal) &&
-                        AssetDatabase.IsValidFolder(root))
-                        candidateRoots.Add(root);
+                    if (!Path.GetFileName(root).StartsWith("Variant_", StringComparison.Ordinal) ||
+                        !AssetDatabase.IsValidFolder(root) || protectedModelRoots.Contains(root))
+                        continue;
+                    candidateRoots.Add(root);
                 }
             }
 
             var candidatesByRoot = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-            var allCandidates = new HashSet<string>();
+            var allCandidates = new HashSet<string>(StringComparer.Ordinal);
             foreach (string root in candidateRoots)
             {
                 string[] guids = AssetDatabase.FindAssets(string.Empty, new[] { root });
@@ -573,83 +785,18 @@ namespace KAVS.World.Trees.Editor
 
             report.safePaths.Sort(StringComparer.Ordinal);
             report.referencedPaths.Sort(StringComparer.Ordinal);
-            report.safeGroups.Sort((a, c) => string.CompareOrdinal(a.root, c.root));
-            report.protectedGroups.Sort((a, c) => string.CompareOrdinal(a.root, c.root));
+            report.safeGroups.Sort((a, b) => string.CompareOrdinal(a.root, b.root));
+            report.protectedGroups.Sort((a, b) => string.CompareOrdinal(a.root, b.root));
             return report;
-        }
-
-        /// <summary>
-        /// Finds candidate assets with incoming dependencies from outside their own generation.
-        /// Other candidate generations are valid dependency sources too: excluding every candidate
-        /// at once can otherwise delete generation A while an unselected generation B still uses it.
-        /// </summary>
-        public static HashSet<string> FindReferencedCandidatePaths(
-            IDictionary<string, List<string>> candidatesByRoot, IList<string> externalAssets)
-        {
-            var referenced = new HashSet<string>(StringComparer.Ordinal);
-            if (candidatesByRoot == null || candidatesByRoot.Count == 0)
-                return referenced;
-
-            var externalDependencies = new HashSet<string>(StringComparer.Ordinal);
-            if (externalAssets != null && externalAssets.Count > 0)
-            {
-                foreach (string dependency in AssetDatabase.GetDependencies(externalAssets.ToArray(), true))
-                    externalDependencies.Add(NormalizePath(dependency));
-            }
-
-            // Query each candidate generation once, then compare its dependency set against
-            // every other generation. This keeps the scan bounded by the number of generations
-            // rather than rescanning the entire project once per candidate asset.
-            var dependenciesByRoot = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, List<string>> source in candidatesByRoot)
-            {
-                if (source.Value == null || source.Value.Count == 0)
-                {
-                    dependenciesByRoot[source.Key] = new HashSet<string>(StringComparer.Ordinal);
-                    continue;
-                }
-
-                var dependencies = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string dependency in AssetDatabase.GetDependencies(source.Value.ToArray(), true))
-                    dependencies.Add(NormalizePath(dependency));
-                dependenciesByRoot[source.Key] = dependencies;
-            }
-
-            foreach (KeyValuePair<string, List<string>> target in candidatesByRoot)
-            {
-                if (target.Value == null || target.Value.Count == 0)
-                    continue;
-
-                foreach (string candidate in target.Value)
-                {
-                    if (externalDependencies.Contains(candidate))
-                    {
-                        referenced.Add(candidate);
-                        continue;
-                    }
-
-                    foreach (KeyValuePair<string, HashSet<string>> source in dependenciesByRoot)
-                    {
-                        if (string.Equals(source.Key, target.Key, StringComparison.Ordinal))
-                            continue;
-
-                        if (source.Value.Contains(candidate))
-                        {
-                            referenced.Add(candidate);
-                            break;
-                        }
-                    }
-                }
-            }
-
-            return referenced;
         }
 
         /// <summary>
         /// Re-audits immediately before deleting selected generations. Any generation that gained
         /// an external dependency since review is preserved in full.
         /// </summary>
-        public static int DeleteSafeGroups(CleanupReport reviewedReport, HashSet<string> selectedRoots)
+        public static int DeleteSafeGroups(
+            CleanupReport reviewedReport, HashSet<string> selectedRoots,
+            ICollection<string> protectedLibraryModelPaths = null)
         {
             if (reviewedReport == null || selectedRoots == null || selectedRoots.Count == 0)
                 return 0;
@@ -659,7 +806,7 @@ namespace KAVS.World.Trees.Editor
                 if (group != null && !string.IsNullOrEmpty(group.root))
                     reviewedRoots.Add(NormalizePath(group.root));
 
-            CleanupReport fresh = AnalyzeCleanup();
+            CleanupReport fresh = AnalyzeCleanup(protectedLibraryModelPaths);
             if (!string.IsNullOrEmpty(fresh.blockingMessage))
                 return 0;
 
@@ -670,16 +817,18 @@ namespace KAVS.World.Trees.Editor
                 if (!reviewedRoots.Contains(root) || !selectedRoots.Contains(root))
                     continue;
 
+                bool managedBuild = root.StartsWith(GeneratedRoot + "/Build_", StringComparison.Ordinal);
+                bool managedLibraryModel = root.StartsWith(LibraryModelRoot + "/Variant_", StringComparison.Ordinal) &&
+                    string.Equals(NormalizePath(Path.GetDirectoryName(root)), LibraryModelRoot, StringComparison.Ordinal);
                 if (string.Equals(root, LegacyForestKitFolder, StringComparison.Ordinal))
                 {
                     foreach (string path in fresh.safePaths)
                         if (IsInside(path, root) && AssetDatabase.DeleteAsset(path))
                             deleted++;
                 }
-                else if (root.StartsWith(GeneratedRoot + "/Build_", StringComparison.Ordinal) &&
-                         AssetDatabase.IsValidFolder(root))
+                else if ((managedBuild || managedLibraryModel) && AssetDatabase.IsValidFolder(root))
                 {
-                    // A generated version folder is our own complete output unit.
+                    // A generated runtime build or standalone model is one complete output unit.
                     if (AssetDatabase.DeleteAsset(root))
                         deleted += group.assetCount;
                 }
