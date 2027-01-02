@@ -1610,8 +1610,8 @@ namespace KAVS.World
             try
             {
                 // A grass tile performs managed Terrain reads during scheduling and a GPU
-                // ComputeBuffer upload during apply. Bound each operation to one per frame;
-                // the shared millisecond budget cannot interrupt either Unity API call.
+                // ComputeBuffer upload during apply. Run only one of these heavy main-thread
+                // operations per frame; the shared millisecond budget cannot interrupt a call.
                 bool scheduled = HasMainThreadWorkBudget() &&
                                  TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
                                  grass.TryScheduleNext(maxJobsInFlight);
