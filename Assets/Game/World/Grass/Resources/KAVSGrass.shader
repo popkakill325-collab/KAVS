@@ -278,6 +278,7 @@ Shader "KAVS/Grass"
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fog
@@ -310,9 +311,14 @@ Shader "KAVS/Grass"
 
                 float3 normalWS = normalize(i.normalWS);
                 float3 viewWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
+                AmbientOcclusionFactor screenAO = GetScreenSpaceAmbientOcclusion(
+                    GetNormalizedScreenSpaceUV(i.positionCS), false);
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 half3 sun = mainLight.color * mainLight.shadowAttenuation * mainLight.distanceAttenuation;
-                half3 lit = SampleSH(normalWS) + sun * saturate(dot(normalWS, mainLight.direction));
+                half3 ambient = SampleSH(normalWS) * screenAO.indirectAmbientOcclusion;
+                half3 direct = sun * saturate(dot(normalWS, mainLight.direction)) *
+                               screenAO.directAmbientOcclusion;
+                half3 lit = ambient + direct;
                 // Restrained foliage transmission: visible only when the main light is behind
                 // the blade from the camera's point of view, and stronger toward the upper leaf.
                 float viewBacklight = saturate(dot(viewWS, -mainLight.direction));
@@ -321,7 +327,8 @@ Shader "KAVS/Grass"
                     * lerp(0.30, 1.0, leafBacklight)
                     * smoothstep(0.58, 0.98, t)
                     * (i.part.y < 0.5 ? 1.0 : 0.0);
-                lit += sun * half3(0.78, 0.90, 0.64) * transmission * 0.22;
+                lit += sun * half3(0.78, 0.90, 0.64) * transmission *
+                       0.22 * screenAO.directAmbientOcclusion;
 
             #if defined(_ADDITIONAL_LIGHTS)
                 InputData inputData = (InputData)0;
@@ -330,7 +337,8 @@ Shader "KAVS/Grass"
                 uint count = GetAdditionalLightsCount();
                 LIGHT_LOOP_BEGIN(count)
                     Light extraLight = GetAdditionalLight(lightIndex, i.positionWS);
-                    lit += extraLight.color * extraLight.distanceAttenuation * saturate(dot(normalWS, extraLight.direction));
+                    lit += extraLight.color * extraLight.distanceAttenuation *
+                           saturate(dot(normalWS, extraLight.direction)) * screenAO.directAmbientOcclusion;
                 LIGHT_LOOP_END
             #endif
 
