@@ -39,7 +39,7 @@ namespace KAVS.World
                 float2 uv = math.frac(start + (i + 1) * new float2(0.7548776662f, 0.5698402910f));
                 uv = math.saturate(uv + (random.NextFloat2() - 0.5f) * 0.012f);
 
-                if (!TrySample(uv, out float3 position, out float3 normal, out float cover, out float4 ground))
+                if (!TrySample(uv, out float3 position, out float3 normal, out float cover))
                     continue;
 
                 if (normal.y < minimumUpDot || cover <= densityCutoff)
@@ -66,7 +66,7 @@ namespace KAVS.World
             outputCount[0] = accepted;
         }
 
-        bool TrySample(float2 uv, out float3 position, out float3 normal, out float cover, out float4 ground)
+        bool TrySample(float2 uv, out float3 position, out float3 normal, out float cover)
         {
             float hx = uv.x * (heightResolution - 1);
             float hz = uv.y * (heightResolution - 1);
