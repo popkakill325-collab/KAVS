@@ -1485,6 +1485,15 @@ namespace KAVS.World
                             HasMainThreadWorkBudget();)
             {
                 PendingJob job = pending[i];
+                if (job.state == PendingJobState.PendingCompletionCleanup &&
+                    job.completionRecoveryAttempts >= JobCompletionRecoveryAttemptLimit)
+                {
+                    // The owner remains rooted until an explicit ClearAll starts a new
+                    // bounded recovery pass; do not poll or consume the per-frame quota.
+                    i++;
+                    continue;
+                }
+
                 if (job.state == PendingJobState.PendingCompletionCleanup)
                 {
                     bool recovered;
@@ -1498,10 +1507,8 @@ namespace KAVS.World
                         FinishPendingTerrainCleanup(job);
                     }
                     else i++;
-                    continue;
                 }
-
-                if (job.handle.IsCompleted)
+                else if (job.handle.IsCompleted)
                 {
                     bool completed;
                     using (CompleteTerrainJobMarker.Auto())
@@ -1512,12 +1519,19 @@ namespace KAVS.World
                         pending.RemoveAt(i);
                         pendingSet.Remove(job.coord);
                         FinishTerrain(job);
-                        applied++;
-                        applicationsThisFrame++;
                     }
                     else i++;
                 }
-                else i++;
+                else
+                {
+                    i++;
+                    continue;
+                }
+
+                // Preserve the original applicationsThisFrame rule: each actual completion
+                // barrier attempt consumes one application slot, even when Complete throws.
+                applied++;
+                applicationsThisFrame++;
             }
         }
 
@@ -2142,6 +2156,15 @@ namespace KAVS.World
                             HasMainThreadWorkBudget();)
             {
                 PendingProps job = propPending[i];
+                if (job.state == PendingJobState.PendingCompletionCleanup &&
+                    job.completionRecoveryAttempts >= JobCompletionRecoveryAttemptLimit)
+                {
+                    // Do not poll an exhausted owner every frame or spend application quota.
+                    // A later explicit ClearAll opens the next bounded completion pass.
+                    i++;
+                    continue;
+                }
+
                 if (job.state == PendingJobState.PendingCompletionCleanup)
                 {
                     bool recovered;

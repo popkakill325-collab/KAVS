@@ -567,10 +567,12 @@ public static class Program
         object normalFaultBuffers = Get(normalFault, "buffers");
         TrackPendingTerrainJob(normalFault);
         int poolBeforeFailedComplete = Count(Get(terrain, "terrainBufferPool"));
+        int applicationsBeforeFailedComplete = (int)Get(terrain, "applicationsThisFrame");
         Unity.Jobs.JobHandle.CompleteFailuresRemaining = 1;
         Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
         Call("PumpJobs");
         Check("PumpJobs retains pending ownership when normal Complete throws",
+            (int)Get(terrain, "applicationsThisFrame") == applicationsBeforeFailedComplete + 1 &&
             Count(Get(terrain, "pending")) == 1 &&
             CollectionContains(Get(terrain, "pendingSet"), Get(normalFault, "coord")) &&
             Get(normalFault, "state").ToString() == "PendingCompletionCleanup" &&
@@ -579,9 +581,11 @@ public static class Program
             "failed completion did not recycle or dispose the in-use arrays");
 
         Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        int applicationsBeforeRecovery = (int)Get(terrain, "applicationsThisFrame");
         Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
         Call("PumpJobs");
         Check("PumpJobs recovery drains the record and then re-queues the coordinate",
+            (int)Get(terrain, "applicationsThisFrame") == applicationsBeforeRecovery + 1 &&
             Count(Get(terrain, "pending")) == 0 &&
             !CollectionContains(Get(terrain, "pendingSet"), Get(normalFault, "coord")) &&
             Count(Get(terrain, "terrainBufferPool")) == poolBeforeFailedComplete + 1 &&
@@ -603,6 +607,17 @@ public static class Program
             TerrainBuffersAreCreated(rebuildFaultBuffers) &&
             Count(Get(terrain, "terrainBufferPool")) == 0,
             "three failed barriers leave the same owner record and live NativeArrays intact");
+
+        int applicationsBeforeExhaustedTerrainPump = (int)Get(terrain, "applicationsThisFrame");
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 1;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpJobs");
+        Check("exhausted Terrain completion is not polled or charged to the application quota",
+            (int)Get(terrain, "applicationsThisFrame") == applicationsBeforeExhaustedTerrainPump &&
+            Unity.Jobs.JobHandle.CompleteFailuresRemaining == 1 &&
+            Count(Get(terrain, "pending")) == 1 &&
+            TerrainBuffersAreCreated(rebuildFaultBuffers),
+            "exhausted owner stayed retained; PumpJobs did not call Complete or spend an application slot");
 
         Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
         Call("ClearAll", false);
@@ -700,10 +715,12 @@ public static class Program
         object pumpFault = CreatePendingPropsJob(new Unity.Mathematics.int2(12, 4));
         object pumpBuffers = Get(pumpFault, "buffers");
         int poolBefore = Count(Get(terrain, "propBufferPool"));
+        int applicationsBeforePropsFailure = (int)Get(terrain, "applicationsThisFrame");
         Unity.Jobs.JobHandle.CompleteFailuresRemaining = 1;
         Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
         Call("PumpProps");
         Check("PumpProps retains PropBuffers and the owner record when Complete throws",
+            (int)Get(terrain, "applicationsThisFrame") == applicationsBeforePropsFailure + 1 &&
             Count(Get(terrain, "propPending")) == 1 &&
             CollectionContains(Get(terrain, "propPendingSet"), Get(pumpFault, "coord")) &&
             Get(pumpFault, "state").ToString() == "PendingCompletionCleanup" &&
@@ -713,9 +730,11 @@ public static class Program
             "failed completion kept the PropBuffers out of the reuse pool and preserved propPending ownership");
 
         Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
+        int applicationsBeforePropsRecovery = (int)Get(terrain, "applicationsThisFrame");
         Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
         Call("PumpProps");
         Check("PumpProps recovery returns Props buffers only after a successful Complete",
+            (int)Get(terrain, "applicationsThisFrame") == applicationsBeforePropsRecovery + 1 &&
             Count(Get(terrain, "propPending")) == 0 &&
             !CollectionContains(Get(terrain, "propPendingSet"), Get(pumpFault, "coord")) &&
             Count(Get(terrain, "propBufferPool")) == poolBefore + 1 &&
@@ -740,6 +759,17 @@ public static class Program
             PropBuffersAreCreated(clearBuffers) &&
             !CollectionContains(Get(terrain, "propBufferPool"), clearBuffers),
             "bounded failures leave PendingProps as the sole live NativeArray owner");
+
+        int applicationsBeforeExhaustedPropsPump = (int)Get(terrain, "applicationsThisFrame");
+        Unity.Jobs.JobHandle.CompleteFailuresRemaining = 1;
+        Set(terrain, "mainThreadWorkStartTime", Time.realtimeSinceStartupAsDouble);
+        Call("PumpProps");
+        Check("exhausted Props completion is not polled or charged to the application quota",
+            (int)Get(terrain, "applicationsThisFrame") == applicationsBeforeExhaustedPropsPump &&
+            Unity.Jobs.JobHandle.CompleteFailuresRemaining == 1 &&
+            Count(Get(terrain, "propPending")) == 1 &&
+            PropBuffersAreCreated(clearBuffers),
+            "exhausted owner stayed retained; PumpProps did not call Complete or spend an application slot");
 
         Unity.Jobs.JobHandle.CompleteFailuresRemaining = 0;
         Call("ClearAll", false);
