@@ -204,6 +204,80 @@ jobs:
             echo '- Uses the documented Unity API stubs; it does not replace Unity Editor, PlayMode, Physics, Burst, URP or GPU validation.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  unity-editmode-tests:
+    name: Unity 6000.7.0f1 Editor import and EditMode tests
+    # Secrets are unavailable to fork PRs. Same-repository PRs, pushes and manual runs
+    # execute the real Editor test job; fork PRs retain the fast Harness only.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: kavs-unity-editmode-${{ github.event.pull_request.head.ref || github.ref_name }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout project with Git LFS assets
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Validate Unity Personal license secret
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        run: |
+          if [[ -z "$UNITY_LICENSE" ]]; then
+            echo "::error::UNITY_LICENSE is missing from KAVS Repository Secrets."
+            exit 1
+          fi
+          echo "Unity Personal license secret is configured."
+
+      - name: Restore Unity Editor Library cache
+        id: editor-library-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: Library
+          key: unity-editor-library-${{ runner.os }}-6000.7.0f1-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            unity-editor-library-${{ runner.os }}-6000.7.0f1-
+
+      - name: Run real Unity Editor import and EditMode tests
+        id: unity-editmode
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: .
+          unityVersion: 6000.7.0f1
+          testMode: EditMode
+          artifactsPath: artifacts/editmode
+          coverageEnabled: false
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Unity EditMode results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: kavs-unity-editmode-results
+          path: artifacts/editmode
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish Unity EditMode summary
+        if: always()
+        shell: bash
+        env:
+          EDITMODE_OUTCOME: ${{ steps.unity-editmode.outcome }}
+        run: |
+          {
+            echo '## KAVS Unity Editor validation'
+            echo "- Unity 6000.7.0f1 project import / C# Editor compilation / EditMode tests: ${EDITMODE_OUTCOME:-not_run}"
+            echo '- This job uses the actual Unity Editor and is separate from the .NET stub Harness.'
+            echo '- Fork pull requests skip this job because Unity license secrets are not exposed to forks.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   unity-and-harness:
     name: Full Unity 6000.7.0f1 Linux Player build and Harness
     if: github.event_name == 'workflow_dispatch'
