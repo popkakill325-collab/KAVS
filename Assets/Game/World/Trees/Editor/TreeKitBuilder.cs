@@ -620,7 +620,6 @@ namespace KAVS.World.Trees.Editor
                 if (target.Value == null || target.Value.Count == 0)
                     continue;
 
-                var targetPaths = new HashSet<string>(target.Value, StringComparer.Ordinal);
                 foreach (string candidate in target.Value)
                 {
                     if (externalDependencies.Contains(candidate))
