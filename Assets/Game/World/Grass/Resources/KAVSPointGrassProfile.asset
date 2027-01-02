@@ -15,7 +15,7 @@ MonoBehaviour:
   bladeMeshes:
   - {fileID: -7426583211642308163, guid: 002bf449675252849a29782b177a97f2, type: 3}
   bladeMaterials:
-  - {fileID: 2100000, guid: 67bf7110f1e9aa1479f46da9c636bff6, type: 2}
+  - {fileID: 2100000, guid: a6800ec55fd981a458a652a6c9eb55c1, type: 2}
   meshDensityWeights:
   - 1
   pointsPerSquareMetre: 16
