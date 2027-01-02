@@ -48,7 +48,7 @@ KAVS job пишет исходную раскладку vendor `PointGrassCommon
 
 ## Streaming и LOD
 
-Один активный Terrain chunk (64 × 64 м по текущей конфигурации мира) получает свой PointGrassRenderer child. Job строит точки в локальных координатах chunk и публикует только готовый результат, если TerrainData всё ещё соответствует тому же chunk. При двух mesh variants активный chunk обычно создаёт до двух instanced draw submissions — по одному на mesh buffer; это заметно меньше старой схемы с 16 отдельными 16-метровыми blade tiles на каждый Terrain chunk, но фактическое количество в кадре зависит от видимых/загруженных чанков.
+Один активный Terrain chunk (64 × 64 м по текущей конфигурации мира) получает свой PointGrassRenderer child. Job строит точки в локальных координатах chunk и публикует только готовый результат, если TerrainData всё ещё соответствует тому же chunk. Текущий profile имеет один mesh variant и создаёт один instanced draw submission на активный grass chunk; фактическое количество в кадре зависит от видимых/загруженных чанков.
 
 Graphics preset задаёт радиус 28 / 40 / 55 / 75 м и density multiplier 0.5 / 0.7 / 1.0 / 1.15. Полная плотность удерживается до 78% текущего радиуса; затем `pointLODFactor` плавно снижается до нуля к границе unload hysteresis (+16 м). Ширина оставшихся инстансов постепенно повышается максимум до 1.14 через material property block.
 
@@ -105,14 +105,15 @@ Asset Store listing указывает Point Grass Renderer 1.1.0 (послед�
 - Удалены per-chunk CPU color bake, `GetPixelBilinear`, `Texture2D.ReadPixels`, `AsyncGPUReadback` и persistent NativeArray texture cache. Это убирает лишнюю синхронизацию GPU→CPU и повторное вычисление цвета для каждого кандидата.
 - Цветовой ответ задаётся runtime-копиями исходного vendor material через `_BottomCol`, `_TopCol`, `_TopBright` и subsurface properties. Исходные vendor materials и Shader Graph не меняются.
 - `InfiniteTerrain.PumpGrass` ограничивает grass Terrain read/schedule одним чанком за кадр и GPU ComputeBuffer upload одним чанком за кадр. Общий миллисекундный бюджет не умеет прерывать отдельный Unity API call; эта граница снижает риск серии тяжёлых операций в одном кадре.
+- Добавлены отдельные Profiler markers для Terrain readback, managed-to-Native copy, внешнего ComputeBuffer upload и draw submission, чтобы отделить CPU hitch от GPU draw cost.
 - Fade density начинается на 78% радиуса (вместо 55%) и использует умеренное расширение оставшихся blades. Это сохраняет визуальную массу дальше от камеры, но не заменяет геометрические LOD.
 
 ### Оставшиеся проверки
 
 1. Убедиться в Unity Editor, что выбранный mesh не содержит нежелательных flower silhouettes; при необходимости выбрать правильный FBX submesh по реальному preview, а не по fileID.
-2. Проверить, что AsyncGPUReadback возвращает корректные linear colors на целевой D3D12/DirectX backend и не срабатывает fallback на белый.
+2. Проверить, что vendor Shader Graph действительно считывает назначенный KAVS `_GroundTex` и что цвет соответствует GRAS TerrainLayer.
 3. Подтвердить оттенок root/tip/subsurface под реальным directional light, SSAO и Bloom в GameWorld. Глобальные SSAO/Bloom параметры не менялись.
 4. Создать и визуально сравнить настоящий far geometry LOD с меньшим triangle count. Текущий width/density fade не выдаётся за mesh LOD.
-5. Снять Unity Profiler/Frame Debugger A/B на одном seed и camera path: Schedule, Apply, Render Thread, GPU, triangles, vertices, draw submissions, allocations и ComputeBuffer memory.
+5. Снять Unity Profiler/Frame Debugger A/B на одном seed и camera path: `KAVS.PointGrass.ReadHeights`, `ReadAlphamaps`, `CopyTerrainInputs`, `PointGrassRenderer.ExternalBufferUpload`, `PointGrassRenderer.Draw`, Apply, Render Thread, GPU, triangles, vertices, draw submissions, allocations и ComputeBuffer memory.
 
 Текущая итерация не заявляет подтверждённый FPS/микрофриз fix до реального Unity Play Mode и Profiler capture. `GetHeights` / `GetAlphamaps`, managed-to-Native копирование и `ComputeBuffer.SetData` всё ещё выполняются на main thread; ограничение в один schedule и один apply за кадр уменьшает burstiness, но не гарантирует, что каждый отдельный вызов укладывается в бюджет.
