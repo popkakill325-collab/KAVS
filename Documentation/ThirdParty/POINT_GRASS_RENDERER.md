@@ -68,6 +68,7 @@ Runtime asmdef ссылается на `Unity.Collections`, потому что 
 - Runtime material copy получает root/tip/subsurface colors и `TopBright` из `KAVSPointGrassProfile`. Vendor material/Shader Graph asset остаётся неизменённым.
 - `KavsGrassJob` записывает белый цвет точки. CPU ground-texture cache, per-point texture sampling, `ReadPixels` и `AsyncGPUReadback` отсутствуют; ground colour формируется оригинальным Shader Graph на GPU.
 - InfiniteTerrain.PumpGrass планирует максимум один grass chunk и применяет максимум один готовый ComputeBuffer upload за кадр.
+- Profiler markers `KAVS.PointGrass.ReadHeights`, `ReadAlphamaps`, `CopyTerrainInputs`, `PointGrassRenderer.ExternalBufferUpload` и `PointGrassRenderer.Draw` позволяют локализовать main-thread / draw submission cost.
 - Coverage fade начинается с 78% радиуса; оставшиеся blades слегка расширяются до 1.14. Это distance density/width LOD, не geometry LOD.
 
-**Не подтверждено:** Unity 6000.7/URP 17.7 compile, AsyncGPUReadback backend behavior, actual mesh silhouette, visual color under GameWorld lighting, geometric LOD, frame time and GPU cost. См. подробную запись и приёмку в Documentation/World/KAVS_POINT_GRASS_MIGRATION_2027-01-02.md.
+**Не подтверждено:** Unity 6000.7/URP 17.7 compile, actual mesh silhouette, visual color under GameWorld lighting, geometric LOD, frame time and GPU cost.
