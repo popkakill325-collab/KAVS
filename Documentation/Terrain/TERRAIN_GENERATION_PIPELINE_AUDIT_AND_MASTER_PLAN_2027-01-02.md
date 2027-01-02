@@ -122,7 +122,7 @@ Height/alphamap calculations выполняются Jobs. `SetHeightsDelayLOD`, 
 Текущий Integration Harness проверяет нормальный streaming settle, preload, подготовку скрытого чанка, 32-row alphamap upload, синхронизацию до активации, reuse staging buffers, общий apply budget и shutdown cleanup. Отдельный Registry test покрывает mutation guard и pool identity.
 
 Но Harness не воспроизводит управляемый отказ каждой промежуточной стадии. Не хватает проверок:
-- ошибка постановки alphamap Job после того, как heightmap Job уже запланирован;
+- **точка между двумя Schedule:** `heightJob.Schedule()` успешно вернул `heightHandle`, флаг `heightScheduled` уже установлен, но `alphaJob.Schedule(..., heightHandle)` ещё не вызван или завершился исключением;
 - Terrain chunk выходит из preload radius после завершения Job, но до Finish/apply;
 - ошибка/исключение посередине alphamap batches;
 - очистка мира после 1–3 успешных batches, но до полного alphamap;
@@ -131,7 +131,11 @@ Height/alphamap calculations выполняются Jobs. `SetHeightsDelayLOD`, 
 - exactly-once return/dispose для каждого набора NativeArray и каждого staging chunk;
 - отсутствие duplicate resident coordinates / duplicate pool entries после повторных rebuild.
 
-Это test gap, не доказательство существующей утечки. Следующий кодовый этап не должен начинаться до того, как критичные ветви будут воспроизводимы в Harness либо покрыты Unity Play Mode integration tests.
+**Отдельная проверка Schedule failure:** в текущем `Schedule` локальный `heightHandle` становится владельцем незавершённой работы сразу после успешного `heightJob.Schedule()`; `PendingJob` ещё не создан, а его `handle` ещё не содержит итоговый `alphaHandle`. При исключении до успешного планирования alphamap catch должен вызвать `heightHandle.Complete()` и только после возврата из completion barrier вернуть `TerrainJobBuffers`. Тест обязан подтвердить порядок `Complete(heightHandle) → ReturnTerrainJobBuffers(buffers)`, ровно один возврат, отсутствие Dispose/pool insertion пока job ещё использует массивы и отсутствие утечки после повторной попытки. Сам факт вызова `IsCompleted` не заменяет completion barrier и не даёт права освобождать память.
+
+Harness fault seam может проверить детерминированный порядок вызовов и exactly-once ownership, но его Unity API/Jobs stubs не моделируют реальное выполнение worker thread. Поэтому этот сценарий дополнительно требуется проверить в Unity Editor/Play Mode с реальным Job System и NativeContainer safety checks. Не считать stub-тест доказательством реального concurrent lifetime.
+
+Это test gap, не доказательство существующей утечки. Следующий кодовый этап не должен начинаться до того, как критичные ветви будут воспроизводимы в Harness и критический job-lifetime сценарий подтверждён в Unity Play Mode.
 
 ### R-02 — Синхронный shutdown может создать spike
 
@@ -139,7 +143,9 @@ Height/alphamap calculations выполняются Jobs. `SetHeightsDelayLOD`, 
 
 ### R-03 — Alphamap batching использует soft time budget, но не общий application counter
 
-`PumpTerrainAlphamapApply` ограничивает работу общим `HasMainThreadWorkBudget()` и блоком 32 строки. Однако его вызовы `SetAlphamaps` не инкрементируют `applicationsThisFrame`, в отличие от completion/apply квот `PumpJobs` и `PumpProps`. Сейчас это не обязательно дефект: общий временной бюджет ограничивает число вызовов по времени, но каждый native API call неделим и может превысить бюджет сам по себе. Зафиксировать число batches/SetAlphamaps за кадр и длительность; затем решить, нужен ли дополнительный count cap. Не менять batching вслепую.
+`PumpTerrainAlphamapApply` ограничивает работу общим `HasMainThreadWorkBudget()` и блоком 32 строки. Однако его вызовы `SetAlphamaps` не инкрементируют `applicationsThisFrame`, в отличие от completion/apply квот `PumpJobs` и `PumpProps`. Сейчас это не обязательно дефект: общий временной бюджет ограничивает число вызовов по времени, но каждый native API call неделим и может превысить бюджет сам по себе.
+
+На P1 учитывать `applicationsThisFrame` как наблюдаемую telemetry-величину, не меняя её семантику и не используя как новый gate. Отдельно записывать фактическое число `SetAlphamaps` batches и `SyncHeightmap` вызовов за кадр, а также их длительность. **Не увеличивать существующий `applicationsThisFrame` из новых мест и не добавлять count cap на P1**: это изменит распределение работы по кадрам. Решение о квотах принимать только после Timeline, где видны длительность вызовов, количество batches/syncs и их вклад в худшие кадры.
 
 ### R-04 — Нет отдельной метрики глубины и возраста стадийных очередей
 
@@ -212,13 +218,15 @@ Branches API на момент аудита вернул `protected: false`; req
 
 - [ ] Добавить Profiler scopes для `ClearAll`, ожидания job completion в ClearAll, staging release/dispose и queue pump stages.
 - [ ] Добавить development counters: длина каждой очереди, активные pending Jobs, staged chunks, pool count, batches-per-frame, retries/stale drops, age старейшего staging entry.
+- [ ] Снимать `applicationsThisFrame` как telemetry без изменения его текущих точек инкремента/условий. Отдельными read-only counters учитывать количество `SetAlphamaps` batches и `SyncHeightmap` calls за кадр; не подключать эти значения к квотам на этапе диагностики.
 - [ ] Снять исходный CPU Timeline в Unity Editor/Player при холодной загрузке, перемещении через границу чанка, rebuild и disable с незавершёнными Jobs.
 - [ ] Сохранить seed, view distance, graphics preset, camera path и build type для повторяемого A/B.
 
 ### P2 — Укрепить тесты отказных переходов
 
 - [ ] Ввести narrow failure seam только если нужен для deterministic fault injection; не создавать универсальный dependency injection framework.
-- [ ] Тест: alphamap scheduling fails after heightmap scheduling — handle completed before buffer return.
+- [ ] Инжектировать отказ строго после успешного `heightJob.Schedule()` и до/во время `alphaJob.Schedule()`; проверить, что `PendingJob` ещё не создан, локальный `heightHandle` завершён через `Complete()`, и только затем `TerrainJobBuffers` возвращаются ровно один раз.
+- [ ] В тесте проверить, что до completion barrier backing NativeArrays не Dispose-ятся и не попадают в pool; после barrier они возвращаются владельцу main thread и безопасно переиспользуются. Повторить сценарий в Unity Play Mode с реальным Job System, поскольку Harness stubs не моделируют worker lifetime.
 - [ ] Тест: stale coordinate после job completion не публикуется и корректно освобождает staging.
 - [ ] Тест: исключение на частичном alphamap upload освобождает ровно один раз и retry ставится.
 - [ ] Тест: ClearAll после 0/1/3 alphamap batches освобождает все staging chunk/buffers.
