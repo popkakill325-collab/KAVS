@@ -18,9 +18,9 @@ Vendor source находится в `Assets/ThirdParty/PointGrassRenderer/`. П�
 
 ## Как работает интеграция
 
-`InfiniteTerrain.PumpGrass` продолжает управлять job/application budget. `KavsGrass` выбирает ближайшие полностью активные 64 м Terrain chunks, берёт heightmap + alphamap и строит deterministic point buffer через Burst. Результат загружается в vendor `PointGrassRenderer` в формате 56-byte `MeshPoint`. Для каждого Terrain chunk создаётся отдельный renderer child, который владеет GPU buffers этого chunk.
+`InfiniteTerrain.PumpGrass` продолжает управлять job/application budget. `KavsGrass` выбирает ближайшие полностью активные 64 м Terrain chunks, берёт heightmap + alphamap и строит deterministic point buffer через Burst. Результат загружается в vendor `PointGrassRenderer` в формате 56-byte `MeshPoint`. Для каждого Terrain chunk создаётся отдельный renderer child, который владеет GPU buffer этого chunk. В активном профиле оставлен один mesh/material variant (один draw submission на renderer).
 
-Покрытие фильтруется по Terrain GRAS alphamap и уклону. Vendor shader graph, wind path и blade meshes не переписаны. Runtime materials — копии sample materials, чтобы назначать KAVS GRAS ground texture без изменения исходных vendor assets.
+Покрытие фильтруется по Terrain GRAS alphamap и уклону. Vendor Shader Graph, wind path и исходные blade meshes не переписаны. Runtime material — копия исходного sample material с KAVS tint properties. Цвет каждой точки берётся из diffuse texture именно GRAS TerrainLayer, а не из смеси всех пяти Terrain layers.
 
 ## Изменения vendor source
 
@@ -58,3 +58,15 @@ Runtime asmdef ссылается на `Unity.Collections`, потому что 
 - [ ] CPU/GPU Profiler и Frame Debugger A/B проведены.
 
 Историю и ограничения миграции см. в `Documentation/World/KAVS_POINT_GRASS_MIGRATION_2027-01-02.md`.
+
+
+## Художественно-производительная итерация 2
+
+- Profile density: 16 точек/м²; multipliers пресетов 0.5 / 0.7 / 1.0 / 1.15; density cutoff 0.18.
+- Второй mesh/material variant убран из profile до проверки submesh preview. Это предотвращает его появление в травяном поле, пока нежелательный силуэт не подтверждён как отдельный asset. Утверждать, что конкретный fileID точно является ромашкой, нельзя до импорта FBX в Unity.
+- Runtime material copy получает root/tip/subsurface colors и TopBright из KAVSPointGrassProfile. Vendor material/Shader Graph asset остаётся неизменённым.
+- Grass diffuse texture cache имеет размер 32×32. Для non-readable texture данные запрашиваются через AsyncGPUReadback; в Burst Job выполняется bilinear sample per point. Per-chunk bake через множество Texture2D.GetPixelBilinear и sync ReadPixels path удалены.
+- InfiniteTerrain.PumpGrass планирует максимум один grass chunk и применяет максимум один готовый ComputeBuffer upload за кадр.
+- Coverage fade начинается с 78% радиуса; оставшиеся blades слегка расширяются до 1.14. Это distance density/width LOD, не geometry LOD.
+
+**Не подтверждено:** Unity 6000.7/URP 17.7 compile, AsyncGPUReadback backend behavior, actual mesh silhouette, visual color under GameWorld lighting, geometric LOD, frame time and GPU cost. См. подробную запись и приёмку в Documentation/World/KAVS_POINT_GRASS_MIGRATION_2027-01-02.md.
