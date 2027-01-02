@@ -67,3 +67,7 @@ The GitHub repository connection can edit and inspect source but cannot launch t
 6. Measure GPU time, overdraw and frame time. Near triangle count per clump is unchanged; far geometry adds only two triangles per blade. Wider blade coverage and the transmission fragment term can still increase pixel cost.
 
 Do not turn this into a high-intensity glow or a global post effect to hide geometry problems. Tune the clump layout, AO strength and transmission response against the same in-game camera and seed.
+
+## CI record
+
+Workflow run [#1089](https://github.com/popkakill325-collab/KAVS/actions/runs/53231244855) completed successfully. The Fast KAVS CPU Harness job passed. The full Unity Player build job was skipped because no matching successful Unity build artifact was available. The Harness README explicitly states that KavsGrass mesh generation, wind, rendering, URP rendering and GPU work are outside its runtime coverage. Therefore this CI result is a passing repository Harness run, **not** a grass shader compile or a Play Mode / visual validation.
