@@ -301,7 +301,7 @@ namespace KAVS.World.Trees.Chopping
             // A controlled rotational impulse starts the fall away from the hit direction.
             // Ground contact and settling, not a Transform animation, decide when the tree breaks.
             _lastFallContactFixedTime = -100f;
-            body.AddTorque(fallAxis * body.mass * height * 3f, ForceMode.Impulse);
+            body.AddTorque(fallAxis * body.mass * height * 1.2f, ForceMode.Impulse);
             body.AddForce(direction * body.mass * 0.12f, ForceMode.Impulse);
 
             float minimumFallTime = Mathf.Max(Time.fixedDeltaTime, profile.fallDuration);
