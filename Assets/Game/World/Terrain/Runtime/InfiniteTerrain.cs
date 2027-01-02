@@ -1609,18 +1609,17 @@ namespace KAVS.World
 
             try
             {
-                bool scheduled = false;
-                while (HasMainThreadWorkBudget() &&
-                       TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
-                       grass.TryScheduleNext(maxJobsInFlight))
-                    scheduled = true;
-                if (scheduled) JobHandle.ScheduleBatchedJobs();
+                // A grass tile performs managed Terrain reads during scheduling and a GPU
+                // ComputeBuffer upload during apply. Bound each operation to one per frame;
+                // the shared millisecond budget cannot interrupt either Unity API call.
+                bool scheduled = HasMainThreadWorkBudget() &&
+                                 TotalPendingJobs < Mathf.Clamp(maxTotalJobsInFlight, 1, 24) &&
+                                 grass.TryScheduleNext(maxJobsInFlight);
+                if (scheduled)
+                    JobHandle.ScheduleBatchedJobs();
 
-                for (int applied = 0;
-                     applied < Mathf.Clamp(maxApplicationsPerSystemPerFrame, 1, 8) &&
-                     applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24) &&
-                     HasMainThreadWorkBudget() && grass.TryApplyNext();
-                     applied++)
+                if (applicationsThisFrame < Mathf.Clamp(maxTotalApplicationsPerFrame, 1, 24) &&
+                    HasMainThreadWorkBudget() && grass.TryApplyNext())
                     applicationsThisFrame++;
             }
             catch (Exception exception)
