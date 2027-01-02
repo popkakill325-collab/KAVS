@@ -3,7 +3,7 @@
 **Дата:** 2027-01-02  
 **Рабочая ветка:** `work/point-grass-renderer-integration-2027-01-02`  
 **База:** `main` на `23bcca2a1d68854c5d9270dba0af338e8fe77245`  
-**Статус:** интеграция исходного renderer path выполнена в коде; Unity Editor/Play Mode и GPU-профиль ещё не проверены.
+**Статус:** первая художественно-производительная итерация внесена в код; Unity Editor/Play Mode и GPU-профиль ещё не проверены. Ветка содержит source-level изменения, но не считается визуально принятой.
 
 ## Цель
 
@@ -27,37 +27,32 @@
 - vertex deformation и wind;
 - объектным displacement через `PointGrassDisplacementManager` / `PointGrassDisplacer`.
 
-KAVS job пишет исходную раскладку vendor `PointGrassCommon.MeshPoint`: position, normal, color и extraData. Stride контракта — 56 байт. Вендорный shader graph не переписывается. Vendor integration также устраняет per-frame LINQ/ToArray allocation в displacement manager и восьмиугольный temporary bounds array из каждого renderer LateUpdate.
+KAVS job пишет исходную раскладку vendor `PointGrassCommon.MeshPoint`: position, normal, color и extraData. Stride контракта — 56 байт. Вендорный Shader Graph не переписывается. Vendor integration также устраняет per-frame LINQ/ToArray allocation в displacement manager и временный массив восьми углов в каждом renderer LateUpdate.
 
 ## Активные ресурсы профиля
 
 Профиль: `Assets/Game/World/Grass/Resources/KAVSPointGrassProfile.asset`.
 
-Используются две исходные модели из `PointGrass_EXAMPLE_Models.fbx`:
-- основная модель: вес 1.0;
-- редкая дополнительная модель: вес 0.025.
+Активен один основной mesh из `PointGrass_EXAMPLE_Models.fbx` и исходный `PGDemo_MeshBlades_Coloured.mat`. Второй mesh/material variant исключён из runtime profile: пользователь отметил нежелательные цветочные силуэты; точное имя и силуэт submesh необходимо подтвердить в Unity после импорта LFS asset. Одновременно это снижает количество draw submissions с двух до одного на Terrain renderer.
 
-Используются исходные sample materials:
-- `PGDemo_MeshBlades_Coloured.mat`;
-- `PGDemo_MeshBlades.mat`.
-
-Начальные параметры взяты из sample scene Point Grass Renderer:
-- целевая плотность 10 точек/м² на полностью покрытой горизонтальной поверхности;
-- candidate buffer рассчитывается с запасом `1 / minimumUpDot`, а вероятность приёма компенсирует уклон — это приближает распределение по реальной площади, как в Terrain path vendor-пака;
-- density cutoff 0.25;
+Профиль текущей итерации:
+- целевая плотность 16 точек/м² на полностью покрытой горизонтальной поверхности (graphics multipliers: 0.5 / 0.7 / 1.0 / 1.15);
+- candidate buffer рассчитывается с запасом `1 / minimumUpDot`, а вероятность приёма компенсирует уклон;
+- density cutoff 0.18;
 - минимальный dot нормали к Up 0.70;
 - length mapping 0.3104456–1.0;
+- root tint затемняет основание; tip tint и `_TopBright` поднимают насыщенность и яркость верхней части; subsurface tint остаётся умеренным;
 - профиль wind: scale 0.25, noise range (-0.45, 1), direction (0.35, -0.1, 0.75), scroll (0.75, -0.1, 0.25).
 
-Это базовые значения для первого визуального сравнения, а не утверждённые финальные параметры арт-настройки.
+Это экспериментальная стартовая арт-настройка для сравнения в GameWorld, а не подтверждённый финальный preset.
 
 ## Streaming и LOD
 
 Один активный Terrain chunk (64 × 64 м по текущей конфигурации мира) получает свой PointGrassRenderer child. Job строит точки в локальных координатах chunk и публикует только готовый результат, если TerrainData всё ещё соответствует тому же chunk. При двух mesh variants активный chunk обычно создаёт до двух instanced draw submissions — по одному на mesh buffer; это заметно меньше старой схемы с 16 отдельными 16-метровыми blade tiles на каждый Terrain chunk, но фактическое количество в кадре зависит от видимых/загруженных чанков.
 
-Graphics preset задаёт радиус 28 / 40 / 55 / 75 м и density multiplier 0.5 / 0.7 / 1.0 / 1.15. По мере удаления KAVS снижает `pointLODFactor` renderer с 1.0 до 0.18, затем удаляет чанк за пределами unload hysteresis.
+Graphics preset задаёт радиус 28 / 40 / 55 / 75 м и density multiplier 0.5 / 0.7 / 1.0 / 1.15. Полная плотность удерживается до 78% текущего радиуса; затем `pointLODFactor` плавно снижается до нуля к границе unload hysteresis (+16 м). Ширина оставшихся инстансов постепенно повышается максимум до 1.14 через material property block.
 
-**Важно:** `pointLODFactor` — это уменьшение числа инстансов по детерминированному префиксу буфера, а не отдельная цепочка геометрических LOD-мешей. Вызовы отрисовки также не являются глобально единым draw call: пакет выдаёт renderer draw по каждому mesh buffer каждого активного Terrain chunk. Draw calls, GPU time и triangle count нужно измерить в Frame Debugger / Profiler.
+**Важно:** это coverage/density LOD, а не геометрические LOD-меши. Дальний mesh с меньшим triangle count ещё не создан. Текущий профиль использует один mesh variant, поэтому на один активный Terrain renderer приходится один instanced draw submission. Рендерер по-прежнему не делает per-instance frustum culling внутри 64-метрового чанка. Draw calls, GPU time и triangle count нужно измерить в Frame Debugger / Profiler.
 
 ## Player displacement и ветер
 
@@ -98,3 +93,26 @@ Asset Store listing указывает Point Grass Renderer 1.1.0 (послед�
 7. Снять одинаковый camera path в Profiler/Frame Debugger: triangles, vertices, draw calls, SetPass, CPU main/render thread, GPU time, allocations и ComputeBuffer memory. Сравнить с прежней системой на том же seed и preset.
 
 До выполнения этой приёмки интеграция считается code-complete candidate, но не визуально/производительно принятой.
+
+
+## Итерация 2 — плотность, цвет и streaming hitch reduction
+
+В этой итерации устранены известные source-level причины слабого визуального результата и лишней нагрузки на main thread:
+
+- Второй mesh/material variant отключён из profile. Это осознанное решение против лишнего цветочного силуэта, а не утверждение о подтверждённом имени FBX submesh. После `git lfs pull` нужно проверить импортированные имена/preview обоих submesh и подтвердить, что основной оставшийся mesh — именно нужная трава.
+- Плотность поднята с 10 до 16 точек/м²; cutoff опущен с 0.25 до 0.18. На High graphics preset ожидаемая плотность до 16 точек/м², на Ultra — до 18.4 точек/м² на полностью покрытой горизонтальной поверхности.
+- `BuildPointGrassTileJob` теперь получает общий persistent 32×32 sample grass-layer albedo и интерполирует его в Burst Job для каждой точки. Удалён per-chunk CPU bake, который раньше проходил по heightmap и вызывал `GetPixelBilinear` для нескольких Terrain layers.
+- Для non-readable diffuse texture создаётся 32×32 linear RenderTexture и используется `AsyncGPUReadback`. Синхронный `Texture2D.ReadPixels` удалён. Readback выполняется один раз на источник текстуры; его NativeArray используется всеми chunk jobs и освобождается только после завершения jobs. На GPU без async readback или при ошибке используется нейтральный белый tint с предупреждением.
+- Цветовой ответ задаётся runtime-копиями исходного vendor material через `_BottomCol`, `_TopCol`, `_TopBright` и subsurface properties. Исходные vendor materials и Shader Graph не меняются.
+- `InfiniteTerrain.PumpGrass` ограничивает grass Terrain read/schedule одним чанком за кадр и GPU ComputeBuffer upload одним чанком за кадр. Общий миллисекундный бюджет не умеет прерывать отдельный Unity API call; эта граница снижает риск серии тяжёлых операций в одном кадре.
+- Fade density начинается на 78% радиуса (вместо 55%) и использует умеренное расширение оставшихся blades. Это сохраняет визуальную массу дальше от камеры, но не заменяет геометрические LOD.
+
+### Оставшиеся проверки
+
+1. Убедиться в Unity Editor, что выбранный mesh не содержит нежелательных flower silhouettes; при необходимости выбрать правильный FBX submesh по реальному preview, а не по fileID.
+2. Проверить, что AsyncGPUReadback возвращает корректные linear colors на целевой D3D12/DirectX backend и не срабатывает fallback на белый.
+3. Подтвердить оттенок root/tip/subsurface под реальным directional light, SSAO и Bloom в GameWorld. Глобальные SSAO/Bloom параметры не менялись.
+4. Создать и визуально сравнить настоящий far geometry LOD с меньшим triangle count. Текущий width/density fade не выдаётся за mesh LOD.
+5. Снять Unity Profiler/Frame Debugger A/B на одном seed и camera path: Schedule, Apply, Render Thread, GPU, triangles, vertices, draw submissions, allocations и ComputeBuffer memory.
+
+Эта итерация не заявляет подтверждённый FPS/микрофриз fix до реального Unity Play Mode и Profiler capture.
