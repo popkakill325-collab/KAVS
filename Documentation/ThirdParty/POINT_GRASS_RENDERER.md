@@ -14,18 +14,18 @@ Vendor source находится в `Assets/ThirdParty/PointGrassRenderer/`. П�
 - `KavsGrass.cs` — стриминг, lifecycle, профиль procedural Flat material и подключение player displacement;
 - `KavsGrassJob.cs` — Burst generation vendor `MeshPoint` records;
 - `KavsPointGrassProfile.cs` — ссылка на procedural Flat material и настройки плотности / ширины;
-- `Resources/KAVSPointGrassProfile.asset` — выбранные vendor meshes/materials и настройки.
+- `Resources/KAVSPointGrassProfile.asset` — ссылка на `PGDemo_Blade.mat`, плотность и художественные настройки.
 
 ## Как работает интеграция
 
-`InfiniteTerrain.PumpGrass` продолжает управлять job/application budget. `KavsGrass` выбирает ближайшие полностью активные 64 м Terrain chunks, берёт heightmap + alphamap и строит deterministic point buffer через Burst. Результат загружается в vendor `PointGrassRenderer` в формате 56-byte `MeshPoint`. Для каждого Terrain chunk создаётся отдельный renderer child, который владеет GPU buffer этого chunk. В активном профиле оставлен один mesh/material variant (один draw submission на renderer).
+`InfiniteTerrain.PumpGrass` продолжает управлять job/application budget. `KavsGrass` выбирает ближайшие полностью активные 64 м Terrain chunks, берёт heightmap + alphamap и строит deterministic point buffer через Burst. Результат загружается в vendor `PointGrassRenderer` в формате 56-byte `MeshPoint`. Для каждого Terrain chunk создаётся отдельный renderer child, который владеет GPU buffer этого chunk. Активный path — один procedural Flat blade и один draw submission на renderer.
 
-Покрытие фильтруется по Terrain GRAS alphamap и уклону. Vendor Shader Graph, wind path и исходные blade meshes не переписаны. Runtime material — копия исходного `PGDemo_MeshBlades_Brightened.mat` с KAVS tint properties. Включённый vendor `Use Ground Colour` считывает `_GroundTex`, куда KAVS назначает diffuse texture именно GRAS TerrainLayer; цвет не вычисляется на CPU и не смешивается из всех пяти Terrain layers. `MeshPoint.extraData.xy` содержит GRAS TerrainLayer UV (`localXZ / tileSize + tileOffset`). Vendor `PG_VertexCommon.Mesh_UV` передаёт их в `PG_SampleAlbedo.Ground_UV`; `MeshPoint.color` белый и не используется как итоговый цвет при выключенном `Use Blade Colour`.
+Покрытие фильтруется по Terrain GRAS alphamap и уклону. Vendor Shader Graph, procedural Flat blade generation, wind path и исходный `PGDemo_Blade.mat` не переписаны. Runtime material — копия `PGDemo_Blade.mat` с KAVS root/tip/subsurface colors. `MeshPoint.extraData.z` задаёт длину травинки, `extraData.w` — random value; `MeshPoint.color` остаётся белым.
 
 ## Изменения vendor source
 
 Небольшие интеграционные изменения остаются внутри vendor-папки:
-- `PointGrassRenderer.cs` получил внешний input для NativeArray<MeshPoint>, чтобы KAVS мог передавать стриминговые точки и сохранять vendor draw path;
+- `PointGrassRenderer.cs` получил внешний `NativeArray<MeshPoint>` input: для текущего Flat path он создаёт один point buffer и использует vendor-generated `grassMeshFlat`; прежний external Mesh API сохранён;
 - его оригинальная scene-driven Terrain/Mesh distribution остаётся доступной для sample scenes;
 - `PointGrassDisplacementManager` обновляет reusable data array без per-frame LINQ/ToArray allocation;
 - `PointGrassDisplacer` отписывается от отложенной инициализации при disable;
@@ -60,7 +60,7 @@ Runtime asmdef ссылается на `Unity.Collections`, потому что 
 Историю и ограничения миграции см. в `Documentation/World/KAVS_POINT_GRASS_MIGRATION_2027-01-02.md`.
 
 
-## Художественно-производительная итерация 2
+## Историческая художественно-производительная итерация 2 (MeshBlades; заменена итерацией 3)
 
 - Profile density: 16 точек/м²; multipliers пресетов 0.5 / 0.7 / 1.0 / 1.15; density cutoff 0.18.
 - Второй mesh/material variant убран из profile до проверки submesh preview. Это предотвращает его появление в травяном поле, пока нежелательный силуэт не подтверждён как отдельный asset. Утверждать, что конкретный fileID точно является ромашкой, нельзя до импорта FBX в Unity.
