@@ -104,7 +104,7 @@ Asset Store listing указывает Point Grass Renderer 1.1.0 (послед�
 - `BuildPointGrassTileJob` больше не вычисляет ground colour на CPU. Он пишет `Color.white` в vendor `MeshPoint`; исходный Shader Graph выборочно считывает `_GroundTex` по своим `Ground UV` и `Ground Mask` прямо на GPU.
 - Удалены per-chunk CPU color bake, `GetPixelBilinear`, `Texture2D.ReadPixels`, `AsyncGPUReadback` и persistent NativeArray texture cache. Это убирает лишнюю синхронизацию GPU→CPU и повторное вычисление цвета для каждого кандидата.
 - Цветовой ответ задаётся runtime-копиями исходного vendor material через `_BottomCol`, `_TopCol`, `_TopBright` и subsurface properties. Исходные vendor materials и Shader Graph не меняются.
-- `InfiniteTerrain.PumpGrass` ограничивает grass Terrain read/schedule одним чанком за кадр и GPU ComputeBuffer upload одним чанком за кадр. Общий миллисекундный бюджет не умеет прерывать отдельный Unity API call; эта граница снижает риск серии тяжёлых операций в одном кадре.
+- `InfiniteTerrain.PumpGrass` выполняет не более одной тяжёлой grass main-thread операции за кадр: либо Terrain read/schedule нового чанка, либо GPU ComputeBuffer upload готового чанка. Эти действия не совмещаются в одном кадре. Общий миллисекундный бюджет не умеет прерывать отдельный Unity API call; это снижает суммарный пик и делает стриминг плавнее, ценой более постепенной первичной заливки.
 - Добавлены отдельные Profiler markers для Terrain readback, managed-to-Native copy, внешнего ComputeBuffer upload и draw submission, чтобы отделить CPU hitch от GPU draw cost.
 - Fade density начинается на 78% радиуса (вместо 55%) и использует умеренное расширение оставшихся blades. Это сохраняет визуальную массу дальше от камеры, но не заменяет геометрические LOD.
 
