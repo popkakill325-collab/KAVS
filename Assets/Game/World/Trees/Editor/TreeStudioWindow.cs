@@ -21,12 +21,16 @@ namespace KAVS.World.Trees.Editor
         {
             public string id;
             public TreeSettings settings;
+            // A Library entry is a procedural preset; these optional GUID/path fields point
+            // to its separately baked standalone prefab generation.
+            public string modelAssetPath;
+            public string modelAssetGuid;
         }
 
         [Serializable]
         private sealed class LibraryFile
         {
-            public int version = 3;
+            public int version = 4;
             public List<LibraryEntry> entries = new List<LibraryEntry>();
             public List<string> activeIds = new List<string>();
             public int activeSpeciesMask = TreeKit.FullSpeciesMask;
@@ -1552,7 +1556,7 @@ namespace KAVS.World.Trees.Editor
                     return;
                 }
 
-                if (library.version > 3)
+                if (library.version > 4)
                 {
                     BlockLibraryLoad("This Tree Studio Library was written by a newer version (v" +
                                      library.version + "). Update KAVS before editing it. The original file was left untouched.");
@@ -1671,7 +1675,7 @@ namespace KAVS.World.Trees.Editor
                 library.entries = canonicalEntries;
             }
 
-            library.version = 3;
+            library.version = 4;
             library.activeSpeciesMask &= TreeKit.FullSpeciesMask;
             SaveLibrary();
             if (FindLibraryEntry(selectedLibraryId) == null && library.entries.Count > 0)
@@ -1825,12 +1829,12 @@ namespace KAVS.World.Trees.Editor
             Debug.LogError("[KAVS Tree Studio] " + reason);
         }
 
-        private void SaveLibrary()
+        private bool SaveLibrary()
         {
             if (library == null || libraryLoadBlocked || Application.isPlaying)
-                return;
+                return false;
 
-            library.version = 3;
+            library.version = 4;
             string temporaryPath = LibraryFullPath + ".tmp";
             try
             {
@@ -1845,6 +1849,7 @@ namespace KAVS.World.Trees.Editor
                     File.Replace(temporaryPath, LibraryFullPath, null);
                 else
                     File.Move(temporaryPath, LibraryFullPath);
+                return true;
             }
             catch (Exception exception)
             {
@@ -1860,6 +1865,7 @@ namespace KAVS.World.Trees.Editor
 
                 Debug.LogError("[KAVS Tree Studio] Failed to save " + LibraryPath + ".\n" + exception);
                 statusMessage = "Library save failed. The previous Library file was kept when possible. Check file permissions and the Unity Console.";
+                return false;
             }
         }
 
