@@ -11,9 +11,9 @@ Vendor source находится в `Assets/ThirdParty/PointGrassRenderer/`. П�
 - KAVS не переносит vendor code в игровой namespace.
 
 Адаптер KAVS находится в `Assets/Game/World/Grass/Runtime/`:
-- `KavsGrass.cs` — стриминг, lifecycle, профиль материалов и подключение player displacement;
+- `KavsGrass.cs` — стриминг, lifecycle, профиль procedural Flat material и подключение player displacement;
 - `KavsGrassJob.cs` — Burst generation vendor `MeshPoint` records;
-- `KavsPointGrassProfile.cs` — сериализуемые ссылки и начальные настройки;
+- `KavsPointGrassProfile.cs` — ссылка на procedural Flat material и настройки плотности / ширины;
 - `Resources/KAVSPointGrassProfile.asset` — выбранные vendor meshes/materials и настройки.
 
 ## Как работает интеграция
@@ -72,3 +72,17 @@ Runtime asmdef ссылается на `Unity.Collections`, потому что 
 - Coverage fade начинается с 78% радиуса; оставшиеся blades слегка расширяются до 1.14. Это distance density/width LOD, не geometry LOD.
 
 **Не подтверждено:** Unity 6000.7/URP 17.7 compile, actual mesh silhouette, visual color under GameWorld lighting, geometric LOD, frame time and GPU cost.
+
+
+## Активная художественная итерация 3 — PGDemo_Blade / Flat
+
+Предыдущие описания mesh-пучков выше относятся к итерации 1–2 и больше не описывают активный профиль. Текущий runtime использует:
+
+- `BladeType.Flat` и procedural geometry, созданную оригинальным `PointGrassCommon.GenerateGrassMeshes()`;
+- исходный vendor material `PGDemo_Blade.mat` (не MeshBlades и не Brightened);
+- один `ComputeBuffer<MeshPoint>` на Terrain chunk, без FBX mesh array и разделения точек на варианты;
+- базовую плотность 64 точки/м²; preset multipliers 0.5 / 0.7 / 1.0 / 1.15 дают 32 / 44.8 / 64 / 73.6 точки/м²;
+- ширину 1.15× от исходного `PGDemo_Blade._Width`; distance width fade до 1.14× от этой базовой ширины;
+- меньший deterministic jitter (0.001 UV), потому что прежний 0.012 UV сдвигал точки до 38.4 см на ось в 64-метровом chunk и мог формировать визуальные пустоты.
+
+KAVS Burst job, streaming, GRAS alphamap filter, terrain slope filter, vendor wind and player displacement остаются подключёнными. Unity Editor visual/performance verification is still pending. Плотность повышена намеренно; оптимизировать следует после измерения реального кадра, не возвращая редкую геометрию как средство скрыть нагрузку.
