@@ -23,8 +23,11 @@ Shader "KAVS/Grass"
         };
         StructuredBuffer<GrassInstance> _Grass;
 
-        float4 _WindParams;  // xy = направление, z = сила, w = скорость
-        float4 _Shape;       // x = высота, y = ширина, z = радиус, w = размер порыва
+        float4 _GrassWindVectorA; // xyz = направление ветра, w = нижняя граница шума
+        float4 _GrassWindVectorB; // xyz = мировое смещение шумового поля, w = верхняя граница шума
+        float _GrassWindScale;
+        float _GrassWindStrength;
+        float4 _Shape;       // x = высота, y = ширина, z = радиус
         float4 _Regrow;      // x = пауза, y = отрастание, z = жизнь следа
         float4 _Trail[8];    // xyz = точка, w = время
         half4 _RootTint, _TipTint, _SunTint;
@@ -46,26 +49,95 @@ Shader "KAVS/Grass"
             float4 positionCS : SV_POSITION;
             float3 positionWS : TEXCOORD0;
             float3 normalWS : TEXCOORD1;
-            float3 data : TEXCOORD2;  // x = доля высоты, y = порыв, z = солнечное пятно
+            float2 data : TEXCOORD2;  // x = доля высоты, y = солнечное пятно
             float2 part : TEXCOORD3;  // x = часть меша, y = цвет цветка
             float fogFactor : TEXCOORD4;
             half3 ground : TEXCOORD5;
         };
 
-        float Hash21(float2 p)
+        // KAVS-owned 3D simplex noise field. The moving world-space field follows the
+        // spatial-wind approach used by Point Grass Renderer without depending on its shader or renderer.
+        float3 KAVSGrassMod289_3(float3 x)
         {
-            p = frac(p * float2(123.34, 456.21));
-            p += dot(p, p + 45.32);
-            return frac(p.x * p.y);
+            return x - floor(x * (1.0 / 289.0)) * 289.0;
         }
 
-        float ValueNoise(float2 p)
+        float4 KAVSGrassMod289_4(float4 x)
         {
-            float2 i = floor(p), f = frac(p);
-            f = f * f * (3.0 - 2.0 * f);
-            float a = Hash21(i), b = Hash21(i + float2(1, 0));
-            float c = Hash21(i + float2(0, 1)), d = Hash21(i + float2(1, 1));
-            return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+            return x - floor(x * (1.0 / 289.0)) * 289.0;
+        }
+
+        float4 KAVSGrassPermute(float4 x)
+        {
+            return KAVSGrassMod289_4((x * 34.0 + 1.0) * x);
+        }
+
+        float4 KAVSGrassInvSqrt(float4 r)
+        {
+            return 1.79284291400159 - 0.85373472095314 * r;
+        }
+
+        float KAVSGrassSimplexNoise(float3 v)
+        {
+            const float3 Cx = float3(1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0);
+            const float3 Cy = float3(1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0);
+
+            float3 i = floor(v + dot(v, Cy));
+            float3 x0 = v - i + dot(i, Cx);
+
+            float3 g = step(x0.yzx, x0.xyz);
+            float3 l = 1.0 - g;
+            float3 i1 = min(g.xyz, l.zxy);
+            float3 i2 = max(g.xyz, l.zxy);
+
+            float3 x1 = x0 - i1 + Cx;
+            float3 x2 = x0 - i2 + Cy;
+            float3 x3 = x0 - 0.5;
+
+            i = KAVSGrassMod289_3(i);
+            float4 p = KAVSGrassPermute(
+                KAVSGrassPermute(
+                    KAVSGrassPermute(i.z + float4(0.0, i1.z, i2.z, 1.0))
+                    + i.y + float4(0.0, i1.y, i2.y, 1.0))
+                + i.x + float4(0.0, i1.x, i2.x, 1.0));
+
+            float4 j = p - 49.0 * floor(p * (1.0 / 49.0));
+            float4 x_ = floor(j * (1.0 / 7.0));
+            float4 y_ = floor(j - 7.0 * x_);
+
+            float4 x = x_ * (2.0 / 7.0) + 0.5 / 7.0 - 1.0;
+            float4 y = y_ * (2.0 / 7.0) + 0.5 / 7.0 - 1.0;
+            float4 h = 1.0 - abs(x) - abs(y);
+
+            float4 b0 = float4(x.xy, y.xy);
+            float4 b1 = float4(x.zw, y.zw);
+            float4 s0 = floor(b0) * 2.0 + 1.0;
+            float4 s1 = floor(b1) * 2.0 + 1.0;
+            float4 sh = -step(h, 0.0);
+
+            float4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
+            float4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+
+            float3 g0 = float3(a0.xy, h.x);
+            float3 g1 = float3(a0.zw, h.y);
+            float3 g2 = float3(a1.xy, h.z);
+            float3 g3 = float3(a1.zw, h.w);
+
+            float4 norm = KAVSGrassInvSqrt(float4(
+                dot(g0, g0), dot(g1, g1), dot(g2, g2), dot(g3, g3)));
+            g0 *= norm.x;
+            g1 *= norm.y;
+            g2 *= norm.z;
+            g3 *= norm.w;
+
+            float4 m = max(0.6 - float4(
+                dot(x0, x0), dot(x1, x1), dot(x2, x2), dot(x3, x3)), 0.0);
+            m *= m;
+            m *= m;
+
+            float4 px = float4(
+                dot(x0, g0), dot(x1, g1), dot(x2, g2), dot(x3, g3));
+            return 42.0 * dot(m, px);
         }
 
         Varyings GrassVertex(Attributes IN)
@@ -88,7 +160,7 @@ Shader "KAVS/Grass"
             float fadeEnd = _Shape.z * (1.0 - 0.18 * frac(g.rank * 17.31));
             alive *= saturate((fadeEnd - distanceXZ) / (_Shape.z * 0.12));
             // Лишние травинки ближнего меша уходят до переключения на дальний.
-            if (!flower && IN.extra.y > 2.5) alive *= 1.0 - smoothstep(16.0, 22.0, distanceXZ);
+            if (!flower && IN.extra.y > 3.5) alive *= 1.0 - smoothstep(16.0, 22.0, distanceXZ);
 
             // Покос: стерня, потом отрастание.
             float age = _Time.y - g.cutTime;
@@ -105,13 +177,15 @@ Shader "KAVS/Grass"
 
             float height = (flower ? _Shape.x * 1.15 : _Shape.x * IN.root.w) * g.height * alive * grown;
 
-            // Ветер: бегущие по лугу порывы плюс мелкая дрожь.
-            float2 windDir = normalize(_WindParams.xy + 1e-5);
-            float2 flow = root.xz - windDir * (_Time.y * _WindParams.w * 3.0);
-            float gust = ValueNoise(flow / _Shape.w) * 0.72 + ValueNoise(flow / (_Shape.w * 0.31)) * 0.28;
-            gust = smoothstep(0.28, 0.82, gust);
-            float flutter = sin(_Time.y * (3.1 + _WindParams.w) + Hash21(root.xz) * 6.283 + dot(root.xz, windDir) * 1.3);
-            float2 bend = windDir * _WindParams.z * (0.15 + gust * 0.9 + flutter * 0.08);
+            // Continuous world-space wind field: neighbouring clumps and Terrain tiles
+            // sample the same scrolling 3D noise volume, so there is no per-tile phase seam.
+            float3 windDirection = _GrassWindVectorA.xyz;
+            windDirection *= rsqrt(max(dot(windDirection, windDirection), 1e-6));
+            float3 windSample = (root + groundNormal) * _GrassWindScale - _GrassWindVectorB.xyz;
+            float windNoise = KAVSGrassSimplexNoise(windSample);
+            float windAmount = lerp(_GrassWindVectorA.w, _GrassWindVectorB.w,
+                saturate(windNoise * 0.5 + 0.5));
+            float2 bend = windDirection.xz * (_GrassWindStrength * windAmount);
 
             float bs, bc;
             sincos(yaw, bs, bc);
@@ -176,7 +250,7 @@ Shader "KAVS/Grass"
             o.positionWS = positionWS;
             o.positionCS = TransformWorldToHClip(positionWS);
             o.normalWS = normalWS;
-            o.data = float3(t, gust, g.sunPatch);
+            o.data = float2(t, g.sunPatch);
             o.part = float2(part, g.kind);
             o.fogFactor = ComputeFogFactor(o.positionCS.z);
             o.ground = SAMPLE_TEXTURE2D_LOD(_GroundMap, sampler_KavsGrass_linear_clamp, float2(0.5, 0.5), _GroundMip).rgb;
@@ -206,9 +280,8 @@ Shader "KAVS/Grass"
                 float t = i.data.x;
                 half3 root = i.ground * _RootTint.rgb;
                 half3 tip = i.ground * _TipTint.rgb;
-                tip = lerp(tip, tip * _SunTint.rgb, i.data.z);
+                tip = lerp(tip, tip * _SunTint.rgb, i.data.y);
                 half3 albedo = lerp(root, tip, smoothstep(0.1, 1.0, t));
-                albedo *= 1.0 + i.data.y * t * t * 0.22;       // светлые волны ветра
                 albedo *= lerp(0.86, 1.0, saturate(t * 2.5));  // мягкая тень у корней
 
                 if (i.part.x > 1.5)

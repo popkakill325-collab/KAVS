@@ -62,7 +62,9 @@ namespace KAVS.World
             for (int i = 0; i < bladeCandidates; i++)
             {
                 float2 uv = math.frac(start + (i + 1) * new float2(0.7548776662f, 0.5698402910f));
-                uv = math.saturate(uv + (random.NextFloat2() - 0.5f) * 0.012f);
+                // Keep the R2 sequence nearly uniform: small jitter breaks visible regularity
+                // without pushing neighbours far enough to create bare gaps between clumps.
+                uv = math.saturate(uv + (random.NextFloat2() - 0.5f) * 0.0025f);
                 if (!TrySample(uv, out float3 pos, out float2 nxz, out float cover))
                     continue;
                 if (random.NextFloat() > math.smoothstep(0.25f, 0.8f, cover))

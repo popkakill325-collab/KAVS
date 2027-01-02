@@ -10,7 +10,7 @@ using UnityEngine.Rendering;
 namespace KAVS.World
 {
     /// <summary>
-    /// GPU-инстансированная трава и цветы поверх Unity Terrain: ветер волнами, примятые следы,
+    /// GPU-инстансированная трава и цветы поверх Unity Terrain: пространственный ветер, примятые следы,
     /// покос с отрастанием. Добавляется к InfiniteTerrain автоматически.
     /// </summary>
     [DisallowMultipleComponent]
@@ -30,8 +30,10 @@ namespace KAVS.World
 
         [Header("Ветер")]
         [Range(0f, 1f)] public float windStrength = 0.45f;
-        [Range(0.2f, 6f)] public float windSpeed = 2.2f;
-        [Range(4f, 40f)] public float gustSize = 14f;
+        [Range(0.05f, 1f)] public float windNoiseScale = 0.25f;
+        public Vector2 windNoiseRange = new Vector2(-0.45f, 1f);
+        [Tooltip("Скорость смещения 3D шумового поля в мировых координатах за секунду.")]
+        public Vector3 windScroll = new Vector3(0.75f, -0.1f, 0.25f);
 
         [Header("Покос")]
         [Min(1f)] public float regrowDelay = 90f;
@@ -112,6 +114,7 @@ namespace KAVS.World
         readonly List<GrassCut> cuts = new List<GrassCut>(); // центры в XZ относительно позиции корня
         readonly Vector4[] trail = new Vector4[TrailLength]; // xyz = точка, w = время
         int trailHead;
+        Vector3 windOffset;
         int worldVersion = -1, preset = -1;
         Matrix4x4 worldMatrix;
 
@@ -126,8 +129,8 @@ namespace KAVS.World
                 return;
             }
             material = new Material(shader) { name = "KAVS Grass (Runtime)" };
-            nearMesh = BuildBladeMesh(6, 4);
-            farMesh = BuildBladeMesh(3, 2);
+            nearMesh = BuildBladeMesh(8, 4, 8);
+            farMesh = BuildBladeMesh(4, 2, 8);
             flowerMesh = BuildFlowerMesh();
             for (int i = 0; i < TrailLength; i++) trail[i] = new Vector4(0f, 0f, 0f, -100f);
         }
@@ -224,7 +227,11 @@ namespace KAVS.World
             Matrix4x4 matrix = transform.localToWorldMatrix;
             if (terrain.WorldVersion == worldVersion && currentPreset == preset && matrix == worldMatrix) return;
 
-            if (terrain.WorldVersion != worldVersion) cuts.Clear();
+            if (terrain.WorldVersion != worldVersion)
+            {
+                cuts.Clear();
+                windOffset = Vector3.zero;
+            }
             Clear();
             worldVersion = terrain.WorldVersion;
             preset = currentPreset;
@@ -726,8 +733,19 @@ namespace KAVS.World
         void UpdateMaterial(float radius)
         {
             Vector2 wind = terrain.WindDirection;
-            material.SetVector("_WindParams", new Vector4(wind.x, wind.y, windStrength, windSpeed));
-            material.SetVector("_Shape", new Vector4(bladeHeight, bladeWidth, radius, gustSize));
+            Vector3 windDirection = new Vector3(wind.x, -0.1f, wind.y);
+            windDirection = windDirection.sqrMagnitude > 1e-4f
+                ? windDirection.normalized
+                : Vector3.forward;
+
+            windOffset += windScroll * Time.deltaTime;
+            material.SetVector("_GrassWindVectorA",
+                new Vector4(windDirection.x, windDirection.y, windDirection.z, windNoiseRange.x));
+            material.SetVector("_GrassWindVectorB",
+                new Vector4(windOffset.x, windOffset.y, windOffset.z, windNoiseRange.y));
+            material.SetFloat("_GrassWindScale", windNoiseScale);
+            material.SetFloat("_GrassWindStrength", windStrength);
+            material.SetVector("_Shape", new Vector4(bladeHeight, bladeWidth, radius, 0f));
             material.SetVector("_Regrow", new Vector4(regrowDelay, regrowDuration, TrailLife, 0f));
             // Это множители в линейном пространстве, поэтому SetVector без конвертации.
             material.SetVector("_RootTint", rootTint);
@@ -743,7 +761,7 @@ namespace KAVS.World
 
         // vertex: x = сторона (-1..1), y = доля высоты. uv0: xy = корень в кустике (м), z = поворот, w = высота.
         // uv1: x = наклон, y = номер травинки, z = часть (0 лист/стебель, 1 лепесток, 2 сердцевина).
-        static Mesh BuildBladeMesh(int bladesPerClump, int segments)
+        static Mesh BuildBladeMesh(int bladesPerClump, int segments, int distributionCount)
         {
             var v = new List<Vector3>();
             var a = new List<Vector4>();
@@ -751,11 +769,11 @@ namespace KAVS.World
             var indices = new List<int>();
             var random = new Unity.Mathematics.Random(20261223u);
 
-            // Одинаковый seed: первые 3 травинки ближнего и дальнего меша совпадают.
+            // Одинаковый seed и общий distributionCount: первые 4 травинки LOD-мешей совпадают.
             for (int i = 0; i < bladesPerClump; i++)
             {
                 float angle = i * 2.39996f;
-                float r = 0.035f + 0.11f * math.sqrt((i + 0.5f) / 6f);
+                float r = 0.035f + 0.11f * math.sqrt((i + 0.5f) / distributionCount);
                 var root = new Vector4(math.cos(angle) * r, math.sin(angle) * r,
                     angle + random.NextFloat(-1f, 1f), random.NextFloat(0.65f, 1.15f));
                 var extra = new Vector4(random.NextFloat(0.18f, 0.55f), i, 0f, 0f);
