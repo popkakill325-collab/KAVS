@@ -213,6 +213,8 @@ namespace KAVS.World
         // Neighbor links are refreshed once per affected tile at the end of the frame.
         readonly List<int2> terrainNeighborRefreshQueue = new List<int2>();
         readonly HashSet<int2> terrainNeighborRefreshSet = new HashSet<int2>();
+        // Keep a newly published visible Terrain hidden until its own and adjacent SetNeighbors calls finish.
+        readonly HashSet<int2> terrainNeighborPendingVisibility = new HashSet<int2>();
         int terrainNeighborRefreshHead;
         // Per-tile pixel-error changes are queued instead of updating every resident
         // Terrain synchronously when the player crosses a chunk boundary.
@@ -976,6 +978,15 @@ namespace KAVS.World
             QueueTerrainNeighborRefresh(new int2(c.x, c.y + 1));
         }
 
+        void QueueTerrainActivationNeighbors(Chunk chunk)
+        {
+            if (chunk == null || chunk.terrain == null || chunk.go == null)
+                return;
+
+            terrainNeighborPendingVisibility.Add(chunk.coord);
+            QueueTerrainNeighborsAround(chunk.coord, true);
+        }
+
         void QueueTerrainLodRefresh(int2 coord)
         {
             if (active.TryGetValue(coord, out Chunk chunk) &&
@@ -1038,6 +1049,16 @@ namespace KAVS.World
                 terrainNeighborRefreshQueue.Clear();
                 terrainNeighborRefreshSet.Clear();
                 terrainNeighborRefreshHead = 0;
+
+                // Only expose new visible Terrain after the complete neighbor set is synchronized.
+                foreach (int2 coord in terrainNeighborPendingVisibility)
+                {
+                    if (active.TryGetValue(coord, out Chunk chunk) &&
+                        chunk != null && chunk.go != null && chunk.go.activeSelf &&
+                        chunk.terrain != null)
+                        chunk.terrain.drawHeightmap = IsChunkVisuallyWanted(chunk);
+                }
+                terrainNeighborPendingVisibility.Clear();
             }
             else if (terrainNeighborRefreshHead >= 32)
             {
@@ -1194,8 +1215,9 @@ namespace KAVS.World
         {
             if (chunk == null) return;
 
-            if (chunk.terrain != null && chunk.terrain.drawHeightmap != enabled)
-                chunk.terrain.drawHeightmap = enabled;
+            bool showTerrain = enabled && !terrainNeighborPendingVisibility.Contains(chunk.coord);
+            if (chunk.terrain != null && chunk.terrain.drawHeightmap != showTerrain)
+                chunk.terrain.drawHeightmap = showTerrain;
 
             bool showProps = enabled && chunk.hasProps &&
                              chunk.propGO != null && chunk.propMesh != null &&
@@ -1293,7 +1315,7 @@ namespace KAVS.World
                         {
                             chunk.go.SetActive(true);
                             if (shouldBeVisible)
-                                QueueTerrainNeighborsAround(coord, true);
+                                QueueTerrainActivationNeighbors(chunk);
                         }
                         else if (!shouldStayLoaded && isLoaded)
                         {
@@ -1398,7 +1420,7 @@ namespace KAVS.World
                     {
                         chunk.go.SetActive(true);
                         if (shouldBeVisible)
-                            QueueTerrainNeighborsAround(entry.Key, true);
+                            QueueTerrainActivationNeighbors(chunk);
                     }
                     else if (!shouldStayLoaded && isLoaded)
                     {
@@ -1918,13 +1940,14 @@ namespace KAVS.World
                     ch.terrainCollider.enabled = false;
                 ch.go.SetActive(visible);
                 active[coord] = ch;
-                UpdateCollider(ch, lastCenter);
                 if (visible)
                 {
-                    QueueTerrainNeighborsAround(coord, true);
+                    QueueTerrainActivationNeighbors(ch);
                     if (trees || rocks)
                         QueueProps(coord);
                 }
+                SetChunkVisualsEnabled(ch, visible);
+                UpdateCollider(ch, lastCenter);
                 synced++;
             }
 
@@ -2738,6 +2761,7 @@ namespace KAVS.World
             treeSpawnQueued.Clear();
             terrainNeighborRefreshQueue.Clear();
             terrainNeighborRefreshSet.Clear();
+            terrainNeighborPendingVisibility.Clear();
             terrainNeighborRefreshHead = 0;
             terrainLodRefreshQueue.Clear();
             terrainLodRefreshSet.Clear();
